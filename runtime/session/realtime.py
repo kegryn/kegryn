@@ -85,4 +85,5 @@ class RealtimeSession:
             try:
                 await self._workers.cancel_session(self.session_id)
             finally:
+                await self._workers.release_session(self.session_id)
                 self._lifecycle.close()

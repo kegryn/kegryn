@@ -1,0 +1,35 @@
+[project]
+name = "runtime"
+version = "0.1.0"
+description = "Python voice-agent environment for Kegryn."
+requires-python = ">=3.14"
+dependencies = [
+    "soxr>=1.1.0",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+    "orjson>=3.13.0",
+    "pydantic>=2.14.4",
+    "httpx>=0.28.1",
+    "websockets>=17.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "mypy>=2.4.1",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "ASYNC", "PERF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"

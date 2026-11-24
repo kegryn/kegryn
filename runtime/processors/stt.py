@@ -24,7 +24,12 @@ class _Utterance:
 class STTProcessor(Processor):
     """Buffer normalized audio until a turn ends, then invoke the STT provider."""
 
-    def __init__(self, recognizer: SpeechRecognizer, *, max_utterance_bytes: int = 8_000_000) -> None:
+    def __init__(
+        self,
+        recognizer: SpeechRecognizer,
+        *,
+        max_utterance_bytes: int = 8_000_000,
+    ) -> None:
         if max_utterance_bytes <= 0:
             raise ValueError("max_utterance_bytes must be positive")
         self._recognizer = recognizer

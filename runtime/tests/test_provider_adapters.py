@@ -8,6 +8,14 @@ import pytest
 from runtime.adapters.common import ProviderError
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
+from runtime.frames.audio import AudioFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.contracts import TextDelta
+from runtime.processors.generation import LLMGenerationProcessor
+from runtime.processors.output import AudioOutputProcessor
+from runtime.processors.tts import TTSProcessor
 
 
 def test_openai_language_model_collects_streamed_response_deltas() -> None:
@@ -92,5 +100,84 @@ def test_openai_provider_errors_do_not_expose_response_bodies() -> None:
 
         assert "test-key" not in str(error.value)
         await client.aclose()
+
+    asyncio.run(scenario())
+
+
+
+class FakeStreamingModel:
+    async def stream_generate(
+        self,
+        prompt: str,
+        *,
+        session_id: str,
+        agent_id: str,
+    ):
+        yield TextDelta("Hello")
+        yield TextDelta(" world")
+        yield TextDelta("", is_final=True)
+
+
+class FakeStreamingSynthesizer:
+    async def stream_synthesize(
+        self,
+        text: str,
+        *,
+        session_id: str,
+        sequence: int,
+    ):
+        assert text == "Hello world"
+        for index in range(2):
+            yield AudioFrame(
+                session_id=session_id,
+                sequence=sequence + index,
+                data=bytes([index, 0]),
+                sample_rate=24000,
+                channels=1,
+            )
+
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        session_id: str,
+        sequence: int,
+    ) -> AudioFrame:
+        raise AssertionError("streaming synthesizer should use stream_synthesize")
+
+
+def test_pipeline_forwards_streamed_llm_text_to_streaming_tts() -> None:
+    async def scenario() -> None:
+        delivered: list[AudioFrame] = []
+        delivered_event = asyncio.Event()
+
+        async def output(frame: AudioFrame) -> None:
+            delivered.append(frame)
+            if len(delivered) == 2:
+                delivered_event.set()
+
+        pipeline = Pipeline(
+            (
+                LLMGenerationProcessor(FakeStreamingModel()),  # type: ignore[arg-type]
+                TTSProcessor(FakeStreamingSynthesizer()),  # type: ignore[arg-type]
+                AudioOutputProcessor(output),
+            )
+        )
+        context = PipelineContext(session_id="call-2", agent_id="agent-2")
+        await pipeline.process(
+            TextFrame(
+                session_id="call-2",
+                sequence=3,
+                text="Say hello",
+                is_final=True,
+                role="user",
+            ),
+            context,
+        )
+        await asyncio.wait_for(delivered_event.wait(), timeout=1.0)
+
+        assert [frame.sequence for frame in delivered] == [3, 4]
+        await pipeline.on_session_end("call-2")
+        await pipeline.close()
 
     asyncio.run(scenario())

@@ -105,6 +105,8 @@ class AssemblyAISpeechSynthesizer:
                     if not isinstance(message, str):
                         continue
                     event = json.loads(message)
+                    if not isinstance(event, dict):
+                        raise ProviderError("AssemblyAI TTS returned an invalid event")
                     event_type = event.get("type")
                     if event_type == "Error":
                         await self.close_session(session_id)

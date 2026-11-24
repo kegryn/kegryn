@@ -1,6 +1,6 @@
 """OpenAI HTTP client configuration."""
 
-from httpx import AsyncClient, Timeout
+from httpx import AsyncClient
 
 from ..common import ProviderConfig, create_http_client
 

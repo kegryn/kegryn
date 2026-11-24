@@ -24,6 +24,13 @@ class TextDelta:
     is_final: bool = False
 
 
+class AsyncCloseable(Protocol):
+    """Resource-owning provider that supports asynchronous cleanup."""
+
+    async def close(self) -> None:
+        """Release provider connection resources."""
+
+
 class SpeechRecognizer(Protocol):
     """Converts a completed user utterance into text."""
 

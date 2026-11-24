@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from time import monotonic
 
 from .agents.agent import Agent
+from .frames.base import Frame
 from .pipeline.pipeline import Pipeline
 from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
@@ -99,12 +100,8 @@ class Runtime:
             self._active_sessions.add(1)
             return session
 
-    async def process(self, session_id: str, frame: object) -> tuple[object, ...]:
+    async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Process one frame while recording bounded-cardinality telemetry."""
-        from .frames.base import Frame
-
-        if not isinstance(frame, Frame):
-            raise TypeError("runtime accepts Frame instances only")
         session = self._sessions.get(session_id)
         if session is None:
             raise KeyError(f"unknown session {session_id!r}")

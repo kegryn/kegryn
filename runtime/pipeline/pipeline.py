@@ -44,8 +44,14 @@ class Pipeline:
 
     async def on_session_end(self, session_id: str) -> None:
         """Notify every stage so it can discard session-scoped buffers."""
+        failures: list[BaseException] = []
         for processor in reversed(self._processors):
-            await processor.on_session_end(session_id)
+            try:
+                await processor.on_session_end(session_id)
+            except BaseException as error:
+                failures.append(error)
+        if failures:
+            raise BaseExceptionGroup("pipeline session cleanup failed", failures)
 
     async def close(self) -> None:
         """Close stages in reverse construction order, attempting every cleanup."""

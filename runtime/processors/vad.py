@@ -17,9 +17,12 @@ from .base import Processor
 class VADProcessor(Processor):
     """Normalize audio, run VAD, and emit user-turn control frames."""
 
+    _WINDOW_SAMPLES = {8000: 256, 16000: 512}
+
     def __init__(self, audio: StreamingAudioProcessor) -> None:
         self._audio = audio
         self._turns: dict[str, TurnManager] = {}
+        self._last_timestamps: dict[str, float] = {}
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if not isinstance(frame, AudioFrame):
@@ -32,8 +35,19 @@ class VADProcessor(Processor):
         result = await self._audio.process(context.session_id, frame.data)
         turn_manager = self._turns.setdefault(context.session_id, TurnManager())
         events: list[ControlFrame] = []
+        window_duration = self._WINDOW_SAMPLES[result.sample_rate] / result.sample_rate
+        timestamp = max(
+            time.monotonic(),
+            self._last_timestamps.get(context.session_id, 0.0),
+        )
+
         for detection in result.vad:
-            for event in turn_manager.update_speech(detection.is_speech, time.monotonic()):
+            timestamp = max(
+                timestamp,
+                self._last_timestamps.get(context.session_id, timestamp) + window_duration,
+            )
+            self._last_timestamps[context.session_id] = timestamp
+            for event in turn_manager.update_speech(detection.is_speech, timestamp):
                 if event.type is TurnEventType.STARTED:
                     events.append(
                         ControlFrame(
@@ -62,8 +76,10 @@ class VADProcessor(Processor):
 
     async def on_session_end(self, session_id: str) -> None:
         self._turns.pop(session_id, None)
+        self._last_timestamps.pop(session_id, None)
         await self._audio.remove_session(session_id)
 
     async def close(self) -> None:
         self._turns.clear()
+        self._last_timestamps.clear()
         await self._audio.close()

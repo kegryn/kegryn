@@ -71,7 +71,7 @@ class Pipeline:
             raise BaseExceptionGroup("pipeline session cleanup failed", failures)
 
     async def close(self) -> None:
-        """Close stages in reverse construction order, attempting every cleanup."""
+        """Close producers before downstream stages, attempting every cleanup."""
         if self._closed:
             return
         self._closed = True

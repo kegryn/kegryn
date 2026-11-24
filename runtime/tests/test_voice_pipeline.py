@@ -108,12 +108,15 @@ def test_voice_pipeline_connects_audio_stt_llm_tts_and_output() -> None:
 
 def test_pipeline_rejects_frames_from_another_session() -> None:
     async def scenario() -> None:
+        async def discard_output(frame: AudioFrame) -> None:
+            return None
+
         pipeline = build_voice_pipeline(
             FakeAudio(),  # type: ignore[arg-type]
             FakeRecognizer(),
             FakeModel(),
             FakeSynthesizer(),
-            lambda frame: asyncio.sleep(0),
+            discard_output,
         )
         context = PipelineContext(session_id="call-1", agent_id="agent-1")
         frame = AudioFrame(

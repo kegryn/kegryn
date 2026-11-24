@@ -144,7 +144,8 @@ class Worker:
                     except asyncio.CancelledError:
                         if not item.completion.done():
                             item.completion.cancel()
-                        if asyncio.current_task() is not None and asyncio.current_task().cancelling():
+                        worker_task = asyncio.current_task()
+                        if worker_task is not None and worker_task.cancelling():
                             raise
                     except Exception as error:
                         if not item.completion.done():

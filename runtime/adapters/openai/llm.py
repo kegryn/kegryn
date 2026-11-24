@@ -52,7 +52,7 @@ class OpenAILanguageModel:
 
         try:
             async with self._client.stream("POST", "/responses", json=payload) as response:
-                await raise_for_provider_error(response)
+                raise_for_provider_error(response)
                 async for event in iter_sse(response):
                     event_type = event.get("type")
                     if event_type == "response.output_text.delta":

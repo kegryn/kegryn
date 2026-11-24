@@ -1,11 +1,13 @@
 """LLM-stage processor contract."""
 
 from abc import abstractmethod
+from typing import TYPE_CHECKING
 from collections.abc import Sequence
 
 from ..frames.base import Frame
 from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
+if TYPE_CHECKING:
+    from ..pipeline.context import PipelineContext
 from .base import Processor
 
 

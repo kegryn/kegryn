@@ -8,6 +8,7 @@ import pytest
 
 from runtime.adapters.common import ProviderError
 from runtime.adapters.openai.llm import OpenAILanguageModel
+from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
 from runtime.frames.audio import AudioFrame
 from runtime.frames.text import TextFrame
@@ -180,5 +181,41 @@ def test_pipeline_forwards_streamed_llm_text_to_streaming_tts() -> None:
         assert [frame.sequence for frame in delivered] == [3, 4]
         await pipeline.on_session_end("call-2")
         await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+
+def test_openai_speech_recognizer_streams_transcript_events() -> None:
+    async def scenario() -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.path == "/v1/audio/transcriptions"
+            body = request.read().decode("latin-1")
+            assert "gpt-transcribe" in body
+            assert "name=\\"audio.wav\\"" in body
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=(
+                    b'data: {"type":"transcript.text.delta","delta":"Good"}\n\n'
+                    b'data: {"type":"transcript.text.delta","delta":" morning"}\n\n'
+                    b'data: {"type":"transcript.text.done","text":"Good morning"}\n\n'
+                ),
+            )
+
+        client = httpx.AsyncClient(
+            base_url="https://api.openai.com/v1",
+            transport=httpx.MockTransport(handler),
+        )
+        recognizer = OpenAISpeechRecognizer("test-key", client=client)
+        transcript = await recognizer.transcribe(
+            b"\\x01\\x00" * 160,
+            sample_rate=16000,
+            channels=1,
+        )
+
+        assert transcript == "Good morning"
+        await recognizer.close()
+        await client.aclose()
 
     asyncio.run(scenario())

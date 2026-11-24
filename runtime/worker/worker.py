@@ -76,11 +76,25 @@ class Worker:
             raise
 
     async def cancel_session(self, session_id: str) -> None:
-        """Cancel active work and prevent queued work for a closed session."""
-        self._cancelled_sessions.add(session_id)
-        active = self._active.get(session_id)
+        """Cancel active and queued work belonging to a session."""
+        async with self._lock:
+            self._cancelled_sessions.add(session_id)
+            retained: list[_WorkItem | None] = []
+            while not self._queue.empty():
+                item = self._queue.get_nowait()
+                self._queue.task_done()
+                if item is not None and item.session_id == session_id:
+                    if not item.completion.done():
+                        item.completion.cancel()
+                else:
+                    retained.append(item)
+            for item in retained:
+                self._queue.put_nowait(item)
+            active = self._active.get(session_id)
+
         if active is not None:
             active.cancel()
+            await asyncio.gather(active, return_exceptions=True)
 
     async def stop(self) -> None:
         """Stop accepting work and drain queued operations before returning."""

@@ -25,8 +25,11 @@ class AssemblyAISpeechRecognizer:
         audio: AsyncIterator[bytes],
         *,
         sample_rate: int,
+        channels: int = 1,
     ) -> AsyncIterator[TranscriptEvent]:
         """Yield transcript events while consuming a live audio stream."""
+        if channels != 1:
+            raise ValueError("AssemblyAI streaming transcription requires mono audio")
         try:
             async with connect(
                 self._config.transcription_url(sample_rate),

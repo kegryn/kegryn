@@ -1,6 +1,7 @@
 """Contract tests for HTTP streaming provider adapters."""
 
 import asyncio
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -8,7 +9,6 @@ import pytest
 from runtime.adapters.common import ProviderError
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from collections.abc import AsyncIterator
 from runtime.frames.audio import AudioFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext

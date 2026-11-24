@@ -57,7 +57,7 @@ class OpenAISpeechSynthesizer:
         }
         try:
             async with self._client.stream("POST", "/audio/speech", json=payload) as response:
-                await raise_for_provider_error(response)
+                raise_for_provider_error(response)
                 pending = b""
                 chunk_index = 0
                 async for chunk in response.aiter_bytes(self._chunk_bytes):

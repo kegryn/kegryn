@@ -59,6 +59,10 @@ class WorkerPool:
         """Cancel work for a session without affecting its worker neighbours."""
         await self.worker_for_session(session_id).cancel_session(session_id)
 
+    async def release_session(self, session_id: str) -> None:
+        """Release per-session dispatch bookkeeping after teardown."""
+        await self.worker_for_session(session_id).release_session(session_id)
+
     async def stop(self) -> None:
         async with self._lock:
             if not self._started:
@@ -69,4 +73,4 @@ class WorkerPool:
         )
         failures = [result for result in results if isinstance(result, BaseException)]
         if failures:
-            raise ExceptionGroup("one or more workers failed to stop", failures)
+            raise BaseExceptionGroup("one or more workers failed to stop", failures)

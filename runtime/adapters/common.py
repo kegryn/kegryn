@@ -40,7 +40,7 @@ def create_http_client(config: ProviderConfig) -> httpx.AsyncClient:
     )
 
 
-async def raise_for_provider_error(response: httpx.Response) -> None:
+def raise_for_provider_error(response: httpx.Response) -> None:
     """Raise an error without exposing provider response bodies or credentials."""
     if not response.is_success:
         raise ProviderError(

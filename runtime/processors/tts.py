@@ -4,9 +4,14 @@ from typing import cast
 
 from ..frames.base import Frame
 from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
+from ..pipeline.context import FrameEmitter, PipelineContext
 from .base import Processor
-from .contracts import AsyncCloseable, SpeechSynthesizer, StreamingSpeechSynthesizer
+from .contracts import (
+    AsyncCloseable,
+    SessionCloseable,
+    SpeechSynthesizer,
+    StreamingSpeechSynthesizer,
+)
 
 
 class TTSProcessor(Processor):
@@ -55,6 +60,8 @@ class TTSProcessor(Processor):
 
     async def on_session_end(self, session_id: str) -> None:
         self._text_buffers.pop(session_id, None)
+        if hasattr(self._synthesizer, "close_session"):
+            await cast(SessionCloseable, self._synthesizer).close_session(session_id)
 
     async def close(self) -> None:
         self._text_buffers.clear()

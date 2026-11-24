@@ -29,11 +29,11 @@ console.kegryn.com {
 	reverse_proxy console:3001
 }
 
-# Control Plane API + Connect-RPC + Hybrid VPC gRPC Stream (server/)
+# Control Plane HTTP API (server/)
 api.kegryn.com {
 	import security_headers
 	header Cache-Control "no-store"
-	reverse_proxy h2c://server:8080 {
+	reverse_proxy server:8080 {
 		flush_interval -1
 		header_up X-Real-IP {remote_host}
 	}

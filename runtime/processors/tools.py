@@ -1,6 +1,7 @@
 """Fail-closed tool authorization and gateway execution stage."""
 
 from collections.abc import Mapping
+from typing import cast
 from datetime import datetime, timezone
 from typing import Protocol
 
@@ -89,4 +90,4 @@ class ToolInvocationProcessor(Processor):
         """Close bridge and gateway clients when they own resources."""
         for client in (self._authorizer, self._gateway):
             if hasattr(client, "close"):
-                await client.close()  # type: ignore[attr-defined]
+                await cast(AsyncCloseable, client).close()

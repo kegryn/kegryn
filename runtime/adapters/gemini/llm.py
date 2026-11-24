@@ -56,7 +56,7 @@ class GeminiLanguageModel:
                 params={"alt": "sse"},
                 json=payload,
             ) as response:
-                await raise_for_provider_error(response)
+                raise_for_provider_error(response)
                 async for event in iter_sse(response):
                     candidates = event.get("candidates", [])
                     if not isinstance(candidates, list):

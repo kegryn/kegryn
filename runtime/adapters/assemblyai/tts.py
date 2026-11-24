@@ -8,8 +8,7 @@ import json
 from collections.abc import AsyncIterator
 from urllib.parse import urlencode
 
-from websockets.asyncio.client import connect
-from websockets.asyncio.client import ClientConnection
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
@@ -105,6 +104,7 @@ class AssemblyAISpeechSynthesizer:
                     event = json.loads(message)
                     event_type = event.get("type")
                     if event_type == "Error":
+                        await self.close_session(session_id)
                         raise ProviderError("AssemblyAI TTS synthesis failed")
                     if event_type == "Audio":
                         encoded = event.get("audio")
@@ -125,9 +125,34 @@ class AssemblyAISpeechSynthesizer:
                     elif event_type == "Termination":
                         self._connections.pop(session_id, None)
                         break
+            except asyncio.CancelledError:
+                await asyncio.shield(
+                    self._cancel_and_drain(session_id, connection)
+                )
+                raise
             except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
                 await self.close_session(session_id)
                 raise ProviderError("AssemblyAI TTS streaming failed") from error
+
+    async def _cancel_and_drain(
+        self,
+        session_id: str,
+        connection: ClientConnection,
+    ) -> None:
+        """Cancel the active synthesis and drain its tail before reusing the socket."""
+        try:
+            await connection.send(json.dumps({"type": "Cancel"}))
+            async for message in connection:
+                if not isinstance(message, str):
+                    continue
+                event = json.loads(message)
+                if event.get("type") == "Cancelled":
+                    return
+                if event.get("type") == "Termination":
+                    self._connections.pop(session_id, None)
+                    return
+        except (WebSocketException, OSError, ValueError, json.JSONDecodeError):
+            await self.close_session(session_id)
 
     async def synthesize(
         self,

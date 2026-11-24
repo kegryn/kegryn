@@ -69,7 +69,7 @@ class OpenAISpeechRecognizer:
                 data={"model": self._model, "stream": "true"},
                 files={"file": ("audio.wav", wav_data, "audio/wav")},
             ) as response:
-                await raise_for_provider_error(response)
+                raise_for_provider_error(response)
                 async for event in iter_sse(response):
                     event_type = event.get("type")
                     if event_type == "transcript.text.delta":

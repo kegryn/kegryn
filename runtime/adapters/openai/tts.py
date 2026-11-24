@@ -12,7 +12,11 @@ from .client import create_client
 
 
 class OpenAISpeechSynthesizer:
-    """Stream 24 kHz mono PCM16 audio from the OpenAI Speech API."""
+    """Stream 24 kHz mono PCM16 audio using an explicitly selected model.
+
+    The model is required because the Speech API model catalog has a published
+    deprecation schedule; callers must choose a currently supported model.
+    """
 
     def __init__(
         self,

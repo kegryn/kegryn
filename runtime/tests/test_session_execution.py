@@ -4,7 +4,9 @@ import asyncio
 
 import pytest
 
+from runtime.frames.base import Frame
 from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.session.factory import SessionFactory
@@ -18,7 +20,9 @@ class RecordingProcessor(Processor):
     def __init__(self) -> None:
         self.sequences: list[int] = []
 
-    async def process(self, frame, context):
+    async def process(
+        self, frame: Frame, context: PipelineContext
+    ) -> tuple[Frame, ...]:
         self.sequences.append(frame.sequence)
         return (frame,)
 

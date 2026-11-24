@@ -39,23 +39,25 @@ class Pipeline:
             raise ValueError("pipeline start index is out of range")
 
         frames: tuple[Frame, ...] = (frame,)
-        for index in range(start_index, len(self._processors)):
-            processor = self._processors[index]
-            context.processor_index = index
-            emitted: list[Frame] = []
-            for current in frames:
-                results = await processor.process(current, context)
-                for result in results:
-                    if result.session_id != context.session_id:
-                        raise ValueError(
-                            "processor emitted a frame for a different session"
-                        )
-                    emitted.append(result)
-            frames = tuple(emitted)
-            if not frames:
-                break
-        context.processor_index = -1
-        return frames
+        try:
+            for index in range(start_index, len(self._processors)):
+                processor = self._processors[index]
+                context.processor_index = index
+                emitted: list[Frame] = []
+                for current in frames:
+                    results = await processor.process(current, context)
+                    for result in results:
+                        if result.session_id != context.session_id:
+                            raise ValueError(
+                                "processor emitted a frame for a different session"
+                            )
+                        emitted.append(result)
+                frames = tuple(emitted)
+                if not frames:
+                    break
+            return frames
+        finally:
+            context.processor_index = -1
 
     async def on_session_end(self, session_id: str) -> None:
         """Notify every stage so it can discard session-scoped buffers."""

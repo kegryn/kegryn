@@ -6,6 +6,7 @@ from ..processors.generation import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
 from ..processors.stt import STTProcessor
 from ..processors.tts import TTSProcessor
+from ..processors.base import Processor
 from ..processors.tools import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
 from ..processors.vad import VADProcessor
 from .pipeline import Pipeline
@@ -29,7 +30,7 @@ def build_voice_pipeline(
     if (tool_authorizer is None) != (tool_gateway is None):
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
-    processors = [
+    processors: list[Processor] = [
         VADProcessor(audio),
         STTProcessor(recognizer),
         LLMGenerationProcessor(model),

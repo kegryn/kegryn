@@ -31,6 +31,13 @@ class AsyncCloseable(Protocol):
         """Release provider connection resources."""
 
 
+class SessionCloseable(Protocol):
+    """Provider that can release resources belonging to one runtime session."""
+
+    async def close_session(self, session_id: str) -> None:
+        """Release resources associated with one session."""
+
+
 class SpeechRecognizer(Protocol):
     """Converts a completed user utterance into text."""
 

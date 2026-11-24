@@ -25,6 +25,7 @@ class GeminiLanguageModel:
         self._system_instruction = system_instruction
         self._client = client or httpx.AsyncClient(
             base_url=config.base_url.rstrip("/"),
+            headers={"x-goog-api-key": config.api_key},
             timeout=httpx.Timeout(config.timeout, connect=min(config.timeout, 10.0)),
         )
         self._owns_client = client is None
@@ -52,7 +53,7 @@ class GeminiLanguageModel:
             async with self._client.stream(
                 "POST",
                 url,
-                params={"alt": "sse", "key": self._config.api_key},
+                params={"alt": "sse"},
                 json=payload,
             ) as response:
                 await raise_for_provider_error(response)

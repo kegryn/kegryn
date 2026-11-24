@@ -2,7 +2,14 @@
 
 from .audio import AudioProcessor
 from .base import Processor
-from .contracts import LanguageModel, SpeechRecognizer, SpeechSynthesizer
+from .contracts import (
+    LanguageModel,
+    SpeechRecognizer,
+    SpeechSynthesizer,
+    StreamingLanguageModel,
+    StreamingSpeechRecognizer,
+    StreamingSpeechSynthesizer,
+)
 from .generation import LLMGenerationProcessor
 from .llm import LLMProcessor
 from .output import AudioOutputProcessor
@@ -20,6 +27,9 @@ __all__ = [
     "Processor",
     "SpeechRecognizer",
     "SpeechSynthesizer",
+    "StreamingLanguageModel",
+    "StreamingSpeechRecognizer",
+    "StreamingSpeechSynthesizer",
     "STTProcessor",
     "TextProcessor",
     "TTSProcessor",

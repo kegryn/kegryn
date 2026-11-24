@@ -106,7 +106,6 @@ def test_openai_provider_errors_do_not_expose_response_bodies() -> None:
     asyncio.run(scenario())
 
 
-
 class FakeStreamingModel:
     async def stream_generate(
         self,
@@ -185,7 +184,6 @@ def test_pipeline_forwards_streamed_llm_text_to_streaming_tts() -> None:
     asyncio.run(scenario())
 
 
-
 def test_openai_speech_recognizer_streams_transcript_events() -> None:
     async def scenario() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
@@ -209,7 +207,7 @@ def test_openai_speech_recognizer_streams_transcript_events() -> None:
         )
         recognizer = OpenAISpeechRecognizer("test-key", client=client)
         transcript = await recognizer.transcribe(
-            b"\\x01\\x00" * 160,
+            b"\x01\x00" * 160,
             sample_rate=16000,
             channels=1,
         )

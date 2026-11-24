@@ -72,6 +72,8 @@ class DeepgramSpeechSynthesizer:
                             index += 1
                         continue
                     event = json.loads(message)
+                    if not isinstance(event, dict):
+                        raise ProviderError("Deepgram returned an invalid event")
                     if event.get("type") == "Error":
                         raise ProviderError("Deepgram rejected the speech request")
                     if event.get("type") == "Flushed":

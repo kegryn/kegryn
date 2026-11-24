@@ -25,8 +25,8 @@ class ProviderConfig:
     def __post_init__(self) -> None:
         if not self.api_key.strip():
             raise ValueError("provider API key must not be empty")
-        if not self.base_url.startswith(("https://", "http://")):
-            raise ValueError("provider base URL must use HTTP or HTTPS")
+        if not self.base_url.startswith("https://"):
+            raise ValueError("provider base URL must use HTTPS")
         if self.timeout <= 0:
             raise ValueError("provider timeout must be positive")
 
@@ -41,14 +41,11 @@ def create_http_client(config: ProviderConfig) -> httpx.AsyncClient:
 
 
 async def raise_for_provider_error(response: httpx.Response) -> None:
-    """Raise a sanitized error for non-success provider responses."""
-    if response.is_success:
-        return
-    body = (await response.aread()).decode("utf-8", errors="replace")
-    detail = body[:500].replace("\n", " ")
-    raise ProviderError(
-        f"provider request failed with HTTP {response.status_code}: {detail}"
-    )
+    """Raise an error without exposing provider response bodies or credentials."""
+    if not response.is_success:
+        raise ProviderError(
+            f"provider request failed with HTTP {response.status_code}"
+        )
 
 
 async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
@@ -80,10 +77,3 @@ async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
                 raise ProviderError("provider returned malformed SSE JSON") from error
             if isinstance(decoded, dict):
                 yield decoded
-
-
-def require_text(value: object, field: str) -> str:
-    """Validate a non-empty string returned by a provider."""
-    if not isinstance(value, str) or not value.strip():
-        raise ProviderError(f"provider response is missing {field}")
-    return value.strip()

@@ -1,12 +1,16 @@
-"""Fixed-size pool for distributing work across runtime workers."""
+"""Session-affine worker pool for ordered runtime execution."""
 
+from __future__ import annotations
+
+import asyncio
+import hashlib
 from collections.abc import Sequence
 
 from .worker import Work, Worker
 
 
 class WorkerPool:
-    """Starts, distributes work across, and shuts down a worker group."""
+    """Dispatches every session to one stable worker for its lifetime."""
 
     def __init__(self, workers: Sequence[Worker]) -> None:
         if not workers:
@@ -14,42 +18,59 @@ class WorkerPool:
         worker_ids = [worker.worker_id for worker in workers]
         if len(worker_ids) != len(set(worker_ids)):
             raise ValueError("worker IDs must be unique")
-
         self._workers = tuple(workers)
-        self._next_worker = 0
         self._started = False
+        self._lock = asyncio.Lock()
+
+    @property
+    def started(self) -> bool:
+        return self._started
+
+    def worker_for_session(self, session_id: str) -> Worker:
+        """Return the deterministic worker assignment for a session."""
+        if not session_id:
+            raise ValueError("session_id must not be empty")
+        digest = hashlib.blake2b(session_id.encode(), digest_size=8).digest()
+        index = int.from_bytes(digest, "big") % len(self._workers)
+        return self._workers[index]
 
     async def start(self) -> None:
-        """Start every worker in the pool."""
-        if self._started:
-            raise RuntimeError("worker pool is already started")
-
-        started: list[Worker] = []
-        try:
-            for worker in self._workers:
-                await worker.start()
-                started.append(worker)
-        except Exception:
-            for worker in reversed(started):
-                await worker.stop()
-            raise
-
-        self._started = True
+        async with self._lock:
+            if self._started:
+                raise RuntimeError("worker pool is already started")
+            started: list[Worker] = []
+            try:
+                for worker in self._workers:
+                    await worker.start()
+                    started.append(worker)
+            except Exception:
+                await asyncio.gather(*(worker.stop() for worker in reversed(started)))
+                raise
+            self._started = True
 
     async def submit(self, session_id: str, operation: Work) -> None:
-        """Dispatch an operation using round-robin worker selection."""
-        if not self._started:
-            raise RuntimeError("worker pool is not started")
-
-        worker = self._workers[self._next_worker]
-        self._next_worker = (self._next_worker + 1) % len(self._workers)
+        async with self._lock:
+            if not self._started:
+                raise RuntimeError("worker pool is not started")
+            worker = self.worker_for_session(session_id)
         await worker.submit(session_id, operation)
 
-    async def stop(self) -> None:
-        """Gracefully stop all workers after their queued work completes."""
-        if not self._started:
-            raise RuntimeError("worker pool is not started")
+    async def cancel_session(self, session_id: str) -> None:
+        """Cancel work for a session without affecting its worker neighbours."""
+        await self.worker_for_session(session_id).cancel_session(session_id)
 
-        for worker in self._workers:
-            await worker.stop()
-        self._started = False
+    async def release_session(self, session_id: str) -> None:
+        """Release per-session dispatch bookkeeping after teardown."""
+        await self.worker_for_session(session_id).release_session(session_id)
+
+    async def stop(self) -> None:
+        async with self._lock:
+            if not self._started:
+                raise RuntimeError("worker pool is not started")
+            self._started = False
+        results = await asyncio.gather(
+            *(worker.stop() for worker in self._workers), return_exceptions=True
+        )
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            raise BaseExceptionGroup("one or more workers failed to stop", failures)

@@ -69,6 +69,9 @@ class AssemblyAISpeechSynthesizer:
             await connection.close()
             raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
         greeting = json.loads(first)
+        if not isinstance(greeting, dict):
+            await connection.close()
+            raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
         if greeting.get("type") == "Error":
             await connection.close()
             raise ProviderError("AssemblyAI TTS rejected the session")

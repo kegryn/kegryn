@@ -99,7 +99,7 @@ class ElevenLabsSpeechSynthesizer:
                                 channels=1,
                             )
                             index += 1
-                    if event.get("isFinal"):
+                    if event.get("is_final"):
                         break
         except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
             raise ProviderError("ElevenLabs streaming synthesis failed") from error

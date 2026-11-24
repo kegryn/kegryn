@@ -159,7 +159,7 @@ class MetricRegistry:
                 else:
                     instrument = instrument_type(name, key[1])
                 self._instruments[key] = instrument
-            elif instrument_type is Histogram and instrument._bounds != tuple(buckets):
+            elif isinstance(instrument, Histogram) and instrument._bounds != tuple(buckets):
                 raise ValueError(f"histogram {name!r} already exists with different buckets")
             return instrument
 

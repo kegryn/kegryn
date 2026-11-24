@@ -10,7 +10,7 @@ from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
 from ..pipeline.context import FrameEmitter, PipelineContext
 from .base import Processor
-from .contracts import LanguageModel, StreamingLanguageModel
+from .contracts import AsyncCloseable, LanguageModel, StreamingLanguageModel
 
 
 class LLMGenerationProcessor(Processor):
@@ -126,3 +126,5 @@ class LLMGenerationProcessor(Processor):
         await asyncio.gather(
             *(self._cancel_session(session_id) for session_id in session_ids)
         )
+        if hasattr(self._model, "close"):
+            await cast(AsyncCloseable, self._model).close()

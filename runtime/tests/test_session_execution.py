@@ -32,7 +32,8 @@ def test_pool_assigns_a_session_to_a_stable_worker() -> None:
 def test_session_processes_frames_in_sequence_and_closes() -> None:
     async def scenario() -> None:
         processor = RecordingProcessor()
-        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
+        worker_instances = (Worker("worker-0"), Worker("worker-1"))
+        workers = WorkerPool(worker_instances)
         await workers.start()
         factory = SessionFactory(Pipeline((processor,)), workers)
         session = await factory.create("call-1", "agent-1")
@@ -48,7 +49,7 @@ def test_session_processes_frames_in_sequence_and_closes() -> None:
         assert session.state is SessionState.CLOSED
         assert len(factory.sessions) == 0
         await workers.stop()
-        assert all(worker.state is WorkerState.STOPPED for worker in workers._workers)
+        assert all(worker.state is WorkerState.STOPPED for worker in worker_instances)
 
     asyncio.run(scenario())
 

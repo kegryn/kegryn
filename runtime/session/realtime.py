@@ -15,8 +15,13 @@ from .lifecycle import SessionLifecycle, SessionState
 class RealtimeSession:
     """Owns one call's pipeline context and ordered execution lifecycle."""
 
-    def __init__(self, session_id: str, agent_id: str, pipeline: Pipeline,
-                 workers: WorkerPool) -> None:
+    def __init__(
+        self,
+        session_id: str,
+        agent_id: str,
+        pipeline: Pipeline,
+        workers: WorkerPool,
+    ) -> None:
         if not session_id or not agent_id:
             raise ValueError("session_id and agent_id must not be empty")
         self.session_id = session_id
@@ -74,7 +79,7 @@ class RealtimeSession:
             return output[0]
 
     async def close(self) -> None:
-        """Cancel outstanding session work and transition to closed."""
+        """Cancel session work, release processor state, and transition to closed."""
         async with self._close_lock:
             if self.state is SessionState.CLOSED:
                 return
@@ -85,5 +90,8 @@ class RealtimeSession:
             try:
                 await self._workers.cancel_session(self.session_id)
             finally:
-                await self._workers.release_session(self.session_id)
-                self._lifecycle.close()
+                try:
+                    await self._pipeline.on_session_end(self.session_id)
+                finally:
+                    await self._workers.release_session(self.session_id)
+                    self._lifecycle.close()

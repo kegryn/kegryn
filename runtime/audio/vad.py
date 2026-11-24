@@ -24,6 +24,7 @@ class VADResult:
 
 @dataclass(slots=True)
 class _VADState:
+    sample_rate: int
     recurrent: FloatAudio = field(default_factory=lambda: np.zeros((2, 1, 128), dtype=np.float32))
     context: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
     pending: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
@@ -59,11 +60,20 @@ class SileroVAD:
         if not {"input", "state", "sr"}.issubset(self._input_names):
             raise ValueError(f"unsupported Silero ONNX inputs: {sorted(self._input_names)}")
 
-    async def _state_for(self, session_id: str) -> _VADState:
+    async def _state_for(self, session_id: str, sample_rate: int) -> _VADState:
         if not session_id:
             raise ValueError("session_id must not be empty")
         async with self._states_lock:
-            return self._states.setdefault(session_id, _VADState())
+            state = self._states.get(session_id)
+            if state is None:
+                state = _VADState(
+                    sample_rate=sample_rate,
+                    context=np.zeros(self._CONTEXT[sample_rate], dtype=np.float32),
+                )
+                self._states[session_id] = state
+            elif state.sample_rate != sample_rate:
+                raise ValueError("sample rate cannot change during an active VAD session")
+            return state
 
     async def process(self, session_id: str, samples: FloatAudio,
                       sample_rate: int = 16000) -> list[VADResult]:
@@ -75,7 +85,7 @@ class SileroVAD:
             return []
         if not np.isfinite(audio).all() or np.any(np.abs(audio) > 1.0):
             raise ValueError("VAD input must contain finite normalized samples in [-1, 1]")
-        state = await self._state_for(session_id)
+        state = await self._state_for(session_id, sample_rate)
         async with state.lock:
             state.pending = np.concatenate((state.pending, audio))
             window, context_size = self._WINDOWS[sample_rate], self._CONTEXT[sample_rate]

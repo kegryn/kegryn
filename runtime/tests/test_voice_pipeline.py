@@ -5,7 +5,6 @@ import asyncio
 from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
 from runtime.frames.control import ControlFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline

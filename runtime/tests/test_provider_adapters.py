@@ -91,7 +91,7 @@ def test_openai_provider_errors_do_not_expose_response_bodies() -> None:
             base_url="https://api.openai.com/v1",
             transport=httpx.MockTransport(handler),
         )
-        model = OpenAILanguageModel("test-key", client=client)
+        model = OpenAILanguageModel("test-key", model="test-model", client=client)
         with pytest.raises(ProviderError) as error:
             await model.generate(
                 "Hello",

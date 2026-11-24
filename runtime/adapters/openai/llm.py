@@ -18,7 +18,7 @@ class OpenAILanguageModel:
         self,
         api_key: str,
         *,
-        model: str = "gpt-5.5",
+        model: str,
         instructions: str | None = None,
         timeout: float = 60.0,
         client: httpx.AsyncClient | None = None,

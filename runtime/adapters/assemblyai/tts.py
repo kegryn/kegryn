@@ -151,6 +151,8 @@ class AssemblyAISpeechSynthesizer:
                 if not isinstance(message, str):
                     continue
                 event = json.loads(message)
+                if not isinstance(event, dict):
+                    continue
                 if event.get("type") == "Cancelled":
                     return
                 if event.get("type") == "Termination":

@@ -9,6 +9,7 @@ from ..frames.base import Frame
 from ..frames.tool import ToolCallFrame, ToolResultFrame
 from ..pipeline.context import PipelineContext
 from .base import Processor
+from .contracts import AsyncCloseable
 
 
 class ToolAuthorizer(Protocol):
@@ -83,3 +84,9 @@ class ToolInvocationProcessor(Processor):
                 result=result,
             ),
         )
+
+    async def close(self) -> None:
+        """Close bridge and gateway clients when they own resources."""
+        for client in (self._authorizer, self._gateway):
+            if hasattr(client, "close"):
+                await client.close()  # type: ignore[attr-defined]

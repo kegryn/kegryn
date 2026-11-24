@@ -1,10 +1,12 @@
 """Base contract for runtime frame processors."""
 
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 from collections.abc import Sequence
 
 from ..frames.base import Frame
-from ..pipeline.context import PipelineContext
+if TYPE_CHECKING:
+    from ..pipeline.context import PipelineContext
 
 
 class Processor(ABC):

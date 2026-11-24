@@ -64,7 +64,7 @@ class AssemblyAISpeechSynthesizer:
             close_timeout=5,
             max_size=None,
         )
-        first = await connection.recv()
+        first = await asyncio.wait_for(connection.recv(), timeout=self._timeout)
         if not isinstance(first, str):
             await connection.close()
             raise ProviderError("AssemblyAI TTS returned an invalid session greeting")

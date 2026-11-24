@@ -11,3 +11,4 @@ class TextFrame(Frame):
 
     text: str
     is_final: bool = False
+    role: str = "user"

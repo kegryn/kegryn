@@ -64,7 +64,14 @@ class AssemblyAISpeechSynthesizer:
             close_timeout=5,
             max_size=None,
         )
-        first = await asyncio.wait_for(connection.recv(), timeout=self._timeout)
+        try:
+            first = await asyncio.wait_for(
+                connection.recv(),
+                timeout=self._timeout,
+            )
+        except TimeoutError as error:
+            await connection.close()
+            raise ProviderError("AssemblyAI TTS session greeting timed out") from error
         if not isinstance(first, str):
             await connection.close()
             raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
@@ -147,18 +154,25 @@ class AssemblyAISpeechSynthesizer:
         """Cancel the active synthesis and drain its tail before reusing the socket."""
         try:
             await connection.send(json.dumps({"type": "Cancel"}))
-            async for message in connection:
-                if not isinstance(message, str):
-                    continue
-                event = json.loads(message)
-                if not isinstance(event, dict):
-                    continue
-                if event.get("type") == "Cancelled":
-                    return
-                if event.get("type") == "Termination":
-                    self._connections.pop(session_id, None)
-                    return
-        except (WebSocketException, OSError, ValueError, json.JSONDecodeError):
+            async with asyncio.timeout(self._timeout):
+                async for message in connection:
+                    if not isinstance(message, str):
+                        continue
+                    event = json.loads(message)
+                    if not isinstance(event, dict):
+                        continue
+                    if event.get("type") == "Cancelled":
+                        return
+                    if event.get("type") == "Termination":
+                        self._connections.pop(session_id, None)
+                        return
+        except (
+            WebSocketException,
+            OSError,
+            TimeoutError,
+            ValueError,
+            json.JSONDecodeError,
+        ):
             await self.close_session(session_id)
 
     async def synthesize(

@@ -51,6 +51,7 @@ class TurnManager:
         self._state = TurnState.ASSISTANT_SPEAKING
 
     def finish_response(self) -> None:
-        """Clear the response task and return to the idle state."""
+        """Clear a completed response without overwriting a new user turn."""
         self._interruption.finish_response()
-        self._state = TurnState.IDLE
+        if self._state is TurnState.ASSISTANT_SPEAKING:
+            self._state = TurnState.IDLE

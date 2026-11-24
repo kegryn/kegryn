@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import cast
 
 from ..frames.audio import AudioFrame
 from ..frames.base import Frame
@@ -10,7 +11,7 @@ from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
 from ..pipeline.context import PipelineContext
 from .base import Processor
-from .contracts import SpeechRecognizer
+from .contracts import AsyncCloseable, SpeechRecognizer
 
 
 @dataclass(slots=True)
@@ -76,3 +77,9 @@ class STTProcessor(Processor):
 
     async def on_session_end(self, session_id: str) -> None:
         self._utterances.pop(session_id, None)
+
+    async def close(self) -> None:
+        """Clear buffered utterances and close an owned provider client."""
+        self._utterances.clear()
+        if hasattr(self._recognizer, "close"):
+            await cast(AsyncCloseable, self._recognizer).close()

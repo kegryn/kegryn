@@ -108,7 +108,9 @@ class Runtime:
             raise KeyError(f"unknown session {session_id!r}")
         started_at = monotonic()
         try:
-            with self.tracer.start_span("runtime.session.process", {"frame_type": type(frame).__name__}):
+            with self.tracer.start_span(
+                "runtime.session.process", {"frame_type": type(frame).__name__}
+            ):
                 result = await session.process(frame)
             self._processed.increment()
             return result

@@ -12,18 +12,20 @@ class SessionRegistry(Generic[SessionT]):
         self._sessions: dict[str, SessionT] = {}
 
     def register(self, session_id: str, session: SessionT) -> None:
-        """Register a session, rejecting duplicate active IDs."""
+        if not session_id:
+            raise ValueError("session_id must not be empty")
         if session_id in self._sessions:
             raise ValueError(f"session {session_id!r} is already registered")
         self._sessions[session_id] = session
 
     def get(self, session_id: str) -> SessionT:
-        """Return a registered session or raise KeyError."""
         return self._sessions[session_id]
 
     def remove(self, session_id: str) -> SessionT | None:
-        """Remove and return a session, or return None when absent."""
         return self._sessions.pop(session_id, None)
+
+    def values(self) -> tuple[SessionT, ...]:
+        return tuple(self._sessions.values())
 
     def __contains__(self, session_id: str) -> bool:
         return session_id in self._sessions

@@ -74,6 +74,8 @@ class CartesiaSpeechSynthesizer:
                     if not isinstance(message, str):
                         continue
                     event = json.loads(message)
+                    if not isinstance(event, dict):
+                        raise ProviderError("Cartesia returned an invalid event")
                     if event.get("error"):
                         raise ProviderError("Cartesia synthesis request failed")
                     encoded = event.get("audio")

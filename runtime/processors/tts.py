@@ -2,12 +2,11 @@
 
 from typing import cast
 
-from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.text import TextFrame
-from ..pipeline.context import FrameEmitter, PipelineContext
+from ..pipeline.context import PipelineContext
 from .base import Processor
-from .contracts import SpeechSynthesizer, StreamingSpeechSynthesizer
+from .contracts import AsyncCloseable, SpeechSynthesizer, StreamingSpeechSynthesizer
 
 
 class TTSProcessor(Processor):
@@ -59,3 +58,5 @@ class TTSProcessor(Processor):
 
     async def close(self) -> None:
         self._text_buffers.clear()
+        if hasattr(self._synthesizer, "close"):
+            await cast(AsyncCloseable, self._synthesizer).close()

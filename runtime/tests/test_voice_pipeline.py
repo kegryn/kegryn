@@ -6,6 +6,7 @@ from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.frames.audio import AudioFrame
 from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
 
@@ -128,6 +129,61 @@ def test_pipeline_rejects_frames_from_another_session() -> None:
             assert "session IDs" in str(error)
         else:
             raise AssertionError("pipeline accepted a frame from another session")
+        await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+
+class BlockingModel:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.cancelled = asyncio.Event()
+
+    async def generate(
+        self, prompt: str, *, session_id: str, agent_id: str
+    ) -> str:
+        self.started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
+
+
+def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
+    async def scenario() -> None:
+        model = BlockingModel()
+
+        async def output(frame: AudioFrame) -> None:
+            return None
+
+        pipeline = build_voice_pipeline(
+            FakeAudio(),  # type: ignore[arg-type]
+            FakeRecognizer(),
+            model,
+            FakeSynthesizer(),
+            output,
+        )
+        context = PipelineContext(session_id="call-2", agent_id="agent-1")
+        user_text = TextFrame(
+            session_id="call-2",
+            sequence=1,
+            text="Tell me something",
+            is_final=True,
+            role="user",
+        )
+        await pipeline.process(user_text, context)
+        await asyncio.wait_for(model.started.wait(), timeout=1.0)
+
+        interruption = ControlFrame(
+            session_id="call-2",
+            sequence=2,
+            action="user_turn_started",
+        )
+        await pipeline.process(interruption, context)
+        await asyncio.wait_for(model.cancelled.wait(), timeout=1.0)
+        await pipeline.on_session_end("call-2")
         await pipeline.close()
 
     asyncio.run(scenario())

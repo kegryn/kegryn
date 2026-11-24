@@ -24,6 +24,8 @@ class SessionFactory:
 
     async def create(self, session_id: str, agent_id: str) -> RealtimeSession:
         """Create and register a session, rejecting duplicate IDs."""
+        if not self._workers.started:
+            raise RuntimeError("worker pool must be started before creating sessions")
         async with self._lock:
             session = RealtimeSession(session_id, agent_id, self._pipeline, self._workers)
             session.start()

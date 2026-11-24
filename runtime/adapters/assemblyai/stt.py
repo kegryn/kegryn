@@ -50,6 +50,8 @@ class AssemblyAISpeechRecognizer:
                         if not isinstance(message, str):
                             continue
                         event = json.loads(message)
+                        if not isinstance(event, dict):
+                            raise ProviderError("AssemblyAI returned an invalid event")
                         if event.get("type") == "Turn":
                             transcript = event.get("transcript", "")
                             if isinstance(transcript, str) and transcript:

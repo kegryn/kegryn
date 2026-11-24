@@ -5,13 +5,13 @@ from typing import cast
 from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
+from ..pipeline.context import FrameEmitter, PipelineContext
 from .base import Processor
 from .contracts import SpeechSynthesizer, StreamingSpeechSynthesizer
 
 
 class TTSProcessor(Processor):
-    """Buffer LLM text deltas and emit audio chunks from the TTS provider."""
+    """Buffer LLM text deltas and forward synthesized audio as it arrives."""
 
     def __init__(self, synthesizer: SpeechSynthesizer) -> None:
         self._synthesizer = synthesizer
@@ -33,17 +33,18 @@ class TTSProcessor(Processor):
             return ()
 
         if hasattr(self._synthesizer, "stream_synthesize"):
+            emitter = context.emit_from
+            if emitter is None:
+                raise RuntimeError("pipeline context is not attached to a running pipeline")
             synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
-            audio_frames: list[AudioFrame] = []
+            next_stage = context.processor_index + 1
             async for audio in synthesizer.stream_synthesize(
                 text,
                 session_id=frame.session_id,
                 sequence=frame.sequence,
             ):
-                audio_frames.append(audio)
-            if not audio_frames:
-                raise RuntimeError("speech synthesizer returned no audio")
-            return tuple(audio_frames)
+                await emitter(audio, next_stage)
+            return ()
 
         return (
             await self._synthesizer.synthesize(

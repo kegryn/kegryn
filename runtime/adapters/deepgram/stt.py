@@ -40,6 +40,7 @@ class DeepgramSpeechRecognizer:
                 close_timeout=5,
                 max_size=None,
             ) as websocket:
+
                 async def send_audio() -> None:
                     async for chunk in audio:
                         if chunk:
@@ -52,25 +53,24 @@ class DeepgramSpeechRecognizer:
                         if not isinstance(message, str):
                             continue
                         payload = json.loads(message)
+                        if not isinstance(payload, dict):
+                            raise ProviderError("Deepgram returned an invalid event")
                         if payload.get("type") == "Error":
                             raise ProviderError("Deepgram rejected the audio stream")
                         channel = payload.get("channel", {})
+                        if not isinstance(channel, dict):
+                            continue
                         alternatives = channel.get("alternatives", [])
-                        if not alternatives:
+                        if not alternatives or not isinstance(alternatives, list):
                             continue
                         transcript = alternatives[0].get("transcript", "")
                         if not isinstance(transcript, str) or not transcript:
                             continue
-                        metadata = payload.get("metadata", {})
-                        is_final = bool(payload.get("is_final", False))
-                        speech_final = bool(payload.get("speech_final", False))
                         yield TranscriptEvent(
                             text=transcript,
-                            is_final=is_final,
-                            speech_final=speech_final,
+                            is_final=bool(payload.get("is_final", False)),
+                            speech_final=bool(payload.get("speech_final", False)),
                         )
-                        if speech_final and sender.done():
-                            break
                 finally:
                     if not sender.done():
                         sender.cancel()
@@ -86,6 +86,7 @@ class DeepgramSpeechRecognizer:
         channels: int,
     ) -> str:
         """Transcribe a complete audio buffer using the streaming endpoint."""
+
         async def audio_chunks() -> AsyncIterator[bytes]:
             yield audio
 
@@ -98,4 +99,3 @@ class DeepgramSpeechRecognizer:
             if event.is_final:
                 final_text = f"{final_text} {event.text}".strip()
         return final_text
-

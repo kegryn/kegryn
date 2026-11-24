@@ -8,17 +8,20 @@ from .context import PipelineContext
 
 
 class Pipeline:
-    """Runs frames through processors in configured order."""
+    """Runs frames through configured stages and manages processor resources."""
 
     def __init__(self, processors: Sequence[Processor]) -> None:
         self._processors = tuple(processors)
+        self._closed = False
 
     async def process(
         self,
         frame: Frame,
         context: PipelineContext,
     ) -> tuple[Frame, ...]:
-        """Run a frame through each processor, preserving emission order."""
+        """Run a frame through each stage, preserving emission order."""
+        if self._closed:
+            raise RuntimeError("pipeline is closed")
         if frame.session_id != context.session_id:
             raise ValueError("frame and pipeline context session IDs do not match")
 
@@ -38,3 +41,22 @@ class Pipeline:
                 break
 
         return frames
+
+    async def on_session_end(self, session_id: str) -> None:
+        """Notify every stage so it can discard session-scoped buffers."""
+        for processor in reversed(self._processors):
+            await processor.on_session_end(session_id)
+
+    async def close(self) -> None:
+        """Close stages in reverse construction order, attempting every cleanup."""
+        if self._closed:
+            return
+        self._closed = True
+        failures: list[BaseException] = []
+        for processor in reversed(self._processors):
+            try:
+                await processor.close()
+            except BaseException as error:
+                failures.append(error)
+        if failures:
+            raise BaseExceptionGroup("pipeline processor cleanup failed", failures)

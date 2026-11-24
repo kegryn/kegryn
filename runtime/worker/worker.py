@@ -96,6 +96,10 @@ class Worker:
             active.cancel()
             await asyncio.gather(active, return_exceptions=True)
 
+    async def release_session(self, session_id: str) -> None:
+        """Release cancellation bookkeeping after session teardown completes."""
+        self._cancelled_sessions.discard(session_id)
+
     async def stop(self) -> None:
         """Stop accepting work and drain queued operations before returning."""
         async with self._lock:

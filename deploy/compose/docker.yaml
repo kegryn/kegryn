@@ -50,18 +50,35 @@ services:
     networks:
       - kegryn_net
 
+  server:
+    build:
+      context: ../../server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      HTTP_ADDR: ":8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - kegryn_net
+
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
     cap_add:
       - NET_ADMIN
     depends_on:
-      postgres:
+      server:
         condition: service_healthy
-      valkey:
-        condition: service_healthy
-      nats:
-        condition: service_healthy
+      web:
+        condition: service_started
+      console:
+        condition: service_started
     ports:
       - "80:80"
       - "443:443"
@@ -82,6 +99,8 @@ services:
         PORT: "3000"
     expose:
       - "3000"
+    networks:
+      - kegryn_net
 
   console:
     build:
@@ -92,6 +111,8 @@ services:
         PORT: "3001"
     expose:
       - "3001"
+    networks:
+      - kegryn_net
 
 volumes:
   pgdata:

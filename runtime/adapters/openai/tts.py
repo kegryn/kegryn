@@ -18,7 +18,7 @@ class OpenAISpeechSynthesizer:
         self,
         api_key: str,
         *,
-        model: str = "gpt-4o-mini-tts",
+        model: str,
         voice: str = "alloy",
         chunk_bytes: int = 4096,
         timeout: float = 60.0,
@@ -49,6 +49,7 @@ class OpenAISpeechSynthesizer:
             "voice": self._voice,
             "input": text,
             "response_format": "pcm",
+            "stream_format": "audio",
         }
         try:
             async with self._client.stream("POST", "/audio/speech", json=payload) as response:

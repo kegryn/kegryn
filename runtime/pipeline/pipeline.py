@@ -62,7 +62,7 @@ class Pipeline:
     async def on_session_end(self, session_id: str) -> None:
         """Notify every stage so it can discard session-scoped buffers."""
         failures: list[BaseException] = []
-        for processor in reversed(self._processors):
+        for processor in self._processors:
             try:
                 await processor.on_session_end(session_id)
             except BaseException as error:
@@ -76,7 +76,7 @@ class Pipeline:
             return
         self._closed = True
         failures: list[BaseException] = []
-        for processor in reversed(self._processors):
+        for processor in self._processors:
             try:
                 await processor.close()
             except BaseException as error:

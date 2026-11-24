@@ -65,9 +65,11 @@ class FakeSynthesizer:
 def test_voice_pipeline_connects_audio_stt_llm_tts_and_output() -> None:
     async def scenario() -> None:
         delivered: list[AudioFrame] = []
+        delivered_event = asyncio.Event()
 
         async def output(frame: AudioFrame) -> None:
             delivered.append(frame)
+            delivered_event.set()
 
         pipeline = build_voice_pipeline(
             FakeAudio(),  # type: ignore[arg-type]
@@ -92,14 +94,11 @@ def test_voice_pipeline_connects_audio_stt_llm_tts_and_output() -> None:
             sequence=2,
             action="user_turn_ended",
         )
-        result = await pipeline.process(turn_end, context)
+        await pipeline.process(turn_end, context)
+        await asyncio.wait_for(delivered_event.wait(), timeout=1.0)
 
         assert len(delivered) == 1
         assert delivered[0].data == b"assistant-audio"
-        assert any(
-            isinstance(frame, AudioFrame) and frame.data == b"assistant-audio"
-            for frame in result
-        )
         await pipeline.on_session_end("call-1")
         await pipeline.close()
 

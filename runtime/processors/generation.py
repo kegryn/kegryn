@@ -7,7 +7,7 @@ import asyncio
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
+from ..pipeline.context import FrameEmitter, PipelineContext
 from .base import Processor
 from .contracts import LanguageModel
 
@@ -53,7 +53,7 @@ class LLMGenerationProcessor(Processor):
         self,
         frame: TextFrame,
         context: PipelineContext,
-        emitter,
+        emitter: FrameEmitter,
         next_stage: int,
     ) -> None:
         response = await self._model.generate(

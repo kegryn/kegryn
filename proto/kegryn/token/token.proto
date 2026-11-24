@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+package kegryn.token;
+
+import "google/protobuf/timestamp.proto";

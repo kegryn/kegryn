@@ -3,8 +3,9 @@
 from typing import cast
 
 from ..frames.base import Frame
+from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
-from ..pipeline.context import FrameEmitter, PipelineContext
+from ..pipeline.context import PipelineContext
 from .base import Processor
 from .contracts import (
     AsyncCloseable,
@@ -22,6 +23,9 @@ class TTSProcessor(Processor):
         self._text_buffers: dict[str, list[str]] = {}
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        if isinstance(frame, ControlFrame) and frame.action == "user_turn_started":
+            self._text_buffers.pop(context.session_id, None)
+            return (frame,)
         if not isinstance(frame, TextFrame) or frame.role != "assistant":
             return (frame,)
 

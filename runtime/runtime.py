@@ -18,6 +18,8 @@ from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
+from .turns.detection import TurnEventType
+from .turns.manager import TurnManager
 from .worker.pool import WorkerPool
 
 
@@ -53,6 +55,8 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
+        self._audio_turns: dict[str, TurnManager] = {}
+        self._audio_timestamps: dict[str, float] = {}
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
@@ -229,13 +233,17 @@ class Runtime:
             return
 
         await owner.sessions.close(session_id)
+        self._audio_turns.pop(session_id, None)
+        self._audio_timestamps.pop(session_id, None)
+        if self._audio_input is not None:
+            await self._audio_input.processor.remove_session(session_id)
 
     async def _dispatch_audio(self) -> None:
-        """Convert queued raw chunks into session-affine runtime audio frames."""
+        """Normalize ingress audio, detect turns, and dispatch session frames."""
         audio_input = self._audio_input
         if audio_input is None:
             return
-        audio_format = audio_input.processor.source_format
+
         while True:
             chunk = await audio_input.receive_raw()
             try:
@@ -243,24 +251,70 @@ class Runtime:
                     session = self._sessions.get(chunk.session_id)
                     if not self.started or session is None:
                         continue
+
+                result = await audio_input.processor.process(
+                    chunk.session_id,
+                    chunk.data,
+                )
+                turn_manager = self._audio_turns.setdefault(
+                    chunk.session_id,
+                    TurnManager(),
+                )
+                window_duration = 512 / result.sample_rate
+                timestamp = max(
+                    monotonic(),
+                    self._audio_timestamps.get(chunk.session_id, 0.0),
+                )
+
                 if chunk.speech_started:
                     await self.interrupt_session(chunk.session_id)
+
+                for detection in result.vad:
+                    timestamp = max(
+                        timestamp,
+                        self._audio_timestamps.get(chunk.session_id, timestamp)
+                        + window_duration,
+                    )
+                    self._audio_timestamps[chunk.session_id] = timestamp
+                    events = turn_manager.update_speech(
+                        detection.is_speech,
+                        timestamp,
+                    )
+                    for event in events:
+                        if event.type is TurnEventType.STARTED and not chunk.speech_started:
+                            await self.interrupt_session(chunk.session_id)
+                        elif event.type is TurnEventType.ENDED:
+                            async with self._lock:
+                                current = self._sessions.get(chunk.session_id)
+                                if not self.started or current is None:
+                                    break
+                                sequence = current.last_sequence + 1
+                            await self.process(
+                                chunk.session_id,
+                                ControlFrame(
+                                    session_id=chunk.session_id,
+                                    sequence=sequence,
+                                    action="user_turn_ended",
+                                ),
+                            )
+
                 async with self._lock:
-                    session = self._sessions.get(chunk.session_id)
-                    if not self.started or session is None:
+                    current = self._sessions.get(chunk.session_id)
+                    if not self.started or current is None:
                         continue
-                    sequence = session.last_sequence + 1
+                    sequence = current.last_sequence + 1
+
                 frame = AudioFrame(
                     session_id=chunk.session_id,
                     sequence=sequence,
-                    data=chunk.data,
-                    sample_rate=audio_format.sample_rate,
-                    channels=audio_format.channels,
+                    data=result.pcm,
+                    sample_rate=result.sample_rate,
+                    channels=result.channels,
                 )
                 await self.process(chunk.session_id, frame)
             except asyncio.CancelledError:
                 raise
-            except Exception as error:
+            except Exception:
                 self._audio_failed.increment()
             finally:
                 audio_input.task_done()
@@ -289,6 +343,9 @@ class Runtime:
         self._audio_tasks.clear()
         if self._audio_input is not None:
             await self._audio_input.close()
+            await self._audio_input.processor.close()
+        self._audio_turns.clear()
+        self._audio_timestamps.clear()
 
         for item in agents:
             try:

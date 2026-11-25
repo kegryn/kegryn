@@ -6,6 +6,7 @@ from runtime.telemetry.metrics import (
     Histogram,
     HistogramSnapshot,
     MetricRegistry,
+    MetricSample,
 )
 from runtime.telemetry.tracing import (
     Span,
@@ -22,6 +23,7 @@ __all__ = [
     "Histogram",
     "HistogramSnapshot",
     "MetricRegistry",
+    "MetricSample",
     "Span",
     "SpanContext",
     "SpanRecord",

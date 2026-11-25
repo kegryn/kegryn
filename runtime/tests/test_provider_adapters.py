@@ -6,12 +6,12 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
-from runtime.adapters.common import ProviderError
-from runtime.adapters.events import ToolCallEvent
 from runtime.adapters.assemblyai.client import AssemblyAIConfig
 from runtime.adapters.assemblyai.stt import AssemblyAISpeechRecognizer
+from runtime.adapters.common import ProviderError
 from runtime.adapters.deepgram.client import DeepgramConfig
 from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.adapters.events import ToolCallEvent
 from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
@@ -439,7 +439,7 @@ def test_websocket_stt_propagates_audio_source_failures(
             def __init__(self) -> None:
                 self.closed = asyncio.Event()
 
-            async def __aenter__(self) -> "FakeWebSocket":
+            async def __aenter__(self) -> FakeWebSocket:
                 return self
 
             async def __aexit__(self, *_: object) -> None:

@@ -83,9 +83,7 @@ class DeepgramSpeechRecognizer:
                         sender.cancel()
                     result = await asyncio.gather(sender, return_exceptions=True)
                     if isinstance(result[0], Exception):
-                        raise ProviderError(
-                            "Deepgram audio source or sender failed"
-                        ) from result[0]
+                        raise ProviderError("Deepgram audio source or sender failed") from result[0]
         except (WebSocketException, OSError, json.JSONDecodeError) as error:
             raise ProviderError("Deepgram streaming transcription failed") from error
 

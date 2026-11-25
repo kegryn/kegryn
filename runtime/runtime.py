@@ -284,6 +284,7 @@ class Runtime:
                 async with self._lock:
                     session = self._sessions.get(chunk.session_id)
                     if not self.started or session is None:
+                        self._audio_discarded.increment()
                         continue
 
                 audio_started = monotonic()
@@ -372,6 +373,7 @@ class Runtime:
                 raise
             except Exception:
                 self._audio_failed.increment()
+                self._audio_discarded.increment()
             finally:
                 audio_input.task_done()
                 self._audio_queue_depth.set(audio_input.queue_depth)

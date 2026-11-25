@@ -1,12 +1,14 @@
 """Text-frame processor contract."""
+
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from ..frames.base import Frame
 from ..frames.text import TextFrame
+
 if TYPE_CHECKING:
     from ..pipeline.context import PipelineContext
 from .base import Processor

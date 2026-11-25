@@ -75,8 +75,7 @@ def test_pipeline_records_stage_duration_outcome_and_trace() -> None:
 
         samples = metrics.snapshot()
         operation = next(
-            sample for sample in samples
-            if sample.name == "runtime_processor_operations_total"
+            sample for sample in samples if sample.name == "runtime_processor_operations_total"
         )
         assert operation.value == 1
         assert operation.labels == (
@@ -84,8 +83,7 @@ def test_pipeline_records_stage_duration_outcome_and_trace() -> None:
             ("processor", "PassProcessor"),
         )
         duration = next(
-            sample for sample in samples
-            if sample.name == "runtime_processor_duration_seconds"
+            sample for sample in samples if sample.name == "runtime_processor_duration_seconds"
         )
         assert isinstance(duration.value, HistogramSnapshot)
         assert duration.value.count == 1
@@ -122,7 +120,8 @@ def test_pipeline_records_failed_stage_and_error_span() -> None:
             raise AssertionError("failing processor did not raise")
 
         operation = next(
-            sample for sample in metrics.snapshot()
+            sample
+            for sample in metrics.snapshot()
             if sample.name == "runtime_processor_operations_total"
         )
         assert operation.value == 1

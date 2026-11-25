@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.frames.base import Frame
@@ -25,9 +24,7 @@ class BlockingProcessor(Processor):
         self.closed_sessions: list[str] = []
         self.closed = False
 
-    async def process(
-        self, frame: Frame, context: PipelineContext
-    ) -> tuple[Frame, ...]:
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         self.started.set()
         try:
             await asyncio.Event().wait()
@@ -128,9 +125,7 @@ def test_runtime_shutdown_rejects_new_sessions_and_processes() -> None:
 def test_runtime_close_cleans_every_session_when_one_cleanup_fails() -> None:
     async def scenario() -> None:
         class FailingCleanup(Processor):
-            async def process(
-                self, frame: Frame, context: PipelineContext
-            ) -> tuple[Frame, ...]:
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
                 return (frame,)
 
             async def on_session_end(self, session_id: str) -> None:
@@ -175,9 +170,7 @@ def test_runtime_session_close_racing_runtime_shutdown_keeps_gauge_zero() -> Non
         release_cleanup = asyncio.Event()
 
         class SlowCleanup(Processor):
-            async def process(
-                self, frame: Frame, context: PipelineContext
-            ) -> tuple[Frame, ...]:
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
                 return (frame,)
 
             async def on_session_end(self, session_id: str) -> None:

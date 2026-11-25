@@ -8,9 +8,9 @@ from typing import cast
 
 import httpx
 
+from ...processors.contracts import ModelMessage, ToolCallEvent, ToolDefinition
 from ..common import ProviderError, iter_sse, raise_for_provider_error
 from ..events import TextDelta
-from ...processors.contracts import ModelMessage, ToolCallEvent, ToolDefinition
 from .client import GeminiConfig
 
 
@@ -49,9 +49,7 @@ class GeminiLanguageModel:
 
         payload: dict[str, object] = {"contents": self._contents(prompt, messages)}
         if self._system_instruction:
-            payload["systemInstruction"] = {
-                "parts": [{"text": self._system_instruction}]
-            }
+            payload["systemInstruction"] = {"parts": [{"text": self._system_instruction}]}
         if tools:
             payload["tools"] = [
                 {

@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import cast
 
 import httpx
-
 from runtime.bridge.protocol import (
     AuthorizationPayload,
     InvocationPayload,
@@ -64,9 +63,7 @@ class ControlPlaneClient:
             )
             response.raise_for_status()
             body = cast(AuthorizationPayload, response.json())
-            expires_at = datetime.fromisoformat(
-                body["expires_at"].replace("Z", "+00:00")
-            )
+            expires_at = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
             if expires_at.tzinfo is None or not body["token"]:
                 raise ValueError("invalid authorization response")
             return ToolAuthorization(token=body["token"], expires_at=expires_at)
@@ -79,7 +76,7 @@ class ControlPlaneClient:
         self._closed = True
         await self._client.aclose()
 
-    async def __aenter__(self) -> "ControlPlaneClient":
+    async def __aenter__(self) -> ControlPlaneClient:
         if self._closed:
             raise BridgeError("control-plane client is closed")
         return self

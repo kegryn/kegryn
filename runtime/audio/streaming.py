@@ -36,8 +36,13 @@ class _StreamState:
 class StreamingAudioProcessor:
     """Decode, downmix, resample, and run VAD with isolated state per session."""
 
-    def __init__(self, vad: SileroVAD, *, source_format: AudioFormat | None = None,
-                 target_sample_rate: int = 16000) -> None:
+    def __init__(
+        self,
+        vad: SileroVAD,
+        *,
+        source_format: AudioFormat | None = None,
+        target_sample_rate: int = 16000,
+    ) -> None:
         if target_sample_rate not in (8000, 16000):
             raise ValueError("target_sample_rate must be 8000 or 16000")
         self.vad = vad
@@ -66,7 +71,11 @@ class StreamingAudioProcessor:
         state = await self._get_stream(session_id)
         async with state.lock:
             decoded = decode_pcm(data, state.source_format)
-            mono = decoded.mean(axis=1, keepdims=True) if state.source_format.channels == 2 else decoded
+            mono = (
+                decoded.mean(axis=1, keepdims=True)
+                if state.source_format.channels == 2
+                else decoded
+            )
             resampled = await asyncio.to_thread(state.resampler.process, mono)
             detections = await self.vad.process(
                 session_id, resampled[:, 0], self.target_sample_rate

@@ -92,9 +92,7 @@ class WorkerPool:
             *(worker.stop() for worker in self._workers),
             return_exceptions=True,
         )
-        failures = [
-            result for result in results if isinstance(result, BaseException)
-        ]
+        failures = [result for result in results if isinstance(result, BaseException)]
         if failures:
             raise BaseExceptionGroup(
                 "one or more workers failed to stop",

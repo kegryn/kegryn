@@ -2,7 +2,6 @@
 
 import numpy as np
 import pytest
-
 from runtime.audio.codecs import decode_pcm, encode_pcm
 from runtime.audio.formats import AudioFormat, SampleFormat
 

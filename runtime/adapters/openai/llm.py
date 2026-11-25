@@ -8,14 +8,13 @@ from typing import cast
 
 import httpx
 
-from ..common import ProviderError, iter_sse, raise_for_provider_error
-from ..events import TextDelta
 from ...processors.contracts import (
     ModelMessage,
-    ModelToolCall,
     ToolCallEvent,
     ToolDefinition,
 )
+from ..common import ProviderError, iter_sse, raise_for_provider_error
+from ..events import TextDelta
 from .client import create_client
 
 
@@ -142,18 +141,14 @@ class OpenAILanguageModel:
                 )
             elif message.role == "assistant" and message.tool_calls:
                 if message.content:
-                    input_items.append(
-                        {"role": "assistant", "content": message.content}
-                    )
+                    input_items.append({"role": "assistant", "content": message.content})
                 for call in message.tool_calls:
                     input_items.append(
                         {
                             "type": "function_call",
                             "call_id": call.call_id,
                             "name": call.name,
-                            "arguments": json.dumps(
-                                dict(call.arguments), separators=(",", ":")
-                            ),
+                            "arguments": json.dumps(dict(call.arguments), separators=(",", ":")),
                         }
                     )
             else:

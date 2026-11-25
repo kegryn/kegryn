@@ -86,10 +86,7 @@ class RealtimeSession:
             async def execute() -> None:
                 output.append(await self._pipeline.process(frame, self.context))
 
-            interrupt = (
-                isinstance(frame, ControlFrame)
-                and frame.action == "user_turn_started"
-            )
+            interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
             await self._workers.submit(
                 self.session_id,
                 execute,

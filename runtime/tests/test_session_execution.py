@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from runtime.frames.base import Frame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
@@ -20,9 +19,7 @@ class RecordingProcessor(Processor):
     def __init__(self) -> None:
         self.sequences: list[int] = []
 
-    async def process(
-        self, frame: Frame, context: PipelineContext
-    ) -> tuple[Frame, ...]:
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         self.sequences.append(frame.sequence)
         return (frame,)
 
@@ -129,9 +126,7 @@ def test_interrupt_preempts_active_session_operation() -> None:
 
         active = asyncio.create_task(worker.submit("call-a", long_operation))
         await started.wait()
-        preempt = asyncio.create_task(
-            worker.submit("call-a", interrupt_operation, interrupt=True)
-        )
+        preempt = asyncio.create_task(worker.submit("call-a", interrupt_operation, interrupt=True))
         await asyncio.wait_for(interrupted.wait(), timeout=1.0)
         assert cancelled.is_set()
         result = await asyncio.gather(active, return_exceptions=True)
@@ -164,9 +159,7 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
                 self.started = asyncio.Event()
                 self.cancelled = asyncio.Event()
 
-            async def generate(
-                self, prompt: str, *, session_id: str, agent_id: str
-            ) -> str:
+            async def generate(self, prompt: str, *, session_id: str, agent_id: str) -> str:
                 self.started.set()
                 try:
                     await asyncio.Event().wait()
@@ -175,9 +168,7 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
                     raise
 
         class PassThrough(Processor):
-            async def process(
-                self, frame: Frame, context: PipelineContext
-            ) -> tuple[Frame, ...]:
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
                 return (frame,)
 
         workers = WorkerPool((Worker("worker-0"),))

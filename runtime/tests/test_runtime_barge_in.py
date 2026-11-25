@@ -117,9 +117,7 @@ class FrameRecorder(Processor):
     def __init__(self) -> None:
         self.frames: list[Frame] = []
 
-    async def process(
-        self, frame: Frame, context: PipelineContext
-    ) -> tuple[Frame, ...]:
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         self.frames.append(frame)
         return (frame,)
 

@@ -43,9 +43,7 @@ def create_http_client(config: ProviderConfig) -> httpx.AsyncClient:
 def raise_for_provider_error(response: httpx.Response) -> None:
     """Raise an error without exposing provider response bodies or credentials."""
     if not response.is_success:
-        raise ProviderError(
-            f"provider request failed with HTTP {response.status_code}"
-        )
+        raise ProviderError(f"provider request failed with HTTP {response.status_code}")
 
 
 async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:

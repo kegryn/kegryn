@@ -42,10 +42,17 @@ class DeepgramSpeechRecognizer:
             ) as websocket:
 
                 async def send_audio() -> None:
-                    async for chunk in audio:
-                        if chunk:
-                            await websocket.send(chunk)
-                    await websocket.send(json.dumps({"type": "CloseStream"}))
+                    try:
+                        async for chunk in audio:
+                            if chunk:
+                                await websocket.send(chunk)
+                        await websocket.send(json.dumps({"type": "CloseStream"}))
+                    except BaseException:
+                        try:
+                            await websocket.close()
+                        except Exception:
+                            pass
+                        raise
 
                 sender = asyncio.create_task(send_audio())
                 try:
@@ -74,7 +81,9 @@ class DeepgramSpeechRecognizer:
                 finally:
                     if not sender.done():
                         sender.cancel()
-                    await asyncio.gather(sender, return_exceptions=True)
+                    result = await asyncio.gather(sender, return_exceptions=True)
+                    if isinstance(result[0], Exception):
+                        raise ProviderError("Deepgram audio source or sender failed") from result[0]
         except (WebSocketException, OSError, json.JSONDecodeError) as error:
             raise ProviderError("Deepgram streaming transcription failed") from error
 

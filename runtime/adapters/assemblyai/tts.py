@@ -138,9 +138,7 @@ class AssemblyAISpeechSynthesizer:
                         self._connections.pop(session_id, None)
                         break
             except asyncio.CancelledError:
-                await asyncio.shield(
-                    self._cancel_and_drain(session_id, connection)
-                )
+                await asyncio.shield(self._cancel_and_drain(session_id, connection))
                 raise
             except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
                 await self.close_session(session_id)
@@ -215,6 +213,4 @@ class AssemblyAISpeechSynthesizer:
     async def close(self) -> None:
         """Terminate all provider sessions owned by this adapter."""
         session_ids = tuple(self._connections)
-        await asyncio.gather(
-            *(self.close_session(session_id) for session_id in session_ids)
-        )
+        await asyncio.gather(*(self.close_session(session_id) for session_id in session_ids))

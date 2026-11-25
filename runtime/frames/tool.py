@@ -1,7 +1,7 @@
 """Tool invocation and result frames exchanged within a session."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 from .base import Frame
 

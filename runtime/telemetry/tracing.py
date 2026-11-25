@@ -6,9 +6,9 @@ import contextvars
 import re
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Callable
 
 _TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
 _current_context: contextvars.ContextVar[TraceContext | None] = contextvars.ContextVar(

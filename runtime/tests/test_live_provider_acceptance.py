@@ -7,7 +7,6 @@ from array import array
 from pathlib import Path
 
 import pytest
-
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
@@ -59,12 +58,8 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
 
         api_key = os.environ["OPENAI_API_KEY"]
         recognizer = OpenAISpeechRecognizer(api_key)
-        model = OpenAILanguageModel(
-            api_key, model=os.environ["KEGRYN_OPENAI_LLM_MODEL"]
-        )
-        synthesizer = OpenAISpeechSynthesizer(
-            api_key, model=os.environ["KEGRYN_OPENAI_TTS_MODEL"]
-        )
+        model = OpenAILanguageModel(api_key, model=os.environ["KEGRYN_OPENAI_LLM_MODEL"])
+        synthesizer = OpenAISpeechSynthesizer(api_key, model=os.environ["KEGRYN_OPENAI_TTS_MODEL"])
         delivered: list[AudioFrame] = []
 
         async def output(frame: AudioFrame) -> None:
@@ -85,18 +80,14 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         audio_input = AudioInput(audio_processor)
         runtime = Runtime(WorkerPool((Worker("live-acceptance-worker"),)))
         runtime.attach_audio_input(audio_input)
-        agent = Agent(
-            AgentConfig(agent_id="live-agent", name="Live acceptance agent")
-        )
+        agent = Agent(AgentConfig(agent_id="live-agent", name="Live acceptance agent"))
         await runtime.register_agent(agent, pipeline)
         await runtime.start()
         session = await runtime.create_session("live-acceptance", agent.agent_id)
         try:
             chunk_size = 3200
             for offset in range(0, len(audio), chunk_size):
-                await audio_input.submit(
-                    session.session_id, audio[offset : offset + chunk_size]
-                )
+                await audio_input.submit(session.session_id, audio[offset : offset + chunk_size])
             await asyncio.wait_for(audio_input.join(), timeout=180.0)
             assert delivered, "live TTS returned no audio frames"
             assert all(frame.data for frame in delivered)

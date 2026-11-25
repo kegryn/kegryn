@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
+from contextlib import nullcontext
 from time import monotonic
-from typing import cast
 
 from ..frames.base import Frame
 from ..processors.base import Processor
@@ -27,6 +28,17 @@ class Pipeline:
         self._metrics = metrics
         self._tracer = tracer
         self._closed = False
+
+    def configure_telemetry(
+        self,
+        metrics: MetricRegistry,
+        tracer: Tracer,
+    ) -> None:
+        """Attach the runtime's shared telemetry instruments before startup."""
+        if self._closed:
+            raise RuntimeError("pipeline is closed")
+        self._metrics = metrics
+        self._tracer = tracer
 
     async def process(
         self,
@@ -92,7 +104,7 @@ class Pipeline:
 
     def _span(self, processor_name: str, frame: Frame):
         if self._tracer is None:
-            return _NoopSpan()
+            return nullcontext()
         return self._tracer.start_span(
             "runtime.processor",
             {
@@ -141,12 +153,3 @@ class Pipeline:
         if failures:
             raise BaseExceptionGroup("pipeline processor cleanup failed", failures)
 
-
-class _NoopSpan:
-    """Context manager used when tracing is disabled."""
-
-    def __enter__(self) -> _NoopSpan:
-        return self
-
-    def __exit__(self, *_: object) -> bool:
-        return False

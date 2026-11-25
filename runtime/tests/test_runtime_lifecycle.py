@@ -167,3 +167,37 @@ def test_worker_pool_concurrent_stop_waits_for_all_workers() -> None:
         await workers.stop()
 
     asyncio.run(scenario())
+
+
+def test_runtime_session_close_racing_runtime_shutdown_keeps_gauge_zero() -> None:
+    async def scenario() -> None:
+        cleanup_started = asyncio.Event()
+        release_cleanup = asyncio.Event()
+
+        class SlowCleanup(Processor):
+            async def process(
+                self, frame: Frame, context: PipelineContext
+            ) -> tuple[Frame, ...]:
+                return (frame,)
+
+            async def on_session_end(self, session_id: str) -> None:
+                cleanup_started.set()
+                await release_cleanup.wait()
+
+        workers = WorkerPool((Worker("worker-0"),))
+        runtime = Runtime(workers)
+        agent = Agent(AgentConfig(agent_id="agent-4", name="Assistant"))
+        await runtime.register_agent(agent, Pipeline((SlowCleanup(),)))
+        await runtime.start()
+        await runtime.create_session("call-4", agent.agent_id)
+
+        closing_session = asyncio.create_task(runtime.close_session("call-4"))
+        await cleanup_started.wait()
+        closing_runtime = asyncio.create_task(runtime.close())
+        await asyncio.sleep(0)
+        release_cleanup.set()
+        await asyncio.gather(closing_session, closing_runtime)
+
+        assert runtime.metrics.gauge("runtime_sessions_active").value == 0
+
+    asyncio.run(scenario())

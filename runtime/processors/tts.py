@@ -81,23 +81,23 @@ class TTSProcessor(Processor):
         try:
             for text in chunks:
                 if hasattr(self._synthesizer, "stream_synthesize"):
-                synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
-                stream = synthesizer.stream_synthesize(
-                    text,
-                    session_id=frame.session_id,
-                    sequence=next_sequence,
-                )
-                async with aclosing(stream) as audio_stream:
-                    async for audio in audio_stream:
-                        emitted = AudioFrame(
-                            session_id=audio.session_id,
-                            sequence=next_sequence,
-                            data=audio.data,
-                            sample_rate=audio.sample_rate,
-                            channels=audio.channels,
-                        )
-                        await emitter(emitted, next_stage)
-                        next_sequence += 1
+                    synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
+                    stream = synthesizer.stream_synthesize(
+                        text,
+                        session_id=frame.session_id,
+                        sequence=next_sequence,
+                    )
+                    async with aclosing(stream) as audio_stream:
+                        async for audio in audio_stream:
+                            emitted = AudioFrame(
+                                session_id=audio.session_id,
+                                sequence=next_sequence,
+                                data=audio.data,
+                                sample_rate=audio.sample_rate,
+                                channels=audio.channels,
+                            )
+                            await emitter(emitted, next_stage)
+                            next_sequence += 1
                 else:
                     audio = await self._synthesizer.synthesize(
                         text,

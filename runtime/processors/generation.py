@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Sequence
 import json
 from time import monotonic
-from collections.abc import AsyncIterator, Sequence
 from typing import cast
 
 from ..frames.base import Frame
@@ -235,7 +235,8 @@ class LLMGenerationProcessor(Processor):
                 ).observe(first_output_at - generation_started)
 
         if not calls:
-            await emitter(                TextFrame(
+            await emitter(
+                TextFrame(
                     session_id=frame.session_id,
                     sequence=frame.sequence,
                     text="",

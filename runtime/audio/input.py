@@ -30,6 +30,10 @@ class AudioInput:
             raise ValueError("audio chunk exceeds 1 MiB limit")
         await self._queue.put(AudioInputChunk(session_id, data))
 
+    async def receive_raw(self) -> AudioInputChunk:
+        """Receive one unprocessed chunk for dispatch through the runtime pipeline."""
+        return await self._queue.get()
+
     async def receive(self) -> tuple[AudioInputChunk, AudioChunkResult]:
         chunk = await self._queue.get()
         try:

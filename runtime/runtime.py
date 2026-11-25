@@ -65,6 +65,11 @@ class Runtime:
             "runtime_frame_processing_seconds"
         )
         self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
+        self._audio_chunks = self.metrics.counter("runtime_audio_ingress_chunks_total")
+        self._audio_processing = self.metrics.histogram("runtime_audio_processing_seconds")
+        self._vad_windows = self.metrics.counter("runtime_vad_windows_total")
+        self._vad_speech = self.metrics.counter("runtime_vad_speech_windows_total")
+        self._turn_interruptions = self.metrics.counter("runtime_turn_interruptions_total")
         self._session_created = self.metrics.counter("runtime_sessions_created_total")
         self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
 
@@ -269,10 +274,15 @@ class Runtime:
                     if not self.started or session is None:
                         continue
 
+                audio_started = monotonic()
                 result = await audio_input.processor.process(
                     chunk.session_id,
                     chunk.data,
                 )
+                self._audio_chunks.increment()
+                self._audio_processing.observe(monotonic() - audio_started)
+                self._vad_windows.increment(len(result.vad))
+                self._vad_speech.increment(sum(1 for item in result.vad if item.is_speech))
                 turn_manager = self._audio_turns.setdefault(
                     chunk.session_id,
                     TurnManager(),
@@ -291,6 +301,7 @@ class Runtime:
                     )
                     turn_manager.update_speech(True, timestamp)
                     self._audio_timestamps[chunk.session_id] = timestamp
+                    self._turn_interruptions.increment()
                     await self.interrupt_session(chunk.session_id)
 
                 for detection in result.vad:
@@ -306,6 +317,7 @@ class Runtime:
                     )
                     for event in events:
                         if event.type is TurnEventType.STARTED and not chunk.speech_started:
+                            self._turn_interruptions.increment()
                             await self.interrupt_session(chunk.session_id)
                         elif event.type is TurnEventType.ENDED:
                             async with self._lock:

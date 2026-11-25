@@ -53,7 +53,6 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
-        self._audio_sequences: dict[str, int] = {}
         self._audio_errors: list[Exception] = []
         self._processed = self.metrics.counter("runtime_frames_processed_total")
         self._failed = self.metrics.counter("runtime_frames_failed_total")
@@ -137,7 +136,6 @@ class Runtime:
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)
-            self._audio_sequences[session_id] = 0
             return session
 
     async def set_audio_output(
@@ -216,7 +214,6 @@ class Runtime:
             return
 
         await owner.sessions.close(session_id)
-        self._audio_sequences.pop(session_id, None)
 
     async def _dispatch_audio(self) -> None:
         """Convert queued raw chunks into session-affine runtime audio frames."""
@@ -231,13 +228,13 @@ class Runtime:
                     session = self._sessions.get(chunk.session_id)
                     if not self.started or session is None:
                         continue
-                    sequence = self._audio_sequences.get(chunk.session_id, 0)
-                    self._audio_sequences[chunk.session_id] = sequence + (
-                        2 if chunk.speech_started else 1
-                    )
                 if chunk.speech_started:
                     await self.interrupt_session(chunk.session_id)
-                    sequence += 1
+                async with self._lock:
+                    session = self._sessions.get(chunk.session_id)
+                    if not self.started or session is None:
+                        continue
+                    sequence = session.last_sequence + 1
                 frame = AudioFrame(
                     session_id=chunk.session_id,
                     sequence=sequence,
@@ -290,7 +287,6 @@ class Runtime:
             self._sessions.clear()
             self._session_owners.clear()
             self._active_sessions.set(0)
-            self._audio_sequences.clear()
 
         for item in agents:
             try:

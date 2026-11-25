@@ -125,6 +125,7 @@ class GeminiLanguageModel:
                                 "functionResponse": {
                                     "name": message.name or "",
                                     "response": json.loads(message.content or "{}"),
+                                    "id": message.tool_call_id or "",
                                 }
                             }
                         ],

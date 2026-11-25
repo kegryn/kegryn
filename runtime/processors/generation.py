@@ -96,7 +96,10 @@ class LLMGenerationProcessor(Processor):
                 definition = definitions.get(call.name)
                 if definition is None:
                     raise RuntimeError(f"language model requested unconfigured tool {call.name!r}")
-                task_id = call.call_id or f"{context.session_id}-{frame.sequence}-{index}"
+                task_id = (
+                    f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
+                )
+                provider_call_id = call.call_id or task_id
                 tool_frame = ToolCallFrame(
                     session_id=frame.session_id,
                     sequence=frame.sequence,
@@ -104,7 +107,7 @@ class LLMGenerationProcessor(Processor):
                     tool_name=definition.name,
                     operation=definition.operation,
                     arguments=call.arguments,
-                    provider_call_id=task_id,
+                    provider_call_id=provider_call_id,
                 )
                 downstream = await emitter(tool_frame, next_stage)
                 result = next(
@@ -120,7 +123,7 @@ class LLMGenerationProcessor(Processor):
                     raise RuntimeError(f"tool {definition.name!r} did not return a result frame")
                 assistant_calls.append(
                     ModelToolCall(
-                        call_id=task_id,
+                        call_id=provider_call_id,
                         name=definition.name,
                         arguments=call.arguments,
                     )

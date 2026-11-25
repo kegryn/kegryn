@@ -208,3 +208,61 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
         await workers.stop()
 
     asyncio.run(scenario())
+
+
+def test_pool_assigns_each_session_to_a_stable_worker() -> None:
+    pool = WorkerPool((Worker("worker-0"), Worker("worker-1"), Worker("worker-2")))
+    for session_id in ("call-a", "call-b", "call-c"):
+        assert pool.worker_for_session(session_id) is pool.worker_for_session(session_id)
+
+
+def test_session_processes_frames_in_sequence_and_closes() -> None:
+    async def scenario() -> None:
+        processor = RecordingProcessor()
+        worker_instances = (Worker("worker-0"), Worker("worker-1"))
+        workers = WorkerPool(worker_instances)
+        await workers.start()
+        factory = SessionFactory(Pipeline((processor,)), workers)
+        session = await factory.create("call-4", "agent-1")
+
+        for sequence in range(3):
+            frame = TextFrame(
+                session_id="call-4",
+                sequence=sequence,
+                text=str(sequence),
+            )
+            assert await session.process(frame) == (frame,)
+
+        assert processor.sequences == [0, 1, 2]
+        assert session.last_sequence == 2
+        await factory.close("call-4")
+        assert session.state.value == "closed"
+        assert len(factory.sessions) == 0
+        await workers.stop()
+        assert all(worker.state.value == "stopped" for worker in worker_instances)
+
+    asyncio.run(scenario())
+
+
+def test_closing_session_cancels_active_and_queued_work() -> None:
+    async def scenario() -> None:
+        worker = Worker("worker-0", queue_size=4)
+        await worker.start()
+        started = asyncio.Event()
+
+        async def blocked_operation() -> None:
+            started.set()
+            await asyncio.Event().wait()
+
+        active = asyncio.create_task(worker.submit("call-5", blocked_operation))
+        await started.wait()
+        queued = asyncio.create_task(worker.submit("call-5", blocked_operation))
+        await asyncio.sleep(0)
+        await worker.cancel_session("call-5")
+
+        results = await asyncio.gather(active, queued, return_exceptions=True)
+        assert all(isinstance(result, asyncio.CancelledError) for result in results)
+        await worker.stop()
+        assert worker.state.value == "stopped"
+
+    asyncio.run(scenario())

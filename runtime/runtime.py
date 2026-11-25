@@ -54,17 +54,13 @@ class Runtime:
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
         self._audio_errors: list[Exception] = []
-        self._processed = self.metrics.counter("runtime_frames_processed_total")
-        self._failed = self.metrics.counter("runtime_frames_failed_total")
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
         )
-        self._cancelled = self.metrics.counter("runtime_frames_cancelled_total")
         self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
         self._session_created = self.metrics.counter("runtime_sessions_created_total")
         self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
-        self._frame_types: dict[str, object] = {}
 
     @property
     def started(self) -> bool:
@@ -202,13 +198,22 @@ class Runtime:
                 "runtime.session.process", {"frame_type": type(frame).__name__}
             ):
                 result = await session.process(frame)
-            self._processed.increment()
+            self.metrics.counter(
+                "runtime_frames_processed_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
             return result
         except asyncio.CancelledError:
-            self._cancelled.increment()
+            self.metrics.counter(
+                "runtime_frames_cancelled_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
             raise
         except Exception:
-            self._failed.increment()
+            self.metrics.counter(
+                "runtime_frames_failed_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
             raise
         finally:
             self._process_duration.observe(monotonic() - started_at)

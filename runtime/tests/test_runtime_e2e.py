@@ -18,6 +18,7 @@ from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent,
 from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.tools import ToolInvocationProcessor
 from runtime.runtime import Runtime
+from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
 
@@ -96,10 +97,10 @@ def test_tool_invocation_requires_authorization_and_returns_result() -> None:
             operation="create_event",
             arguments={"title": "Planning"},
         )
-        result = await pipeline.process(
-            frame,
-            PipelineContext(session_id="call-2", agent_id="agent-2"),
-        )
+        metrics = MetricRegistry()
+        context = PipelineContext(session_id="call-2", agent_id="agent-2")
+        context.metrics = metrics
+        result = await pipeline.process(frame, context)
         assert len(authorizer.requests) == 1
         assert authorizer.requests[0] == {
             "call_id": "call-2",
@@ -111,6 +112,14 @@ def test_tool_invocation_requires_authorization_and_returns_result() -> None:
         assert len(gateway.calls) == 1
         assert isinstance(result[0], ToolResultFrame)
         assert result[0].result == {"status": "ok", "value": "done"}
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        authorization = samples["runtime_tool_authorization_seconds"].value
+        execution = samples["runtime_tool_execution_seconds"].value
+        assert isinstance(authorization, HistogramSnapshot)
+        assert isinstance(execution, HistogramSnapshot)
+        assert authorization.count == 1
+        assert execution.count == 1
+        assert samples["runtime_tool_executions_total"].value == 1
         await pipeline.close()
 
     asyncio.run(scenario())

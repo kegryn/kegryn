@@ -215,7 +215,7 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
                 },
             ),
         )
-        result = await pipeline.process(
+        await pipeline.process(
             TextFrame(
                 session_id="call-9",
                 sequence=4,

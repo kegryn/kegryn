@@ -55,6 +55,9 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
+        self._inflight_processes: set[asyncio.Task[object]] = set()
+        self._process_idle = asyncio.Event()
+        self._process_idle.set()
         self._audio_turns: dict[str, TurnManager] = {}
         self._audio_timestamps: dict[str, float] = {}
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
@@ -194,6 +197,11 @@ class Runtime:
             session = self._sessions.get(session_id)
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
+            task = asyncio.current_task()
+            if task is None:
+                raise RuntimeError("runtime processing requires an asyncio task")
+            self._inflight_processes.add(task)
+            self._process_idle.clear()
 
         started_at = monotonic()
         try:
@@ -220,6 +228,12 @@ class Runtime:
             raise
         finally:
             self._process_duration.observe(monotonic() - started_at)
+            async with self._lock:
+                task = asyncio.current_task()
+                if task is not None:
+                    self._inflight_processes.discard(task)
+                if not self._inflight_processes:
+                    self._process_idle.set()
 
     async def close_session(self, session_id: str) -> None:
         """Remove session admission before cancelling and releasing its resources."""
@@ -348,19 +362,35 @@ class Runtime:
         for task in tuple(self._audio_tasks):
             task.cancel()
         if self._audio_tasks:
-            await asyncio.gather(*self._audio_tasks, return_exceptions=True)
+            results = await asyncio.gather(*self._audio_tasks, return_exceptions=True)
+            failures.extend(
+                result for result in results
+                if isinstance(result, BaseException)
+                and not isinstance(result, asyncio.CancelledError)
+            )
         self._audio_tasks.clear()
+
         if self._audio_input is not None:
-            await self._audio_input.close()
-            await self._audio_input.processor.close()
-        self._audio_turns.clear()
-        self._audio_timestamps.clear()
+            try:
+                await self._audio_input.close()
+            except BaseException as error:
+                failures.append(error)
 
         for item in agents:
             try:
                 await item.sessions.close_all()
             except BaseException as error:
                 failures.append(error)
+
+        await self._process_idle.wait()
+
+        if self._audio_input is not None:
+            try:
+                await self._audio_input.processor.close()
+            except BaseException as error:
+                failures.append(error)
+        self._audio_turns.clear()
+        self._audio_timestamps.clear()
 
         async with self._lock:
             self._sessions.clear()

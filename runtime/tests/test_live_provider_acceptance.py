@@ -1,4 +1,4 @@
-"""Opt-in acceptance path against live OpenAI STT, LLM, and TTS APIs."""
+"""Opt-in live audio acceptance across VAD, STT, LLM, TTS, and runtime ingress."""
 
 import asyncio
 import os
@@ -10,14 +10,21 @@ import pytest
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
+from runtime.agents.agent import Agent
+from runtime.agents.config import AgentConfig
+from runtime.audio.formats import AudioFormat, SampleFormat
+from runtime.audio.input import AudioInput
+from runtime.audio.streaming import StreamingAudioProcessor
+from runtime.audio.vad import SileroVAD
 from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
-from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.output import AudioOutputProcessor
 from runtime.processors.stt import STTProcessor
 from runtime.processors.tts import TTSProcessor
+from runtime.runtime import Runtime
+from runtime.worker.pool import WorkerPool
+from runtime.worker.worker import Worker
 
 
 @pytest.mark.skipif(
@@ -26,25 +33,24 @@ from runtime.processors.tts import TTSProcessor
         for name in (
             "OPENAI_API_KEY",
             "KEGRYN_ACCEPTANCE_WAV",
+            "KEGRYN_SILERO_MODEL",
             "KEGRYN_OPENAI_LLM_MODEL",
             "KEGRYN_OPENAI_TTS_MODEL",
         )
     ),
-    reason="live provider acceptance requires API key, WAV fixture, and model names",
+    reason="live acceptance requires provider credentials, a speech WAV, and Silero model",
 )
-def test_live_audio_stt_llm_tts_pipeline() -> None:
+def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
     async def scenario() -> None:
         wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
         with wave.open(str(wav_path), "rb") as recording:
             if recording.getsampwidth() != 2:
                 raise AssertionError("acceptance WAV must contain PCM16 audio")
-            sample_rate = recording.getframerate()
-            channels = recording.getnchannels()
+            if recording.getframerate() != 16000 or recording.getnchannels() != 1:
+                raise AssertionError("acceptance WAV must be 16 kHz mono PCM16")
             audio = recording.readframes(recording.getnframes())
-        if sample_rate not in (8000, 16000, 24000, 48000):
-            raise AssertionError("acceptance WAV has an unsupported sample rate")
-        if channels not in (1, 2) or not audio:
-            raise AssertionError("acceptance WAV must contain mono or stereo PCM16 audio")
+        if not audio or len(audio) % 2:
+            raise AssertionError("acceptance WAV must contain complete PCM16 samples")
 
         api_key = os.environ["OPENAI_API_KEY"]
         recognizer = OpenAISpeechRecognizer(api_key)
@@ -67,30 +73,32 @@ def test_live_audio_stt_llm_tts_pipeline() -> None:
                 AudioOutputProcessor(output),
             )
         )
-        context = PipelineContext(session_id="live-acceptance", agent_id="live-agent")
+        audio_processor = StreamingAudioProcessor(
+            SileroVAD(os.environ["KEGRYN_SILERO_MODEL"]),
+            source_format=AudioFormat(16000, 1, SampleFormat.PCM_S16LE),
+        )
+        audio_input = AudioInput(audio_processor)
+        runtime = Runtime(WorkerPool((Worker("live-acceptance-worker"),)))
+        runtime.attach_audio_input(audio_input)
+        agent = Agent(
+            AgentConfig(agent_id="live-agent", name="Live acceptance agent")
+        )
+        await runtime.register_agent(agent, pipeline)
+        await runtime.start()
+        session = await runtime.create_session("live-acceptance", agent.agent_id)
         try:
-            await pipeline.process(
-                AudioFrame(
-                    session_id=context.session_id,
-                    sequence=0,
-                    data=audio,
-                    sample_rate=sample_rate,
-                    channels=channels,
-                ),
-                context,
-            )
-            await pipeline.process(
-                ControlFrame(
-                    session_id=context.session_id,
-                    sequence=1,
-                    action="user_turn_ended",
-                ),
-                context,
-            )
+            chunk_size = 3200
+            for offset in range(0, len(audio), chunk_size):
+                await audio_input.submit(
+                    session.session_id, audio[offset : offset + chunk_size]
+                )
+            await asyncio.wait_for(audio_input.join(), timeout=180.0)
             assert delivered, "live TTS returned no audio frames"
             assert all(frame.data for frame in delivered)
             assert all(frame.sample_rate == 24000 for frame in delivered)
+            assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
+            assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0
         finally:
-            await pipeline.close()
+            await runtime.close()
 
     asyncio.run(scenario())

@@ -211,6 +211,8 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
             )
         )
         context = PipelineContext(session_id="call-9", agent_id="agent-9")
+        metrics = MetricRegistry()
+        context.metrics = metrics
         context.metadata["agent_tools"] = (
             ToolDefinition(
                 name="calendar_lookup",
@@ -246,6 +248,13 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
         )
         assert len(model.requests) == 2
         assert model.requests[1][-1].tool_call_id == "provider-call-9"
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        llm_latency = samples["runtime_provider_request_seconds"].value
+        first_output = samples["runtime_provider_time_to_first_output_seconds"].value
+        assert isinstance(llm_latency, HistogramSnapshot)
+        assert isinstance(first_output, HistogramSnapshot)
+        assert llm_latency.count == 2
+        assert first_output.count == 2
         await pipeline.close()
 
     asyncio.run(scenario())

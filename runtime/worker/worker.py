@@ -200,8 +200,9 @@ class Worker:
 
         await self._all_admissions_idle.wait()
         async with self._lock:
-            if self._lifecycle.state is WorkerState.STOPPING:
-                await self._queue.put(None)
+            should_signal = self._lifecycle.state is WorkerState.STOPPING
+        if should_signal:
+            await self._queue.put(None)
 
         if self._task is not None:
             await self._task

@@ -1,9 +1,8 @@
 """Fail-closed tool authorization and gateway execution stage."""
 
 from collections.abc import Mapping
-from typing import cast
 from datetime import datetime, timezone
-from typing import Protocol
+from typing import Protocol, cast
 
 from ..bridge.protocol import ToolAuthorization
 from ..frames.base import Frame

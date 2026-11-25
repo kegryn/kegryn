@@ -60,6 +60,7 @@ class Runtime:
         self._process_idle.set()
         self._audio_turns: dict[str, TurnManager] = {}
         self._audio_timestamps: dict[str, float] = {}
+        self._turn_started_at: dict[str, float] = {}
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
@@ -74,6 +75,7 @@ class Runtime:
         self._vad_windows = self.metrics.counter("runtime_vad_windows_total")
         self._vad_speech = self.metrics.counter("runtime_vad_speech_windows_total")
         self._turn_interruptions = self.metrics.counter("runtime_turn_interruptions_total")
+        self._turn_duration = self.metrics.histogram("runtime_turn_duration_seconds")
         self._session_created = self.metrics.counter("runtime_sessions_created_total")
         self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
 
@@ -261,6 +263,7 @@ class Runtime:
         finally:
             self._audio_turns.pop(session_id, None)
             self._audio_timestamps.pop(session_id, None)
+            self._turn_started_at.pop(session_id, None)
             if self._audio_input is not None:
                 await self._audio_input.processor.remove_session(session_id)
 
@@ -310,6 +313,7 @@ class Runtime:
                     )
                     turn_manager.update_speech(True, timestamp)
                     self._audio_timestamps[chunk.session_id] = timestamp
+                    self._turn_started_at.setdefault(chunk.session_id, timestamp)
                     self._turn_interruptions.increment()
                     await self.interrupt_session(chunk.session_id)
 

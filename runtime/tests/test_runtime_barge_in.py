@@ -128,9 +128,19 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
     async def scenario() -> None:
         from runtime.audio.formats import AudioFormat, SampleFormat
         from runtime.audio.input import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
 
         class AudioSource:
             source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
+
+            async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+                return AudioChunkResult(data, 16000, 1, ())
+
+            async def remove_session(self, session_id: str) -> None:
+                return None
+
+            async def close(self) -> None:
+                return None
 
         audio_input = AudioInput(AudioSource())  # type: ignore[arg-type]
         recorder = FrameRecorder()

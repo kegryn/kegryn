@@ -6,6 +6,8 @@ from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.audio.formats import AudioFormat, SampleFormat
 from runtime.audio.input import AudioInput
+from runtime.audio.streaming import AudioChunkResult
+from runtime.audio.vad import VADResult
 from runtime.frames.audio import AudioFrame
 from runtime.frames.base import Frame
 from runtime.pipeline.context import PipelineContext
@@ -18,7 +20,28 @@ from runtime.worker.worker import Worker
 
 
 class FakeAudioProcessor:
-    source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
+    source_format = AudioFormat(48000, 2, SampleFormat.PCM_S16LE)
+
+    def __init__(self, vad: tuple[VADResult, ...] = ()) -> None:
+        self.vad = vad
+        self.processed: list[tuple[str, bytes]] = []
+        self.removed: list[str] = []
+        self.closed = False
+
+    async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+        self.processed.append((session_id, data))
+        return AudioChunkResult(
+            pcm=b"normalized-pcm",
+            sample_rate=16000,
+            channels=1,
+            vad=self.vad,
+        )
+
+    async def remove_session(self, session_id: str) -> None:
+        self.removed.append(session_id)
+
+    async def close(self) -> None:
+        self.closed = True
 
 
 class AudioTransform(Processor):
@@ -42,7 +65,8 @@ class AudioTransform(Processor):
 
 def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> None:
     async def scenario() -> None:
-        audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
+        processor = FakeAudioProcessor()
+        audio_input = AudioInput(processor)  # type: ignore[arg-type]
         delivered: list[AudioFrame] = []
         delivered_event = asyncio.Event()
 
@@ -66,6 +90,7 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
 
         assert len(delivered) == 1
         assert delivered[0].data == b"generated-audio"
+        assert processor.processed == [("call-audio", b"microphone-pcm")]
         assert delivered[0].sample_rate == 24000
         assert session.last_sequence == 0
         assert runtime.metrics.counter("runtime_frames_processed_total").value == 1

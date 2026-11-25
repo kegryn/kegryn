@@ -1,0 +1,93 @@
+"""Integration tests for runtime audio ingress and per-session output."""
+
+import asyncio
+
+from runtime.agents.agent import Agent
+from runtime.agents.config import AgentConfig
+from runtime.audio.formats import AudioFormat, SampleFormat
+from runtime.audio.input import AudioInput
+from runtime.frames.audio import AudioFrame
+from runtime.frames.base import Frame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.base import Processor
+from runtime.processors.output import AudioOutputProcessor
+from runtime.runtime import Runtime
+from runtime.worker.pool import WorkerPool
+from runtime.worker.worker import Worker
+
+
+class FakeAudioProcessor:
+    source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
+
+
+class AudioTransform(Processor):
+    """Transform ingress audio to make output routing observable."""
+
+    async def process(
+        self, frame: Frame, context: PipelineContext
+    ) -> tuple[Frame, ...]:
+        if not isinstance(frame, AudioFrame):
+            return (frame,)
+        return (
+            AudioFrame(
+                session_id=frame.session_id,
+                sequence=frame.sequence,
+                data=b"generated-audio",
+                sample_rate=24000,
+                channels=1,
+            ),
+        )
+
+
+def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> None:
+    async def scenario() -> None:
+        audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
+        delivered: list[AudioFrame] = []
+        delivered_event = asyncio.Event()
+
+        async def output(frame: AudioFrame) -> None:
+            delivered.append(frame)
+            delivered_event.set()
+
+        workers = WorkerPool((Worker("worker-0"),))
+        runtime = Runtime(workers)
+        runtime.attach_audio_input(audio_input)
+        agent = Agent(AgentConfig(agent_id="agent-audio", name="Audio"))
+        pipeline = Pipeline((AudioTransform(), AudioOutputProcessor(output)))
+        await runtime.register_agent(agent, pipeline)
+        await runtime.start()
+        session = await runtime.create_session("call-audio", agent.agent_id)
+        await runtime.set_audio_output(session.session_id, output)
+
+        await audio_input.submit("call-audio", b"microphone-pcm")
+        await asyncio.wait_for(audio_input.join(), timeout=1.0)
+        await asyncio.wait_for(delivered_event.wait(), timeout=1.0)
+
+        assert len(delivered) == 1
+        assert delivered[0].data == b"generated-audio"
+        assert delivered[0].sample_rate == 24000
+        assert session.last_sequence == 0
+        assert runtime.metrics.counter("runtime_frames_processed_total").value == 1
+
+        await runtime.close()
+        assert not runtime.started
+
+    asyncio.run(scenario())
+
+
+def test_runtime_audio_ingress_drops_chunks_for_closed_sessions() -> None:
+    async def scenario() -> None:
+        audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
+        workers = WorkerPool((Worker("worker-0"),))
+        runtime = Runtime(workers)
+        runtime.attach_audio_input(audio_input)
+        agent = Agent(AgentConfig(agent_id="agent-drop", name="Audio"))
+        await runtime.register_agent(agent, Pipeline(()))
+        await runtime.start()
+        await audio_input.submit("missing-session", b"audio")
+        await asyncio.wait_for(audio_input.join(), timeout=1.0)
+        assert runtime.metrics.counter("runtime_frames_processed_total").value == 0
+        await runtime.close()
+
+    asyncio.run(scenario())

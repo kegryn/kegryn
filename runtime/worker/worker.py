@@ -43,6 +43,7 @@ class Worker:
         self._cancelled_sessions: set[str] = set()
         self._admissions: dict[str, int] = {}
         self._admissions_idle: dict[str, asyncio.Event] = {}
+        self._admission_tasks: dict[str, set[asyncio.Task[None]]] = {}
         self._total_admissions = 0
         self._all_admissions_idle = asyncio.Event()
         self._all_admissions_idle.set()
@@ -87,14 +88,23 @@ class Worker:
             self._admissions_idle.setdefault(session_id, asyncio.Event()).clear()
             self._total_admissions += 1
             self._all_admissions_idle.clear()
+            put_task = asyncio.create_task(self._queue.put(item))
+            self._admission_tasks.setdefault(session_id, set()).add(put_task)
 
         try:
-            await self._queue.put(item)
+            await put_task
         except BaseException:
+            put_task.cancel()
+            await asyncio.gather(put_task, return_exceptions=True)
             completion.cancel()
             raise
         finally:
             async with self._lock:
+                tasks = self._admission_tasks.get(session_id)
+                if tasks is not None:
+                    tasks.discard(put_task)
+                    if not tasks:
+                        self._admission_tasks.pop(session_id, None)
                 count = self._admissions[session_id] - 1
                 if count:
                     self._admissions[session_id] = count
@@ -131,11 +141,16 @@ class Worker:
             operation = self._operations.get(session_id)
             active = self._active.get(session_id)
             admission_idle = self._admissions_idle.get(session_id)
+            admission_tasks = tuple(self._admission_tasks.get(session_id, ()))
+            for task in admission_tasks:
+                task.cancel()
 
-        if admission_idle is not None:
-            await admission_idle.wait()
         if operation is not None:
             operation.cancel()
+        if admission_tasks:
+            await asyncio.gather(*admission_tasks, return_exceptions=True)
+        if admission_idle is not None:
+            await admission_idle.wait()
         if active is not None:
             active.cancel()
             await asyncio.gather(active, return_exceptions=True)
@@ -161,7 +176,11 @@ class Worker:
             if state is WorkerState.RUNNING:
                 self._lifecycle.begin_stop()
                 enqueue_stop = True
-            elif state in (WorkerState.STOPPING, WorkerState.STOPPED, WorkerState.FAILED):
+            elif state in (
+                WorkerState.STOPPING,
+                WorkerState.STOPPED,
+                WorkerState.FAILED,
+            ):
                 enqueue_stop = False
             else:
                 raise RuntimeError(f"cannot stop worker in state {state.value}")
@@ -184,7 +203,10 @@ class Worker:
                     if item is None:
                         break
                     async with self._lock:
-                        if item.completion.cancelled() or item.session_id in self._cancelled_sessions:
+                        if (
+                            item.completion.cancelled()
+                            or item.session_id in self._cancelled_sessions
+                        ):
                             item.completion.cancel()
                             continue
 

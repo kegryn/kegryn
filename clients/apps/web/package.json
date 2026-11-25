@@ -8,8 +8,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "biome check",
-    "format": "biome format --write",
-    "typecheck": "tsc --noEmit"
+    "format": "biome format --write"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -1,17 +1,31 @@
-"""Sequential asynchronous frame-processing pipeline."""
+"""Sequential asynchronous frame-processing pipeline with stage telemetry."""
+
+from __future__ import annotations
 
 from collections.abc import Sequence
+from time import monotonic
+from typing import cast
 
 from ..frames.base import Frame
 from ..processors.base import Processor
+from ..telemetry.metrics import MetricRegistry
+from ..telemetry.tracing import Tracer
 from .context import PipelineContext
 
 
 class Pipeline:
-    """Runs frames through configured stages and manages processor resources."""
+    """Run frames through ordered stages and manage processor resources."""
 
-    def __init__(self, processors: Sequence[Processor]) -> None:
+    def __init__(
+        self,
+        processors: Sequence[Processor],
+        *,
+        metrics: MetricRegistry | None = None,
+        tracer: Tracer | None = None,
+    ) -> None:
         self._processors = tuple(processors)
+        self._metrics = metrics
+        self._tracer = tracer
         self._closed = False
 
     async def process(
@@ -42,10 +56,27 @@ class Pipeline:
         try:
             for index in range(start_index, len(self._processors)):
                 processor = self._processors[index]
+                processor_name = type(processor).__name__
                 context.processor_index = index
                 emitted: list[Frame] = []
                 for current in frames:
-                    results = await processor.process(current, context)
+                    started_at = monotonic()
+                    try:
+                        with self._span(processor_name, current):
+                            results = await processor.process(current, context)
+                    except asyncio.CancelledError:
+                        self._observe_stage(
+                            processor_name, "cancelled", monotonic() - started_at
+                        )
+                        raise
+                    except Exception:
+                        self._observe_stage(
+                            processor_name, "error", monotonic() - started_at
+                        )
+                        raise
+                    self._observe_stage(
+                        processor_name, "success", monotonic() - started_at
+                    )
                     for result in results:
                         if result.session_id != context.session_id:
                             raise ValueError(
@@ -58,6 +89,32 @@ class Pipeline:
             return frames
         finally:
             context.processor_index = -1
+
+    def _span(self, processor_name: str, frame: Frame):
+        if self._tracer is None:
+            return _NoopSpan()
+        return self._tracer.start_span(
+            "runtime.processor",
+            {
+                "processor": processor_name,
+                "frame_type": type(frame).__name__,
+            },
+        )
+
+    def _observe_stage(
+        self,
+        processor_name: str,
+        outcome: str,
+        duration: float,
+    ) -> None:
+        if self._metrics is None:
+            return
+        labels = {"processor": processor_name, "outcome": outcome}
+        self._metrics.counter("runtime_processor_operations_total", labels).increment()
+        self._metrics.histogram(
+            "runtime_processor_duration_seconds",
+            {"processor": processor_name},
+        ).observe(duration)
 
     async def on_session_end(self, session_id: str) -> None:
         """Notify every stage so it can discard session-scoped buffers."""
@@ -83,3 +140,13 @@ class Pipeline:
                 failures.append(error)
         if failures:
             raise BaseExceptionGroup("pipeline processor cleanup failed", failures)
+
+
+class _NoopSpan:
+    """Context manager used when tracing is disabled."""
+
+    def __enter__(self) -> _NoopSpan:
+        return self
+
+    def __exit__(self, *_: object) -> bool:
+        return False

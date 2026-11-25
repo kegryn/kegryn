@@ -45,7 +45,7 @@ def test_shutdown_waits_for_admitted_process_before_pipeline_close() -> None:
             await release.wait()
             return await original_process(frame)
 
-        session.process = delayed_process
+        setattr(session, "process", delayed_process)
         processing = asyncio.create_task(
             runtime.process(
                 session.session_id,

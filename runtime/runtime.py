@@ -363,6 +363,7 @@ class Runtime:
                 self._audio_failed.increment()
             finally:
                 audio_input.task_done()
+                self._audio_queue_depth.set(audio_input.queue_depth)
 
     async def close(self) -> None:
         """Start one shielded shutdown operation shared by all close callers."""
@@ -395,6 +396,8 @@ class Runtime:
         if self._audio_input is not None:
             try:
                 await self._audio_input.close()
+                self._audio_queue_depth.set(self._audio_input.queue_depth)
+                self._audio_discarded.increment(self._audio_input.discarded_count)
             except BaseException as error:
                 failures.append(error)
 

@@ -227,7 +227,8 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
         )
 
         assert len(gateway.calls) == 1
-        assert authorizer.requests[0]["task_id"] == "provider-call-9"
+        assert authorizer.requests[0]["task_id"] == "call-9:4:0:0"
+        assert authorizer.requests[0]["task_id"] != "provider-call-9"
         assert any(
             isinstance(frame, TextFrame)
             and frame.role == "assistant"

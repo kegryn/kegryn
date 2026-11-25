@@ -145,8 +145,9 @@ def test_audio_input_close_unblocks_waiting_producer() -> None:
 
 def test_audio_input_exposes_backpressure_and_discard_counts() -> None:
     async def scenario() -> None:
-        audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
-        audio_input._queue = asyncio.Queue(maxsize=1)
+        audio_input = AudioInput(
+            FakeAudioProcessor(), max_queue_size=1
+        )  # type: ignore[arg-type]
         await audio_input.submit("call-queue", b"first")
         assert audio_input.queue_depth == 1
         blocked = asyncio.create_task(audio_input.submit("call-queue", b"second"))

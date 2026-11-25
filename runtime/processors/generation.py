@@ -226,6 +226,9 @@ class LLMGenerationProcessor(Processor):
 
         if context.metrics is not None:
             labels = {"stage": "llm", "provider": type(self._model).__name__}
+            context.metrics.counter(
+                "runtime_provider_requests_total", {**labels, "outcome": "success"}
+            ).increment()
             context.metrics.histogram(
                 "runtime_provider_request_seconds", labels
             ).observe(monotonic() - generation_started)

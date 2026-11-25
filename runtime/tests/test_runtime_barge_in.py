@@ -168,3 +168,77 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
         await runtime.close()
 
     asyncio.run(scenario())
+
+
+def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None:
+    async def scenario() -> None:
+        from runtime.audio.formats import AudioFormat, SampleFormat
+        from runtime.audio.input import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
+        from runtime.audio.vad import VADResult
+
+        class VADSource:
+            source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
+
+            async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+                return AudioChunkResult(
+                    pcm=data,
+                    sample_rate=16000,
+                    channels=1,
+                    vad=(VADResult(0.99, True),),
+                )
+
+            async def remove_session(self, session_id: str) -> None:
+                return None
+
+            async def close(self) -> None:
+                return None
+
+        synthesizer = BlockingSynthesizer()
+        flushed: list[str] = []
+
+        async def output(frame: AudioFrame) -> None:
+            return None
+
+        async def flush(session_id: str) -> None:
+            flushed.append(session_id)
+
+        audio_input = AudioInput(VADSource())  # type: ignore[arg-type]
+        runtime = Runtime(WorkerPool((Worker("worker-vad-barge"),)))
+        runtime.attach_audio_input(audio_input)
+        agent = Agent(AgentConfig(agent_id="agent-vad-barge", name="VAD Barge"))
+        pipeline = Pipeline(
+            (
+                TTSProcessor(synthesizer),  # type: ignore[arg-type]
+                AudioOutputProcessor(output),
+            )
+        )
+        await runtime.register_agent(agent, pipeline)
+        await runtime.start()
+        session = await runtime.create_session("call-vad-barge", agent.agent_id)
+        await runtime.set_audio_output(session.session_id, output, flush=flush)
+
+        response = asyncio.create_task(
+            runtime.process(
+                session.session_id,
+                TextFrame(
+                    session_id=session.session_id,
+                    sequence=0,
+                    text="Interrupt this active response.",
+                    is_final=True,
+                    role="assistant",
+                ),
+            )
+        )
+        await asyncio.wait_for(synthesizer.started.wait(), timeout=1.0)
+        await audio_input.submit(session.session_id, b"speech pcm")
+        await asyncio.wait_for(audio_input.join(), timeout=1.0)
+        result = await asyncio.gather(response, return_exceptions=True)
+
+        assert isinstance(result[0], asyncio.CancelledError)
+        assert synthesizer.cancelled.is_set()
+        assert flushed == [session.session_id]
+        assert runtime.metrics.counter("runtime_turn_interruptions_total").value == 1
+        await runtime.close()
+
+    asyncio.run(scenario())

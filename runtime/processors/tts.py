@@ -1,7 +1,11 @@
-"""Streaming text-to-speech processor for assistant response frames."""
+"""Incremental text-to-speech with session-scoped barge-in cleanup."""
 
+from __future__ import annotations
+
+from contextlib import aclosing
 from typing import cast
 
+from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
@@ -16,58 +20,144 @@ from .contracts import (
 
 
 class TTSProcessor(Processor):
-    """Buffer LLM text deltas and forward synthesized audio as it arrives."""
+    """Synthesize sentence-sized text chunks as the model streams."""
 
-    def __init__(self, synthesizer: SpeechSynthesizer) -> None:
+    def __init__(
+        self,
+        synthesizer: SpeechSynthesizer,
+        *,
+        max_chunk_chars: int = 180,
+    ) -> None:
+        if max_chunk_chars < 32:
+            raise ValueError("max_chunk_chars must be at least 32")
         self._synthesizer = synthesizer
-        self._text_buffers: dict[str, list[str]] = {}
+        self._max_chunk_chars = max_chunk_chars
+        self._text_buffers: dict[str, str] = {}
+        self._audio_sequences: dict[str, int] = {}
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        session_id = context.session_id
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_started":
-            self._text_buffers.pop(context.session_id, None)
+            self._text_buffers.pop(session_id, None)
+            self._audio_sequences.pop(session_id, None)
             return (frame,)
         if not isinstance(frame, TextFrame) or frame.role != "assistant":
             return (frame,)
 
-        buffer = self._text_buffers.setdefault(context.session_id, [])
-        if frame.text:
-            buffer.append(frame.text)
-        if not frame.is_final:
-            return ()
-
-        self._text_buffers.pop(context.session_id, None)
-        text = "".join(buffer).strip()
-        if not text:
-            return ()
-
-        if hasattr(self._synthesizer, "stream_synthesize"):
-            emitter = context.emit_from
-            if emitter is None:
-                raise RuntimeError("pipeline context is not attached to a running pipeline")
-            synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
-            next_stage = context.processor_index + 1
-            async for audio in synthesizer.stream_synthesize(
-                text,
-                session_id=frame.session_id,
-                sequence=frame.sequence,
-            ):
-                await emitter(audio, next_stage)
-            return ()
-
-        return (
-            await self._synthesizer.synthesize(
-                text,
-                session_id=frame.session_id,
-                sequence=frame.sequence,
-            ),
+        buffered = self._text_buffers.get(session_id, "") + frame.text
+        chunks, remainder = self._extract_chunks(
+            buffered,
+            final=frame.is_final,
+            max_chunk_chars=self._max_chunk_chars,
         )
+        if remainder:
+            self._text_buffers[session_id] = remainder
+        else:
+            self._text_buffers.pop(session_id, None)
+
+        if not chunks:
+            return ()
+
+        emitter = context.emit_from
+        if emitter is None:
+            raise RuntimeError("pipeline context is not attached to a running pipeline")
+        next_stage = context.processor_index + 1
+        next_sequence = self._audio_sequences.setdefault(session_id, frame.sequence)
+
+        for text in chunks:
+            if hasattr(self._synthesizer, "stream_synthesize"):
+                synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
+                stream = synthesizer.stream_synthesize(
+                    text,
+                    session_id=frame.session_id,
+                    sequence=next_sequence,
+                )
+                async with aclosing(stream) as audio_stream:
+                    async for audio in audio_stream:
+                        emitted = AudioFrame(
+                            session_id=audio.session_id,
+                            sequence=next_sequence,
+                            data=audio.data,
+                            sample_rate=audio.sample_rate,
+                            channels=audio.channels,
+                        )
+                        await emitter(emitted, next_stage)
+                        next_sequence += 1
+            else:
+                audio = await self._synthesizer.synthesize(
+                    text,
+                    session_id=frame.session_id,
+                    sequence=next_sequence,
+                )
+                emitted = AudioFrame(
+                    session_id=audio.session_id,
+                    sequence=next_sequence,
+                    data=audio.data,
+                    sample_rate=audio.sample_rate,
+                    channels=audio.channels,
+                )
+                await emitter(emitted, next_stage)
+                next_sequence += 1
+
+        self._audio_sequences[session_id] = next_sequence
+        return ()
+
+    @staticmethod
+    def _extract_chunks(
+        text: str,
+        *,
+        final: bool,
+        max_chunk_chars: int,
+    ) -> tuple[tuple[str, ...], str]:
+        """Split on sentence boundaries, with a bounded fallback for long text."""
+        chunks: list[str] = []
+        remaining = text
+
+        while remaining:
+            boundary = next(
+                (
+                    index + 1
+                    for index, character in enumerate(remaining)
+                    if character in ".!?;:" and (
+                        index + 1 == len(remaining)
+                        or remaining[index + 1].isspace()
+                    )
+                ),
+                None,
+            )
+            if boundary is not None:
+                chunk = remaining[:boundary].strip()
+                remaining = remaining[boundary:].lstrip()
+                if chunk:
+                    chunks.append(chunk)
+                continue
+
+            if len(remaining) > max_chunk_chars:
+                split_at = remaining.rfind(" ", 0, max_chunk_chars + 1)
+                if split_at <= 0:
+                    split_at = max_chunk_chars
+                chunk = remaining[:split_at].strip()
+                remaining = remaining[split_at:].lstrip()
+                if chunk:
+                    chunks.append(chunk)
+                continue
+
+            break
+
+        if final and remaining.strip():
+            chunks.append(remaining.strip())
+            remaining = ""
+
+        return tuple(chunks), remaining
 
     async def on_session_end(self, session_id: str) -> None:
         self._text_buffers.pop(session_id, None)
+        self._audio_sequences.pop(session_id, None)
         if hasattr(self._synthesizer, "close_session"):
             await cast(SessionCloseable, self._synthesizer).close_session(session_id)
 
     async def close(self) -> None:
         self._text_buffers.clear()
+        self._audio_sequences.clear()
         if hasattr(self._synthesizer, "close"):
             await cast(AsyncCloseable, self._synthesizer).close()

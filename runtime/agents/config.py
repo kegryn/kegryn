@@ -2,22 +2,26 @@
 
 from dataclasses import dataclass
 
+from runtime.processors.contracts import ToolDefinition
+
 
 @dataclass(frozen=True, slots=True)
 class AgentConfig:
-    """Immutable identity and prompt configuration for an agent.
+    """Immutable agent identity, instructions, and permitted tool declarations.
 
     Provider credentials and tool authorization are deliberately excluded.
-    Those belong to provider-specific secret handling and the Control Plane's
-    per-invocation authorization flow, not to an agent definition.
     """
 
     agent_id: str
     name: str
     instructions: str = ""
+    tools: tuple[ToolDefinition, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.agent_id.strip():
             raise ValueError("agent_id must not be empty")
         if not self.name.strip():
             raise ValueError("name must not be empty")
+        names = [tool.name for tool in self.tools]
+        if len(names) != len(set(names)):
+            raise ValueError("agent tool names must be unique")

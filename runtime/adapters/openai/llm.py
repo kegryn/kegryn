@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import json
+from collections.abc import AsyncIterator, Sequence
+from typing import cast
 
 import httpx
 
 from ..common import ProviderError, iter_sse, raise_for_provider_error
 from ..events import TextDelta
+from ...processors.contracts import (
+    ModelMessage,
+    ModelToolCall,
+    ToolCallEvent,
+    ToolDefinition,
+)
 from .client import create_client
 
 
 class OpenAILanguageModel:
-    """Stream text deltas from the OpenAI Responses API."""
+    """Stream text and function calls from the OpenAI Responses API."""
 
     def __init__(
         self,
@@ -36,20 +44,35 @@ class OpenAILanguageModel:
         *,
         session_id: str,
         agent_id: str,
-    ) -> AsyncIterator[TextDelta]:
-        """Yield incremental text deltas for one user turn."""
+        tools: Sequence[ToolDefinition] = (),
+        messages: Sequence[ModelMessage] = (),
+    ) -> AsyncIterator[TextDelta | ToolCallEvent]:
+        """Yield text deltas and normalized tool calls."""
         del session_id, agent_id
         if not prompt.strip():
             raise ValueError("prompt must not be empty")
+
         payload: dict[str, object] = {
             "model": self._model,
-            "input": prompt,
+            "input": self._input(prompt, messages),
             "stream": True,
             "store": False,
         }
         if self._instructions:
             payload["instructions"] = self._instructions
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": dict(tool.parameters),
+                }
+                for tool in tools
+            ]
 
+        calls: dict[str, tuple[str, str]] = {}
+        emitted: set[str] = set()
         try:
             async with self._client.stream("POST", "/responses", json=payload) as response:
                 raise_for_provider_error(response)
@@ -59,12 +82,104 @@ class OpenAILanguageModel:
                         delta = event.get("delta")
                         if isinstance(delta, str) and delta:
                             yield TextDelta(delta)
+                    elif event_type == "response.output_item.added":
+                        item = event.get("item")
+                        if isinstance(item, dict) and item.get("type") == "function_call":
+                            call_id = str(item.get("call_id") or item.get("id") or "")
+                            name = item.get("name")
+                            if call_id and isinstance(name, str):
+                                calls[call_id] = (name, str(item.get("arguments") or ""))
+                    elif event_type == "response.function_call_arguments.delta":
+                        call_id = event.get("call_id")
+                        delta = event.get("delta")
+                        if isinstance(call_id, str) and isinstance(delta, str):
+                            name, arguments = calls.get(call_id, ("", ""))
+                            calls[call_id] = (name, arguments + delta)
+                    elif event_type == "response.output_item.done":
+                        item = event.get("item")
+                        if isinstance(item, dict) and item.get("type") == "function_call":
+                            call_id = str(item.get("call_id") or item.get("id") or "")
+                            if call_id and call_id not in emitted:
+                                yield self._tool_call(item, call_id)
+                                emitted.add(call_id)
+                    elif event_type == "response.completed":
+                        response_data = event.get("response", {})
+                        output = response_data.get("output", []) if isinstance(response_data, dict) else []
+                        if isinstance(output, list):
+                            for item in output:
+                                if isinstance(item, dict) and item.get("type") == "function_call":
+                                    call_id = str(item.get("call_id") or item.get("id") or "")
+                                    if call_id and call_id not in emitted:
+                                        yield self._tool_call(item, call_id)
+                                        emitted.add(call_id)
+                        for call_id, (name, arguments) in calls.items():
+                            if call_id not in emitted and name:
+                                yield self._parse_tool_call(call_id, name, arguments)
+                                emitted.add(call_id)
+                        yield TextDelta("", is_final=True)
                     elif event_type == "response.failed":
                         raise ProviderError("OpenAI response generation failed")
-                    elif event_type == "response.completed":
-                        yield TextDelta("", is_final=True)
         except httpx.HTTPError as error:
             raise ProviderError("OpenAI streaming request failed") from error
+
+    @staticmethod
+    def _input(prompt: str, messages: Sequence[ModelMessage]) -> str | list[dict[str, object]]:
+        if not messages or len(messages) == 1:
+            return prompt
+        input_items: list[dict[str, object]] = []
+        for message in messages:
+            if message.role == "tool":
+                input_items.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id or "",
+                        "output": message.content,
+                    }
+                )
+            elif message.role == "assistant" and message.tool_calls:
+                if message.content:
+                    input_items.append(
+                        {"role": "assistant", "content": message.content}
+                    )
+                for call in message.tool_calls:
+                    input_items.append(
+                        {
+                            "type": "function_call",
+                            "call_id": call.call_id,
+                            "name": call.name,
+                            "arguments": json.dumps(
+                                dict(call.arguments), separators=(",", ":")
+                            ),
+                        }
+                    )
+            else:
+                input_items.append({"role": message.role, "content": message.content})
+        return input_items
+
+    @classmethod
+    def _tool_call(cls, item: dict[str, object], call_id: str) -> ToolCallEvent:
+        name = item.get("name")
+        arguments = item.get("arguments", "{}")
+        if not isinstance(name, str):
+            raise ProviderError("OpenAI returned a tool call without a function name")
+        return cls._parse_tool_call(call_id, name, arguments)
+
+    @staticmethod
+    def _parse_tool_call(
+        call_id: str,
+        name: str,
+        arguments: object,
+    ) -> ToolCallEvent:
+        if isinstance(arguments, str):
+            try:
+                parsed = json.loads(arguments or "{}")
+            except json.JSONDecodeError as error:
+                raise ProviderError("OpenAI returned invalid function arguments") from error
+        else:
+            parsed = arguments
+        if not isinstance(parsed, dict):
+            raise ProviderError("OpenAI function arguments must be a JSON object")
+        return ToolCallEvent(call_id=call_id, name=name, arguments=cast(dict[str, object], parsed))
 
     async def generate(
         self,
@@ -73,14 +188,15 @@ class OpenAILanguageModel:
         session_id: str,
         agent_id: str,
     ) -> str:
-        """Collect streamed deltas for the pipeline's string contract."""
+        """Collect streamed text for the pipeline's string contract."""
         chunks: list[str] = []
         async for event in self.stream_generate(
             prompt,
             session_id=session_id,
             agent_id=agent_id,
         ):
-            chunks.append(event.text)
+            if isinstance(event, TextDelta):
+                chunks.append(event.text)
         return "".join(chunks)
 
     async def close(self) -> None:

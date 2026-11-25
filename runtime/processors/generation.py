@@ -1,22 +1,37 @@
-"""Ordered LLM response generation processor."""
+"""Ordered LLM generation with authorized tool execution and continuation."""
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator, Sequence
 from typing import cast
 
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
+from ..frames.tool import ToolCallFrame, ToolResultFrame
 from ..pipeline.context import FrameEmitter, PipelineContext
 from .base import Processor
-from .contracts import AsyncCloseable, LanguageModel, StreamingLanguageModel
+from .contracts import (
+    AsyncCloseable,
+    LanguageModel,
+    ModelMessage,
+    ModelToolCall,
+    StreamingLanguageModel,
+    TextDelta,
+    ToolCallEvent,
+    ToolDefinition,
+)
 
 
 class LLMGenerationProcessor(Processor):
-    """Generate within the session lane so later frames cannot overtake a response."""
+    """Generate in the session lane and resume after each completed tool batch."""
 
-    def __init__(self, model: LanguageModel) -> None:
+    def __init__(self, model: LanguageModel, *, max_tool_rounds: int = 5) -> None:
+        if max_tool_rounds < 1:
+            raise ValueError("max_tool_rounds must be positive")
         self._model = model
+        self._max_tool_rounds = max_tool_rounds
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if isinstance(frame, ControlFrame):
@@ -30,8 +45,18 @@ class LLMGenerationProcessor(Processor):
         if emitter is None:
             raise RuntimeError("pipeline context is not attached to a running pipeline")
 
-        await self._generate(frame, context, emitter, context.processor_index + 1)
+        tools = self._configured_tools(context)
+        await self._generate(frame, context, emitter, context.processor_index + 1, tools)
         return ()
+
+    @staticmethod
+    def _configured_tools(context: PipelineContext) -> tuple[ToolDefinition, ...]:
+        configured = context.metadata.get("agent_tools", ())
+        if not isinstance(configured, tuple) or not all(
+            isinstance(tool, ToolDefinition) for tool in configured
+        ):
+            raise RuntimeError("agent_tools metadata must contain ToolDefinition values")
+        return configured
 
     async def _generate(
         self,
@@ -39,57 +64,163 @@ class LLMGenerationProcessor(Processor):
         context: PipelineContext,
         emitter: FrameEmitter,
         next_stage: int,
+        tools: tuple[ToolDefinition, ...],
     ) -> None:
         instructions = context.metadata.get("agent_instructions", "")
         prompt = f"{instructions}\n\n{frame.text}" if instructions else frame.text
-        if hasattr(self._model, "stream_generate"):
-            model = cast(StreamingLanguageModel, self._model)
-            async for delta in model.stream_generate(
+        messages: list[ModelMessage] = [ModelMessage(role="user", content=prompt)]
+
+        for round_index in range(self._max_tool_rounds + 1):
+            text, calls = await self._stream_model(
+                prompt,
+                context,
+                frame,
+                emitter,
+                next_stage,
+                tools,
+                tuple(messages),
+            )
+            if not calls:
+                return
+            if round_index >= self._max_tool_rounds:
+                raise RuntimeError("language model exceeded the configured tool-call limit")
+            if not tools:
+                raise RuntimeError("language model requested tools but agent has no tools configured")
+
+            assistant_calls: list[ModelToolCall] = []
+            results: list[ToolResultFrame] = []
+            definitions = {tool.name: tool for tool in tools}
+            for index, call in enumerate(calls):
+                definition = definitions.get(call.name)
+                if definition is None:
+                    raise RuntimeError(f"language model requested unconfigured tool {call.name!r}")
+                task_id = call.call_id or f"{context.session_id}-{frame.sequence}-{index}"
+                tool_frame = ToolCallFrame(
+                    session_id=frame.session_id,
+                    sequence=frame.sequence,
+                    task_id=task_id,
+                    tool_name=definition.name,
+                    operation=definition.operation,
+                    arguments=call.arguments,
+                    provider_call_id=task_id,
+                )
+                downstream = await emitter(tool_frame, next_stage)
+                result = next(
+                    (
+                        item
+                        for item in downstream
+                        if isinstance(item, ToolResultFrame)
+                        and item.task_id == task_id
+                    ),
+                    None,
+                )
+                if result is None:
+                    raise RuntimeError(f"tool {definition.name!r} did not return a result frame")
+                assistant_calls.append(
+                    ModelToolCall(
+                        call_id=task_id,
+                        name=definition.name,
+                        arguments=call.arguments,
+                    )
+                )
+                results.append(result)
+
+            messages.append(
+                ModelMessage(role="assistant", content=text, tool_calls=tuple(assistant_calls))
+            )
+            for result in results:
+                messages.append(
+                    ModelMessage(
+                        role="tool",
+                        content=json.dumps(dict(result.result), separators=(",", ":")),
+                        tool_call_id=result.provider_call_id or result.task_id,
+                        name=result.tool_name,
+                    )
+                )
+
+        raise RuntimeError("tool continuation ended without a final assistant response")
+
+    async def _stream_model(
+        self,
+        prompt: str,
+        context: PipelineContext,
+        frame: TextFrame,
+        emitter: FrameEmitter,
+        next_stage: int,
+        tools: tuple[ToolDefinition, ...],
+        messages: Sequence[ModelMessage],
+    ) -> tuple[str, tuple[ToolCallEvent, ...]]:
+        if not hasattr(self._model, "stream_generate"):
+            if tools:
+                raise RuntimeError("tool-enabled agents require a streaming model adapter")
+            response = await self._model.generate(
                 prompt,
                 session_id=context.session_id,
                 agent_id=context.agent_id,
-            ):
-                if delta.text:
-                    await emitter(
-                        TextFrame(
-                            session_id=frame.session_id,
-                            sequence=frame.sequence,
-                            text=delta.text,
-                            is_final=False,
-                            role="assistant",
-                        ),
-                        next_stage,
-                    )
-                if delta.is_final:
-                    break
-            await emitter(
-                TextFrame(
-                    session_id=frame.session_id,
-                    sequence=frame.sequence,
-                    text="",
-                    is_final=True,
-                    role="assistant",
-                ),
-                next_stage,
             )
-            return
+            if response.strip():
+                await emitter(
+                    TextFrame(
+                        session_id=frame.session_id,
+                        sequence=frame.sequence,
+                        text=response.strip(),
+                        is_final=True,
+                        role="assistant",
+                    ),
+                    next_stage,
+                )
+            return response, ()
 
-        response = await self._model.generate(
-            prompt,
-            session_id=context.session_id,
-            agent_id=context.agent_id,
-        )
-        if response.strip():
+        model = cast(StreamingLanguageModel, self._model)
+        text_parts: list[str] = []
+        calls: list[ToolCallEvent] = []
+        stream: AsyncIterator[TextDelta | ToolCallEvent]
+        if tools or len(messages) > 1:
+            stream = model.stream_generate(
+                prompt,
+                session_id=context.session_id,
+                agent_id=context.agent_id,
+                tools=tools,
+                messages=messages,
+            )
+        else:
+            stream = model.stream_generate(
+                prompt,
+                session_id=context.session_id,
+                agent_id=context.agent_id,
+            )
+
+        async for event in stream:
+            if isinstance(event, ToolCallEvent):
+                calls.append(event)
+                continue
+            if event.text:
+                text_parts.append(event.text)
+                await emitter(
+                    TextFrame(
+                        session_id=frame.session_id,
+                        sequence=frame.sequence,
+                        text=event.text,
+                        is_final=False,
+                        role="assistant",
+                    ),
+                    next_stage,
+                )
+            if event.is_final:
+                break
+
+        if not calls:
             await emitter(
                 TextFrame(
                     session_id=frame.session_id,
-                    sequence=frame.sequence,
-                    text=response.strip(),
-                    is_final=True,
-                    role="assistant",
+                sequence=frame.sequence,
+                text="",
+                is_final=True,
+                role="assistant",
                 ),
                 next_stage,
             )
+        return "".join(text_parts), tuple(calls)
 
     async def on_session_end(self, session_id: str) -> None:
         return None

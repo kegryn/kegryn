@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import json
+from collections.abc import AsyncIterator, Sequence
+from typing import cast
 
 import httpx
 
 from ..common import ProviderError, iter_sse, raise_for_provider_error
 from ..events import TextDelta
+from ...processors.contracts import ModelMessage, ToolCallEvent, ToolDefinition
 from .client import GeminiConfig
 
 
 class GeminiLanguageModel:
-    """Stream generated text from Gemini's streamGenerateContent endpoint."""
+    """Stream text and function calls from Gemini."""
 
     def __init__(
         self,
@@ -36,20 +39,36 @@ class GeminiLanguageModel:
         *,
         session_id: str,
         agent_id: str,
-    ) -> AsyncIterator[TextDelta]:
-        """Yield incremental text from Gemini."""
+        tools: Sequence[ToolDefinition] = (),
+        messages: Sequence[ModelMessage] = (),
+    ) -> AsyncIterator[TextDelta | ToolCallEvent]:
+        """Yield text deltas and normalized Gemini function calls."""
         del session_id, agent_id
         if not prompt.strip():
             raise ValueError("prompt must not be empty")
-        payload: dict[str, object] = {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}]
-        }
+
+        payload: dict[str, object] = {"contents": self._contents(prompt, messages)}
         if self._system_instruction:
             payload["systemInstruction"] = {
                 "parts": [{"text": self._system_instruction}]
             }
-        url = f"/v1beta/models/{self._config.model}:streamGenerateContent"
+        if tools:
+            payload["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": dict(tool.parameters),
+                        }
+                        for tool in tools
+                    ]
+                }
+            ]
+
+        calls: dict[str, ToolCallEvent] = {}
         try:
+            url = f"/v1beta/models/{self._config.model}:streamGenerateContent"
             async with self._client.stream(
                 "POST",
                 url,
@@ -61,18 +80,75 @@ class GeminiLanguageModel:
                     candidates = event.get("candidates", [])
                     if not isinstance(candidates, list):
                         continue
-                    for candidate in candidates:
+                    for candidate_index, candidate in enumerate(candidates):
                         content = candidate.get("content", {})
                         parts = content.get("parts", [])
                         if not isinstance(parts, list):
                             continue
-                        for part in parts:
+                        for part_index, part in enumerate(parts):
                             text = part.get("text")
                             if isinstance(text, str) and text:
                                 yield TextDelta(text)
+                            function_call = part.get("functionCall")
+                            if isinstance(function_call, dict):
+                                name = function_call.get("name")
+                                arguments = function_call.get("args", {})
+                                if not isinstance(name, str) or not isinstance(arguments, dict):
+                                    raise ProviderError("Gemini returned an invalid function call")
+                                call_id = str(
+                                    function_call.get("id")
+                                    or f"{name}-{candidate_index}-{part_index}"
+                                )
+                                calls[call_id] = ToolCallEvent(
+                                    call_id=call_id,
+                                    name=name,
+                                    arguments=cast(dict[str, object], arguments),
+                                )
+                for call in calls.values():
+                    yield call
                 yield TextDelta("", is_final=True)
         except httpx.HTTPError as error:
             raise ProviderError("Gemini streaming request failed") from error
+
+    @staticmethod
+    def _contents(prompt: str, messages: Sequence[ModelMessage]) -> list[dict[str, object]]:
+        if not messages or len(messages) == 1:
+            return [{"role": "user", "parts": [{"text": prompt}]}]
+        contents: list[dict[str, object]] = []
+        for message in messages:
+            if message.role == "tool":
+                contents.append(
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "functionResponse": {
+                                    "name": message.name or "",
+                                    "response": json.loads(message.content or "{}"),
+                                }
+                            }
+                        ],
+                    }
+                )
+            elif message.role == "assistant" and message.tool_calls:
+                parts: list[dict[str, object]] = []
+                if message.content:
+                    parts.append({"text": message.content})
+                for call in message.tool_calls:
+                    parts.append(
+                        {
+                            "functionCall": {
+                                "name": call.name,
+                                "args": dict(call.arguments),
+                                "id": call.call_id,
+                            }
+                        }
+                    )
+                contents.append({"role": "model", "parts": parts})
+            else:
+                role = "model" if message.role == "assistant" else "user"
+                contents.append({"role": role, "parts": [{"text": message.content}]})
+        return contents
 
     async def generate(
         self,
@@ -83,12 +159,13 @@ class GeminiLanguageModel:
     ) -> str:
         """Collect streamed text for the pipeline's string contract."""
         parts: list[str] = []
-        async for delta in self.stream_generate(
+        async for event in self.stream_generate(
             prompt,
             session_id=session_id,
             agent_id=agent_id,
         ):
-            parts.append(delta.text)
+            if isinstance(event, TextDelta):
+                parts.append(event.text)
         return "".join(parts)
 
     async def close(self) -> None:

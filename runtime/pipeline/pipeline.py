@@ -4,6 +4,8 @@ from collections.abc import Sequence
 
 from ..frames.base import Frame
 from ..processors.base import Processor
+from ..processors.contracts import AudioOutput
+from ..processors.output import AudioOutputProcessor
 from .context import PipelineContext
 
 
@@ -13,6 +15,18 @@ class Pipeline:
     def __init__(self, processors: Sequence[Processor]) -> None:
         self._processors = tuple(processors)
         self._closed = False
+
+    def set_audio_output(self, output: AudioOutput) -> None:
+        """Configure the pipeline's transport output before processing."""
+        outputs = [
+            processor
+            for processor in self._processors
+            if isinstance(processor, AudioOutputProcessor)
+        ]
+        if not outputs:
+            raise ValueError("pipeline does not contain an audio output processor")
+        for processor in outputs:
+            processor.set_output(output)
 
     async def process(
         self,

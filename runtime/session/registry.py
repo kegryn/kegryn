@@ -1,5 +1,6 @@
 """In-memory registry for active runtime sessions."""
 
+
 class SessionRegistry[SessionT]:
     """Stores active sessions by their runtime session ID."""
 

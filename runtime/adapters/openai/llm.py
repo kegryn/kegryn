@@ -104,7 +104,11 @@ class OpenAILanguageModel:
                                 emitted.add(call_id)
                     elif event_type == "response.completed":
                         response_data = event.get("response", {})
-                        output = response_data.get("output", []) if isinstance(response_data, dict) else []
+                        output = (
+                            response_data.get("output", [])
+                            if isinstance(response_data, dict)
+                            else []
+                        )
                         if isinstance(output, list):
                             for item in output:
                                 if isinstance(item, dict) and item.get("type") == "function_call":

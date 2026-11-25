@@ -1,13 +1,14 @@
 """Runtime metrics and distributed tracing primitives."""
 
-from runtime.telemetry.metrics import (
+from .metrics import (
     Counter,
     Gauge,
     Histogram,
     HistogramSnapshot,
     MetricRegistry,
+    MetricSample,
 )
-from runtime.telemetry.tracing import (
+from .tracing import (
     Span,
     SpanContext,
     SpanRecord,
@@ -22,6 +23,7 @@ __all__ = [
     "Histogram",
     "HistogramSnapshot",
     "MetricRegistry",
+    "MetricSample",
     "Span",
     "SpanContext",
     "SpanRecord",

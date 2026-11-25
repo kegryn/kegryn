@@ -8,7 +8,19 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 Labels: TypeAlias = tuple[tuple[str, str], ...]
-DEFAULT_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
+DEFAULT_BUCKETS = (
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+)
 
 
 def _validate_name(name: str) -> str:
@@ -22,7 +34,9 @@ def _normalize_labels(labels: dict[str, str] | None) -> Labels:
         return ()
     if any(not key or not key.strip() for key in labels):
         raise ValueError("label names must not be empty")
-    return tuple(sorted((str(key), str(value)) for key, value in labels.items()))
+    return tuple(
+        sorted((str(key), str(value)) for key, value in labels.items())
+    )
 
 
 def _finite(value: float, field: str) -> float:
@@ -136,11 +150,24 @@ class Histogram:
             return HistogramSnapshot(self._count, self._total, tuple(buckets))
 
 
+@dataclass(frozen=True, slots=True)
+class MetricSample:
+    """One immutable registry observation."""
+
+    name: str
+    labels: Labels
+    kind: str
+    value: float | HistogramSnapshot
+
+
 class MetricRegistry:
     """Creates and reuses metric instruments by name and label set."""
 
     def __init__(self) -> None:
-        self._instruments: dict[tuple[str, Labels, type[Counter] | type[Gauge] | type[Histogram]], Counter | Gauge | Histogram] = {}
+        self._instruments: dict[
+            tuple[str, Labels, type[Counter] | type[Gauge] | type[Histogram]],
+            Counter | Gauge | Histogram,
+        ] = {}
         self._lock = threading.Lock()
 
     def _get(
@@ -159,7 +186,10 @@ class MetricRegistry:
                 else:
                     instrument = instrument_type(name, key[1])
                 self._instruments[key] = instrument
-            elif isinstance(instrument, Histogram) and instrument._bounds != tuple(buckets):
+            elif (
+                isinstance(instrument, Histogram)
+                and instrument._bounds != tuple(buckets)
+            ):
                 raise ValueError(f"histogram {name!r} already exists with different buckets")
             return instrument
 
@@ -182,3 +212,25 @@ class MetricRegistry:
         instrument = self._get(Histogram, name, labels, buckets)
         assert isinstance(instrument, Histogram)
         return instrument
+
+    def snapshot(self) -> tuple[MetricSample, ...]:
+        """Return a stable, immutable snapshot of all registered instruments."""
+        with self._lock:
+            instruments = tuple(self._instruments.items())
+
+        samples: list[MetricSample] = []
+        for key, instrument in instruments:
+            name, labels, _instrument_type = key
+            if isinstance(instrument, Counter):
+                value: float | HistogramSnapshot = instrument.value
+                kind = "counter"
+            elif isinstance(instrument, Gauge):
+                value = instrument.value
+                kind = "gauge"
+            else:
+                value = instrument.snapshot()
+                kind = "histogram"
+            samples.append(MetricSample(name, labels, kind, value))
+        return tuple(
+            sorted(samples, key=lambda item: (item.name, item.labels, item.kind))
+        )

@@ -53,13 +53,13 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
-        self._audio_errors: list[Exception] = []
-        self._processed = self.metrics.counter("runtime_frames_processed_total")
-        self._failed = self.metrics.counter("runtime_frames_failed_total")
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
         )
+        self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
+        self._session_created = self.metrics.counter("runtime_sessions_created_total")
+        self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
 
     @property
     def started(self) -> bool:
@@ -81,6 +81,7 @@ class Runtime:
                 raise RuntimeError("agents can only be registered before runtime startup")
             if agent.agent_id in self._agents:
                 raise ValueError(f"agent {agent.agent_id!r} is already registered")
+            pipeline.configure_telemetry(self.metrics, self.tracer)
             self._agents[agent.agent_id] = _AgentRuntime(
                 agent=agent,
                 sessions=SessionFactory(pipeline, self._workers),
@@ -136,6 +137,7 @@ class Runtime:
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)
+            self._session_created.increment()
             return session
 
     async def set_audio_output(
@@ -195,10 +197,22 @@ class Runtime:
                 "runtime.session.process", {"frame_type": type(frame).__name__}
             ):
                 result = await session.process(frame)
-            self._processed.increment()
+            self.metrics.counter(
+                "runtime_frames_processed_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
             return result
+        except asyncio.CancelledError:
+            self.metrics.counter(
+                "runtime_frames_cancelled_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
+            raise
         except Exception:
-            self._failed.increment()
+            self.metrics.counter(
+                "runtime_frames_failed_total",
+                {"frame_type": type(frame).__name__},
+            ).increment()
             raise
         finally:
             self._process_duration.observe(monotonic() - started_at)
@@ -210,6 +224,7 @@ class Runtime:
             owner = self._session_owners.pop(session_id, None)
             if session is not None and owner is not None:
                 self._active_sessions.add(-1)
+                self._session_closed.increment()
         if session is None or owner is None:
             return
 
@@ -246,9 +261,7 @@ class Runtime:
             except asyncio.CancelledError:
                 raise
             except Exception as error:
-                self._audio_errors.append(error)
-                if len(self._audio_errors) > 100:
-                    del self._audio_errors[:-100]
+                self._audio_failed.increment()
             finally:
                 audio_input.task_done()
 

@@ -60,6 +60,11 @@ class Runtime:
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
         )
+        self._cancelled = self.metrics.counter("runtime_frames_cancelled_total")
+        self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
+        self._session_created = self.metrics.counter("runtime_sessions_created_total")
+        self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
+        self._frame_types: dict[str, object] = {}
 
     @property
     def started(self) -> bool:
@@ -81,6 +86,7 @@ class Runtime:
                 raise RuntimeError("agents can only be registered before runtime startup")
             if agent.agent_id in self._agents:
                 raise ValueError(f"agent {agent.agent_id!r} is already registered")
+            pipeline.configure_telemetry(self.metrics, self.tracer)
             self._agents[agent.agent_id] = _AgentRuntime(
                 agent=agent,
                 sessions=SessionFactory(pipeline, self._workers),
@@ -136,6 +142,7 @@ class Runtime:
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)
+            self._session_created.increment()
             return session
 
     async def set_audio_output(
@@ -197,6 +204,9 @@ class Runtime:
                 result = await session.process(frame)
             self._processed.increment()
             return result
+        except asyncio.CancelledError:
+            self._cancelled.increment()
+            raise
         except Exception:
             self._failed.increment()
             raise
@@ -210,6 +220,7 @@ class Runtime:
             owner = self._session_owners.pop(session_id, None)
             if session is not None and owner is not None:
                 self._active_sessions.add(-1)
+            self._session_closed.increment()
         if session is None or owner is None:
             return
 
@@ -246,6 +257,7 @@ class Runtime:
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                self._audio_failed.increment()
                 self._audio_errors.append(error)
                 if len(self._audio_errors) > 100:
                     del self._audio_errors[:-100]

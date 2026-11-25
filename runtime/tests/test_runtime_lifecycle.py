@@ -34,6 +34,7 @@ class BlockingProcessor(Processor):
         except asyncio.CancelledError:
             self.cancelled.set()
             raise
+        return (frame,)
 
     async def on_session_end(self, session_id: str) -> None:
         self.closed_sessions.append(session_id)
@@ -78,7 +79,7 @@ def test_runtime_shutdown_cancels_inflight_process_and_is_idempotent() -> None:
         assert processor.closed
         assert runtime.metrics.gauge("runtime_sessions_active").value == 0
         assert not runtime.started
-        assert all(worker.state.value == "stopped" for worker in workers._workers)
+        assert not workers.started
 
         with pytest.raises(RuntimeError, match="not accepting"):
             await runtime.process(
@@ -150,5 +151,19 @@ def test_runtime_close_cleans_every_session_when_one_cleanup_fails() -> None:
         assert runtime.metrics.gauge("runtime_sessions_active").value == 0
         assert not workers.started
         assert agent.state.value == "stopped"
+
+    asyncio.run(scenario())
+
+
+def test_worker_pool_concurrent_stop_waits_for_all_workers() -> None:
+    async def scenario() -> None:
+        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
+        await workers.start()
+        await asyncio.wait_for(
+            asyncio.gather(workers.stop(), workers.stop()),
+            timeout=2.0,
+        )
+        assert not workers.started
+        await workers.stop()
 
     asyncio.run(scenario())

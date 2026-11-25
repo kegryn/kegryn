@@ -13,7 +13,7 @@ jobs:
         name: Python runtime
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: astral-sh/setup-uv@v5
             - uses: actions/setup-python@v5
               with:
@@ -27,7 +27,7 @@ jobs:
         name: Client workspace
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: 1.4.5
@@ -42,7 +42,7 @@ jobs:
         name: Go module
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: actions/setup-go@v5
               with:
                   go-version-file: server/go.mod
@@ -56,6 +56,6 @@ jobs:
         name: Compose configuration
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - run: cp .env.example .env
             - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q

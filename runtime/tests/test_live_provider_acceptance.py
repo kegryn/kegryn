@@ -2,8 +2,9 @@
 
 import asyncio
 import os
-from pathlib import Path
 import wave
+from array import array
+from pathlib import Path
 
 import pytest
 
@@ -51,6 +52,10 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             audio = recording.readframes(recording.getnframes())
         if not audio or len(audio) % 2:
             raise AssertionError("acceptance WAV must contain complete PCM16 samples")
+        trailing_samples = array("h")
+        trailing_samples.frombytes(audio[-16000:])
+        if len(trailing_samples) < 8000 or max(map(abs, trailing_samples)) > 500:
+            raise AssertionError("acceptance WAV must end with at least 0.5 seconds of silence")
 
         api_key = os.environ["OPENAI_API_KEY"]
         recognizer = OpenAISpeechRecognizer(api_key)
@@ -97,6 +102,7 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             assert all(frame.data for frame in delivered)
             assert all(frame.sample_rate == 24000 for frame in delivered)
             assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
+            assert runtime.metrics.counter("runtime_vad_speech_windows_total").value > 0
             assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0
         finally:
             await runtime.close()

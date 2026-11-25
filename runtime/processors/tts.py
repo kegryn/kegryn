@@ -50,6 +50,8 @@ class TTSProcessor(Processor):
                     await active
                 except asyncio.CancelledError:
                     pass
+                except Exception:
+                    pass
             return (frame,)
         if not isinstance(frame, TextFrame) or frame.role != "assistant":
             return (frame,)

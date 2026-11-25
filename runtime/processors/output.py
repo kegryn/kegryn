@@ -1,5 +1,6 @@
 """Audio output processor that forwards generated frames to a sink."""
 
+import asyncio
 from time import monotonic
 
 from ..frames.audio import AudioFrame
@@ -29,6 +30,9 @@ class AudioOutputProcessor(Processor):
             outcome = "success"
             try:
                 await output(frame)
+            except asyncio.CancelledError:
+                outcome = "cancelled"
+                raise
             except Exception:
                 outcome = "error"
                 raise

@@ -1,8 +1,8 @@
 """Canonical streaming voice pipeline composition."""
 
+from ..audio.streaming import StreamingAudioProcessor
 from ..processors.base import Processor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
-from ..audio.streaming import StreamingAudioProcessor
 from ..processors.generation import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
 from ..processors.stt import STTProcessor

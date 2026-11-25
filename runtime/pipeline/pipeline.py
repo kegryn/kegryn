@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from contextlib import nullcontext
 from time import monotonic
 
 from ..frames.base import Frame
 from ..processors.base import Processor
 from ..telemetry.metrics import MetricRegistry
-from ..telemetry.tracing import Tracer
+from ..telemetry.tracing import Span, Tracer
 from .context import PipelineContext
 
 
@@ -102,7 +103,11 @@ class Pipeline:
         finally:
             context.processor_index = -1
 
-    def _span(self, processor_name: str, frame: Frame):
+    def _span(
+        self,
+        processor_name: str,
+        frame: Frame,
+    ) -> AbstractContextManager[object] | Span:
         if self._tracer is None:
             return nullcontext()
         return self._tracer.start_span(

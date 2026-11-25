@@ -270,6 +270,12 @@ class Runtime:
                 )
 
                 if chunk.speech_started:
+                    timestamp = max(
+                        monotonic(),
+                        self._audio_timestamps.get(chunk.session_id, 0.0),
+                    )
+                    turn_manager.update_speech(True, timestamp)
+                    self._audio_timestamps[chunk.session_id] = timestamp
                     await self.interrupt_session(chunk.session_id)
 
                 for detection in result.vad:

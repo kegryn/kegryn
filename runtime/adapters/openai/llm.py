@@ -35,6 +35,7 @@ class OpenAILanguageModel:
         self._model = model
         self._instructions = instructions
         self._client = client or create_client(api_key, timeout=timeout)
+        self._client.headers.setdefault("Authorization", f"Bearer {api_key}")
         self._owns_client = client is None
 
     async def stream_generate(

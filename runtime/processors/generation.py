@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from time import monotonic
 from collections.abc import AsyncIterator, Sequence
 from typing import cast
 
@@ -198,11 +199,17 @@ class LLMGenerationProcessor(Processor):
                 agent_id=context.agent_id,
             )
 
+        generation_started = monotonic()
+        first_output_at: float | None = None
         async for event in stream:
             if isinstance(event, ToolCallEvent):
+                if first_output_at is None:
+                    first_output_at = monotonic()
                 calls.append(event)
                 continue
             if event.text:
+                if first_output_at is None:
+                    first_output_at = monotonic()
                 text_parts.append(event.text)
                 await emitter(
                     TextFrame(
@@ -217,9 +224,18 @@ class LLMGenerationProcessor(Processor):
             if event.is_final:
                 break
 
+        if context.metrics is not None:
+            labels = {"stage": "llm", "provider": type(self._model).__name__}
+            context.metrics.histogram(
+                "runtime_provider_request_seconds", labels
+            ).observe(monotonic() - generation_started)
+            if first_output_at is not None:
+                context.metrics.histogram(
+                    "runtime_provider_time_to_first_output_seconds", labels
+                ).observe(first_output_at - generation_started)
+
         if not calls:
-            await emitter(
-                TextFrame(
+            await emitter(                TextFrame(
                     session_id=frame.session_id,
                     sequence=frame.sequence,
                     text="",

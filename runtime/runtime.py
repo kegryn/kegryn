@@ -232,11 +232,13 @@ class Runtime:
         if session is None or owner is None:
             return
 
-        await owner.sessions.close(session_id)
-        self._audio_turns.pop(session_id, None)
-        self._audio_timestamps.pop(session_id, None)
-        if self._audio_input is not None:
-            await self._audio_input.processor.remove_session(session_id)
+        try:
+            await owner.sessions.close(session_id)
+        finally:
+            self._audio_turns.pop(session_id, None)
+            self._audio_timestamps.pop(session_id, None)
+            if self._audio_input is not None:
+                await self._audio_input.processor.remove_session(session_id)
 
     async def _dispatch_audio(self) -> None:
         """Normalize ingress audio, detect turns, and dispatch session frames."""
@@ -260,7 +262,8 @@ class Runtime:
                     chunk.session_id,
                     TurnManager(),
                 )
-                window_duration = 512 / result.sample_rate
+                window_samples = {8000: 256, 16000: 512}[result.sample_rate]
+                window_duration = window_samples / result.sample_rate
                 timestamp = max(
                     monotonic(),
                     self._audio_timestamps.get(chunk.session_id, 0.0),

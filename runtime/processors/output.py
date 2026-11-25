@@ -19,5 +19,8 @@ class AudioOutputProcessor(Processor):
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if isinstance(frame, AudioFrame):
-            await self._output(frame)
+            output = context.metadata.get("audio_output", self._output)
+            if not callable(output):
+                raise TypeError("session audio_output must be an async callable")
+            await output(frame)
         return (frame,)

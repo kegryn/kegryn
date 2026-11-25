@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from contextlib import AbstractContextManager
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from time import monotonic
 
 from ..frames.base import Frame
@@ -77,6 +76,12 @@ class Pipeline:
                     try:
                         with self._span(processor_name, current):
                             results = await processor.process(current, context)
+                            for result in results:
+                                if result.session_id != context.session_id:
+                                    raise ValueError(
+                                        "processor emitted a frame for a different session"
+                                    )
+                                emitted.append(result)
                     except asyncio.CancelledError:
                         self._observe_stage(
                             processor_name, "cancelled", monotonic() - started_at
@@ -90,12 +95,6 @@ class Pipeline:
                     self._observe_stage(
                         processor_name, "success", monotonic() - started_at
                     )
-                    for result in results:
-                        if result.session_id != context.session_id:
-                            raise ValueError(
-                                "processor emitted a frame for a different session"
-                            )
-                        emitted.append(result)
                 frames = tuple(emitted)
                 if not frames:
                     break

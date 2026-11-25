@@ -202,11 +202,12 @@ class MetricRegistry:
             instruments = tuple(self._instruments.items())
 
         samples: list[MetricSample] = []
-        for (name, labels, instrument_type), instrument in instruments:
-            if instrument_type is Counter:
+        for (key, instrument) in instruments:
+            name, labels, _instrument_type = key
+            if isinstance(instrument, Counter):
                 value: float | HistogramSnapshot = instrument.value
                 kind = "counter"
-            elif instrument_type is Gauge:
+            elif isinstance(instrument, Gauge):
                 value = instrument.value
                 kind = "gauge"
             else:

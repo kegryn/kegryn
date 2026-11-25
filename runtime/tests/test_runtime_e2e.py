@@ -1,6 +1,7 @@
 """End-to-end tests for runtime orchestration and authorized tool execution."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
@@ -160,7 +161,7 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
                 agent_id: str,
                 tools: tuple[ToolDefinition, ...] = (),
                 messages: tuple[ModelMessage, ...] = (),
-            ):
+            ) -> AsyncIterator[TextDelta | ToolCallEvent]:
                 self.requests.append(tuple(messages))
                 if len(self.requests) == 1:
                     assert tools[0].name == "calendar_lookup"

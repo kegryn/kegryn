@@ -225,7 +225,7 @@ class Runtime:
             owner = self._session_owners.pop(session_id, None)
             if session is not None and owner is not None:
                 self._active_sessions.add(-1)
-            self._session_closed.increment()
+                self._session_closed.increment()
         if session is None or owner is None:
             return
 

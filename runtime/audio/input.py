@@ -34,6 +34,10 @@ class AudioInput:
         """Receive one unprocessed chunk for dispatch through the runtime pipeline."""
         return await self._queue.get()
 
+    def task_done(self) -> None:
+        """Mark a raw chunk as processed by the runtime dispatcher."""
+        self._queue.task_done()
+
     async def receive(self) -> tuple[AudioInputChunk, AudioChunkResult]:
         chunk = await self._queue.get()
         try:

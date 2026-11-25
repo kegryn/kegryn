@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import monotonic
 
@@ -10,6 +11,7 @@ from .agents.agent import Agent
 from .audio.input import AudioInput
 from .frames.audio import AudioFrame
 from .frames.base import Frame
+from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
@@ -51,7 +53,6 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
-        self._audio_sequences: dict[str, int] = {}
         self._audio_errors: list[Exception] = []
         self._processed = self.metrics.counter("runtime_frames_processed_total")
         self._failed = self.metrics.counter("runtime_frames_failed_total")
@@ -135,11 +136,16 @@ class Runtime:
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)
-            self._audio_sequences[session_id] = 0
             return session
 
-    async def set_audio_output(self, session_id: str, output: AudioOutput) -> None:
-        """Bind an async audio sink to an active session."""
+    async def set_audio_output(
+        self,
+        session_id: str,
+        output: AudioOutput,
+        *,
+        flush: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        """Bind an async audio sink and optional barge-in flush to a session."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting output configuration")
@@ -147,6 +153,32 @@ class Runtime:
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
             session.context.metadata["audio_output"] = output
+            if flush is not None:
+                session.context.metadata["audio_output_flush"] = flush
+            else:
+                session.context.metadata.pop("audio_output_flush", None)
+
+    async def interrupt_session(
+        self,
+        session_id: str,
+        *,
+        reason: str = "user_speech",
+    ) -> tuple[Frame, ...]:
+        """Interrupt current work and flush assistant output for a session."""
+        async with self._lock:
+            session = self._sessions.get(session_id)
+            if not self.started or session is None:
+                raise RuntimeError("runtime session is not accepting interruptions")
+            sequence = session.last_sequence + 1
+        return await self.process(
+            session_id,
+            ControlFrame(
+                session_id=session_id,
+                sequence=sequence,
+                action="user_turn_started",
+                reason=reason,
+            ),
+        )
 
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Admit work only while running and record processing telemetry."""
@@ -182,7 +214,6 @@ class Runtime:
             return
 
         await owner.sessions.close(session_id)
-        self._audio_sequences.pop(session_id, None)
 
     async def _dispatch_audio(self) -> None:
         """Convert queued raw chunks into session-affine runtime audio frames."""
@@ -197,8 +228,13 @@ class Runtime:
                     session = self._sessions.get(chunk.session_id)
                     if not self.started or session is None:
                         continue
-                    sequence = self._audio_sequences.get(chunk.session_id, 0)
-                    self._audio_sequences[chunk.session_id] = sequence + 1
+                if chunk.speech_started:
+                    await self.interrupt_session(chunk.session_id)
+                async with self._lock:
+                    session = self._sessions.get(chunk.session_id)
+                    if not self.started or session is None:
+                        continue
+                    sequence = session.last_sequence + 1
                 frame = AudioFrame(
                     session_id=chunk.session_id,
                     sequence=sequence,
@@ -251,7 +287,6 @@ class Runtime:
             self._sessions.clear()
             self._session_owners.clear()
             self._active_sessions.set(0)
-            self._audio_sequences.clear()
 
         for item in agents:
             try:

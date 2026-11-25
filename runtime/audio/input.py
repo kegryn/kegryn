@@ -12,6 +12,7 @@ from .streaming import AudioChunkResult, StreamingAudioProcessor
 class AudioInputChunk:
     session_id: str
     data: bytes
+    speech_started: bool = False
 
 
 class AudioInput:
@@ -25,7 +26,14 @@ class AudioInput:
         self._closed = False
         self._closed_event = asyncio.Event()
 
-    async def submit(self, session_id: str, data: bytes) -> None:
+    async def submit(
+        self,
+        session_id: str,
+        data: bytes,
+        *,
+        speech_started: bool = False,
+    ) -> None:
+        """Queue audio and optionally signal an upstream speech-start detector."""
         if not session_id or not data:
             raise ValueError("session_id and audio data must not be empty")
         if len(data) > 1_048_576:
@@ -34,7 +42,7 @@ class AudioInput:
             raise RuntimeError("audio input is closed")
 
         put_task = asyncio.create_task(
-            self._queue.put(AudioInputChunk(session_id, data))
+            self._queue.put(AudioInputChunk(session_id, data, speech_started))
         )
         closed_task = asyncio.create_task(self._closed_event.wait())
         done, pending = await asyncio.wait(

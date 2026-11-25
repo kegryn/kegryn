@@ -51,12 +51,18 @@ class WorkerPool:
                 raise
             self._started = True
 
-    async def submit(self, session_id: str, operation: Work) -> None:
+    async def submit(
+        self,
+        session_id: str,
+        operation: Work,
+        *,
+        interrupt: bool = False,
+    ) -> None:
         async with self._lock:
             if not self._started:
                 raise RuntimeError("worker pool is not started")
             worker = self.worker_for_session(session_id)
-        await worker.submit(session_id, operation)
+        await worker.submit(session_id, operation, interrupt=interrupt)
 
     async def cancel_session(self, session_id: str) -> None:
         """Cancel work for a session without affecting its worker neighbours."""

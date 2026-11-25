@@ -179,13 +179,25 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
                 yield TextDelta("The calendar is clear.")
                 yield TextDelta("", is_final=True)
 
+        class FrameCollector(Processor):
+            def __init__(self) -> None:
+                self.frames: list[Frame] = []
+
+            async def process(
+                self, frame: Frame, context: PipelineContext
+            ) -> tuple[Frame, ...]:
+                self.frames.append(frame)
+                return (frame,)
+
         model = ToolCallingModel()
         authorizer = FakeAuthorizer()
         gateway = FakeGateway()
+        collector = FrameCollector()
         pipeline = Pipeline(
             (
                 LLMGenerationProcessor(model),  # type: ignore[arg-type]
                 ToolInvocationProcessor(authorizer, gateway),
+                collector,
             )
         )
         context = PipelineContext(session_id="call-9", agent_id="agent-9")
@@ -219,7 +231,7 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
             isinstance(frame, TextFrame)
             and frame.role == "assistant"
             and frame.text == "The calendar is clear."
-            for frame in result
+            for frame in collector.frames
         )
         assert len(model.requests) == 2
         assert model.requests[1][-1].tool_call_id == "provider-call-9"

@@ -1,6 +1,6 @@
 # Kegryn
 
-Kegryn is a carrier-grade runtime for deploying autonomous voice agents, eliminating standing credentials by verifying live call state and minting ephemeral, single-task tokens on every tool invocation..
+Kegryn is a carrier-grade runtime for deploying autonomous voice agents, eliminating standing credentials by verifying live call state and minting ephemeral, single-task tokens on every tool invocation.
 
 Kegryn follows **Bring Your Own Carrier (BYOC)** and **Bring Your Own Model (BYOM)**: customers connect their telephony and model providers.
 

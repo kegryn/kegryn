@@ -58,4 +58,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
-      - run: docker compose -f deploy/compose/docker.yaml config -q
+      - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q

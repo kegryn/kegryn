@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import aclosing
 from typing import cast
 
@@ -34,12 +35,21 @@ class TTSProcessor(Processor):
         self._max_chunk_chars = max_chunk_chars
         self._text_buffers: dict[str, str] = {}
         self._audio_sequences: dict[str, int] = {}
+        self._active_tasks: dict[str, asyncio.Task[object]] = {}
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         session_id = context.session_id
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_started":
             self._text_buffers.pop(session_id, None)
             self._audio_sequences.pop(session_id, None)
+            active = self._active_tasks.get(session_id)
+            current = asyncio.current_task()
+            if active is not None and active is not current and not active.done():
+                active.cancel()
+                try:
+                    await active
+                except asyncio.CancelledError:
+                    pass
             return (frame,)
         if not isinstance(frame, TextFrame) or frame.role != "assistant":
             return (frame,)
@@ -64,8 +74,13 @@ class TTSProcessor(Processor):
         next_stage = context.processor_index + 1
         next_sequence = self._audio_sequences.setdefault(session_id, frame.sequence)
 
-        for text in chunks:
-            if hasattr(self._synthesizer, "stream_synthesize"):
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("TTS processing requires an asyncio task")
+        self._active_tasks[session_id] = task
+        try:
+            for text in chunks:
+                if hasattr(self._synthesizer, "stream_synthesize"):
                 synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
                 stream = synthesizer.stream_synthesize(
                     text,
@@ -83,21 +98,24 @@ class TTSProcessor(Processor):
                         )
                         await emitter(emitted, next_stage)
                         next_sequence += 1
-            else:
-                audio = await self._synthesizer.synthesize(
-                    text,
-                    session_id=frame.session_id,
-                    sequence=next_sequence,
-                )
-                emitted = AudioFrame(
-                    session_id=audio.session_id,
-                    sequence=next_sequence,
-                    data=audio.data,
-                    sample_rate=audio.sample_rate,
-                    channels=audio.channels,
-                )
-                await emitter(emitted, next_stage)
-                next_sequence += 1
+                else:
+                    audio = await self._synthesizer.synthesize(
+                        text,
+                        session_id=frame.session_id,
+                        sequence=next_sequence,
+                    )
+                    emitted = AudioFrame(
+                        session_id=audio.session_id,
+                        sequence=next_sequence,
+                        data=audio.data,
+                        sample_rate=audio.sample_rate,
+                        channels=audio.channels,
+                    )
+                    await emitter(emitted, next_stage)
+                    next_sequence += 1
+        finally:
+            if self._active_tasks.get(session_id) is task:
+                self._active_tasks.pop(session_id, None)
 
         self._audio_sequences[session_id] = next_sequence
         return ()
@@ -153,11 +171,13 @@ class TTSProcessor(Processor):
     async def on_session_end(self, session_id: str) -> None:
         self._text_buffers.pop(session_id, None)
         self._audio_sequences.pop(session_id, None)
+        self._active_tasks.pop(session_id, None)
         if hasattr(self._synthesizer, "close_session"):
             await cast(SessionCloseable, self._synthesizer).close_session(session_id)
 
     async def close(self) -> None:
         self._text_buffers.clear()
         self._audio_sequences.clear()
+        self._active_tasks.clear()
         if hasattr(self._synthesizer, "close"):
             await cast(AsyncCloseable, self._synthesizer).close()

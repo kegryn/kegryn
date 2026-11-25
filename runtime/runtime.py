@@ -53,7 +53,6 @@ class Runtime:
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_input: AudioInput | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
-        self._audio_errors: list[Exception] = []
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram(
             "runtime_frame_processing_seconds"
@@ -263,9 +262,6 @@ class Runtime:
                 raise
             except Exception as error:
                 self._audio_failed.increment()
-                self._audio_errors.append(error)
-                if len(self._audio_errors) > 100:
-                    del self._audio_errors[:-100]
             finally:
                 audio_input.task_done()
 

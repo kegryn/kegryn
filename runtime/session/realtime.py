@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.worker.pool import WorkerPool
@@ -50,7 +51,7 @@ class RealtimeSession:
         self._lifecycle.start()
 
     async def process(self, frame: Frame) -> tuple[Frame, ...]:
-        """Process a frame on its session-affine worker, preserving sequence order."""
+        """Submit frames in sequence order and let interruption preempt generation."""
         if frame.session_id != self.session_id:
             raise ValueError("frame belongs to a different session")
         if frame.sequence < 0:
@@ -64,19 +65,21 @@ class RealtimeSession:
             if frame.sequence <= self._last_sequence:
                 raise ValueError("frame sequence must increase monotonically")
             self._last_sequence = frame.sequence
-            output: list[tuple[Frame, ...]] = []
 
-            async def execute() -> None:
-                output.append(await self._pipeline.process(frame, self.context))
+        output: list[tuple[Frame, ...]] = []
 
-            try:
-                await self._workers.submit(self.session_id, execute)
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:
-                self._lifecycle.fail(error)
-                raise
-            return output[0]
+        async def execute() -> None:
+            output.append(await self._pipeline.process(frame, self.context))
+
+        interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
+        try:
+            await self._workers.submit(self.session_id, execute, interrupt=interrupt)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            self._lifecycle.fail(error)
+            raise
+        return output[0]
 
     async def close(self) -> None:
         """Cancel session work, release processor state, and transition to closed."""

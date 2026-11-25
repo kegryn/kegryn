@@ -41,8 +41,9 @@ from runtime.worker.worker import Worker
     reason="live acceptance requires provider credentials, a speech WAV, and Silero model",
 )
 def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
+    wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
+
     async def scenario() -> None:
-        wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
         with wave.open(str(wav_path), "rb") as recording:
             if recording.getsampwidth() != 2:
                 raise AssertionError("acceptance WAV must contain PCM16 audio")

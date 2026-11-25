@@ -1,11 +1,6 @@
 """In-memory registry for active runtime sessions."""
 
-from typing import Generic, TypeVar
-
-SessionT = TypeVar("SessionT")
-
-
-class SessionRegistry(Generic[SessionT]):
+class SessionRegistry[SessionT]:
     """Stores active sessions by their runtime session ID."""
 
     def __init__(self) -> None:

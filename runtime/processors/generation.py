@@ -135,15 +135,15 @@ class LLMGenerationProcessor(Processor):
             messages.append(
                 ModelMessage(role="assistant", content=text, tool_calls=tuple(assistant_calls))
             )
-            for result in results:
-                messages.append(
-                    ModelMessage(
-                        role="tool",
-                        content=json.dumps(dict(result.result), separators=(",", ":")),
-                        tool_call_id=result.provider_call_id or result.task_id,
-                        name=result.tool_name,
-                    )
+            messages.extend(
+                ModelMessage(
+                    role="tool",
+                    content=json.dumps(dict(result.result), separators=(",", ":")),
+                    tool_call_id=result.provider_call_id or result.task_id,
+                    name=result.tool_name,
                 )
+                for result in results
+            )
 
         raise RuntimeError("tool continuation ended without a final assistant response")
 

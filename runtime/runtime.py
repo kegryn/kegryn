@@ -11,6 +11,7 @@ from .agents.agent import Agent
 from .audio.input import AudioInput
 from .frames.audio import AudioFrame
 from .frames.base import Frame
+from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
@@ -159,6 +160,28 @@ class Runtime:
             else:
                 session.context.metadata.pop("audio_output_flush", None)
 
+    async def interrupt_session(
+        self,
+        session_id: str,
+        *,
+        reason: str = "user_speech",
+    ) -> tuple[Frame, ...]:
+        """Interrupt current work and flush assistant output for a session."""
+        async with self._lock:
+            session = self._sessions.get(session_id)
+            if not self.started or session is None:
+                raise RuntimeError("runtime session is not accepting interruptions")
+            sequence = session.last_sequence + 1
+        return await self.process(
+            session_id,
+            ControlFrame(
+                session_id=session_id,
+                sequence=sequence,
+                action="user_turn_started",
+                reason=reason,
+            ),
+        )
+
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Admit work only while running and record processing telemetry."""
         async with self._lock:
@@ -209,7 +232,12 @@ class Runtime:
                     if not self.started or session is None:
                         continue
                     sequence = self._audio_sequences.get(chunk.session_id, 0)
-                    self._audio_sequences[chunk.session_id] = sequence + 1
+                    self._audio_sequences[chunk.session_id] = sequence + (
+                        2 if chunk.speech_started else 1
+                    )
+                if chunk.speech_started:
+                    await self.interrupt_session(chunk.session_id)
+                    sequence += 1
                 frame = AudioFrame(
                     session_id=chunk.session_id,
                     sequence=sequence,

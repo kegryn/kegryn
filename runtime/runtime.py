@@ -143,13 +143,12 @@ class Runtime:
         async with self._lock:
             session = self._sessions.pop(session_id, None)
             owner = self._session_owners.pop(session_id, None)
+            if session is not None and owner is not None:
+                self._active_sessions.add(-1)
         if session is None or owner is None:
             return
 
-        try:
-            await owner.sessions.close(session_id)
-        finally:
-            self._active_sessions.add(-1)
+        await owner.sessions.close(session_id)
 
     async def close(self) -> None:
         """Start one shielded shutdown operation shared by all close callers."""

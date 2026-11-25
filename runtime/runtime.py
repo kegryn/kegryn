@@ -189,11 +189,10 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
-        if self._workers.started:
-            try:
-                await self._workers.stop()
-            except BaseException as error:
-                failures.append(error)
+        try:
+            await self._workers.stop()
+        except BaseException as error:
+            failures.append(error)
 
         self._closed = True
         if failures:

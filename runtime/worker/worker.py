@@ -48,6 +48,7 @@ class Worker:
         self._all_admissions_idle = asyncio.Event()
         self._all_admissions_idle.set()
         self._stopped = asyncio.Event()
+        self._stop_task: asyncio.Task[None] | None = None
 
     @property
     def state(self) -> WorkerState:
@@ -166,7 +167,17 @@ class Worker:
             self._admissions_idle.pop(session_id, None)
 
     async def stop(self) -> None:
-        """Stop admission, wait for pending puts, then drain session lanes."""
+        """Stop admission and share one cancellation-safe shutdown operation."""
+        async with self._lock:
+            if self._stop_task is None:
+                self._stop_task = asyncio.create_task(
+                    self._stop(),
+                    name=f"kegryn-worker-stop-{self.worker_id}",
+                )
+            stop_task = self._stop_task
+        await asyncio.shield(stop_task)
+
+    async def _stop(self) -> None:
         async with self._lock:
             state = self._lifecycle.state
             if state is WorkerState.CREATED:
@@ -175,26 +186,26 @@ class Worker:
                 return
             if state is WorkerState.RUNNING:
                 self._lifecycle.begin_stop()
-                enqueue_stop = True
-            elif state in (
+            elif state not in (
                 WorkerState.STOPPING,
                 WorkerState.STOPPED,
                 WorkerState.FAILED,
             ):
-                enqueue_stop = False
-            else:
                 raise RuntimeError(f"cannot stop worker in state {state.value}")
 
         if state in (WorkerState.STOPPED, WorkerState.FAILED):
+            if self._task is not None:
+                await self._task
             return
-        if enqueue_stop:
-            await self._all_admissions_idle.wait()
-            await self._queue.put(None)
+
+        await self._all_admissions_idle.wait()
+        async with self._lock:
+            if self._lifecycle.state is WorkerState.STOPPING:
+                await self._queue.put(None)
 
         if self._task is not None:
             await self._task
         await self._stopped.wait()
-
     async def _run(self) -> None:
         try:
             while True:
@@ -234,11 +245,11 @@ class Worker:
         except asyncio.CancelledError:
             error = RuntimeError(f"worker {self.worker_id!r} execution task was cancelled")
             self._lifecycle.fail(error)
-            self._fail_pending(error)
+            await self._fail_pending(error)
             raise
         except Exception as error:
             self._lifecycle.fail(error)
-            self._fail_pending(error)
+            await self._fail_pending(error)
             raise
         finally:
             self._stopped.set()
@@ -312,16 +323,34 @@ class Worker:
         for item in retained:
             self._queue.put_nowait(item)
 
-    def _fail_pending(self, error: BaseException) -> None:
-        while not self._queue.empty():
-            item = self._queue.get_nowait()
-            try:
-                if item is not None and not item.completion.done():
-                    item.completion.set_exception(error)
-            finally:
-                self._queue.task_done()
-        for pending in self._pending.values():
-            for item in pending:
-                if not item.completion.done():
-                    item.completion.set_exception(error)
-        self._pending.clear()
+    async def _fail_pending(self, error: BaseException) -> None:
+        """Fail queued work and release producers blocked on a full queue."""
+        async with self._lock:
+            admission_tasks = tuple(
+                task
+                for tasks in self._admission_tasks.values()
+                for task in tasks
+            )
+            for task in admission_tasks:
+                task.cancel()
+
+            while not self._queue.empty():
+                item = self._queue.get_nowait()
+                try:
+                    if item is not None and not item.completion.done():
+                        item.completion.set_exception(error)
+                finally:
+                    self._queue.task_done()
+
+            for pending in self._pending.values():
+                for item in pending:
+                    if not item.completion.done():
+                        item.completion.set_exception(error)
+            self._pending.clear()
+
+            for current in self._current.values():
+                if not current.completion.done():
+                    current.completion.set_exception(error)
+
+        if admission_tasks:
+            await asyncio.gather(*admission_tasks, return_exceptions=True)

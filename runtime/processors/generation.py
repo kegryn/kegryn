@@ -85,7 +85,9 @@ class LLMGenerationProcessor(Processor):
             if round_index >= self._max_tool_rounds:
                 raise RuntimeError("language model exceeded the configured tool-call limit")
             if not tools:
-                raise RuntimeError("language model requested tools but agent has no tools configured")
+                raise RuntimeError(
+                    "language model requested tools but agent has no tools configured"
+                )
 
             assistant_calls: list[ModelToolCall] = []
             results: list[ToolResultFrame] = []
@@ -213,10 +215,10 @@ class LLMGenerationProcessor(Processor):
             await emitter(
                 TextFrame(
                     session_id=frame.session_id,
-                sequence=frame.sequence,
-                text="",
-                is_final=True,
-                role="assistant",
+                    sequence=frame.sequence,
+                    text="",
+                    is_final=True,
+                    role="assistant",
                 ),
                 next_stage,
             )

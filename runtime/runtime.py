@@ -141,6 +141,7 @@ class Runtime:
             session = await item.sessions.create(session_id, agent_id)
             session.context.metadata["agent_instructions"] = item.agent.config.instructions
             session.context.metadata["agent_tools"] = item.agent.config.tools
+            session.context.metrics = self.metrics
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)

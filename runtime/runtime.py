@@ -239,7 +239,7 @@ class Runtime:
             await asyncio.gather(*self._audio_tasks, return_exceptions=True)
         self._audio_tasks.clear()
         if self._audio_input is not None:
-            self._audio_input.discard_pending()
+            self._audio_input.close()
 
         for item in agents:
             try:

@@ -83,6 +83,7 @@ class ToolInvocationProcessor(Processor):
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,
                 result=result,
+                provider_call_id=frame.provider_call_id,
             ),
         )
 

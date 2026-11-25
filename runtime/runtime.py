@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import monotonic
 
@@ -138,8 +139,14 @@ class Runtime:
             self._audio_sequences[session_id] = 0
             return session
 
-    async def set_audio_output(self, session_id: str, output: AudioOutput) -> None:
-        """Bind an async audio sink to an active session."""
+    async def set_audio_output(
+        self,
+        session_id: str,
+        output: AudioOutput,
+        *,
+        flush: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        """Bind an async audio sink and optional barge-in flush to a session."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting output configuration")
@@ -147,6 +154,10 @@ class Runtime:
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
             session.context.metadata["audio_output"] = output
+            if flush is not None:
+                session.context.metadata["audio_output_flush"] = flush
+            else:
+                session.context.metadata.pop("audio_output_flush", None)
 
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Admit work only while running and record processing telemetry."""

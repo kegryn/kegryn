@@ -72,6 +72,12 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
 
         await runtime.close()
         assert not runtime.started
+        try:
+            await audio_input.submit("call-audio", b"late audio")
+        except RuntimeError as error:
+            assert "closed" in str(error)
+        else:
+            raise AssertionError("runtime accepted audio after shutdown")
 
     asyncio.run(scenario())
 

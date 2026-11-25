@@ -2,15 +2,18 @@
 
 from ..processors.base import Processor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
+from ..audio.streaming import StreamingAudioProcessor
 from ..processors.generation import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
 from ..processors.stt import STTProcessor
 from ..processors.tools import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
 from ..processors.tts import TTSProcessor
+from ..processors.vad import VADProcessor
 from .pipeline import Pipeline
 
 
 def build_voice_pipeline(
+    audio: StreamingAudioProcessor,
     recognizer: SpeechRecognizer,
     model: LanguageModel,
     synthesizer: SpeechSynthesizer,
@@ -28,6 +31,7 @@ def build_voice_pipeline(
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
     processors: list[Processor] = [
+        VADProcessor(audio),
         STTProcessor(recognizer),
         LLMGenerationProcessor(model),
     ]

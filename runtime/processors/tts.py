@@ -173,13 +173,38 @@ class TTSProcessor(Processor):
     async def on_session_end(self, session_id: str) -> None:
         self._text_buffers.pop(session_id, None)
         self._audio_sequences.pop(session_id, None)
-        self._active_tasks.pop(session_id, None)
+        await self._cancel_active(session_id)
         if hasattr(self._synthesizer, "close_session"):
             await cast(SessionCloseable, self._synthesizer).close_session(session_id)
 
     async def close(self) -> None:
+        sessions = tuple(self._active_tasks)
+        results = await asyncio.gather(
+            *(self._cancel_active(session_id) for session_id in sessions),
+            return_exceptions=True,
+        )
         self._text_buffers.clear()
         self._audio_sequences.clear()
         self._active_tasks.clear()
+        failures = [item for item in results if isinstance(item, BaseException)]
         if hasattr(self._synthesizer, "close"):
-            await cast(AsyncCloseable, self._synthesizer).close()
+            try:
+                await cast(AsyncCloseable, self._synthesizer).close()
+            except BaseException as error:
+                failures.append(error)
+        if failures:
+            raise BaseExceptionGroup("TTS cleanup failed", failures)
+
+    async def _cancel_active(self, session_id: str) -> None:
+        task = self._active_tasks.get(session_id)
+        if task is None or task is asyncio.current_task() or task.done():
+            self._active_tasks.pop(session_id, None)
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        finally:
+            if self._active_tasks.get(session_id) is task:
+                self._active_tasks.pop(session_id, None)

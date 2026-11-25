@@ -1,0 +1,3 @@
+include:
+  - path: deploy/compose/docker.yaml
+    env_file: .env

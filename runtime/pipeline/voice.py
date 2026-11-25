@@ -1,6 +1,5 @@
 """Canonical streaming voice pipeline composition."""
 
-from ..audio.streaming import StreamingAudioProcessor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
 from ..processors.generation import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
@@ -12,7 +11,6 @@ from .pipeline import Pipeline
 
 
 def build_voice_pipeline(
-    audio: StreamingAudioProcessor,
     recognizer: SpeechRecognizer,
     model: LanguageModel,
     synthesizer: SpeechSynthesizer,

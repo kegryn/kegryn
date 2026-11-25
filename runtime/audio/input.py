@@ -61,10 +61,16 @@ class AudioInput:
             self._queue.put(AudioInputChunk(session_id, data, speech_started))
         )
         closed_task = asyncio.create_task(self._closed_event.wait())
-        done, pending = await asyncio.wait(
-            (put_task, closed_task),
-            return_when=asyncio.FIRST_COMPLETED,
-        )
+        try:
+            done, pending = await asyncio.wait(
+                (put_task, closed_task),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        except BaseException:
+            put_task.cancel()
+            closed_task.cancel()
+            await asyncio.gather(put_task, closed_task, return_exceptions=True)
+            raise
         for task in pending:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)

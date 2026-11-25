@@ -143,6 +143,31 @@ def test_audio_input_close_unblocks_waiting_producer() -> None:
     asyncio.run(scenario())
 
 
+def test_audio_input_cancelled_producer_does_not_enqueue_later() -> None:
+    async def scenario() -> None:
+        audio_input = AudioInput(
+            FakeAudioProcessor(),  # type: ignore[arg-type]
+            max_queue_size=1,
+        )
+        await audio_input.submit("call-queue", b"first")
+        producer = asyncio.create_task(audio_input.submit("call-queue", b"second"))
+        await asyncio.sleep(0)
+
+        producer.cancel()
+        result = await asyncio.gather(producer, return_exceptions=True)
+        assert isinstance(result[0], asyncio.CancelledError)
+
+        first = await audio_input.receive_raw()
+        assert first.data == b"first"
+        audio_input.task_done()
+        await asyncio.sleep(0)
+        assert audio_input.queue_depth == 0
+        await audio_input.join()
+        await audio_input.close()
+
+    asyncio.run(scenario())
+
+
 def test_audio_input_exposes_backpressure_and_discard_counts() -> None:
     async def scenario() -> None:
         audio_input = AudioInput(

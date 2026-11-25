@@ -40,10 +40,17 @@ class AssemblyAISpeechRecognizer:
             ) as websocket:
 
                 async def send_audio() -> None:
-                    async for chunk in audio:
-                        if chunk:
-                            await websocket.send(chunk)
-                    await websocket.send(json.dumps({"type": "Terminate"}))
+                    try:
+                        async for chunk in audio:
+                            if chunk:
+                                await websocket.send(chunk)
+                        await websocket.send(json.dumps({"type": "Terminate"}))
+                    except BaseException:
+                        try:
+                            await websocket.close()
+                        except Exception:
+                            pass
+                        raise
 
                 sender = asyncio.create_task(send_audio())
                 try:
@@ -68,7 +75,11 @@ class AssemblyAISpeechRecognizer:
                 finally:
                     if not sender.done():
                         sender.cancel()
-                    await asyncio.gather(sender, return_exceptions=True)
+                    result = await asyncio.gather(sender, return_exceptions=True)
+                    if isinstance(result[0], Exception):
+                        raise ProviderError(
+                            "AssemblyAI audio source or sender failed"
+                        ) from result[0]
         except (WebSocketException, OSError, json.JSONDecodeError) as error:
             raise ProviderError("AssemblyAI streaming transcription failed") from error
 

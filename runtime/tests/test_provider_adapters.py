@@ -8,6 +8,10 @@ import httpx
 import pytest
 from runtime.adapters.common import ProviderError
 from runtime.adapters.events import ToolCallEvent
+from runtime.adapters.assemblyai.client import AssemblyAIConfig
+from runtime.adapters.assemblyai.stt import AssemblyAISpeechRecognizer
+from runtime.adapters.deepgram.client import DeepgramConfig
+from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
 from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
@@ -421,5 +425,62 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
         )
         await model.close()
         await client.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("provider", ["assemblyai", "deepgram"])
+def test_websocket_stt_propagates_audio_source_failures(
+    provider: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        class FakeWebSocket:
+            def __init__(self) -> None:
+                self.closed = asyncio.Event()
+
+            async def __aenter__(self) -> "FakeWebSocket":
+                return self
+
+            async def __aexit__(self, *_: object) -> None:
+                self.closed.set()
+
+            async def send(self, _: bytes | str) -> None:
+                pass
+
+            async def close(self) -> None:
+                self.closed.set()
+
+            def __aiter__(self) -> AsyncIterator[str]:
+                async def messages() -> AsyncIterator[str]:
+                    await self.closed.wait()
+                    return
+                    yield ""
+
+                return messages()
+
+        websocket = FakeWebSocket()
+        if provider == "assemblyai":
+            import runtime.adapters.assemblyai.stt as adapter_module
+
+            recognizer = AssemblyAISpeechRecognizer(AssemblyAIConfig(api_key="test-key"))
+        else:
+            import runtime.adapters.deepgram.stt as adapter_module
+
+            recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key="test-key"))
+        monkeypatch.setattr(adapter_module, "connect", lambda *_args, **_kwargs: websocket)
+
+        async def broken_audio() -> AsyncIterator[bytes]:
+            yield b"audio"
+            raise RuntimeError("audio source failed")
+
+        with pytest.raises(ProviderError, match="audio source or sender failed"):
+            _ = [
+                event
+                async for event in recognizer.stream_transcribe(
+                    broken_audio(),
+                    sample_rate=16000,
+                )
+            ]
 
     asyncio.run(scenario())

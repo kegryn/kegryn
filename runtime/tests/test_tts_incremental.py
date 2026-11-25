@@ -18,6 +18,8 @@ class StreamingSynthesizer:
     def __init__(self) -> None:
         self.requests: list[str] = []
         self.started = asyncio.Event()
+        self.all_started = asyncio.Event()
+        self.started_sessions: set[str] = set()
         self.cancelled = asyncio.Event()
         self.block = False
 
@@ -29,7 +31,10 @@ class StreamingSynthesizer:
         sequence: int,
     ) -> AsyncIterator[AudioFrame]:
         self.requests.append(text)
+        self.started_sessions.add(session_id)
         self.started.set()
+        if len(self.started_sessions) >= 2:
+            self.all_started.set()
         try:
             if self.block:
                 await asyncio.Event().wait()
@@ -213,7 +218,7 @@ def test_tts_close_cancels_all_active_synthesis_tasks() -> None:
             )
             for context in contexts
         ]
-        await asyncio.wait_for(synthesizer.started.wait(), timeout=1.0)
+        await asyncio.wait_for(synthesizer.all_started.wait(), timeout=1.0)
         await asyncio.wait_for(processor.close(), timeout=1.0)
         results = await asyncio.gather(*responses, return_exceptions=True)
         assert all(isinstance(item, asyncio.CancelledError) for item in results)

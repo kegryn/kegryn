@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from time import monotonic
 
 from .agents.agent import Agent
+from .audio.input import AudioInput
+from .frames.audio import AudioFrame
 from .frames.base import Frame
+from .processors.contracts import AudioOutput
 from .pipeline.pipeline import Pipeline
 from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
@@ -46,6 +49,10 @@ class Runtime:
         self._closing = False
         self._closed = False
         self._shutdown_task: asyncio.Task[None] | None = None
+        self._audio_input: AudioInput | None = None
+        self._audio_tasks: set[asyncio.Task[None]] = set()
+        self._audio_sequences: dict[str, int] = {}
+        self._audio_errors: list[Exception] = []
         self._processed = self.metrics.counter("runtime_frames_processed_total")
         self._failed = self.metrics.counter("runtime_frames_failed_total")
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
@@ -57,6 +64,14 @@ class Runtime:
     def started(self) -> bool:
         """Whether the runtime has completed startup and is accepting work."""
         return self._started and not self._closing and not self._closed
+
+    def attach_audio_input(self, audio_input: AudioInput) -> None:
+        """Attach one bounded audio ingress before runtime startup."""
+        if self._started or self._closing or self._closed:
+            raise RuntimeError("audio ingress must be attached before runtime startup")
+        if self._audio_input is not None:
+            raise ValueError("audio ingress is already attached")
+        self._audio_input = audio_input
 
     async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:
         """Register an agent and its isolated processor graph before startup."""
@@ -93,6 +108,13 @@ class Runtime:
                 await self._workers.stop()
                 raise
             self._started = True
+            if self._audio_input is not None:
+                task = asyncio.create_task(
+                    self._dispatch_audio(),
+                    name="kegryn-runtime-audio-ingress",
+                )
+                self._audio_tasks.add(task)
+                task.add_done_callback(self._audio_tasks.discard)
 
     async def create_session(self, session_id: str, agent_id: str) -> RealtimeSession:
         """Create a session while holding the runtime admission lock."""
@@ -113,7 +135,18 @@ class Runtime:
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
             self._active_sessions.add(1)
+            self._audio_sequences[session_id] = 0
             return session
+
+    async def set_audio_output(self, session_id: str, output: AudioOutput) -> None:
+        """Bind an async audio sink to an active session."""
+        async with self._lock:
+            if not self.started:
+                raise RuntimeError("runtime is not accepting output configuration")
+            session = self._sessions.get(session_id)
+            if session is None:
+                raise KeyError(f"unknown session {session_id!r}")
+            session.context.metadata["audio_output"] = output
 
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Admit work only while running and record processing telemetry."""
@@ -149,6 +182,39 @@ class Runtime:
             return
 
         await owner.sessions.close(session_id)
+        self._audio_sequences.pop(session_id, None)
+
+    async def _dispatch_audio(self) -> None:
+        """Convert queued raw chunks into session-affine runtime audio frames."""
+        audio_input = self._audio_input
+        if audio_input is None:
+            return
+        audio_format = audio_input.processor.source_format
+        while True:
+            chunk = await audio_input.receive_raw()
+            try:
+                async with self._lock:
+                    session = self._sessions.get(chunk.session_id)
+                    if not self.started or session is None:
+                        continue
+                    sequence = self._audio_sequences.get(chunk.session_id, 0)
+                    self._audio_sequences[chunk.session_id] = sequence + 1
+                frame = AudioFrame(
+                    session_id=chunk.session_id,
+                    sequence=sequence,
+                    data=chunk.data,
+                    sample_rate=audio_format.sample_rate,
+                    channels=audio_format.channels,
+                )
+                await self.process(chunk.session_id, frame)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                self._audio_errors.append(error)
+                if len(self._audio_errors) > 100:
+                    del self._audio_errors[:-100]
+            finally:
+                audio_input.task_done()
 
     async def close(self) -> None:
         """Start one shielded shutdown operation shared by all close callers."""
@@ -167,6 +233,14 @@ class Runtime:
         agents = tuple(self._agents.values())
         failures: list[BaseException] = []
 
+        for task in tuple(self._audio_tasks):
+            task.cancel()
+        if self._audio_tasks:
+            await asyncio.gather(*self._audio_tasks, return_exceptions=True)
+        self._audio_tasks.clear()
+        if self._audio_input is not None:
+            self._audio_input.discard_pending()
+
         for item in agents:
             try:
                 await item.sessions.close_all()
@@ -177,6 +251,7 @@ class Runtime:
             self._sessions.clear()
             self._session_owners.clear()
             self._active_sessions.set(0)
+            self._audio_sequences.clear()
 
         for item in agents:
             try:

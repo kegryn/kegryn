@@ -49,9 +49,7 @@ class GeminiLanguageModel:
 
         payload: dict[str, object] = {"contents": self._contents(prompt, messages)}
         if self._system_instruction:
-            payload["systemInstruction"] = {
-                "parts": [{"text": self._system_instruction}]
-            }
+            payload["systemInstruction"] = {"parts": [{"text": self._system_instruction}]}
         if tools:
             payload["tools"] = [
                 {

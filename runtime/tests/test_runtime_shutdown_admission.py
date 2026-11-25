@@ -18,9 +18,7 @@ class CloseRecorder(Processor):
     def __init__(self) -> None:
         self.closed = False
 
-    async def process(
-        self, frame: Frame, context: PipelineContext
-    ) -> tuple[Frame, ...]:
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         return (frame,)
 
     async def close(self) -> None:

@@ -80,9 +80,9 @@ class STTProcessor(Processor):
                         "runtime_provider_requests_total",
                         {**labels, "outcome": outcome},
                     ).increment()
-                    context.metrics.histogram(
-                        "runtime_provider_request_seconds", labels
-                    ).observe(monotonic() - started_at)
+                    context.metrics.histogram("runtime_provider_request_seconds", labels).observe(
+                        monotonic() - started_at
+                    )
             if not transcript.strip():
                 return (frame,)
             text = TextFrame(

@@ -38,6 +38,7 @@ class AssemblyAISpeechRecognizer:
                 close_timeout=5,
                 max_size=None,
             ) as websocket:
+
                 async def send_audio() -> None:
                     async for chunk in audio:
                         if chunk:

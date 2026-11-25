@@ -12,7 +12,9 @@ FloatAudio = NDArray[np.float32]
 class StreamingResampler:
     """A stateful resampler; keep one instance per audio stream."""
 
-    def __init__(self, input_rate: int, output_rate: int, channels: int = 1, quality: str = "HQ") -> None:
+    def __init__(
+        self, input_rate: int, output_rate: int, channels: int = 1, quality: str = "HQ"
+    ) -> None:
         if input_rate <= 0 or output_rate <= 0 or channels <= 0:
             raise ValueError("sample rates and channels must be positive")
         self.input_rate = input_rate
@@ -26,8 +28,7 @@ class StreamingResampler:
         if self.input_rate == self.output_rate:
             return None
         return soxr.ResampleStream(
-            self.input_rate, self.output_rate, self.channels,
-            dtype="float32", quality=self.quality
+            self.input_rate, self.output_rate, self.channels, dtype="float32", quality=self.quality
         )
 
     def process(self, samples: FloatAudio, *, final: bool = False) -> FloatAudio:
@@ -40,7 +41,9 @@ class StreamingResampler:
             raise ValueError("audio shape does not match resampler channel count")
         if not np.isfinite(audio).all():
             raise ValueError("audio contains non-finite samples")
-        output = audio.copy() if self._stream is None else self._stream.resample_chunk(audio, last=final)
+        output = (
+            audio.copy() if self._stream is None else self._stream.resample_chunk(audio, last=final)
+        )
         if final:
             self._closed = True
         return np.asarray(output, dtype=np.float32).reshape(-1, self.channels)

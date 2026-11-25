@@ -48,9 +48,7 @@ class Pipeline:
         """Run a frame through each stage, preserving emission order."""
         if self._closed:
             raise RuntimeError("pipeline is closed")
-        context.emit_from = lambda emitted, start: self._process_from(
-            emitted, context, start
-        )
+        context.emit_from = lambda emitted, start: self._process_from(emitted, context, start)
         return await self._process_from(frame, context, 0)
 
     async def _process_from(
@@ -83,18 +81,12 @@ class Pipeline:
                                     )
                                 emitted.append(result)
                     except asyncio.CancelledError:
-                        self._observe_stage(
-                            processor_name, "cancelled", monotonic() - started_at
-                        )
+                        self._observe_stage(processor_name, "cancelled", monotonic() - started_at)
                         raise
                     except Exception:
-                        self._observe_stage(
-                            processor_name, "error", monotonic() - started_at
-                        )
+                        self._observe_stage(processor_name, "error", monotonic() - started_at)
                         raise
-                    self._observe_stage(
-                        processor_name, "success", monotonic() - started_at
-                    )
+                    self._observe_stage(processor_name, "success", monotonic() - started_at)
                 frames = tuple(emitted)
                 if not frames:
                     break
@@ -156,4 +148,3 @@ class Pipeline:
                 failures.append(error)
         if failures:
             raise BaseExceptionGroup("pipeline processor cleanup failed", failures)
-

@@ -34,9 +34,7 @@ def _normalize_labels(labels: dict[str, str] | None) -> Labels:
         return ()
     if any(not key or not key.strip() for key in labels):
         raise ValueError("label names must not be empty")
-    return tuple(
-        sorted((str(key), str(value)) for key, value in labels.items())
-    )
+    return tuple(sorted((str(key), str(value)) for key, value in labels.items()))
 
 
 def _finite(value: float, field: str) -> float:
@@ -186,10 +184,7 @@ class MetricRegistry:
                 else:
                     instrument = instrument_type(name, key[1])
                 self._instruments[key] = instrument
-            elif (
-                isinstance(instrument, Histogram)
-                and instrument._bounds != tuple(buckets)
-            ):
+            elif isinstance(instrument, Histogram) and instrument._bounds != tuple(buckets):
                 raise ValueError(f"histogram {name!r} already exists with different buckets")
             return instrument
 
@@ -231,6 +226,4 @@ class MetricRegistry:
                 value = instrument.snapshot()
                 kind = "histogram"
             samples.append(MetricSample(name, labels, kind, value))
-        return tuple(
-            sorted(samples, key=lambda item: (item.name, item.labels, item.kind))
-        )
+        return tuple(sorted(samples, key=lambda item: (item.name, item.labels, item.kind)))

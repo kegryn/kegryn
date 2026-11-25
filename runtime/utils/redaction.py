@@ -11,9 +11,7 @@ _SENSITIVE_KEY = re.compile(
     r"refresh[_-]?token|token|secret|password|passwd|credential|private[_-]?key)(?:$|[_-])",
     re.IGNORECASE,
 )
-_BEARER_VALUE = re.compile(
-    r"(?i)\b(Bearer|Basic)\s+[^\s,;]+"
-)
+_BEARER_VALUE = re.compile(r"(?i)\b(Bearer|Basic)\s+[^\s,;]+")
 _KEY_VALUE = re.compile(
     r"(?i)\b(authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|"
     r"token|secret|password|passwd|credential)\s*([=:])\s*"
@@ -36,13 +34,11 @@ def redact_mapping(data: Mapping[str, Any]) -> dict[str, Any]:
             redacted[str(key)] = redact_mapping(value)
         elif isinstance(value, list):
             redacted[str(key)] = [
-                redact_mapping(item) if isinstance(item, Mapping) else item
-                for item in value
+                redact_mapping(item) if isinstance(item, Mapping) else item for item in value
             ]
         elif isinstance(value, tuple):
             redacted[str(key)] = tuple(
-                redact_mapping(item) if isinstance(item, Mapping) else item
-                for item in value
+                redact_mapping(item) if isinstance(item, Mapping) else item for item in value
             )
         else:
             redacted[str(key)] = value

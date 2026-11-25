@@ -30,9 +30,7 @@ class FakeAudio:
 
 
 class FakeRecognizer:
-    async def transcribe(
-        self, audio: bytes, *, sample_rate: int, channels: int
-    ) -> str:
+    async def transcribe(self, audio: bytes, *, sample_rate: int, channels: int) -> str:
         assert audio == b"microphone"
         assert sample_rate == 16000
         assert channels == 1
@@ -40,9 +38,7 @@ class FakeRecognizer:
 
 
 class FakeModel:
-    async def generate(
-        self, prompt: str, *, session_id: str, agent_id: str
-    ) -> str:
+    async def generate(self, prompt: str, *, session_id: str, agent_id: str) -> str:
         assert prompt == "What is the weather?"
         assert session_id == "call-1"
         assert agent_id == "agent-1"
@@ -50,9 +46,7 @@ class FakeModel:
 
 
 class FakeSynthesizer:
-    async def synthesize(
-        self, text: str, *, session_id: str, sequence: int
-    ) -> AudioFrame:
+    async def synthesize(self, text: str, *, session_id: str, sequence: int) -> AudioFrame:
         assert text == "It is sunny."
         return AudioFrame(
             session_id=session_id,
@@ -137,15 +131,12 @@ def test_pipeline_rejects_frames_from_another_session() -> None:
     asyncio.run(scenario())
 
 
-
 class BlockingModel:
     def __init__(self) -> None:
         self.started = asyncio.Event()
         self.cancelled = asyncio.Event()
 
-    async def generate(
-        self, prompt: str, *, session_id: str, agent_id: str
-    ) -> str:
+    async def generate(self, prompt: str, *, session_id: str, agent_id: str) -> str:
         self.started.set()
         try:
             await asyncio.Event().wait()

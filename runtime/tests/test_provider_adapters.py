@@ -198,7 +198,7 @@ def test_openai_speech_recognizer_streams_transcript_events() -> None:
             assert request.url.path == "/v1/audio/transcriptions"
             body = request.read().decode("latin-1")
             assert "gpt-transcribe" in body
-            assert "name=\\"audio.wav\\"" in body
+            assert 'name="audio.wav"' in body
             return httpx.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
@@ -265,9 +265,7 @@ def test_openai_adapter_emits_provider_neutral_tool_call() -> None:
                     "response": {"output": []},
                 },
             ]
-            content = "".join(
-                f"data: {json.dumps(event)}\n\n" for event in events
-            ).encode()
+            content = "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode()
             return httpx.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
@@ -420,8 +418,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
             )
         ]
         assert any(
-            isinstance(event, TextDelta) and event.text == "It is sunny."
-            for event in second
+            isinstance(event, TextDelta) and event.text == "It is sunny." for event in second
         )
         await model.close()
         await client.aclose()

@@ -195,9 +195,7 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
             def __init__(self) -> None:
                 self.frames: list[Frame] = []
 
-            async def process(
-                self, frame: Frame, context: PipelineContext
-            ) -> tuple[Frame, ...]:
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
                 self.frames.append(frame)
                 return (frame,)
 
@@ -294,12 +292,11 @@ def test_expired_tool_authorization_never_reaches_gateway() -> None:
 
     asyncio.run(scenario())
 
+
 def test_stt_processor_records_provider_request_metrics() -> None:
     async def scenario() -> None:
         class Recognizer:
-            async def transcribe(
-                self, audio: bytes, *, sample_rate: int, channels: int
-            ) -> str:
+            async def transcribe(self, audio: bytes, *, sample_rate: int, channels: int) -> str:
                 assert audio == b"pcm"
                 assert sample_rate == 16000
                 assert channels == 1

@@ -40,8 +40,9 @@ class SileroVAD:
     _WINDOWS = {8000: 256, 16000: 512}
     _CONTEXT = {8000: 32, 16000: 64}
 
-    def __init__(self, model_path: str | Path, *, threshold: float = 0.5,
-                 providers: list[str] | None = None) -> None:
+    def __init__(
+        self, model_path: str | Path, *, threshold: float = 0.5, providers: list[str] | None = None
+    ) -> None:
         if not 0.0 < threshold < 1.0:
             raise ValueError("threshold must be between 0 and 1")
         path = Path(model_path)
@@ -75,8 +76,9 @@ class SileroVAD:
                 raise ValueError("sample rate cannot change during an active VAD session")
             return state
 
-    async def process(self, session_id: str, samples: FloatAudio,
-                      sample_rate: int = 16000) -> list[VADResult]:
+    async def process(
+        self, session_id: str, samples: FloatAudio, sample_rate: int = 16000
+    ) -> list[VADResult]:
         """Consume arbitrary-sized mono chunks and evaluate complete model windows."""
         if sample_rate not in self._WINDOWS:
             raise ValueError("Silero VAD supports 8000 Hz and 16000 Hz audio")
@@ -102,13 +104,17 @@ class SileroVAD:
                 results.append(VADResult(probability, probability >= self.threshold))
             return results
 
-    def _infer(self, audio: FloatAudio, recurrent: FloatAudio,
-               sample_rate: int) -> tuple[float, FloatAudio]:
-        outputs: dict[str, Any] = self._session.run(None, {
-            "input": audio.reshape(1, -1),
-            "state": recurrent,
-            "sr": np.asarray(sample_rate, dtype=np.int64),
-        })
+    def _infer(
+        self, audio: FloatAudio, recurrent: FloatAudio, sample_rate: int
+    ) -> tuple[float, FloatAudio]:
+        outputs: dict[str, Any] = self._session.run(
+            None,
+            {
+                "input": audio.reshape(1, -1),
+                "state": recurrent,
+                "sr": np.asarray(sample_rate, dtype=np.int64),
+            },
+        )
         names = [item.name for item in self._session.get_outputs()]
         values = dict(zip(names, outputs, strict=True))
         probability = float(np.asarray(values["output"]).reshape(-1)[0])

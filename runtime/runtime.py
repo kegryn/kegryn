@@ -62,9 +62,7 @@ class Runtime:
         self._audio_timestamps: dict[str, float] = {}
         self._turn_started_at: dict[str, float] = {}
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
-        self._process_duration = self.metrics.histogram(
-            "runtime_frame_processing_seconds"
-        )
+        self._process_duration = self.metrics.histogram("runtime_frame_processing_seconds")
         self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
         self._audio_chunks = self.metrics.counter("runtime_audio_ingress_chunks_total")
         self._audio_processing = self.metrics.histogram("runtime_audio_processing_seconds")
@@ -321,8 +319,7 @@ class Runtime:
                 for detection in result.vad:
                     timestamp = max(
                         timestamp,
-                        self._audio_timestamps.get(chunk.session_id, timestamp)
-                        + window_duration,
+                        self._audio_timestamps.get(chunk.session_id, timestamp) + window_duration,
                     )
                     self._audio_timestamps[chunk.session_id] = timestamp
                     events = turn_manager.update_speech(
@@ -336,9 +333,7 @@ class Runtime:
                                 self._turn_interruptions.increment()
                                 await self.interrupt_session(chunk.session_id)
                         elif event.type is TurnEventType.ENDED:
-                            turn_started = self._turn_started_at.pop(
-                                chunk.session_id, None
-                            )
+                            turn_started = self._turn_started_at.pop(chunk.session_id, None)
                             if turn_started is not None:
                                 self._turn_duration.observe(timestamp - turn_started)
                             async with self._lock:
@@ -400,7 +395,8 @@ class Runtime:
         if self._audio_tasks:
             results = await asyncio.gather(*self._audio_tasks, return_exceptions=True)
             failures.extend(
-                result for result in results
+                result
+                for result in results
                 if isinstance(result, BaseException)
                 and not isinstance(result, asyncio.CancelledError)
             )

@@ -142,18 +142,14 @@ class OpenAILanguageModel:
                 )
             elif message.role == "assistant" and message.tool_calls:
                 if message.content:
-                    input_items.append(
-                        {"role": "assistant", "content": message.content}
-                    )
+                    input_items.append({"role": "assistant", "content": message.content})
                 for call in message.tool_calls:
                     input_items.append(
                         {
                             "type": "function_call",
                             "call_id": call.call_id,
                             "name": call.name,
-                            "arguments": json.dumps(
-                                dict(call.arguments), separators=(",", ":")
-                            ),
+                            "arguments": json.dumps(dict(call.arguments), separators=(",", ":")),
                         }
                     )
             else:

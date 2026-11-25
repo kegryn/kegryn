@@ -101,9 +101,7 @@ class LLMGenerationProcessor(Processor):
                 definition = definitions.get(call.name)
                 if definition is None:
                     raise RuntimeError(f"language model requested unconfigured tool {call.name!r}")
-                task_id = (
-                    f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
-                )
+                task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
                 provider_call_id = call.call_id or task_id
                 tool_frame = ToolCallFrame(
                     session_id=frame.session_id,
@@ -119,8 +117,7 @@ class LLMGenerationProcessor(Processor):
                     (
                         item
                         for item in downstream
-                        if isinstance(item, ToolResultFrame)
-                        and item.task_id == task_id
+                        if isinstance(item, ToolResultFrame) and item.task_id == task_id
                     ),
                     None,
                 )
@@ -238,9 +235,9 @@ class LLMGenerationProcessor(Processor):
                 context.metrics.counter(
                     "runtime_provider_requests_total", {**labels, "outcome": outcome}
                 ).increment()
-                context.metrics.histogram(
-                    "runtime_provider_request_seconds", labels
-                ).observe(monotonic() - generation_started)
+                context.metrics.histogram("runtime_provider_request_seconds", labels).observe(
+                    monotonic() - generation_started
+                )
                 if first_output_at is not None:
                     context.metrics.histogram(
                         "runtime_provider_time_to_first_output_seconds", labels

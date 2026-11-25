@@ -135,9 +135,9 @@ class TTSProcessor(Processor):
                 context.metrics.counter(
                     "runtime_provider_requests_total", {**labels, "outcome": outcome}
                 ).increment()
-                context.metrics.histogram(
-                    "runtime_provider_request_seconds", labels
-                ).observe(monotonic() - synthesis_started)
+                context.metrics.histogram("runtime_provider_request_seconds", labels).observe(
+                    monotonic() - synthesis_started
+                )
                 if first_audio_at is not None:
                     context.metrics.histogram(
                         "runtime_provider_time_to_first_audio_seconds", labels
@@ -164,10 +164,8 @@ class TTSProcessor(Processor):
                 (
                     index + 1
                     for index, character in enumerate(remaining)
-                    if character in ".!?;:" and (
-                        index + 1 == len(remaining)
-                        or remaining[index + 1].isspace()
-                    )
+                    if character in ".!?;:"
+                    and (index + 1 == len(remaining) or remaining[index + 1].isspace())
                 ),
                 None,
             )

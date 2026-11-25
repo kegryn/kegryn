@@ -61,9 +61,7 @@ class Worker:
     async def start(self) -> None:
         async with self._lock:
             self._lifecycle.start()
-            self._task = asyncio.create_task(
-                self._run(), name=f"kegryn-worker-{self.worker_id}"
-            )
+            self._task = asyncio.create_task(self._run(), name=f"kegryn-worker-{self.worker_id}")
 
     async def submit(
         self,
@@ -207,6 +205,7 @@ class Worker:
         if self._task is not None:
             await self._task
         await self._stopped.wait()
+
     async def _run(self) -> None:
         try:
             while True:
@@ -328,9 +327,7 @@ class Worker:
         """Fail queued work and release producers blocked on a full queue."""
         async with self._lock:
             admission_tasks = tuple(
-                task
-                for tasks in self._admission_tasks.values()
-                for task in tasks
+                task for tasks in self._admission_tasks.values() for task in tasks
             )
             for task in admission_tasks:
                 task.cancel()

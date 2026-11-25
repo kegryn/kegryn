@@ -41,7 +41,7 @@ class AudioOutputProcessor(Processor):
                     context.metrics.counter(
                         "runtime_audio_output_frames_total", {"outcome": outcome}
                     ).increment()
-                    context.metrics.histogram(
-                        "runtime_audio_output_delivery_seconds"
-                    ).observe(monotonic() - started_at)
+                    context.metrics.histogram("runtime_audio_output_delivery_seconds").observe(
+                        monotonic() - started_at
+                    )
         return (frame,)

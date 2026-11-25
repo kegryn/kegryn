@@ -47,9 +47,7 @@ class FakeAudioProcessor:
 class AudioTransform(Processor):
     """Transform ingress audio to make output routing observable."""
 
-    async def process(
-        self, frame: Frame, context: PipelineContext
-    ) -> tuple[Frame, ...]:
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if not isinstance(frame, AudioFrame):
             return (frame,)
         return (
@@ -170,9 +168,7 @@ def test_audio_input_cancelled_producer_does_not_enqueue_later() -> None:
 
 def test_audio_input_exposes_backpressure_and_discard_counts() -> None:
     async def scenario() -> None:
-        audio_input = AudioInput(
-            FakeAudioProcessor(), max_queue_size=1
-        )  # type: ignore[arg-type]
+        audio_input = AudioInput(FakeAudioProcessor(), max_queue_size=1)  # type: ignore[arg-type]
         await audio_input.submit("call-queue", b"first")
         assert audio_input.queue_depth == 1
         blocked = asyncio.create_task(audio_input.submit("call-queue", b"second"))

@@ -135,6 +135,13 @@ class StreamingLanguageModel(Protocol):
         """Stream text deltas and provider-neutral tool calls."""
 
 
+class InterruptibleAudioOutput(Protocol):
+    """Audio sink that can discard buffered playback on barge-in."""
+
+    async def flush(self, session_id: str) -> None:
+        """Stop and discard queued audio for one session."""
+
+
 class SpeechSynthesizer(Protocol):
     """Synthesizes assistant text into an audio frame."""
 

@@ -7,6 +7,7 @@ from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.frames.audio import AudioFrame
 from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
@@ -149,9 +150,9 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
         await asyncio.wait_for(audio_input.join(), timeout=1.0)
 
         assert len(recorder.frames) == 2
-        assert recorder.frames[0].__class__.__name__ == "ControlFrame"
+        assert isinstance(recorder.frames[0], ControlFrame)
         assert recorder.frames[0].sequence == 0
-        assert recorder.frames[1].__class__.__name__ == "AudioFrame"
+        assert isinstance(recorder.frames[1], AudioFrame)
         assert recorder.frames[1].sequence == 1
 
         await runtime.close()

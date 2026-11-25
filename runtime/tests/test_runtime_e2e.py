@@ -9,6 +9,7 @@ from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.bridge.protocol import ToolAuthorization
 from runtime.frames.audio import AudioFrame
+from runtime.frames.control import ControlFrame
 from runtime.frames.base import Frame
 from runtime.frames.tool import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
@@ -17,7 +18,9 @@ from runtime.processors.base import Processor
 from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent, ToolDefinition
 from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.tools import ToolInvocationProcessor
+from runtime.processors.stt import STTProcessor
 from runtime.runtime import Runtime
+from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
 
@@ -96,10 +99,10 @@ def test_tool_invocation_requires_authorization_and_returns_result() -> None:
             operation="create_event",
             arguments={"title": "Planning"},
         )
-        result = await pipeline.process(
-            frame,
-            PipelineContext(session_id="call-2", agent_id="agent-2"),
-        )
+        metrics = MetricRegistry()
+        context = PipelineContext(session_id="call-2", agent_id="agent-2")
+        context.metrics = metrics
+        result = await pipeline.process(frame, context)
         assert len(authorizer.requests) == 1
         assert authorizer.requests[0] == {
             "call_id": "call-2",
@@ -111,6 +114,14 @@ def test_tool_invocation_requires_authorization_and_returns_result() -> None:
         assert len(gateway.calls) == 1
         assert isinstance(result[0], ToolResultFrame)
         assert result[0].result == {"status": "ok", "value": "done"}
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        authorization = samples["runtime_tool_authorization_seconds"].value
+        execution = samples["runtime_tool_execution_seconds"].value
+        assert isinstance(authorization, HistogramSnapshot)
+        assert isinstance(execution, HistogramSnapshot)
+        assert authorization.count == 1
+        assert execution.count == 1
+        assert samples["runtime_tool_executions_total"].value == 1
         await pipeline.close()
 
     asyncio.run(scenario())
@@ -202,6 +213,8 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
             )
         )
         context = PipelineContext(session_id="call-9", agent_id="agent-9")
+        metrics = MetricRegistry()
+        context.metrics = metrics
         context.metadata["agent_tools"] = (
             ToolDefinition(
                 name="calendar_lookup",
@@ -237,6 +250,13 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
         )
         assert len(model.requests) == 2
         assert model.requests[1][-1].tool_call_id == "provider-call-9"
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        llm_latency = samples["runtime_provider_request_seconds"].value
+        first_output = samples["runtime_provider_time_to_first_output_seconds"].value
+        assert isinstance(llm_latency, HistogramSnapshot)
+        assert isinstance(first_output, HistogramSnapshot)
+        assert llm_latency.count == 2
+        assert first_output.count == 2
         await pipeline.close()
 
     asyncio.run(scenario())
@@ -271,5 +291,46 @@ def test_expired_tool_authorization_never_reaches_gateway() -> None:
         else:
             raise AssertionError("expired authorization was accepted")
         assert gateway.calls == []
+
+    asyncio.run(scenario())
+
+def test_stt_processor_records_provider_request_metrics() -> None:
+    async def scenario() -> None:
+        class Recognizer:
+            async def transcribe(
+                self, audio: bytes, *, sample_rate: int, channels: int
+            ) -> str:
+                assert audio == b"pcm"
+                assert sample_rate == 16000
+                assert channels == 1
+                return "hello"
+
+        metrics = MetricRegistry()
+        context = PipelineContext(session_id="call-stt-metrics", agent_id="agent-stt")
+        context.metrics = metrics
+        processor = STTProcessor(Recognizer())  # type: ignore[arg-type]
+        audio = AudioFrame(
+            session_id=context.session_id,
+            sequence=0,
+            data=b"pcm",
+            sample_rate=16000,
+            channels=1,
+        )
+        await processor.process(audio, context)
+        result = await processor.process(
+            ControlFrame(
+                session_id=context.session_id,
+                sequence=1,
+                action="user_turn_ended",
+            ),
+            context,
+        )
+        assert len(result) == 2
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        assert samples["runtime_provider_requests_total"].value == 1
+        latency = samples["runtime_provider_request_seconds"].value
+        assert isinstance(latency, HistogramSnapshot)
+        assert latency.count == 1
+        await processor.close()
 
     asyncio.run(scenario())

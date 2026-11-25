@@ -25,6 +25,20 @@ class AudioInput:
         self._queue: asyncio.Queue[AudioInputChunk] = asyncio.Queue(maxsize=max_queue_size)
         self._closed = False
         self._closed_event = asyncio.Event()
+        self._backpressure_count = 0
+        self._discarded_count = 0
+
+    @property
+    def queue_depth(self) -> int:
+        return self._queue.qsize()
+
+    @property
+    def backpressure_count(self) -> int:
+        return self._backpressure_count
+
+    @property
+    def discarded_count(self) -> int:
+        return self._discarded_count
 
     async def submit(
         self,
@@ -41,6 +55,8 @@ class AudioInput:
         if self._closed:
             raise RuntimeError("audio input is closed")
 
+        if self._queue.full():
+            self._backpressure_count += 1
         put_task = asyncio.create_task(
             self._queue.put(AudioInputChunk(session_id, data, speech_started))
         )
@@ -93,6 +109,7 @@ class AudioInput:
             else:
                 self._queue.task_done()
                 discarded += 1
+                self._discarded_count += 1
 
     async def join(self) -> None:
         await self._queue.join()

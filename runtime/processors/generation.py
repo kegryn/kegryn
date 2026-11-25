@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
+from time import monotonic
 from typing import cast
 
 from ..frames.base import Frame
@@ -198,25 +200,51 @@ class LLMGenerationProcessor(Processor):
                 agent_id=context.agent_id,
             )
 
-        async for event in stream:
-            if isinstance(event, ToolCallEvent):
-                calls.append(event)
-                continue
-            if event.text:
-                text_parts.append(event.text)
-                await emitter(
-                    TextFrame(
-                        session_id=frame.session_id,
-                        sequence=frame.sequence,
-                        text=event.text,
-                        is_final=False,
-                        role="assistant",
-                    ),
-                    next_stage,
-                )
-            if event.is_final:
-                break
-
+        generation_started = monotonic()
+        first_output_at: float | None = None
+        outcome = "success"
+        try:
+            async for event in stream:
+                if isinstance(event, ToolCallEvent):
+                    if first_output_at is None:
+                        first_output_at = monotonic()
+                    calls.append(event)
+                    continue
+                if event.text:
+                    if first_output_at is None:
+                        first_output_at = monotonic()
+                    text_parts.append(event.text)
+                    await emitter(
+                        TextFrame(
+                            session_id=frame.session_id,
+                            sequence=frame.sequence,
+                            text=event.text,
+                            is_final=False,
+                            role="assistant",
+                        ),
+                        next_stage,
+                    )
+                if event.is_final:
+                    break
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        except Exception:
+            outcome = "error"
+            raise
+        finally:
+            if context.metrics is not None:
+                labels = {"stage": "llm", "provider": type(self._model).__name__}
+                context.metrics.counter(
+                    "runtime_provider_requests_total", {**labels, "outcome": outcome}
+                ).increment()
+                context.metrics.histogram(
+                    "runtime_provider_request_seconds", labels
+                ).observe(monotonic() - generation_started)
+                if first_output_at is not None:
+                    context.metrics.histogram(
+                        "runtime_provider_time_to_first_output_seconds", labels
+                    ).observe(first_output_at - generation_started)
         if not calls:
             await emitter(
                 TextFrame(

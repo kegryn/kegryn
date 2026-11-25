@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import aclosing
+from time import monotonic
 from typing import cast
 
 from ..frames.audio import AudioFrame
@@ -80,6 +81,9 @@ class TTSProcessor(Processor):
         if task is None:
             raise RuntimeError("TTS processing requires an asyncio task")
         self._active_tasks[session_id] = task
+        synthesis_started = monotonic()
+        first_audio_at: float | None = None
+        outcome = "success"
         try:
             for text in chunks:
                 if hasattr(self._synthesizer, "stream_synthesize"):
@@ -98,6 +102,8 @@ class TTSProcessor(Processor):
                                 sample_rate=audio.sample_rate,
                                 channels=audio.channels,
                             )
+                            if first_audio_at is None:
+                                first_audio_at = monotonic()
                             await emitter(emitted, next_stage)
                             next_sequence += 1
                 else:
@@ -113,9 +119,29 @@ class TTSProcessor(Processor):
                         sample_rate=audio.sample_rate,
                         channels=audio.channels,
                     )
+                    if first_audio_at is None:
+                        first_audio_at = monotonic()
                     await emitter(emitted, next_stage)
                     next_sequence += 1
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        except Exception:
+            outcome = "error"
+            raise
         finally:
+            if context.metrics is not None:
+                labels = {"stage": "tts", "provider": type(self._synthesizer).__name__}
+                context.metrics.counter(
+                    "runtime_provider_requests_total", {**labels, "outcome": outcome}
+                ).increment()
+                context.metrics.histogram(
+                    "runtime_provider_request_seconds", labels
+                ).observe(monotonic() - synthesis_started)
+                if first_audio_at is not None:
+                    context.metrics.histogram(
+                        "runtime_provider_time_to_first_audio_seconds", labels
+                    ).observe(first_audio_at - synthesis_started)
             if self._active_tasks.get(session_id) is task:
                 self._active_tasks.pop(session_id, None)
 

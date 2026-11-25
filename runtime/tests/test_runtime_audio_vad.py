@@ -79,6 +79,10 @@ def test_runtime_normalizes_audio_and_dispatches_vad_turn_start() -> None:
         assert audio.data == b"normalized-pcm"
         assert audio.sample_rate == 16000
         assert audio.channels == 1
+        assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value == 1
+        assert runtime.metrics.counter("runtime_vad_windows_total").value == 1
+        assert runtime.metrics.counter("runtime_vad_speech_windows_total").value == 1
+        assert runtime.metrics.counter("runtime_turn_interruptions_total").value == 1
 
         await runtime.close()
 

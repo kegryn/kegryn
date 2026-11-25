@@ -8,6 +8,7 @@ from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
+from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.processors.output import AudioOutputProcessor
 from runtime.processors.tts import TTSProcessor
 
@@ -73,6 +74,8 @@ def test_tts_synthesizes_sentence_chunks_before_final_text_frame() -> None:
             )
         )
         context = PipelineContext(session_id="call-tts", agent_id="agent-tts")
+        metrics = MetricRegistry()
+        context.metrics = metrics
 
         await pipeline.process(
             TextFrame(
@@ -100,6 +103,14 @@ def test_tts_synthesizes_sentence_chunks_before_final_text_frame() -> None:
         assert synthesizer.requests == ["First sentence.", "Second sentence!"]
         assert len(delivered) == 2
         assert [frame.sequence for frame in delivered] == [1, 2]
+        samples = {sample.name: sample for sample in metrics.snapshot()}
+        synthesis_latency = samples["runtime_provider_request_seconds"].value
+        first_audio = samples["runtime_provider_time_to_first_audio_seconds"].value
+        assert isinstance(synthesis_latency, HistogramSnapshot)
+        assert isinstance(first_audio, HistogramSnapshot)
+        assert synthesis_latency.count == 2
+        assert first_audio.count == 2
+        assert samples["runtime_provider_requests_total"].value == 2
         await pipeline.close()
 
     asyncio.run(scenario())

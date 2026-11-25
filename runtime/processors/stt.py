@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
+from time import monotonic
 from typing import cast
 
 from ..frames.audio import AudioFrame
@@ -57,11 +59,30 @@ class STTProcessor(Processor):
             utterance = self._utterances.pop(context.session_id, None)
             if utterance is None or not utterance.chunks:
                 return (frame,)
-            transcript = await self._recognizer.transcribe(
-                b"".join(utterance.chunks),
-                sample_rate=utterance.sample_rate or 16000,
-                channels=utterance.channels or 1,
-            )
+            started_at = monotonic()
+            outcome = "success"
+            try:
+                transcript = await self._recognizer.transcribe(
+                    b"".join(utterance.chunks),
+                    sample_rate=utterance.sample_rate or 16000,
+                    channels=utterance.channels or 1,
+                )
+            except asyncio.CancelledError:
+                outcome = "cancelled"
+                raise
+            except Exception:
+                outcome = "error"
+                raise
+            finally:
+                if context.metrics is not None:
+                    labels = {"stage": "stt", "provider": type(self._recognizer).__name__}
+                    context.metrics.counter(
+                        "runtime_provider_requests_total",
+                        {**labels, "outcome": outcome},
+                    ).increment()
+                    context.metrics.histogram(
+                        "runtime_provider_request_seconds", labels
+                    ).observe(monotonic() - started_at)
             if not transcript.strip():
                 return (frame,)
             text = TextFrame(

@@ -1,7 +1,9 @@
 """Fail-closed tool authorization and gateway execution stage."""
 
+import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from time import monotonic
 from typing import Protocol, cast
 
 from ..bridge.protocol import ToolAuthorization
@@ -55,26 +57,50 @@ class ToolInvocationProcessor(Processor):
         if not isinstance(frame, ToolCallFrame):
             return (frame,)
 
-        authorization = await self._authorizer.authorize_tool(
-            call_id=context.session_id,
-            agent_id=context.agent_id,
-            task_id=frame.task_id,
-            tool_name=frame.tool_name,
-            operation=frame.operation,
-        )
+        started_at = monotonic()
+        try:
+            authorization = await self._authorizer.authorize_tool(
+                call_id=context.session_id,
+                agent_id=context.agent_id,
+                task_id=frame.task_id,
+                tool_name=frame.tool_name,
+                operation=frame.operation,
+            )
+        finally:
+            if context.metrics is not None:
+                context.metrics.histogram(
+                    "runtime_tool_authorization_seconds"
+                ).observe(monotonic() - started_at)
         now = datetime.now(timezone.utc)
         if not authorization.token or authorization.expires_at <= now:
             raise RuntimeError("control plane returned an invalid or expired authorization")
 
-        result = await self._gateway.execute(
-            authorization=authorization,
-            call_id=context.session_id,
-            agent_id=context.agent_id,
-            task_id=frame.task_id,
-            tool_name=frame.tool_name,
-            operation=frame.operation,
-            arguments=frame.arguments,
-        )
+        started_at = monotonic()
+        outcome = "success"
+        try:
+            result = await self._gateway.execute(
+                authorization=authorization,
+                call_id=context.session_id,
+                agent_id=context.agent_id,
+                task_id=frame.task_id,
+                tool_name=frame.tool_name,
+                operation=frame.operation,
+                arguments=frame.arguments,
+            )
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        except Exception:
+            outcome = "error"
+            raise
+        finally:
+            if context.metrics is not None:
+                context.metrics.counter(
+                    "runtime_tool_executions_total", {"outcome": outcome}
+                ).increment()
+                context.metrics.histogram(
+                    "runtime_tool_execution_seconds"
+                ).observe(monotonic() - started_at)
         return (
             ToolResultFrame(
                 session_id=frame.session_id,

@@ -272,6 +272,11 @@ class Runtime:
 
         while True:
             chunk = await audio_input.receive_raw()
+            self._audio_queue_depth.set(audio_input.queue_depth)
+            backpressure = audio_input.backpressure_count
+            if backpressure > self._audio_backpressure_seen:
+                self._audio_backpressure.increment(backpressure - self._audio_backpressure_seen)
+                self._audio_backpressure_seen = backpressure
             try:
                 async with self._lock:
                     session = self._sessions.get(chunk.session_id)

@@ -329,10 +329,17 @@ class Runtime:
                         timestamp,
                     )
                     for event in events:
-                        if event.type is TurnEventType.STARTED and not chunk.speech_started:
-                            self._turn_interruptions.increment()
-                            await self.interrupt_session(chunk.session_id)
+                        if event.type is TurnEventType.STARTED:
+                            self._turn_started_at[chunk.session_id] = timestamp
+                            if not chunk.speech_started:
+                                self._turn_interruptions.increment()
+                                await self.interrupt_session(chunk.session_id)
                         elif event.type is TurnEventType.ENDED:
+                            turn_started = self._turn_started_at.pop(
+                                chunk.session_id, None
+                            )
+                            if turn_started is not None:
+                                self._turn_duration.observe(timestamp - turn_started)
                             async with self._lock:
                                 current = self._sessions.get(chunk.session_id)
                                 if not self.started or current is None:
@@ -420,6 +427,7 @@ class Runtime:
                 failures.append(error)
         self._audio_turns.clear()
         self._audio_timestamps.clear()
+        self._turn_started_at.clear()
 
         async with self._lock:
             self._sessions.clear()

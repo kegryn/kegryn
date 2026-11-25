@@ -4,8 +4,8 @@ import asyncio
 from time import monotonic
 
 from ..frames.audio import AudioFrame
-from ..frames.control import ControlFrame
 from ..frames.base import Frame
+from ..frames.control import ControlFrame
 from ..pipeline.context import PipelineContext
 from .base import Processor
 from .contracts import AudioOutput

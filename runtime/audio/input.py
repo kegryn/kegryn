@@ -45,5 +45,17 @@ class AudioInput:
         finally:
             self._queue.task_done()
 
+    def discard_pending(self) -> int:
+        """Discard queued chunks after runtime admission has stopped."""
+        discarded = 0
+        while True:
+            try:
+                self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return discarded
+            else:
+                self._queue.task_done()
+                discarded += 1
+
     async def join(self) -> None:
         await self._queue.join()

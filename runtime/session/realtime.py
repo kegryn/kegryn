@@ -14,7 +14,7 @@ from .lifecycle import SessionLifecycle, SessionState
 
 
 class RealtimeSession:
-    """Owns one call's pipeline context and ordered execution lifecycle."""
+    """Own one call's pipeline context and ordered execution lifecycle."""
 
     def __init__(
         self,
@@ -32,69 +32,125 @@ class RealtimeSession:
         self._workers = workers
         self._lifecycle = SessionLifecycle()
         self._sequence_lock = asyncio.Lock()
+        self._admission_lock = asyncio.Lock()
         self._last_sequence = -1
         self._close_lock = asyncio.Lock()
+        self._accepting = False
+        self._process_tasks: set[asyncio.Task[object]] = set()
 
     @property
     def state(self) -> SessionState:
+        """Return the current session lifecycle state."""
         return self._lifecycle.state
 
     @property
     def failure(self) -> str | None:
+        """Return the recorded session failure, if any."""
         return self._lifecycle.failure
 
     @property
     def last_sequence(self) -> int:
+        """Return the last admitted frame sequence."""
         return self._last_sequence
 
     def start(self) -> None:
+        """Enable session frame admission."""
         self._lifecycle.start()
+        self._accepting = True
 
     async def process(self, frame: Frame) -> tuple[Frame, ...]:
-        """Submit frames in sequence order and let interruption preempt generation."""
+        """Admit a frame and await its ordered processing."""
         if frame.session_id != self.session_id:
             raise ValueError("frame belongs to a different session")
         if frame.sequence < 0:
             raise ValueError("frame sequence must not be negative")
-        if self.state is not SessionState.ACTIVE:
-            raise RuntimeError(f"session is not active: {self.state.value}")
 
-        async with self._sequence_lock:
-            if self.state is not SessionState.ACTIVE:
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("session processing requires an asyncio task")
+        async with self._admission_lock:
+            if not self._accepting or self.state is not SessionState.ACTIVE:
                 raise RuntimeError(f"session is not active: {self.state.value}")
-            if frame.sequence <= self._last_sequence:
-                raise ValueError("frame sequence must increase monotonically")
-            self._last_sequence = frame.sequence
+            self._process_tasks.add(task)
 
-        output: list[tuple[Frame, ...]] = []
-
-        async def execute() -> None:
-            output.append(await self._pipeline.process(frame, self.context))
-
-        interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
         try:
-            await self._workers.submit(self.session_id, execute, interrupt=interrupt)
+            async with self._sequence_lock:
+                if not self._accepting or self.state is not SessionState.ACTIVE:
+                    raise RuntimeError(f"session is not active: {self.state.value}")
+                if frame.sequence <= self._last_sequence:
+                    raise ValueError("frame sequence must increase monotonically")
+                self._last_sequence = frame.sequence
+
+            output: list[tuple[Frame, ...]] = []
+
+            async def execute() -> None:
+                output.append(await self._pipeline.process(frame, self.context))
+
+            interrupt = (
+                isinstance(frame, ControlFrame)
+                and frame.action == "user_turn_started"
+            )
+            await self._workers.submit(
+                self.session_id,
+                execute,
+                interrupt=interrupt,
+            )
+            return output[0]
         except asyncio.CancelledError:
             raise
         except Exception as error:
             self._lifecycle.fail(error)
             raise
-        return output[0]
+        finally:
+            async with self._admission_lock:
+                self._process_tasks.discard(task)
 
     async def close(self) -> None:
-        """Cancel session work, release processor state, and transition to closed."""
+        """Stop admission, cancel active work, and release session resources."""
         async with self._close_lock:
             if self.state is SessionState.CLOSED:
                 return
             if self.state is SessionState.CREATED:
+                self._accepting = False
                 self._lifecycle.close()
                 return
-            self._lifecycle.begin_close()
+
+            async with self._admission_lock:
+                self._accepting = False
+                tasks = tuple(
+                    task
+                    for task in self._process_tasks
+                    if task is not asyncio.current_task() and not task.done()
+                )
+
+            if self.state is not SessionState.CLOSING:
+                self._lifecycle.begin_close()
+
+            failures: list[BaseException] = []
             try:
                 await self._workers.cancel_session(self.session_id)
+            except BaseException as error:
+                failures.append(error)
+
+            if tasks:
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+                failures.extend(
+                    result
+                    for result in results
+                    if isinstance(result, BaseException)
+                    and not isinstance(result, asyncio.CancelledError)
+                )
+
+            try:
+                await self._pipeline.on_session_end(self.session_id)
+            except BaseException as error:
+                failures.append(error)
             finally:
                 try:
-                    await self._pipeline.on_session_end(self.session_id)
-                finally:
                     await self._workers.release_session(self.session_id)
-                    self._lifecycle.close()
+                except BaseException as error:
+                    failures.append(error)
+                self._lifecycle.close()
+
+            if failures:
+                raise BaseExceptionGroup("session shutdown encountered failures", failures)

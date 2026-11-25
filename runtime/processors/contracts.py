@@ -1,6 +1,6 @@
 """Provider and transport contracts consumed by pipeline stages."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -24,6 +24,49 @@ class TextDelta:
     is_final: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCallEvent:
+    """Provider-neutral completed function/tool call from a model."""
+
+    call_id: str
+    name: str
+    arguments: Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolDefinition:
+    """Agent-approved tool declaration exposed to a language model."""
+
+    name: str
+    description: str
+    operation: str
+    parameters: Mapping[str, object]
+
+    def __post_init__(self) -> None:
+        if not self.name.strip() or not self.operation.strip():
+            raise ValueError("tool name and operation must not be empty")
+
+
+@dataclass(frozen=True, slots=True)
+class ModelToolCall:
+    """Tool call retained in model conversation history."""
+
+    call_id: str
+    name: str
+    arguments: Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class ModelMessage:
+    """Provider-independent message used to continue a tool-enabled turn."""
+
+    role: str
+    content: str = ""
+    tool_calls: tuple[ModelToolCall, ...] = ()
+    tool_call_id: str | None = None
+    name: str | None = None
+
+
 class AsyncCloseable(Protocol):
     """Resource-owning provider that supports asynchronous cleanup."""
 
@@ -32,7 +75,7 @@ class AsyncCloseable(Protocol):
 
 
 class SessionCloseable(Protocol):
-    """Provider that can release resources belonging to one runtime session."""
+    """Provider that can release resources belonging to one session."""
 
     async def close_session(self, session_id: str) -> None:
         """Release resources associated with one session."""
@@ -78,7 +121,7 @@ class LanguageModel(Protocol):
 
 
 class StreamingLanguageModel(Protocol):
-    """Generates incremental assistant text events."""
+    """Generates text and completed tool-call events incrementally."""
 
     def stream_generate(
         self,
@@ -86,8 +129,10 @@ class StreamingLanguageModel(Protocol):
         *,
         session_id: str,
         agent_id: str,
-    ) -> AsyncIterator[TextDelta]:
-        """Stream text deltas for one user turn."""
+        tools: Sequence[ToolDefinition] = (),
+        messages: Sequence[ModelMessage] = (),
+    ) -> AsyncIterator[TextDelta | ToolCallEvent]:
+        """Stream text deltas and provider-neutral tool calls."""
 
 
 class SpeechSynthesizer(Protocol):

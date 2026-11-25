@@ -97,6 +97,7 @@ class Runtime:
                 raise RuntimeError(f"agent {agent_id!r} is not running")
             session = await item.sessions.create(session_id, agent_id)
             session.context.metadata["agent_instructions"] = item.agent.config.instructions
+            session.context.metadata["agent_tools"] = item.agent.config.tools
             self._sessions[session_id] = session
             self._active_sessions.add(1)
             return session

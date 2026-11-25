@@ -1,6 +1,7 @@
 """End-to-end tests for runtime orchestration and authorized tool execution."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
@@ -13,6 +14,8 @@ from runtime.frames.tool import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
+from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent, ToolDefinition
+from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.tools import ToolInvocationProcessor
 from runtime.runtime import Runtime
 from runtime.worker.pool import WorkerPool
@@ -139,6 +142,101 @@ def test_tool_gateway_is_not_called_when_authorization_fails() -> None:
         else:
             raise AssertionError("tool invocation proceeded without authorization")
         assert gateway.calls == []
+        await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
+    async def scenario() -> None:
+        class ToolCallingModel:
+            def __init__(self) -> None:
+                self.requests: list[tuple[ModelMessage, ...]] = []
+
+            async def stream_generate(
+                self,
+                prompt: str,
+                *,
+                session_id: str,
+                agent_id: str,
+                tools: tuple[ToolDefinition, ...] = (),
+                messages: tuple[ModelMessage, ...] = (),
+            ) -> AsyncIterator[TextDelta | ToolCallEvent]:
+                self.requests.append(tuple(messages))
+                if len(self.requests) == 1:
+                    assert tools[0].name == "calendar_lookup"
+                    yield ToolCallEvent(
+                        call_id="provider-call-9",
+                        name="calendar_lookup",
+                        arguments={"date": "2026-11-25"},
+                    )
+                    yield TextDelta("", is_final=True)
+                    return
+
+                assert messages[-1].role == "tool"
+                assert messages[-1].tool_call_id == "provider-call-9"
+                assert messages[-1].name == "calendar_lookup"
+                assert '"value":"done"' in messages[-1].content
+                yield TextDelta("The calendar is clear.")
+                yield TextDelta("", is_final=True)
+
+        class FrameCollector(Processor):
+            def __init__(self) -> None:
+                self.frames: list[Frame] = []
+
+            async def process(
+                self, frame: Frame, context: PipelineContext
+            ) -> tuple[Frame, ...]:
+                self.frames.append(frame)
+                return (frame,)
+
+        model = ToolCallingModel()
+        authorizer = FakeAuthorizer()
+        gateway = FakeGateway()
+        collector = FrameCollector()
+        pipeline = Pipeline(
+            (
+                LLMGenerationProcessor(model),  # type: ignore[arg-type]
+                ToolInvocationProcessor(authorizer, gateway),
+                collector,
+            )
+        )
+        context = PipelineContext(session_id="call-9", agent_id="agent-9")
+        context.metadata["agent_tools"] = (
+            ToolDefinition(
+                name="calendar_lookup",
+                description="Look up calendar events.",
+                operation="list_events",
+                parameters={
+                    "type": "object",
+                    "properties": {"date": {"type": "string"}},
+                    "required": ["date"],
+                    "additionalProperties": False,
+                },
+            ),
+        )
+        await pipeline.process(
+            TextFrame(
+                session_id="call-9",
+                sequence=4,
+                text="Check my calendar",
+                is_final=True,
+                role="user",
+            ),
+            context,
+        )
+
+        assert len(gateway.calls) == 1
+        assert authorizer.requests[0]["task_id"] == "call-9:4:0:0"
+        assert authorizer.requests[0]["task_id"] != "provider-call-9"
+        assert any(
+            isinstance(frame, TextFrame)
+            and frame.role == "assistant"
+            and frame.text == "The calendar is clear."
+            for frame in collector.frames
+        )
+        assert len(model.requests) == 2
+        assert model.requests[1][-1].tool_call_id == "provider-call-9"
         await pipeline.close()
 
     asyncio.run(scenario())

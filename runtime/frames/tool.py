@@ -8,12 +8,13 @@ from .base import Frame
 
 @dataclass(frozen=True, slots=True)
 class ToolCallFrame(Frame):
-    """A model- or agent-requested tool operation awaiting authorization."""
+    """A model-requested tool operation awaiting Control Plane authorization."""
 
     task_id: str
     tool_name: str
     operation: str
     arguments: Mapping[str, object]
+    provider_call_id: str = ""
 
     def __post_init__(self) -> None:
         if not self.task_id.strip():
@@ -31,3 +32,4 @@ class ToolResultFrame(Frame):
     task_id: str
     tool_name: str
     result: Mapping[str, object]
+    provider_call_id: str = ""

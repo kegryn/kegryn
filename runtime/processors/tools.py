@@ -1,9 +1,8 @@
 """Fail-closed tool authorization and gateway execution stage."""
 
 from collections.abc import Mapping
-from typing import cast
 from datetime import datetime, timezone
-from typing import Protocol
+from typing import Protocol, cast
 
 from ..bridge.protocol import ToolAuthorization
 from ..frames.base import Frame
@@ -83,6 +82,7 @@ class ToolInvocationProcessor(Processor):
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,
                 result=result,
+                provider_call_id=frame.provider_call_id,
             ),
         )
 

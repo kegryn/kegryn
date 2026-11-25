@@ -74,7 +74,7 @@ def test_runtime_connects_agent_session_worker_and_telemetry() -> None:
         )
         assert await runtime.process("call-1", frame) == (frame,)
         assert processor.frames == [frame]
-        assert runtime.metrics.counter("runtime_frames_processed_total").value == 1
+        assert runtime.metrics.counter("runtime_frames_processed_total", {"frame_type": "AudioFrame"}).value == 1
         assert runtime.metrics.gauge("runtime_sessions_active").value == 1
         assert session.last_sequence == 0
 

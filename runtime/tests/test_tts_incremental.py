@@ -152,3 +152,72 @@ def test_barge_in_cancels_active_synthesis_and_flushes_playback() -> None:
         await pipeline.close()
 
     asyncio.run(scenario())
+
+
+def test_tts_session_end_cancels_and_awaits_active_synthesis() -> None:
+    async def scenario() -> None:
+        synthesizer = StreamingSynthesizer()
+        synthesizer.block = True
+        processor = TTSProcessor(synthesizer)  # type: ignore[arg-type]
+        pipeline = Pipeline((processor,))
+        context = PipelineContext(session_id="call-cleanup", agent_id="agent-tts")
+        response = asyncio.create_task(
+            pipeline.process(
+                TextFrame(
+                    session_id="call-cleanup",
+                    sequence=1,
+                    text="A response that must be cancelled.",
+                    is_final=True,
+                    role="assistant",
+                ),
+                context,
+            )
+        )
+        await asyncio.wait_for(synthesizer.started.wait(), timeout=1.0)
+
+        await asyncio.wait_for(
+            processor.on_session_end("call-cleanup"),
+            timeout=1.0,
+        )
+        result = await asyncio.gather(response, return_exceptions=True)
+        assert isinstance(result[0], asyncio.CancelledError)
+        assert synthesizer.cancelled.is_set()
+        assert "call-cleanup" not in processor._active_tasks
+        await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+def test_tts_close_cancels_all_active_synthesis_tasks() -> None:
+    async def scenario() -> None:
+        synthesizer = StreamingSynthesizer()
+        synthesizer.block = True
+        processor = TTSProcessor(synthesizer)  # type: ignore[arg-type]
+        pipeline = Pipeline((processor,))
+        contexts = [
+            PipelineContext(session_id=session_id, agent_id="agent-tts")
+            for session_id in ("call-a", "call-b")
+        ]
+        responses = [
+            asyncio.create_task(
+                pipeline.process(
+                    TextFrame(
+                        session_id=context.session_id,
+                        sequence=1,
+                        text="Stop this synthesis.",
+                        is_final=True,
+                        role="assistant",
+                    ),
+                    context,
+                )
+            )
+            for context in contexts
+        ]
+        await asyncio.wait_for(synthesizer.started.wait(), timeout=1.0)
+        await asyncio.wait_for(processor.close(), timeout=1.0)
+        results = await asyncio.gather(*responses, return_exceptions=True)
+        assert all(isinstance(item, asyncio.CancelledError) for item in results)
+        assert not processor._active_tasks
+        await pipeline.close()
+
+    asyncio.run(scenario())

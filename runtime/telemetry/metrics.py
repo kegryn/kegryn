@@ -5,7 +5,9 @@ from __future__ import annotations
 import math
 import threading
 from dataclasses import dataclass
+
 type Labels = tuple[tuple[str, str], ...]
+
 DEFAULT_BUCKETS = (
     0.005,
     0.01,

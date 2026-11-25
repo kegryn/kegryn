@@ -100,6 +100,39 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 	return i, err
 }
 
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users
+SET
+    full_name  = COALESCE($1, full_name),
+    avatar_url = COALESCE($2, avatar_url)
+WHERE id = $3
+RETURNING id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
+`
+
+type UpdateUserProfileParams struct {
+	FullName  *string   `db:"full_name" json:"full_name"`
+	AvatarUrl *string   `db:"avatar_url" json:"avatar_url"`
+	ID        uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserProfile, arg.FullName, arg.AvatarUrl, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.Email,
+		&i.EmailVerified,
+		&i.FullName,
+		&i.AvatarUrl,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const upsertUserByIdentity = `-- name: UpsertUserByIdentity :one
 INSERT INTO users (
     identity_issuer,

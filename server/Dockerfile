@@ -9,8 +9,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server 
 FROM alpine:3.22
 
 RUN addgroup -S kegryn && adduser -S -G kegryn kegryn
-COPY --from=build /out/server /usr/local/bin/kegryn-server
+COPY --from=build /out/server /usr/local/bin/server
 
 USER kegryn
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/kegryn-server"]
+ENTRYPOINT ["/usr/local/bin/server"]

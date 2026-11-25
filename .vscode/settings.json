@@ -1,0 +1,83 @@
+{
+    "files.eol": "\n",
+    "files.insertFinalNewline": true,
+    "files.trimTrailingWhitespace": true,
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/.venv/**": true,
+        "**/.turbo/**": true,
+        "**/.next/**": true,
+        "**/node_modules/**": true
+    },
+
+    "search.exclude": {
+        "**/.venv": true,
+        "**/.turbo": true,
+        "**/.next": true,
+        "**/node_modules": true,
+        "**/uv.lock": true,
+        "**/bun.lock": true,
+        "**/server/internal/database/sqlc/**": true
+    },
+
+    "go.toolsManagement.autoUpdate": true,
+    "go.useLanguageServer": true,
+    "go.lintTool": "golangci-lint",
+    "go.lintOnSave": "package",
+    "go.formatTool": "gofmt",
+    "gopls": {
+        "ui.semanticTokens": true,
+        "analyses": {
+            "unusedparams": true,
+            "shadow": true
+        }
+    },
+    "[go]": {
+        "editor.defaultFormatter": "golang.go",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit"
+        }
+    },
+
+    "python.defaultInterpreterPath": "${workspaceFolder}/runtime/.venv/bin/python",
+    "python.terminal.activateEnvironment": true,
+    "python.analysis.typeCheckingMode": "basic",
+    "python.analysis.extraPaths": ["${workspaceFolder}/runtime"],
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.fixAll.ruff": "explicit",
+            "source.organizeImports.ruff": "explicit"
+        }
+    },
+
+    "[typescript]": {
+        "editor.defaultFormatter": "biomejs.biome",
+        "editor.formatOnSave": true
+    },
+    "[typescriptreact]": {
+        "editor.defaultFormatter": "biomejs.biome",
+        "editor.formatOnSave": true
+    },
+    "[json]": {
+        "editor.defaultFormatter": "biomejs.biome",
+        "editor.formatOnSave": true
+    },
+    "[jsonc]": {
+        "editor.defaultFormatter": "biomejs.biome",
+        "editor.formatOnSave": true
+    },
+
+    "[proto]": {
+        "editor.defaultFormatter": "bufbuild.vscode-buf",
+        "editor.formatOnSave": true
+    },
+
+    "files.associations": {
+        "Caddyfile": "caddyfile",
+        "*.sql": "postgres"
+    }
+}

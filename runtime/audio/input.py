@@ -48,6 +48,8 @@ class AudioInput:
             if not put_task.done():
                 put_task.cancel()
                 await asyncio.gather(put_task, return_exceptions=True)
+            else:
+                self.discard_pending()
             raise RuntimeError("audio input is closed")
         await put_task
 

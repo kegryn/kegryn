@@ -33,6 +33,7 @@ class AudioInput:
         *,
         speech_started: bool = False,
     ) -> None:
+        """Queue audio and optionally signal an upstream speech-start detector."""
         if not session_id or not data:
             raise ValueError("session_id and audio data must not be empty")
         if len(data) > 1_048_576:

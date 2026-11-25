@@ -1,5 +1,7 @@
 """Audio output processor that forwards generated frames to a sink."""
 
+from time import monotonic
+
 from ..frames.audio import AudioFrame
 from ..frames.control import ControlFrame
 from ..frames.base import Frame
@@ -23,5 +25,19 @@ class AudioOutputProcessor(Processor):
             output = context.metadata.get("audio_output", self._output)
             if not callable(output):
                 raise TypeError("session audio_output must be an async callable")
-            await output(frame)
+            started_at = monotonic()
+            outcome = "success"
+            try:
+                await output(frame)
+            except Exception:
+                outcome = "error"
+                raise
+            finally:
+                if context.metrics is not None:
+                    context.metrics.counter(
+                        "runtime_audio_output_frames_total", {"outcome": outcome}
+                    ).increment()
+                    context.metrics.histogram(
+                        "runtime_audio_output_delivery_seconds"
+                    ).observe(monotonic() - started_at)
         return (frame,)

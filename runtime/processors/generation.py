@@ -57,10 +57,12 @@ class LLMGenerationProcessor(Processor):
         emitter: FrameEmitter,
         next_stage: int,
     ) -> None:
+        instructions = context.metadata.get("agent_instructions", "")
+        prompt = f"{instructions}\n\n{frame.text}" if instructions else frame.text
         if hasattr(self._model, "stream_generate"):
             model = cast(StreamingLanguageModel, self._model)
             async for delta in model.stream_generate(
-                frame.text,
+                prompt,
                 session_id=context.session_id,
                 agent_id=context.agent_id,
             ):
@@ -90,7 +92,7 @@ class LLMGenerationProcessor(Processor):
             return
 
         response = await self._model.generate(
-            frame.text,
+            prompt,
             session_id=context.session_id,
             agent_id=context.agent_id,
         )

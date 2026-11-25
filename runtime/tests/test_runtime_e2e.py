@@ -1,0 +1,144 @@
+"""End-to-end tests for runtime orchestration and authorized tool execution."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+from typing import Mapping
+
+from runtime.agents.agent import Agent
+from runtime.agents.config import AgentConfig
+from runtime.bridge.protocol import ToolAuthorization
+from runtime.frames.audio import AudioFrame
+from runtime.frames.base import Frame
+from runtime.frames.tool import ToolCallFrame, ToolResultFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.base import Processor
+from runtime.processors.tools import ToolInvocationProcessor
+from runtime.runtime import Runtime
+from runtime.worker.pool import WorkerPool
+from runtime.worker.worker import Worker
+
+
+class RecordingProcessor(Processor):
+    def __init__(self) -> None:
+        self.frames: list[Frame] = []
+
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        self.frames.append(frame)
+        return (frame,)
+
+
+class FakeAuthorizer:
+    def __init__(self) -> None:
+        self.requests: list[dict[str, str]] = []
+
+    async def authorize_tool(self, **kwargs: str) -> ToolAuthorization:
+        self.requests.append(kwargs)
+        return ToolAuthorization(
+            token="one-time-token",
+            expires_at=datetime.now(timezone.utc) + timedelta(seconds=15),
+        )
+
+
+class FakeGateway:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    async def execute(self, **kwargs: object) -> Mapping[str, object]:
+        self.calls.append(kwargs)
+        return {"status": "ok", "value": "done"}
+
+
+def test_runtime_connects_agent_session_worker_and_telemetry() -> None:
+    async def scenario() -> None:
+        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
+        runtime = Runtime(workers)
+        processor = RecordingProcessor()
+        agent = Agent(AgentConfig(agent_id="agent-1", name="Assistant"))
+        await runtime.register_agent(agent, Pipeline((processor,)))
+        await runtime.start()
+
+        session = await runtime.create_session("call-1", agent.agent_id)
+        frame = AudioFrame(
+            session_id="call-1",
+            sequence=0,
+            data=b"pcm-audio",
+            sample_rate=16000,
+            channels=1,
+        )
+        assert await runtime.process("call-1", frame) == (frame,)
+        assert processor.frames == [frame]
+        assert runtime.metrics.counter("runtime_frames_processed_total").value == 1
+        assert runtime.metrics.gauge("runtime_sessions_active").value == 1
+        assert session.last_sequence == 0
+
+        await runtime.close_session("call-1")
+        assert runtime.metrics.gauge("runtime_sessions_active").value == 0
+        await runtime.close()
+        assert not runtime.started
+
+    asyncio.run(scenario())
+
+
+def test_tool_invocation_requires_authorization_and_returns_result() -> None:
+    async def scenario() -> None:
+        authorizer = FakeAuthorizer()
+        gateway = FakeGateway()
+        pipeline = Pipeline((ToolInvocationProcessor(authorizer, gateway),))
+        frame = ToolCallFrame(
+            session_id="call-2",
+            sequence=7,
+            task_id="task-1",
+            tool_name="calendar",
+            operation="create_event",
+            arguments={"title": "Planning"},
+        )
+        result = await pipeline.process(
+            frame,
+            PipelineContext(session_id="call-2", agent_id="agent-2"),
+        )
+        assert len(authorizer.requests) == 1
+        assert authorizer.requests[0] == {
+            "call_id": "call-2",
+            "agent_id": "agent-2",
+            "task_id": "task-1",
+            "tool_name": "calendar",
+            "operation": "create_event",
+        }
+        assert len(gateway.calls) == 1
+        assert isinstance(result[0], ToolResultFrame)
+        assert result[0].result == {"status": "ok", "value": "done"}
+        await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+def test_tool_gateway_is_not_called_when_authorization_fails() -> None:
+    async def scenario() -> None:
+        class DeniedAuthorizer:
+            async def authorize_tool(self, **kwargs: str) -> ToolAuthorization:
+                raise RuntimeError("authorization denied")
+
+        gateway = FakeGateway()
+        pipeline = Pipeline((ToolInvocationProcessor(DeniedAuthorizer(), gateway),))
+        frame = ToolCallFrame(
+            session_id="call-3",
+            sequence=1,
+            task_id="task-3",
+            tool_name="payments",
+            operation="refund",
+            arguments={"transaction_id": "tx-1"},
+        )
+        try:
+            await pipeline.process(
+                frame,
+                PipelineContext(session_id="call-3", agent_id="agent-3"),
+            )
+        except RuntimeError as error:
+            assert "authorization denied" in str(error)
+        else:
+            raise AssertionError("tool invocation proceeded without authorization")
+        assert gateway.calls == []
+        await pipeline.close()
+
+    asyncio.run(scenario())

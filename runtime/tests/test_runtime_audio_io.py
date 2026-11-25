@@ -97,3 +97,22 @@ def test_runtime_audio_ingress_drops_chunks_for_closed_sessions() -> None:
         await runtime.close()
 
     asyncio.run(scenario())
+
+
+def test_audio_input_close_unblocks_waiting_producer() -> None:
+    async def scenario() -> None:
+        audio_input = AudioInput(
+            FakeAudioProcessor(),  # type: ignore[arg-type]
+            max_queue_size=1,
+        )
+        await audio_input.submit("call-queue", b"first")
+        producer = asyncio.create_task(audio_input.submit("call-queue", b"second"))
+        await asyncio.sleep(0)
+
+        await audio_input.close()
+        result = await asyncio.gather(producer, return_exceptions=True)
+        assert isinstance(result[0], RuntimeError)
+        assert audio_input.discard_pending() == 0
+        await audio_input.join()
+
+    asyncio.run(scenario())

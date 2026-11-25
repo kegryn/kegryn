@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 import threading
 from dataclasses import dataclass
-from typing import TypeAlias
 
-Labels: TypeAlias = tuple[tuple[str, str], ...]
+type Labels = tuple[tuple[str, str], ...]
+
 DEFAULT_BUCKETS = (
     0.005,
     0.01,

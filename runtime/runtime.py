@@ -219,6 +219,8 @@ class Runtime:
                 "runtime.session.process", {"frame_type": type(frame).__name__}
             ):
                 result = await session.process(frame)
+            if self._closing or self._closed:
+                raise RuntimeError("runtime is shutting down")
             self.metrics.counter(
                 "runtime_frames_processed_total",
                 {"frame_type": type(frame).__name__},
@@ -410,13 +412,13 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
+        await self._process_idle.wait()
+
         for item in agents:
             try:
                 await item.sessions.close_all()
             except BaseException as error:
                 failures.append(error)
-
-        await self._process_idle.wait()
 
         if self._audio_input is not None:
             try:

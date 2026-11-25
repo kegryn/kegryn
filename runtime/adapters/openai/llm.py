@@ -35,6 +35,7 @@ class OpenAILanguageModel:
         self._model = model
         self._instructions = instructions
         self._client = client or create_client(api_key, timeout=timeout)
+        self._client.headers.setdefault("Authorization", f"Bearer {api_key}")
         self._owns_client = client is None
 
     async def stream_generate(
@@ -142,15 +143,15 @@ class OpenAILanguageModel:
             elif message.role == "assistant" and message.tool_calls:
                 if message.content:
                     input_items.append({"role": "assistant", "content": message.content})
-                for call in message.tool_calls:
-                    input_items.append(
-                        {
-                            "type": "function_call",
-                            "call_id": call.call_id,
-                            "name": call.name,
-                            "arguments": json.dumps(dict(call.arguments), separators=(",", ":")),
-                        }
-                    )
+                input_items.extend(
+                    {
+                        "type": "function_call",
+                        "call_id": call.call_id,
+                        "name": call.name,
+                        "arguments": json.dumps(dict(call.arguments), separators=(",", ":")),
+                    }
+                    for call in message.tool_calls
+                )
             else:
                 input_items.append({"role": message.role, "content": message.content})
         return input_items
@@ -188,14 +189,15 @@ class OpenAILanguageModel:
         agent_id: str,
     ) -> str:
         """Collect streamed text for the pipeline's string contract."""
-        chunks: list[str] = []
-        async for event in self.stream_generate(
-            prompt,
-            session_id=session_id,
-            agent_id=agent_id,
-        ):
-            if isinstance(event, TextDelta):
-                chunks.append(event.text)
+        chunks = [
+            event.text
+            async for event in self.stream_generate(
+                prompt,
+                session_id=session_id,
+                agent_id=agent_id,
+            )
+            if isinstance(event, TextDelta)
+        ]
         return "".join(chunks)
 
     async def close(self) -> None:

@@ -133,16 +133,16 @@ class GeminiLanguageModel:
                 parts: list[dict[str, object]] = []
                 if message.content:
                     parts.append({"text": message.content})
-                for call in message.tool_calls:
-                    parts.append(
-                        {
-                            "functionCall": {
-                                "name": call.name,
-                                "args": dict(call.arguments),
-                                "id": call.call_id,
-                            }
+                parts.extend(
+                    {
+                        "functionCall": {
+                            "name": call.name,
+                            "args": dict(call.arguments),
+                            "id": call.call_id,
                         }
-                    )
+                    }
+                    for call in message.tool_calls
+                )
                 contents.append({"role": "model", "parts": parts})
             else:
                 role = "model" if message.role == "assistant" else "user"
@@ -157,14 +157,15 @@ class GeminiLanguageModel:
         agent_id: str,
     ) -> str:
         """Collect streamed text for the pipeline's string contract."""
-        parts: list[str] = []
-        async for event in self.stream_generate(
-            prompt,
-            session_id=session_id,
-            agent_id=agent_id,
-        ):
-            if isinstance(event, TextDelta):
-                parts.append(event.text)
+        parts = [
+            event.text
+            async for event in self.stream_generate(
+                prompt,
+                session_id=session_id,
+                agent_id=agent_id,
+            )
+            if isinstance(event, TextDelta)
+        ]
         return "".join(parts)
 
     async def close(self) -> None:

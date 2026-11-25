@@ -33,3 +33,5 @@ select = ["E", "F", "I", "UP", "ASYNC", "PERF"]
 [tool.mypy]
 strict = true
 python_version = "3.14"
+[tool.pytest.ini_options]
+pythonpath = [".."]

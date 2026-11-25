@@ -21,7 +21,7 @@ jobs:
       - run: uv sync --project runtime --group dev --locked
       - run: uv run --project runtime ruff check runtime
       - run: uv run --project runtime ruff format --check runtime
-      - run: uv run --project runtime pytest runtime/tests
+      - run: uv run --project runtime python -m pytest runtime/tests
 
   clients:
     name: Client workspace
@@ -58,4 +58,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
-      - run: docker compose config -q
+      - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q

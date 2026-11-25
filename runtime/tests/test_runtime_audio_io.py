@@ -91,7 +91,12 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
         assert processor.processed == [("call-audio", b"microphone-pcm")]
         assert delivered[0].sample_rate == 24000
         assert session.last_sequence == 0
-        assert runtime.metrics.counter("runtime_frames_processed_total").value == 1
+        assert (
+            runtime.metrics.counter(
+                "runtime_frames_processed_total", {"frame_type": "AudioFrame"}
+            ).value
+            == 1
+        )
 
         await runtime.close()
         assert not runtime.started

@@ -260,7 +260,7 @@ def test_openai_adapter_emits_provider_neutral_tool_call() -> None:
                 },
             ]
             content = "".join(
-                f"data: {json.dumps(event)}\\n\\n" for event in events
+                f"data: {json.dumps(event)}\n\n" for event in events
             ).encode()
             return httpx.Response(
                 200,

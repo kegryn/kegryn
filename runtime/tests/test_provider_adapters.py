@@ -1,6 +1,7 @@
 """Contract tests for HTTP streaming provider adapters."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 
 import httpx
@@ -223,23 +224,48 @@ def test_openai_speech_recognizer_streams_transcript_events() -> None:
 def test_openai_adapter_emits_provider_neutral_tool_call() -> None:
     async def scenario() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            payload = request.read().decode()
-            assert '"name":"lookup_weather"' in payload
-            assert '"type":"function"' in payload
+            payload = json.loads(request.read())
+            assert payload["tools"][0]["name"] == "lookup_weather"
+            assert payload["tools"][0]["type"] == "function"
+            function_arguments = json.dumps({"city": "Accra"})
+            events = [
+                {
+                    "type": "response.output_item.added",
+                    "item": {
+                        "type": "function_call",
+                        "id": "item-7",
+                        "call_id": "call-7",
+                        "name": "lookup_weather",
+                        "arguments": "",
+                    },
+                },
+                {
+                    "type": "response.function_call_arguments.delta",
+                    "call_id": "call-7",
+                    "delta": function_arguments,
+                },
+                {
+                    "type": "response.output_item.done",
+                    "item": {
+                        "type": "function_call",
+                        "id": "item-7",
+                        "call_id": "call-7",
+                        "name": "lookup_weather",
+                        "arguments": function_arguments,
+                    },
+                },
+                {
+                    "type": "response.completed",
+                    "response": {"output": []},
+                },
+            ]
+            content = "".join(
+                f"data: {json.dumps(event)}\\n\\n" for event in events
+            ).encode()
             return httpx.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
-                content=(
-                    b'data: {"type":"response.output_item.added","item":'
-                    b'{"type":"function_call","id":"item-7","call_id":"call-7",'
-                    b'"name":"lookup_weather","arguments":""}}\\n\\n'
-                    b'data: {"type":"response.function_call_arguments.delta",'
-                    b'"call_id":"call-7","delta":"{\\\"city\\\":\\\"Accra\\\"}"}}\\n\\n'
-                    b'data: {"type":"response.output_item.done","item":'
-                    b'{"type":"function_call","id":"item-7","call_id":"call-7",'
-                    b'"name":"lookup_weather","arguments":"{\\\"city\\\":\\\"Accra\\\"}"}}\\n\\n'
-                    b'data: {"type":"response.completed","response":{"output":[]}}\\n\\n'
-                ),
+                content=content,
             )
 
         client = httpx.AsyncClient(

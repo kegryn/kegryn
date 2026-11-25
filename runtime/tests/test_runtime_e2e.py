@@ -240,3 +240,36 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
         await pipeline.close()
 
     asyncio.run(scenario())
+
+
+def test_expired_tool_authorization_never_reaches_gateway() -> None:
+    async def scenario() -> None:
+        class ExpiredAuthorizer:
+            async def authorize_tool(self, **kwargs: str) -> ToolAuthorization:
+                return ToolAuthorization(
+                    token="expired-token",
+                    expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+                )
+
+        gateway = FakeGateway()
+        processor = ToolInvocationProcessor(ExpiredAuthorizer(), gateway)
+        frame = ToolCallFrame(
+            session_id="call-expired",
+            sequence=1,
+            task_id="task-expired",
+            tool_name="calendar",
+            operation="read",
+            arguments={},
+        )
+        try:
+            await processor.process(
+                frame,
+                PipelineContext(session_id="call-expired", agent_id="agent-expired"),
+            )
+        except RuntimeError as error:
+            assert "invalid or expired" in str(error)
+        else:
+            raise AssertionError("expired authorization was accepted")
+        assert gateway.calls == []
+
+    asyncio.run(scenario())

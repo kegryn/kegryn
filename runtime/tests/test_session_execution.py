@@ -266,3 +266,59 @@ def test_closing_session_cancels_active_and_queued_work() -> None:
         assert worker.state.value == "stopped"
 
     asyncio.run(scenario())
+
+
+def test_worker_failure_releases_producers_blocked_on_full_queue() -> None:
+    async def scenario() -> None:
+        worker = Worker("worker-failure", queue_size=1)
+        await worker.start()
+        active_started = asyncio.Event()
+
+        async def blocked() -> None:
+            active_started.set()
+            await asyncio.Event().wait()
+
+        active = asyncio.create_task(worker.submit("call-a", blocked))
+        await active_started.wait()
+        queued = asyncio.create_task(worker.submit("call-b", blocked))
+        await asyncio.sleep(0)
+        blocked_admission = asyncio.create_task(worker.submit("call-c", blocked))
+        await asyncio.sleep(0)
+
+        assert not blocked_admission.done()
+        assert worker._task is not None
+        worker._task.cancel()
+        await asyncio.gather(worker._task, return_exceptions=True)
+        results = await asyncio.wait_for(
+            asyncio.gather(active, queued, blocked_admission, return_exceptions=True),
+            timeout=1.0,
+        )
+        assert all(isinstance(item, BaseException) for item in results)
+        assert worker.state.value == "failed"
+
+    asyncio.run(scenario())
+
+
+def test_worker_concurrent_stop_drains_queue_once() -> None:
+    async def scenario() -> None:
+        worker = Worker("worker-stop-race", queue_size=1)
+        await worker.start()
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def blocked() -> None:
+            started.set()
+            await release.wait()
+
+        first = asyncio.create_task(worker.submit("call-a", blocked))
+        await started.wait()
+        second = asyncio.create_task(worker.submit("call-b", blocked))
+        await asyncio.sleep(0)
+        stopping = asyncio.gather(worker.stop(), worker.stop(), worker.stop())
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(stopping, timeout=1.0)
+        await asyncio.gather(first, second)
+        assert worker.state.value == "stopped"
+
+    asyncio.run(scenario())

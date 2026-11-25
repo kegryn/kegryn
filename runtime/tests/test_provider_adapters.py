@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
-
 from runtime.adapters.common import ProviderError
 from runtime.adapters.events import ToolCallEvent
 from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel

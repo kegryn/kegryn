@@ -8,14 +8,13 @@ from typing import cast
 
 import httpx
 
-from ..common import ProviderError, iter_sse, raise_for_provider_error
-from ..events import TextDelta
 from ...processors.contracts import (
     ModelMessage,
-    ModelToolCall,
     ToolCallEvent,
     ToolDefinition,
 )
+from ..common import ProviderError, iter_sse, raise_for_provider_error
+from ..events import TextDelta
 from .client import create_client
 
 

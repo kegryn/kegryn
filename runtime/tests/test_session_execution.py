@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from runtime.frames.base import Frame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame

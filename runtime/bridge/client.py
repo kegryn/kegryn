@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import cast
 
 import httpx
-
 from runtime.bridge.protocol import (
     AuthorizationPayload,
     InvocationPayload,
@@ -77,7 +76,7 @@ class ControlPlaneClient:
         self._closed = True
         await self._client.aclose()
 
-    async def __aenter__(self) -> "ControlPlaneClient":
+    async def __aenter__(self) -> ControlPlaneClient:
         if self._closed:
             raise BridgeError("control-plane client is closed")
         return self

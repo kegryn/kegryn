@@ -8,9 +8,9 @@ from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
-from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.processors.output import AudioOutputProcessor
 from runtime.processors.tts import TTSProcessor
+from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 
 
 class StreamingSynthesizer:

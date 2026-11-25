@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from time import monotonic
 from typing import Protocol, cast
 
@@ -71,7 +71,7 @@ class ToolInvocationProcessor(Processor):
                 context.metrics.histogram("runtime_tool_authorization_seconds").observe(
                     monotonic() - started_at
                 )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if not authorization.token or authorization.expires_at <= now:
             raise RuntimeError("control plane returned an invalid or expired authorization")
 

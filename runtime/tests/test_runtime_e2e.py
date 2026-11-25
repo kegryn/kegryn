@@ -1,24 +1,24 @@
 """End-to-end tests for runtime orchestration and authorized tool execution."""
 
 import asyncio
-from collections.abc import AsyncIterator
-from datetime import datetime, timedelta, timezone
-from typing import Mapping
+from collections.abc import AsyncIterator, Mapping
+from datetime import UTC, datetime, timedelta
 
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.bridge.protocol import ToolAuthorization
 from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
 from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
 from runtime.frames.tool import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent, ToolDefinition
 from runtime.processors.generation import LLMGenerationProcessor
-from runtime.processors.tools import ToolInvocationProcessor
 from runtime.processors.stt import STTProcessor
+from runtime.processors.tools import ToolInvocationProcessor
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.worker.pool import WorkerPool
@@ -42,7 +42,7 @@ class FakeAuthorizer:
         self.requests.append(kwargs)
         return ToolAuthorization(
             token="one-time-token",
-            expires_at=datetime.now(timezone.utc) + timedelta(seconds=15),
+            expires_at=datetime.now(UTC) + timedelta(seconds=15),
         )
 
 
@@ -266,7 +266,7 @@ def test_expired_tool_authorization_never_reaches_gateway() -> None:
             async def authorize_tool(self, **kwargs: str) -> ToolAuthorization:
                 return ToolAuthorization(
                     token="expired-token",
-                    expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+                    expires_at=datetime.now(UTC) - timedelta(seconds=1),
                 )
 
         gateway = FakeGateway()

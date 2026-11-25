@@ -1,8 +1,7 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-
 from runtime.bridge.lifecycle import BridgeLifecycle
 from runtime.bridge.protocol import ToolAuthorization
 
@@ -29,7 +28,7 @@ def test_bridge_lifecycle_closes_client() -> None:
 def test_authorization_contract_is_immutable() -> None:
     authorization = ToolAuthorization(
         token="opaque-token",
-        expires_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(UTC),
     )
     with pytest.raises(AttributeError):
         authorization.token = "changed"  # type: ignore[misc]

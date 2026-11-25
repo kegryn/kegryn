@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
 from runtime.frames.base import Frame

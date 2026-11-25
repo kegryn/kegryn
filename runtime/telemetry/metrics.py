@@ -136,11 +136,24 @@ class Histogram:
             return HistogramSnapshot(self._count, self._total, tuple(buckets))
 
 
+@dataclass(frozen=True, slots=True)
+class MetricSample:
+    """One immutable registry observation."""
+
+    name: str
+    labels: Labels
+    kind: str
+    value: float | HistogramSnapshot
+
+
 class MetricRegistry:
     """Creates and reuses metric instruments by name and label set."""
 
     def __init__(self) -> None:
-        self._instruments: dict[tuple[str, Labels, type[Counter] | type[Gauge] | type[Histogram]], Counter | Gauge | Histogram] = {}
+        self._instruments: dict[
+            tuple[str, Labels, type[Counter] | type[Gauge] | type[Histogram]],
+            Counter | Gauge | Histogram,
+        ] = {}
         self._lock = threading.Lock()
 
     def _get(
@@ -182,3 +195,24 @@ class MetricRegistry:
         instrument = self._get(Histogram, name, labels, buckets)
         assert isinstance(instrument, Histogram)
         return instrument
+
+    def snapshot(self) -> tuple[MetricSample, ...]:
+        """Return a stable, immutable snapshot of all registered instruments."""
+        with self._lock:
+            instruments = tuple(self._instruments.items())
+
+        samples: list[MetricSample] = []
+        for (name, labels, instrument_type), instrument in instruments:
+            if instrument_type is Counter:
+                value: float | HistogramSnapshot = instrument.value
+                kind = "counter"
+            elif instrument_type is Gauge:
+                value = instrument.value
+                kind = "gauge"
+            else:
+                value = instrument.snapshot()
+                kind = "histogram"
+            samples.append(MetricSample(name, labels, kind, value))
+        return tuple(
+            sorted(samples, key=lambda item: (item.name, item.labels, item.kind))
+        )

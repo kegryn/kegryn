@@ -14,21 +14,6 @@
 	}
 }
 
-# Marketing & Docs (clients/apps/web)
-kegryn.com, www.kegryn.com {
-	import security_headers
-	encode zstd gzip
-	reverse_proxy web:3000
-}
-
-# Console Dashboard (clients/apps/console)
-console.kegryn.com {
-	import security_headers
-	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.kegryn.com https://*.paddle.com; frame-ancestors 'none'; base-uri 'self';"
-	encode zstd gzip
-	reverse_proxy console:3001
-}
-
 # Control Plane HTTP API (server/)
 api.kegryn.com {
 	import security_headers

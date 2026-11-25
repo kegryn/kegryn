@@ -75,10 +75,6 @@ services:
     depends_on:
       server:
         condition: service_healthy
-      web:
-        condition: service_started
-      console:
-        condition: service_started
     ports:
       - "80:80"
       - "443:443"
@@ -87,30 +83,6 @@ services:
       - ../Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks:
-      - kegryn_net
-
-  web:
-    build:
-      context: ../../clients
-      dockerfile: Dockerfile
-      args:
-        APP_NAME: web
-        PORT: "3000"
-    expose:
-      - "3000"
-    networks:
-      - kegryn_net
-
-  console:
-    build:
-      context: ../../clients
-      dockerfile: Dockerfile
-      args:
-        APP_NAME: console
-        PORT: "3001"
-    expose:
-      - "3001"
     networks:
       - kegryn_net
 

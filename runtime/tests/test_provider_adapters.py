@@ -356,7 +356,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                         }
                     ]
                 }
-            content = f"data: {json.dumps(candidate)}\\n\\n".encode()
+            content = f"data: {json.dumps(candidate)}\n\n".encode()
             return httpx.Response(
                 200,
                 headers={"content-type": "text/event-stream"},

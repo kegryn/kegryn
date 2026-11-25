@@ -9,6 +9,7 @@ import pytest
 
 from runtime.adapters.common import ProviderError
 from runtime.adapters.events import ToolCallEvent
+from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
@@ -16,7 +17,12 @@ from runtime.frames.audio import AudioFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.contracts import TextDelta, ToolDefinition
+from runtime.processors.contracts import (
+    ModelMessage,
+    ModelToolCall,
+    TextDelta,
+    ToolDefinition,
+)
 from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.output import AudioOutputProcessor
 from runtime.processors.tts import TTSProcessor
@@ -298,6 +304,125 @@ def test_openai_adapter_emits_provider_neutral_tool_call() -> None:
         assert calls[0].call_id == "call-7"
         assert calls[0].name == "lookup_weather"
         assert calls[0].arguments == {"city": "Accra"}
+        await model.close()
+        await client.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
+    async def scenario() -> None:
+        request_count = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal request_count
+            request_count += 1
+            payload = json.loads(request.read())
+            if request_count == 1:
+                declaration = payload["tools"][0]["functionDeclarations"][0]
+                assert declaration["name"] == "lookup_weather"
+                candidate = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "lookup_weather",
+                                            "args": {"city": "Accra"},
+                                            "id": "gemini-call-1",
+                                        }
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            else:
+                model_parts = payload["contents"][1]["parts"]
+                response_part = payload["contents"][2]["parts"][0]["functionResponse"]
+                assert model_parts[0]["functionCall"]["id"] == "gemini-call-1"
+                assert response_part["id"] == "gemini-call-1"
+                assert response_part["name"] == "lookup_weather"
+                assert response_part["response"] == {"weather": "sunny"}
+                candidate = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [{"text": "It is sunny."}],
+                            }
+                        }
+                    ]
+                }
+            content = f"data: {json.dumps(candidate)}\\n\\n".encode()
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=content,
+            )
+
+        client = httpx.AsyncClient(
+            base_url="https://generativelanguage.googleapis.com",
+            transport=httpx.MockTransport(handler),
+        )
+        model = GeminiLanguageModel(
+            GeminiConfig(api_key="test-key", model="gemini-test"),
+            client=client,
+        )
+        tool = ToolDefinition(
+            name="lookup_weather",
+            description="Look up current weather.",
+            operation="weather_lookup",
+            parameters={"type": "object", "properties": {"city": {"type": "string"}}},
+        )
+        first = [
+            event
+            async for event in model.stream_generate(
+                "Weather in Accra?",
+                session_id="call-g",
+                agent_id="agent-g",
+                tools=(tool,),
+            )
+        ]
+        call = next(event for event in first if isinstance(event, ToolCallEvent))
+        assert call.call_id == "gemini-call-1"
+        assert call.arguments == {"city": "Accra"}
+
+        history = (
+            ModelMessage(role="user", content="Weather in Accra?"),
+            ModelMessage(
+                role="assistant",
+                tool_calls=(
+                    ModelToolCall(
+                        call_id=call.call_id,
+                        name=call.name,
+                        arguments=call.arguments,
+                    ),
+                ),
+            ),
+            ModelMessage(
+                role="tool",
+                tool_call_id=call.call_id,
+                name=call.name,
+                content='{"weather":"sunny"}',
+            ),
+        )
+        second = [
+            event
+            async for event in model.stream_generate(
+                "Weather in Accra?",
+                session_id="call-g",
+                agent_id="agent-g",
+                tools=(tool,),
+                messages=history,
+            )
+        ]
+        assert any(
+            isinstance(event, TextDelta) and event.text == "It is sunny."
+            for event in second
+        )
         await model.close()
         await client.aclose()
 

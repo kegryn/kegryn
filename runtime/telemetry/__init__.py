@@ -1,6 +1,6 @@
 """Runtime metrics and distributed tracing primitives."""
 
-from runtime.telemetry.metrics import (
+from .metrics import (
     Counter,
     Gauge,
     Histogram,
@@ -8,7 +8,7 @@ from runtime.telemetry.metrics import (
     MetricRegistry,
     MetricSample,
 )
-from runtime.telemetry.tracing import (
+from .tracing import (
     Span,
     SpanContext,
     SpanRecord,

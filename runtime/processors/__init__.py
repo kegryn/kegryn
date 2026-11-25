@@ -11,7 +11,6 @@ from .contracts import (
     StreamingSpeechSynthesizer,
 )
 from .generation import LLMGenerationProcessor
-from .llm import LLMProcessor
 from .output import AudioOutputProcessor
 from .stt import STTProcessor
 from .text import TextProcessor
@@ -23,7 +22,6 @@ __all__ = [
     "AudioOutputProcessor",
     "LanguageModel",
     "LLMGenerationProcessor",
-    "LLMProcessor",
     "Processor",
     "SpeechRecognizer",
     "SpeechSynthesizer",

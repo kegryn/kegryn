@@ -10,8 +10,8 @@ from .agents.agent import Agent
 from .audio.input import AudioInput
 from .frames.audio import AudioFrame
 from .frames.base import Frame
-from .processors.contracts import AudioOutput
 from .pipeline.pipeline import Pipeline
+from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
 from .telemetry.metrics import MetricRegistry

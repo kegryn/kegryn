@@ -8,7 +8,6 @@ from ..processors.stt import STTProcessor
 from ..processors.tts import TTSProcessor
 from ..processors.base import Processor
 from ..processors.tools import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
-from ..processors.vad import VADProcessor
 from .pipeline import Pipeline
 
 
@@ -31,7 +30,6 @@ def build_voice_pipeline(
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
     processors: list[Processor] = [
-        VADProcessor(audio),
         STTProcessor(recognizer),
         LLMGenerationProcessor(model),
     ]

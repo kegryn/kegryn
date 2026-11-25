@@ -67,6 +67,10 @@ class Runtime:
         self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
         self._audio_chunks = self.metrics.counter("runtime_audio_ingress_chunks_total")
         self._audio_processing = self.metrics.histogram("runtime_audio_processing_seconds")
+        self._audio_queue_depth = self.metrics.gauge("runtime_audio_queue_depth")
+        self._audio_backpressure = self.metrics.counter("runtime_audio_backpressure_events_total")
+        self._audio_discarded = self.metrics.counter("runtime_audio_discarded_chunks_total")
+        self._audio_backpressure_seen = 0
         self._vad_windows = self.metrics.counter("runtime_vad_windows_total")
         self._vad_speech = self.metrics.counter("runtime_vad_speech_windows_total")
         self._turn_interruptions = self.metrics.counter("runtime_turn_interruptions_total")

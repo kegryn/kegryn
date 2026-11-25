@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from runtime.adapters.common import ProviderError
+from runtime.adapters.events import ToolCallEvent
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
@@ -14,7 +15,7 @@ from runtime.frames.audio import AudioFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.contracts import TextDelta
+from runtime.processors.contracts import TextDelta, ToolDefinition
 from runtime.processors.generation import LLMGenerationProcessor
 from runtime.processors.output import AudioOutputProcessor
 from runtime.processors.tts import TTSProcessor
@@ -214,6 +215,64 @@ def test_openai_speech_recognizer_streams_transcript_events() -> None:
 
         assert transcript == "Good morning"
         await recognizer.close()
+        await client.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_openai_adapter_emits_provider_neutral_tool_call() -> None:
+    async def scenario() -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            payload = request.read().decode()
+            assert '"name":"lookup_weather"' in payload
+            assert '"type":"function"' in payload
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=(
+                    b'data: {"type":"response.output_item.added","item":'
+                    b'{"type":"function_call","id":"item-7","call_id":"call-7",'
+                    b'"name":"lookup_weather","arguments":""}}\\n\\n'
+                    b'data: {"type":"response.function_call_arguments.delta",'
+                    b'"call_id":"call-7","delta":"{\\\"city\\\":\\\"Accra\\\"}"}}\\n\\n'
+                    b'data: {"type":"response.output_item.done","item":'
+                    b'{"type":"function_call","id":"item-7","call_id":"call-7",'
+                    b'"name":"lookup_weather","arguments":"{\\\"city\\\":\\\"Accra\\\"}"}}\\n\\n'
+                    b'data: {"type":"response.completed","response":{"output":[]}}\\n\\n'
+                ),
+            )
+
+        client = httpx.AsyncClient(
+            base_url="https://api.openai.com/v1",
+            transport=httpx.MockTransport(handler),
+        )
+        model = OpenAILanguageModel("test-key", model="test-model", client=client)
+        tool = ToolDefinition(
+            name="lookup_weather",
+            description="Look up current weather.",
+            operation="weather_lookup",
+            parameters={
+                "type": "object",
+                "properties": {"city": {"type": "string"}},
+                "required": ["city"],
+            },
+        )
+        events = [
+            event
+            async for event in model.stream_generate(
+                "Weather in Accra?",
+                session_id="call-7",
+                agent_id="agent-7",
+                tools=(tool,),
+            )
+        ]
+
+        calls = [event for event in events if isinstance(event, ToolCallEvent)]
+        assert len(calls) == 1
+        assert calls[0].call_id == "call-7"
+        assert calls[0].name == "lookup_weather"
+        assert calls[0].arguments == {"city": "Accra"}
+        await model.close()
         await client.aclose()
 
     asyncio.run(scenario())

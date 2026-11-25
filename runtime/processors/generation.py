@@ -52,11 +52,14 @@ class LLMGenerationProcessor(Processor):
     @staticmethod
     def _configured_tools(context: PipelineContext) -> tuple[ToolDefinition, ...]:
         configured = context.metadata.get("agent_tools", ())
-        if not isinstance(configured, tuple) or not all(
-            isinstance(tool, ToolDefinition) for tool in configured
-        ):
-            raise RuntimeError("agent_tools metadata must contain ToolDefinition values")
-        return configured
+        if not isinstance(configured, tuple):
+            raise RuntimeError("agent_tools metadata must be a tuple")
+        tools: list[ToolDefinition] = []
+        for tool in configured:
+            if not isinstance(tool, ToolDefinition):
+                raise RuntimeError("agent_tools metadata must contain ToolDefinition values")
+            tools.append(tool)
+        return tuple(tools)
 
     async def _generate(
         self,

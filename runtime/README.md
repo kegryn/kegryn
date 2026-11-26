@@ -8,13 +8,13 @@ docker build -f runtime/Dockerfile -t kegryn/runtime .
 ```
 
 The multi-stage build installs the runtime dependencies, generates Python gRPC
-bindings from `proto/kegryn/runtime/v1/runtime.proto`, and copies only the runtime
+bindings from `proto/kegryn/runtime/runtime.proto`, and copies only the runtime
 environment and generated bindings into the final image. The final image runs
 as the unprivileged `kegryn` user.
 
 ## Go control-plane interface
 
-The runtime exposes the private `kegryn.runtime.v1.RuntimeService` gRPC
+The runtime exposes the private `kegryn.runtime.RuntimeService` gRPC
 service on fixed container port `8090`. The protobuf schema is the source of
 truth for the Go/Python contract. Python bindings are generated during the
 container build and in CI. The Go server still needs its generated bindings and

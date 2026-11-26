@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package kegryn.runtime;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/runtime;runtime";
+
+// RuntimeService is the private control-plane interface exposed by the Python
+// runtime to the Go server. Session RPCs will be added alongside the concrete
+// session lifecycle implementation; do not use untyped JSON payloads here.
+service RuntimeService {
+  // Reports runtime capabilities and whether voice execution is configured.
+  rpc GetRuntimeStatus(GetRuntimeStatusRequest) returns (GetRuntimeStatusResponse);
+}
+
+service ControlPlaneService {
+  // Authorizes one tool operation for a specific call, agent, and task.
+  rpc AuthorizeTool(AuthorizeToolRequest) returns (AuthorizeToolResponse);
+}
+
+message AuthorizeToolRequest {
+  string call_id = 1;
+  string agent_id = 2;
+  string task_id = 3;
+  string tool_name = 4;
+  string operation = 5;
+}
+
+message AuthorizeToolResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message GetRuntimeStatusRequest {}
+
+message GetRuntimeStatusResponse {
+  // False until an agent, provider adapters, and a pipeline are composed.
+  bool runtime_configured = 1;
+
+  // False until the RTP/media-to-runtime audio bridge is implemented.
+  bool media_bridge_configured = 2;
+
+}

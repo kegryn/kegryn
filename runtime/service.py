@@ -7,7 +7,6 @@ import json
 import logging
 import os
 import signal
-from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
@@ -96,8 +95,8 @@ class RuntimeHTTPServer:
             elif path == "/readyz":
                 await self._respond(
                     writer,
-                    200,
-                    {"status": "ready", "runtime_configured": False},
+                    503,
+                    {"status": "not_ready", "runtime_configured": False},
                 )
             elif path == "/v1/runtime":
                 await self._respond(
@@ -132,6 +131,7 @@ class RuntimeHTTPServer:
     ) -> None:
         reasons = {
             200: "OK",
+            503: "Service Unavailable",
             400: "Bad Request",
             404: "Not Found",
             405: "Method Not Allowed",

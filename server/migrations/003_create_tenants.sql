@@ -2,13 +2,11 @@
 CREATE TABLE IF NOT EXISTS tenants (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name        TEXT NOT NULL,
-    slug        TEXT NOT NULL,
     email       CITEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'active',
     customer_id TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT uq_tenants_slug UNIQUE (slug),
     CONSTRAINT uq_tenants_customer UNIQUE (customer_id),
     CONSTRAINT chk_tenants_status CHECK (status IN ('active', 'disabled'))
 );

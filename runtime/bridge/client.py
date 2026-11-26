@@ -1,15 +1,14 @@
-"""Authenticated client for the Go control-plane bridge."""
+"""Authenticated gRPC client for the Go control plane."""
 
-import ssl
-from datetime import datetime
-from typing import cast
+from __future__ import annotations
 
-import httpx
-from runtime.bridge.protocol import (
-    AuthorizationPayload,
-    InvocationPayload,
-    ToolAuthorization,
-)
+from datetime import UTC
+from pathlib import Path
+
+import grpc
+
+from kegryn.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+from runtime.bridge.protocol import ToolAuthorization
 
 
 class BridgeError(RuntimeError):
@@ -17,25 +16,35 @@ class BridgeError(RuntimeError):
 
 
 class ControlPlaneClient:
-    """Requests per-invocation authorization from the Go control plane."""
+    """Requests per-invocation authorization from the Go control plane over mTLS gRPC."""
 
     def __init__(
         self,
-        base_url: str,
+        target: str,
         *,
         client_certificate: str,
         client_key: str,
         server_ca: str,
         timeout: float = 2.0,
     ) -> None:
-        context = ssl.create_default_context(cafile=server_ca)
-        context.load_cert_chain(client_certificate, client_key)
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            verify=context,
-            timeout=timeout,
-            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        credentials = grpc.ssl_channel_credentials(
+            root_certificates=Path(server_ca).read_bytes(),
+            private_key=Path(client_key).read_bytes(),
+            certificate_chain=Path(client_certificate).read_bytes(),
         )
+        self._channel = grpc.aio.secure_channel(
+            target,
+            credentials,
+            options=(
+                ("grpc.keepalive_time_ms", 30_000),
+                ("grpc.keepalive_timeout_ms", 10_000),
+                ("grpc.keepalive_permit_without_calls", 1),
+                ("grpc.max_receive_message_length", 1024 * 1024),
+                ("grpc.max_send_message_length", 1024 * 1024),
+            ),
+        )
+        self._stub = runtime_pb2_grpc.ControlPlaneServiceStub(self._channel)
+        self._timeout = timeout
         self._closed = False
 
     async def authorize_tool(
@@ -49,32 +58,27 @@ class ControlPlaneClient:
     ) -> ToolAuthorization:
         if self._closed:
             raise BridgeError("control-plane client is closed")
-        payload: InvocationPayload = {
-            "call_id": call_id,
-            "agent_id": agent_id,
-            "task_id": task_id,
-            "tool_name": tool_name,
-            "operation": operation,
-        }
+        request = runtime_pb2.AuthorizeToolRequest(
+            call_id=call_id,
+            agent_id=agent_id,
+            task_id=task_id,
+            tool_name=tool_name,
+            operation=operation,
+        )
         try:
-            response = await self._client.post(
-                "/internal/runtime/v1/tool-authorizations",
-                json=payload,
-            )
-            response.raise_for_status()
-            body = cast(AuthorizationPayload, response.json())
-            expires_at = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
-            if expires_at.tzinfo is None or not body["token"]:
-                raise ValueError("invalid authorization response")
-            return ToolAuthorization(token=body["token"], expires_at=expires_at)
-        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            response = await self._stub.AuthorizeTool(request, timeout=self._timeout)
+            expires_at = response.expires_at.ToDatetime(tzinfo=UTC)
+            if not response.token:
+                raise ValueError("empty authorization token")
+            return ToolAuthorization(token=response.token, expires_at=expires_at)
+        except (grpc.aio.AioRpcError, ValueError) as exc:
             raise BridgeError("tool invocation authorization failed") from exc
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        await self._client.aclose()
+        await self._channel.close(grace=5)
 
     async def __aenter__(self) -> ControlPlaneClient:
         if self._closed:

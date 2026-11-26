@@ -9,7 +9,7 @@ func WithPrincipal(ctx context.Context, principal Principal) context.Context {
 	return context.WithValue(ctx, principalContextKey{}, principal)
 }
 
-// PrincipalFromContext returns the authenticated principal, if one is present.
+// PrincipalFromContext returns the authenticated principal, if present.
 func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 	if ctx == nil {
 		return Principal{}, false

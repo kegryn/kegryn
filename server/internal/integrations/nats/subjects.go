@@ -33,7 +33,11 @@ func ValidateSubject(subject string) error {
 	if subject == "" || strings.TrimSpace(subject) != subject {
 		return ErrInvalidSubject
 	}
-	for _, token := range strings.Split(subject, ".") {
+	tokens := strings.Split(subject, ".")
+	if tokens[0] != SubjectPrefix {
+		return fmt.Errorf("%w: subject must start with %q", ErrInvalidSubject, SubjectPrefix)
+	}
+	for _, token := range tokens {
 		if token == "" || strings.ContainsAny(token, "*> \t\r\n") {
 			return fmt.Errorf("%w: %q", ErrInvalidSubject, subject)
 		}

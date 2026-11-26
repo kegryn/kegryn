@@ -1,9 +1,11 @@
 # Build RTPengine from a pinned upstream commit.
 ARG DEBIAN_VERSION=trixie
+ARG RTPENGINE_VERSION=mr26.0.1.29
 ARG RTPENGINE_COMMIT=2725b6276e3df9801a6c0e8a7acba6dc2420f833
 
 FROM debian:${DEBIAN_VERSION}-slim AS build
 
+ARG RTPENGINE_VERSION
 ARG RTPENGINE_COMMIT
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -44,8 +46,9 @@ WORKDIR /usr/src/rtpengine
 
 RUN git init \
     && git remote add origin https://github.com/sipwise/rtpengine.git \
-    && git fetch --depth=1 origin "${RTPENGINE_COMMIT}" \
-    && git checkout --detach FETCH_HEAD
+    && git fetch --depth=1 origin "refs/tags/${RTPENGINE_VERSION}" \
+    && git checkout --detach FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = "${RTPENGINE_COMMIT}"
 
 WORKDIR /usr/src/rtpengine/daemon
 

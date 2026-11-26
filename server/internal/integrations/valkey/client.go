@@ -24,13 +24,12 @@ const (
 
 // Config defines connection settings for the private Valkey deployment.
 type Config struct {
-	Address      string
-	Username     string
-	Password     string
-	Database     int
-	ClientName   string
-	DialTimeout  time.Duration
-	DisableCache bool
+	Address     string
+	Username    string
+	Password    string
+	Database    int
+	ClientName  string
+	DialTimeout time.Duration
 }
 
 // DefaultConfig returns the default settings for the Compose Valkey service.
@@ -63,14 +62,14 @@ func NewClient(config Config) (*Client, error) {
 	}
 
 	client, err := valkeygo.NewClient(valkeygo.ClientOption{
-		InitAddress:  []string{address},
-		Username:     config.Username,
-		Password:     config.Password,
-		SelectDB:     config.Database,
-		ClientName:   config.ClientName,
-		Dialer:       net.Dialer{Timeout: config.DialTimeout},
+		InitAddress:       []string{address},
+		Username:          config.Username,
+		Password:          config.Password,
+		SelectDB:          config.Database,
+		ClientName:        config.ClientName,
+		Dialer:            net.Dialer{Timeout: config.DialTimeout},
 		ForceSingleClient: true,
-		DisableCache: config.DisableCache,
+		DisableCache:      true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("valkey: create client: %w", err)

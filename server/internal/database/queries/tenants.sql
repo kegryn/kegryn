@@ -1,61 +1,78 @@
 -- name: CreateTenant :one
-WITH created_tenant AS (
-    INSERT INTO tenants (
-        name,
-        email,
-        status,
-        customer_id
-    )
-    VALUES (
-        sqlc.arg(name),
-        sqlc.arg(email),
-        COALESCE(sqlc.narg(status), 'active'),
-        sqlc.narg(customer_id)
-    )
+WITH owner_user AS (
+    SELECT id
+    FROM users
+    WHERE identity_issuer = sqlc.arg(identity_issuer)
+      AND identity_subject = sqlc.arg(identity_subject)
+),
+created_tenant AS (
+    INSERT INTO tenants (name, email, status)
+    SELECT sqlc.arg(name), sqlc.arg(email), 'active'
+    FROM owner_user
     RETURNING *
 ),
 added_owner AS (
-    INSERT INTO tenant_members (
-        tenant_id,
-        user_id,
-        role
-    )
-    SELECT
-        id,
-        sqlc.arg(user_id),
-        'owner'
+    INSERT INTO tenant_members (tenant_id, user_id, role)
+    SELECT created_tenant.id, owner_user.id, 'owner'
     FROM created_tenant
+    CROSS JOIN owner_user
     RETURNING tenant_id
 )
-SELECT t.*
-FROM created_tenant AS t
-INNER JOIN added_owner AS o
-    ON o.tenant_id = t.id;
+SELECT created_tenant.*
+FROM created_tenant
+INNER JOIN added_owner
+    ON added_owner.tenant_id = created_tenant.id;
 
 -- name: GetTenantByID :one
-SELECT *
-FROM tenants
-WHERE id = sqlc.arg(id)
-  AND status = 'active'
+SELECT t.*
+FROM tenants AS t
+WHERE t.id = sqlc.arg(id)
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND u.identity_issuer = sqlc.arg(identity_issuer)
+        AND u.identity_subject = sqlc.arg(identity_subject)
+  )
 LIMIT 1;
 
 -- name: UpdateTenant :one
-UPDATE tenants
+UPDATE tenants AS t
 SET
-    name        = COALESCE(sqlc.narg(name), name),
-    email       = COALESCE(sqlc.narg(email), email),
-    customer_id = COALESCE(sqlc.narg(customer_id), customer_id),
-    updated_at  = NOW()
-WHERE id = sqlc.arg(id)
-  AND status = 'active'
-RETURNING *;
+    name       = COALESCE(sqlc.narg(name), t.name),
+    email      = COALESCE(sqlc.narg(email), t.email),
+    updated_at = NOW()
+WHERE t.id = sqlc.arg(id)
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND tm.role IN ('owner', 'admin')
+        AND u.identity_issuer = sqlc.arg(identity_issuer)
+        AND u.identity_subject = sqlc.arg(identity_subject)
+  )
+RETURNING t.*;
 
--- name: DeleteTenant :exec
-UPDATE tenants
+-- name: DeleteTenant :execrows
+UPDATE tenants AS t
 SET
     status     = 'disabled',
     updated_at = NOW()
-WHERE id = sqlc.arg(id);
+WHERE t.id = sqlc.arg(id)
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND tm.role = 'owner'
+        AND u.identity_issuer = sqlc.arg(identity_issuer)
+        AND u.identity_subject = sqlc.arg(identity_subject)
+  );
 
 -- name: ListTenantsByUser :many
 SELECT t.*

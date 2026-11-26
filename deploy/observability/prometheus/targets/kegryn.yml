@@ -1,0 +1,12 @@
+- targets:
+      - server:8080
+  labels:
+      component: server
+- targets:
+      - worker:8081
+  labels:
+      component: worker
+- targets:
+      - media:8090
+  labels:
+      component: media

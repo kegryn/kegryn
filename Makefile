@@ -1,2 +1,12 @@
-.DEFAULT_GOAL := help
-SHELL := /bin/sh
+# help:
+# 	@echo "Kegryn deployment commands:"
+# 	@echo "  make up       Build and start the stack"
+# 	@echo "  make down     Stop the stack"
+# 	@echo "  make deploy   Pull and deploy the latest main branch"
+# 	@echo "  make logs     Follow service logs"
+# 	@echo "  make ps       Show service status"
+# 	@echo "  make migrate  Run database migrations"
+# 	@echo "  make restart  Restart application services"
+# 	@echo "  make generate Regenerate generated code"
+
+# up:

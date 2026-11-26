@@ -8,32 +8,21 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/stytch"
 )
 
-// SessionVerifier verifies a Stytch Consumer session JWT.
-type SessionVerifier interface {
-	AuthenticateSession(ctx context.Context, sessionJWT string) (stytch.Session, error)
-}
-
-// IdentityRepository persists Kegryn's mapping to an external identity.
-type IdentityRepository interface {
-	Provision(ctx context.Context, issuer, subject string) (User, error)
-	Get(ctx context.Context, issuer, subject string) (User, error)
-}
-
 // Service handles session authentication and identity provisioning.
 type Service struct {
-	verifier   SessionVerifier
-	identities IdentityRepository
+	stytch    *stytch.Client
+	identities *Repository
 }
 
-func NewService(verifier SessionVerifier, identities IdentityRepository) *Service {
+func NewService(stytchClient *stytch.Client, identities *Repository) *Service {
 	return &Service{
-		verifier:   verifier,
+		stytch:    stytchClient,
 		identities: identities,
 	}
 }
 
 func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principal, error) {
-	if s == nil || s.verifier == nil {
+	if s == nil || s.stytch == nil {
 		return Principal{}, ErrUnavailable
 	}
 
@@ -42,7 +31,7 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 		return Principal{}, ErrUnauthenticated
 	}
 
-	session, err := s.verifier.AuthenticateSession(ctx, sessionJWT)
+	session, err := s.stytch.AuthenticateSession(ctx, sessionJWT)
 	if err != nil {
 		if errors.Is(err, stytch.ErrInvalidSession) {
 			return Principal{}, ErrUnauthenticated

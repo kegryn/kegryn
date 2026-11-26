@@ -12,13 +12,19 @@ From the repository root:
 cp .env.example .env
 ```
 
-Set `SIP_DOMAIN` and `POSTGRES_PASSWORD`. Set the advertised public address
-variables only when the host is behind NAT or the media services need an
-explicit public address:
+Set `POSTGRES_PASSWORD`. Set the advertised public address variables only
+when the host is behind NAT or the media services need an explicit public
+address:
 
 - `RTPENGINE_ADVERTISED_IP`: public address advertised by RTPengine.
 - `TURN_EXTERNAL_IP`: Coturn external address or Coturn-supported
   public/private address mapping.
+
+Kegryn is Bring Your Own Carrier (BYOC), so carrier SIP domains are customer-
+specific and are not deployment-wide environment variables. This initial
+OpenSIPS profile does not perform tenant or carrier lookup; that routing layer
+will be added with the BYOC data model. OpenSIPS remains bound to host loopback
+until SIP authentication, tenant admission, and carrier routing are implemented.
 
 Create the Coturn shared secret file:
 
@@ -74,6 +80,6 @@ and must remain aligned with the published Compose ranges.
 - `sip_control`: OpenSIPS and RTPengine NG control.
 - `media`: RTPengine and Coturn media traffic.
 
-PostgreSQL, Valkey, and NATS have no published host ports. OpenSIPS is bound to
-loopback until SIP authentication and tenant admission policy are implemented.
-Do not expose SIP publicly before those controls are in place.
+PostgreSQL, Valkey, and NATS have no published host ports. Do not expose
+OpenSIPS publicly until SIP authentication, tenant admission, carrier routing,
+and the associated trust boundaries are implemented.

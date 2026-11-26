@@ -74,13 +74,11 @@ services:
             TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
             TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
             TURN_MAX_PORT: ${TURN_MAX_PORT:-49200}
-            TURN_TLS_PORT: ${TURN_TLS_PORT:-5349}
         secrets:
             - turn_shared_secret
         ports:
             - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/udp"
             - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/tcp"
-            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_TLS_PORT:-5349}:5349/tcp"
             - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
         networks:
             - kegryn_net

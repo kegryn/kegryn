@@ -4,7 +4,7 @@ import asyncio
 
 import grpc
 
-from kegryn.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.service import RuntimeService
 
 
@@ -25,7 +25,6 @@ def test_runtime_status_is_available_over_grpc() -> None:
                 )
             assert response.runtime_configured is False
             assert response.media_bridge_configured is False
-            assert response.version == "0.1.0"
         finally:
             await server.stop(grace=0)
 

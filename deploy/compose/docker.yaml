@@ -178,7 +178,9 @@ networks:
     app:
         name: kegryn_app
         driver: bridge
-        internal: true
+        # The API server calls external identity, billing, and provider APIs.
+        # Keep this network egress-capable; only persistence/control networks
+        # are marked internal.
         ipam:
             config:
                 - subnet: ${KEGRYN_APP_SUBNET:-172.30.1.0/24}

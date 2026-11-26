@@ -14,13 +14,14 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
     && curl -fsSL https://apt.opensips.org/opensips-org.gpg \
         -o /usr/share/keyrings/opensips-org.gpg \
-    && printf 'deb [signed-by=/usr/share/keyrings/opensips-org.gpg] https://apt.opensips.org %s %s-%s\n' \
+    && printf 'deb [signed-by=/usr/share/keyrings/opensips-org.gpg] https://apt.opensips.org %s %s-%s\\n' \
         "$DEBIAN_RELEASE" "$OPENSIPS_VERSION" "$OPENSIPS_BUILD" \
         > /etc/apt/sources.list.d/opensips.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         opensips \
         opensips-rtpengine-module \
+        opensips-http-modules \
     && apt-get purge -y --auto-remove curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 

@@ -19,13 +19,14 @@ The container has fixed defaults:
 
 - TURN/STUN listener: `3478/udp` and `3478/tcp`.
 - UDP relay range: `49160-49200`.
+- Authentication realm: `kegryn`, a platform-scoped TURN realm unrelated
+  to customer/carrier SIP domains.
 - TLS listener: `5349/tcp`, enabled when the standard certificate pair is
   mounted at `/etc/coturn/certs/tls.crt` and
   `/etc/coturn/certs/tls.key`.
 
 Required:
 
-- `TURN_REALM`: the DNS realm used for TURN authentication.
 - Secret mounted at `/run/secrets/turn_shared_secret`.
 
 Optional:

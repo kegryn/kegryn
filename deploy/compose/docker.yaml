@@ -1,6 +1,51 @@
 name: kegryn
 
 services:
+    # Public HTTP entry point. The server itself has no published host ports.
+    caddy:
+        image: caddy:2.11-alpine
+        restart: unless-stopped
+        cap_add:
+            - NET_ADMIN
+        depends_on:
+            server:
+                condition: service_healthy
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        volumes:
+            - ../Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy_data:/data
+            - caddy_config:/config
+        networks:
+            - proxy
+
+    # Kegryn API/control plane.
+    server:
+        build:
+            context: ../../server
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+            valkey:
+                condition: service_healthy
+            nats:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - proxy
+            - egress
+            - data
+            - events
+
+    # Private application data stores. Neither service publishes a host port.
     postgres:
         image: postgres:19-alpine
         restart: unless-stopped
@@ -20,7 +65,7 @@ services:
             timeout: 5s
             retries: 5
         networks:
-            - database
+            - data
 
     valkey:
         image: valkey/valkey:9.2-alpine
@@ -34,8 +79,9 @@ services:
             timeout: 5s
             retries: 5
         networks:
-            - cache
+            - data
 
+    # Private event transport. NATS ports are not published to the host.
     nats:
         image: nats:2.15-alpine
         restart: unless-stopped
@@ -50,49 +96,8 @@ services:
         networks:
             - events
 
-    server:
-        build:
-            context: ../../server
-            dockerfile: Dockerfile
-        restart: unless-stopped
-        depends_on:
-            postgres:
-                condition: service_healthy
-            valkey:
-                condition: service_healthy
-            nats:
-                condition: service_healthy
-        healthcheck:
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
-            interval: 5s
-            timeout: 3s
-            retries: 5
-        networks:
-            - app
-            - database
-            - cache
-            - events
-
-    caddy:
-        image: caddy:2.11-alpine
-        restart: unless-stopped
-        cap_add:
-            - NET_ADMIN
-        depends_on:
-            server:
-                condition: service_healthy
-        ports:
-            - "80:80"
-            - "443:443"
-            - "443:443/udp"
-        volumes:
-            - ../Caddyfile:/etc/caddy/Caddyfile:ro
-            - caddy_data:/data
-            - caddy_config:/config
-        networks:
-            - edge
-            - app
-
+    # SIP signaling. Host binding stays loopback until SIP auth and tenant
+    # admission policy are implemented and reviewed.
     opensips:
         build:
             context: ../../containers/opensips
@@ -100,41 +105,36 @@ services:
         restart: unless-stopped
         environment:
             SIP_DOMAIN: ${SIP_DOMAIN:?SIP_DOMAIN is required}
-            RTPENGINE_NG: udp:rtpengine:2223
+            RTPENGINE_NG: udp:172.30.3.20:2223
         depends_on:
             rtpengine:
                 condition: service_started
         ports:
-            # This initial SIP profile has no authentication or tenant policy.
-            # Keep host exposure local until an explicit edge policy is deployed.
             - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_UDP_PORT:-5060}:5060/udp"
             - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_TCP_PORT:-5060}:5060/tcp"
         networks:
-            - edge
             - sip_control
 
+    # Media relay. NG control is reachable only on the private SIP network.
     rtpengine:
         build:
             context: ../../containers/rtpengine
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            # Bind to the fixed address on the media network and advertise the
-            # public/NAT address when one is configured for this deployment.
             RTPENGINE_INTERFACE: "${RTPENGINE_INTERFACE:-172.30.4.10!${RTPENGINE_ADVERTISED_IP:-172.30.4.10}}"
-            RTPENGINE_LISTEN_NG: 0.0.0.0:2223
+            RTPENGINE_LISTEN_NG: 172.30.3.20:2223
             RTPENGINE_PORT_MIN: ${RTPENGINE_PORT_MIN:-30000}
             RTPENGINE_PORT_MAX: ${RTPENGINE_PORT_MAX:-39999}
         ports:
             - "${RTPENGINE_BIND_ADDRESS:-0.0.0.0}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}/udp"
-        expose:
-            - "2223/udp"
         networks:
             sip_control:
                 ipv4_address: 172.30.3.20
             media:
                 ipv4_address: 172.30.4.10
 
+    # TURN service. Listener and relay ports are intentionally host-published.
     coturn:
         build:
             context: ../../containers/coturn
@@ -167,65 +167,55 @@ secrets:
         file: ${TURN_SHARED_SECRET_FILE:?TURN_SHARED_SECRET_FILE must point to a host secret file}
 
 networks:
-    # Public-facing HTTP and SIP ingress. Only edge services join this network.
-    edge:
-        name: kegryn_edge
-        driver: bridge
-        ipam:
-            config:
-                - subnet: ${KEGRYN_EDGE_SUBNET:-172.30.0.0/24}
-
-    # Private application path between Caddy and the API server.
-    app:
-        name: kegryn_app
-        driver: bridge
-        # The API server calls external identity, billing, and provider APIs.
-        # Keep this network egress-capable; only persistence/control networks
-        # are marked internal.
-        ipam:
-            config:
-                - subnet: ${KEGRYN_APP_SUBNET:-172.30.1.0/24}
-
-    # Isolated PostgreSQL network; only the API server and database join.
-    database:
-        name: kegryn_database
+    # Caddy <-> API only. Internal means this network has no external egress.
+    proxy:
+        name: kegryn_proxy
         driver: bridge
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_DATABASE_SUBNET:-172.30.2.0/24}
+                - subnet: ${KEGRYN_PROXY_SUBNET:-172.30.0.0/24}
 
-    # Isolated Valkey network; only the API server and cache join.
-    cache:
-        name: kegryn_cache
+    # Only the API joins this network to call external identity, billing,
+    # and provider APIs.
+    egress:
+        name: kegryn_egress
+        driver: bridge
+        ipam:
+            config:
+                - subnet: ${KEGRYN_EGRESS_SUBNET:-172.30.1.0/24}
+
+    # API, PostgreSQL, and Valkey. No host-published ports or external egress.
+    data:
+        name: kegryn_data
         driver: bridge
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_CACHE_SUBNET:-172.30.6.0/24}
+                - subnet: ${KEGRYN_DATA_SUBNET:-172.30.2.0/24}
 
-    # Private event transport. NATS monitoring/client ports are not published.
+    # API <-> NATS only. No host-published ports or external egress.
     events:
         name: kegryn_events
         driver: bridge
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_EVENTS_SUBNET:-172.30.5.0/24}
+                - subnet: ${KEGRYN_EVENTS_SUBNET:-172.30.3.0/24}
 
-    # OpenSIPS-to-RTPengine NG control plane; deliberately internal.
+    # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:
         name: kegryn_sip_control
         driver: bridge
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_SIP_CONTROL_SUBNET:-172.30.3.0/24}
+                - subnet: ${KEGRYN_SIP_CONTROL_SUBNET:-172.30.4.0/24}
 
-    # RTP/TURN media network. Must remain externally routable for media traffic.
+    # RTPengine <-> Coturn/media traffic. Must remain externally routable.
     media:
         name: kegryn_media
         driver: bridge
         ipam:
             config:
-                - subnet: ${KEGRYN_MEDIA_SUBNET:-172.30.4.0/24}
+                - subnet: ${KEGRYN_MEDIA_SUBNET:-172.30.5.0/24}

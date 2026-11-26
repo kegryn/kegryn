@@ -15,7 +15,8 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "@kegryn/ui": "workspace:*",
-    "@kegryn/utils": "workspace:*"
+    "@kegryn/utils": "workspace:*",
+    "stytch": "14.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",

@@ -1,68 +1,31 @@
 import "server-only";
 
+import { Client } from "stytch";
+
 export const SESSION_DURATION_MINUTES = 60 * 24 * 7;
-
-const REQUEST_TIMEOUT_MS = 10_000;
-
-const STYTCH_TEST_BASE_URL = "https://test.stytch.com";
-const STYTCH_LIVE_BASE_URL = "https://api.stytch.com";
 
 export type OAuthProvider = "google" | "github";
 
-type SessionResponse = {
-  session_token: string;
-  session_jwt: string;
-};
+let stytchClient: Client | undefined;
 
-type StytchPayload = Record<string, unknown> & {
-  error_type?: string;
-  error_message?: string;
-};
-
-export class StytchApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly errorType?: string,
-  ) {
-    super(message);
-    this.name = "StytchApiError";
-  }
-}
-
-function getStytchBaseUrl(projectId: string): string {
-  if (projectId.startsWith("project-test-")) {
-    return STYTCH_TEST_BASE_URL;
+function getStytchClient(): Client {
+  if (stytchClient) {
+    return stytchClient;
   }
 
-  if (projectId.startsWith("project-live-")) {
-    return STYTCH_LIVE_BASE_URL;
-  }
-
-  throw new Error(
-    "STYTCH_PROJECT_ID must be a Stytch test or live project ID.",
-  );
-}
-
-function getEnvironment() {
   const projectId = process.env.STYTCH_PROJECT_ID;
   const secret = process.env.STYTCH_SECRET;
 
   if (!projectId || !secret) {
-    throw new Error(
-      "STYTCH_PROJECT_ID and STYTCH_SECRET must be configured.",
-    );
+    throw new Error("STYTCH_PROJECT_ID and STYTCH_SECRET must be configured.");
   }
 
-  const baseUrl = getStytchBaseUrl(projectId);
-  const credentials = Buffer.from(`${projectId}:${secret}`).toString(
-    "base64",
-  );
+  stytchClient = new Client({
+    project_id: projectId,
+    secret,
+  });
 
-  return {
-    baseUrl,
-    authorization: `Basic ${credentials}`,
-  };
+  return stytchClient;
 }
 
 export function getConsoleUrl(): URL {
@@ -96,111 +59,58 @@ export function getConsoleUrl(): URL {
   return url;
 }
 
-async function stytchRequest(
-  path: string,
-  body: Record<string, unknown>,
-): Promise<StytchPayload> {
-  const { baseUrl, authorization } = getEnvironment();
-
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: authorization,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-
-  let payload: StytchPayload;
-
-  try {
-    payload = (await response.json()) as StytchPayload;
-  } catch {
-    throw new StytchApiError(
-      "Stytch returned an invalid response.",
-      response.status,
-    );
-  }
-
-  if (!response.ok) {
-    throw new StytchApiError(
-      payload.error_message ?? "Stytch request failed.",
-      response.status,
-      payload.error_type,
-    );
-  }
-
-  return payload;
-}
-
-function asSession(payload: StytchPayload): SessionResponse {
-  if (
-    typeof payload.session_token !== "string" ||
-    typeof payload.session_jwt !== "string"
-  ) {
-    throw new StytchApiError(
-      "Stytch returned an incomplete session response.",
-      502,
-    );
-  }
-
-  return {
-    session_token: payload.session_token,
-    session_jwt: payload.session_jwt,
-  };
-}
-
-export async function authenticateSession(
-  sessionToken: string,
-): Promise<{ session_jwt: string }> {
+export async function authenticateSession(sessionToken: string): Promise<{
+  session_jwt: string;
+}> {
   if (!sessionToken) {
     throw new Error("A Stytch session token is required.");
   }
 
-  const payload = await stytchRequest("/v1/sessions/authenticate", {
+  const response = await getStytchClient().sessions.authenticate({
     session_token: sessionToken,
     session_duration_minutes: SESSION_DURATION_MINUTES,
   });
 
-  if (typeof payload.session_jwt !== "string") {
-    throw new StytchApiError(
-      "Stytch returned a response without a session JWT.",
-      502,
-    );
+  return { session_jwt: response.session_jwt };
+}
+
+export async function authenticateOAuthToken(token: string) {
+  if (!token) {
+    throw new Error("An OAuth authentication token is required.");
   }
 
-  return { session_jwt: payload.session_jwt };
-}
-
-export async function authenticateOAuthToken(
-  token: string,
-): Promise<SessionResponse> {
-  const payload = await stytchRequest("/v1/oauth/authenticate", {
+  const response = await getStytchClient().oauth.authenticate({
     token,
     session_duration_minutes: SESSION_DURATION_MINUTES,
   });
 
-  return asSession(payload);
+  return {
+    session_token: response.session_token,
+    session_jwt: response.session_jwt,
+  };
 }
 
-export async function authenticateMagicLinkToken(
-  token: string,
-): Promise<SessionResponse> {
-  const payload = await stytchRequest("/v1/magic_links/authenticate", {
+export async function authenticateMagicLinkToken(token: string) {
+  if (!token) {
+    throw new Error("A Magic Link authentication token is required.");
+  }
+
+  const response = await getStytchClient().magicLinks.authenticate({
     token,
     session_duration_minutes: SESSION_DURATION_MINUTES,
   });
 
-  return asSession(payload);
+  return {
+    session_token: response.session_token,
+    session_jwt: response.session_jwt,
+  };
 }
 
 export async function sendEmailMagicLink(
   email: string,
   callbackUrl: string,
 ): Promise<void> {
-  await stytchRequest("/v1/magic_links/email/login_or_create", {
+  await getStytchClient().magicLinks.email.loginOrCreate({
     email,
     login_magic_link_url: callbackUrl,
     signup_magic_link_url: callbackUrl,
@@ -212,7 +122,7 @@ export async function revokeSession(sessionToken: string): Promise<void> {
     return;
   }
 
-  await stytchRequest("/v1/sessions/revoke", {
+  await getStytchClient().sessions.revoke({
     session_token: sessionToken,
   });
 }
@@ -221,7 +131,7 @@ export async function revokeSession(sessionToken: string): Promise<void> {
  * Builds Stytch's public OAuth start URL.
  *
  * The browser navigates to this URL before Stytch redirects to the selected
- * identity provider.
+ * identity provider. OAuth token authentication remains server-side.
  */
 export function getOAuthStartUrl(
   provider: OAuthProvider,
@@ -236,7 +146,18 @@ export function getOAuthStartUrl(
     );
   }
 
-  const baseUrl = getStytchBaseUrl(projectId);
+  const baseUrl = projectId.startsWith("project-test-")
+    ? "https://test.stytch.com"
+    : projectId.startsWith("project-live-")
+      ? "https://api.stytch.com"
+      : null;
+
+  if (!baseUrl) {
+    throw new Error(
+      "STYTCH_PROJECT_ID must be a Stytch test or live project ID.",
+    );
+  }
+
   const url = new URL(`/v1/public/oauth/${provider}/start`, baseUrl);
 
   url.searchParams.set("public_token", publicToken);

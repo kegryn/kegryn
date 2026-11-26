@@ -45,6 +45,28 @@ services:
             - egress
             - data
             - events
+            - runtime_control
+
+    # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
+    runtime:
+        build:
+            context: ../..
+            dockerfile: runtime/Dockerfile
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "python",
+                    "-c",
+                    "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; c=grpc.insecure_channel('127.0.0.1:8090'); r=health_pb2_grpc.HealthStub(c).Check(health_pb2.HealthCheckRequest(), timeout=2); assert r.status == health_pb2.HealthCheckResponse.SERVING",
+                ]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - runtime_control
+            - egress
 
     # Private data stores. No host-published ports.
     postgres:
@@ -203,6 +225,15 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.6.0/24
+
+    # Go control plane <-> Python runtime gRPC only. Keep Caddy off this network.
+    runtime_control:
+        name: kegryn_runtime_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.7.0/24
 
     # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:

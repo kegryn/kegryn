@@ -8,9 +8,11 @@ WORKDIR /workspace
 COPY proto ./proto
 COPY server ./server
 
+WORKDIR /workspace
+RUN buf generate proto
+
 WORKDIR /workspace/server
 RUN go mod download
-RUN buf generate ../proto --template ../proto/buf.gen.yaml
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM alpine:3.22

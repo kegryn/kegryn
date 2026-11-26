@@ -18,8 +18,8 @@ func (c *Client) CreateDurableConsumer(
 	streamName string,
 	config jetstream.ConsumerConfig,
 ) (jetstream.Consumer, error) {
-	if ctx == nil || strings.TrimSpace(streamName) == "" {
-		return nil, fmt.Errorf("%w: context and stream name are required", ErrInvalidConsumerConfig)
+	if ctx == nil || ctx.Err() != nil || strings.TrimSpace(streamName) == "" {
+		return nil, fmt.Errorf("%w: valid context and stream name are required", ErrInvalidConsumerConfig)
 	}
 	if strings.TrimSpace(config.Durable) == "" {
 		return nil, fmt.Errorf("%w: durable name is required", ErrInvalidConsumerConfig)

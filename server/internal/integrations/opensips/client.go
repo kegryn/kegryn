@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync/atomic"
+	"time"
 )
 
 // Client sends JSON-RPC requests to the OpenSIPS Management Interface.

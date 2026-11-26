@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package kegryn.runtime.v1;
+
+option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/runtime/v1;runtimev1";
+
+// RuntimeService is the private control-plane interface exposed by the Python
+// runtime to the Go server. Session RPCs will be added alongside the concrete
+// session lifecycle implementation; do not use untyped JSON payloads here.
+service RuntimeService {
+  // Reports runtime capabilities and whether voice execution is configured.
+  rpc GetRuntimeStatus(GetRuntimeStatusRequest) returns (GetRuntimeStatusResponse);
+}
+
+message GetRuntimeStatusRequest {}
+
+message GetRuntimeStatusResponse {
+  // False until an agent, provider adapters, and a pipeline are composed.
+  bool runtime_configured = 1;
+
+  // False until the RTP/media-to-runtime audio bridge is implemented.
+  bool media_bridge_configured = 2;
+
+  // Semantic version of the runtime service.
+  string version = 3;
+}

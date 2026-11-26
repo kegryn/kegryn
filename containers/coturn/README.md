@@ -27,30 +27,41 @@ Optional:
 
 - `TURN_EXTERNAL_IP`: public/private address mapping when the server is behind
   NAT. Use Coturn's supported `external-ip` format.
-- `TURN_MIN_PORT`: first UDP relay port; defaults to `49160`.
-- `TURN_MAX_PORT`: last UDP relay port; defaults to `49200`.
+- `TURN_MIN_PORT` / `TURN_MAX_PORT`: UDP relay range; defaults to
+  `49160`–`49200`.
+- `TURN_TLS_CERT_FILE` and `TURN_TLS_KEY_FILE`: provide both to enable the
+  TLS listener. The certificate and key must be readable inside the container.
+- `TURN_TLS_PORT`: TLS listener port; defaults to `5349`.
 
-The entrypoint writes the secret to a mode-0600 runtime configuration file so it
-is not exposed in the process argument list. Do not put production secrets in
-image build arguments or commit them to the repository.
+Without TLS certificate/key paths, the entrypoint explicitly disables TLS.
+With both paths configured, it enables the TLS listener. Mount certificate
+material read-only and rotate it through the deployment's secret mechanism.
+
+The entrypoint writes a mode-0600 runtime configuration inside a private
+temporary directory so the shared secret is not exposed in the process argument
+list. Do not put production secrets in image build arguments or commit them to
+the repository.
 
 ## Network
 
 The default listeners are:
 
 - `3478/udp` and `3478/tcp` for STUN/TURN.
+- `5349/tcp` when TLS is enabled.
 - `49160-49200/udp` for relayed media.
 
-Publish the complete configured relay range, not only port 3478. The Dockerfile's
-`EXPOSE` declarations are documentation; the deployment must publish or route
-these ports explicitly.
+Publish the complete configured relay range, not only the listener ports. The
+Dockerfile's `EXPOSE` declarations are documentation; deployment networking
+must publish or route these ports explicitly.
 
 ## Security and deployment status
 
-This initial configuration enables shared-secret authentication and blocks
-loopback and multicast peer destinations. TLS/DTLS listeners are not configured.
-Do not expose this baseline publicly until TLS policy, external addressing,
-firewall rules, rate limits, and production secret delivery have been reviewed.
+The configuration enables shared-secret authentication and blocks multicast
+peer destinations. Coturn denies loopback peers by default; the unsupported
+`no-loopback-peers` directive is intentionally not used. TLS remains opt-in
+because certificate provisioning is deployment-specific.
 
-Compose wiring, production networking, and automated image-build CI are
-intentionally outside this first container implementation.
+Do not expose this baseline publicly until external addressing, firewall rules,
+rate limits, TLS certificate delivery, and production secret rotation have
+been reviewed. Compose wiring, production networking, and automated image-build
+CI remain outside this container implementation.

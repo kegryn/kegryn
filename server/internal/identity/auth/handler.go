@@ -2,22 +2,19 @@ package auth
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
-
-	"github.com/kegryn/kegryn/server/internal/identity/users"
 )
 
-// Handler serves authenticated application identity endpoints.
+// Handler serves authenticated identity endpoints.
 type Handler struct {
-	users *users.Service
+	service *Service
 }
 
-func NewHandler(userService *users.Service) *Handler {
-	return &Handler{users: userService}
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
 }
 
-// Me returns the persisted Kegryn user for the authenticated Stytch identity.
+// Me returns the authenticated Stytch identity and its Kegryn record, if provisioned.
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
@@ -25,15 +22,15 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.users.GetByIdentity(r.Context(), principal.UserID)
+	response, err := h.service.Me(r.Context(), principal)
 	if err != nil {
-		writeUserError(w, err)
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, user)
+	writeJSON(w, http.StatusOK, response)
 }
 
-// Provision creates or updates the Kegryn user for the authenticated Stytch identity.
+// Provision creates or resolves the Kegryn identity for the authenticated Stytch user.
 func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
@@ -41,27 +38,19 @@ func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.users.Provision(r.Context(), principal.UserID)
+	user, err := h.service.Provision(r.Context(), principal)
 	if err != nil {
-		writeUserError(w, err)
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, user)
-}
-
-func writeUserError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, users.ErrNotFound):
-		writeError(w, http.StatusNotFound, "user_not_found")
-	case errors.Is(err, users.ErrEmailConflict):
-		writeError(w, http.StatusConflict, "email_conflict")
-	case errors.Is(err, users.ErrInvalidProfile):
-		writeError(w, http.StatusUnprocessableEntity, "invalid_identity_profile")
-	case errors.Is(err, users.ErrIdentityProviderUnavailable):
-		writeError(w, http.StatusBadGateway, "identity_provider_unavailable")
-	default:
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
-	}
+	writeJSON(w, http.StatusOK, Me{
+		Identity: Identity{
+			Issuer: principal.Issuer,
+			Subject: principal.Subject,
+			Authenticated: true,
+		},
+		User: &user,
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -71,7 +60,10 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]any{
-		"error": map[string]string{"code": code},
-	})
+	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code}})
+}
+
+func writeUnauthenticated(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, "unauthenticated")
 }

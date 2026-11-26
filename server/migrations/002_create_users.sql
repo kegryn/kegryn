@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_users_identity
 CREATE INDEX IF NOT EXISTS users_verified_email_idx
     ON users (email)
     WHERE email_verified = true;
-    
+
 CREATE TRIGGER trg_users_set_updated_at
     BEFORE UPDATE ON users
     FOR EACH ROW

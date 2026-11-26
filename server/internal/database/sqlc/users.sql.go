@@ -5,72 +5,10 @@
 
 package sqlc
 
-import (
-	"context"
-
-	"github.com/google/uuid"
-)
-
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
-FROM users
-WHERE email = $1
-LIMIT 1
-`
-
-type GetUserByEmailParams struct {
-	Email string `db:"email" json:"email"`
-}
-
-func (q *Queries) GetUserByEmail(ctx context.Context, arg GetUserByEmailParams) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, arg.Email)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.Email,
-		&i.EmailVerified,
-		&i.FullName,
-		&i.AvatarUrl,
-		&i.LastLoginAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getUserByID = `-- name: GetUserByID :one
-SELECT id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
-FROM users
-WHERE id = $1
-LIMIT 1
-`
-
-type GetUserByIDParams struct {
-	ID uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByID, arg.ID)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.Email,
-		&i.EmailVerified,
-		&i.FullName,
-		&i.AvatarUrl,
-		&i.LastLoginAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
+import "context"
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
+SELECT id, identity_issuer, identity_subject, created_at, updated_at
 FROM users
 WHERE identity_issuer = $1
   AND identity_subject = $2
@@ -89,44 +27,6 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.ID,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.Email,
-		&i.EmailVerified,
-		&i.FullName,
-		&i.AvatarUrl,
-		&i.LastLoginAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updateUserProfile = `-- name: UpdateUserProfile :one
-UPDATE users
-SET
-    full_name  = COALESCE($1, full_name),
-    avatar_url = COALESCE($2, avatar_url)
-WHERE id = $3
-RETURNING id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
-`
-
-type UpdateUserProfileParams struct {
-	FullName  *string   `db:"full_name" json:"full_name"`
-	AvatarUrl *string   `db:"avatar_url" json:"avatar_url"`
-	ID        uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error) {
-	row := q.db.QueryRow(ctx, updateUserProfile, arg.FullName, arg.AvatarUrl, arg.ID)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.Email,
-		&i.EmailVerified,
-		&i.FullName,
-		&i.AvatarUrl,
-		&i.LastLoginAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -136,60 +36,30 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 const upsertUserByIdentity = `-- name: UpsertUserByIdentity :one
 INSERT INTO users (
     identity_issuer,
-    identity_subject,
-    email,
-    email_verified,
-    full_name,
-    avatar_url,
-    last_login_at
+    identity_subject
 )
 VALUES (
     $1,
-    $2,
-    $3,
-    $4,
-    $5,
-    $6,
-    now()
+    $2
 )
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
-    email          = EXCLUDED.email,
-    email_verified = EXCLUDED.email_verified,
-    full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
-    avatar_url     = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-    last_login_at  = now()
-RETURNING id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, created_at, updated_at
+    identity_subject = EXCLUDED.identity_subject
+RETURNING id, identity_issuer, identity_subject, created_at, updated_at
 `
 
 type UpsertUserByIdentityParams struct {
-	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
-	Email           string  `db:"email" json:"email"`
-	EmailVerified   bool    `db:"email_verified" json:"email_verified"`
-	FullName        *string `db:"full_name" json:"full_name"`
-	AvatarUrl       *string `db:"avatar_url" json:"avatar_url"`
+	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) UpsertUserByIdentity(ctx context.Context, arg UpsertUserByIdentityParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertUserByIdentity,
-		arg.IdentityIssuer,
-		arg.IdentitySubject,
-		arg.Email,
-		arg.EmailVerified,
-		arg.FullName,
-		arg.AvatarUrl,
-	)
+	row := q.db.QueryRow(ctx, upsertUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
 	var i User
 	err := row.Scan(
 		&i.ID,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.Email,
-		&i.EmailVerified,
-		&i.FullName,
-		&i.AvatarUrl,
-		&i.LastLoginAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

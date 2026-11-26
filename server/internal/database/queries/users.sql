@@ -1,54 +1,20 @@
 -- name: UpsertUserByIdentity :one
 INSERT INTO users (
     identity_issuer,
-    identity_subject,
-    email,
-    email_verified,
-    full_name,
-    avatar_url,
-    last_login_at
+    identity_subject
 )
 VALUES (
     sqlc.arg(identity_issuer),
-    sqlc.arg(identity_subject),
-    sqlc.arg(email),
-    sqlc.arg(email_verified),
-    sqlc.narg(full_name),
-    sqlc.narg(avatar_url),
-    now()
+    sqlc.arg(identity_subject)
 )
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
-    email          = EXCLUDED.email,
-    email_verified = EXCLUDED.email_verified,
-    full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
-    avatar_url     = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-    last_login_at  = now()
-RETURNING *;
-
--- name: GetUserByID :one
-SELECT *
-FROM users
-WHERE id = sqlc.arg(id)
-LIMIT 1;
+    identity_subject = EXCLUDED.identity_subject
+RETURNING id, identity_issuer, identity_subject, created_at, updated_at;
 
 -- name: GetUserByIdentity :one
-SELECT *
+SELECT id, identity_issuer, identity_subject, created_at, updated_at
 FROM users
 WHERE identity_issuer = sqlc.arg(identity_issuer)
   AND identity_subject = sqlc.arg(identity_subject)
 LIMIT 1;
-
--- name: GetUserByEmail :one
-SELECT *
-FROM users
-WHERE email = sqlc.arg(email)
-LIMIT 1;
-
--- name: UpdateUserProfile :one
-UPDATE users
-SET
-    full_name  = COALESCE(sqlc.narg(full_name), full_name),
-    avatar_url = COALESCE(sqlc.narg(avatar_url), avatar_url)
-WHERE id = sqlc.arg(id)
-RETURNING *;

@@ -57,11 +57,6 @@ type User struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
-	Email           string             `db:"email" json:"email"`
-	EmailVerified   bool               `db:"email_verified" json:"email_verified"`
-	FullName        *string            `db:"full_name" json:"full_name"`
-	AvatarUrl       *string            `db:"avatar_url" json:"avatar_url"`
-	LastLoginAt     pgtype.Timestamptz `db:"last_login_at" json:"last_login_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }

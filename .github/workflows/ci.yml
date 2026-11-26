@@ -44,10 +44,14 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+            - uses: bufbuild/buf-setup-action@v1
+            - run: buf generate proto
             - uses: actions/setup-go@v7
               with:
                   go-version-file: server/go.mod
                   cache-dependency-path: server/go.sum
+            - run: go mod tidy
+              working-directory: server
             - run: test -z "$(gofmt -l .)"
               working-directory: server
             - run: go test ./...

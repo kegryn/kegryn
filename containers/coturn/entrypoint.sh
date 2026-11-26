@@ -3,7 +3,12 @@ set -eu
 umask 077
 
 : "${TURN_REALM:?TURN_REALM must be set}"
-: "${TURN_SHARED_SECRET:?TURN_SHARED_SECRET must be set}"
+
+if [ -n "${TURN_SHARED_SECRET_FILE:-}" ]; then
+    TURN_SHARED_SECRET="$(cat "$TURN_SHARED_SECRET_FILE")"
+else
+    : "${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET or TURN_SHARED_SECRET_FILE}"
+fi
 
 case "$TURN_REALM" in
     *[!A-Za-z0-9._:-]*)
@@ -12,9 +17,17 @@ case "$TURN_REALM" in
         ;;
 esac
 
+case "$TURN_SHARED_SECRET" in
+    ""|*[!A-Za-z0-9._~+/=-]*)
+        echo "TURN_SHARED_SECRET must be a non-empty token without whitespace" >&2
+        exit 64
+        ;;
+esac
+
 runtime_config="$(mktemp)"
 cat /etc/coturn/turnserver.conf > "$runtime_config"
 printf '\nrealm=%s\nstatic-auth-secret=%s\n' "$TURN_REALM" "$TURN_SHARED_SECRET" >> "$runtime_config"
+unset TURN_SHARED_SECRET
 
 if [ -n "${TURN_EXTERNAL_IP:-}" ]; then
     case "$TURN_EXTERNAL_IP" in

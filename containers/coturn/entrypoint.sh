@@ -53,4 +53,4 @@ if [ "$min_port" -lt 1 ] || [ "$max_port" -gt 65535 ] || [ "$min_port" -gt "$max
 fi
 printf 'min-port=%s\nmax-port=%s\n' "$min_port" "$max_port" >> "$runtime_config"
 
-exec turnserver -c "$runtime_config"
+exec turnserver -c "$runtime_config" --no-daemon

@@ -1,34 +1,42 @@
 # Python runtime container
 
-The Python runtime is built from the repository root so its source package and
-project metadata are installed together:
+Build from the repository root so the image can access both the runtime project
+and the shared Protocol Buffers contract:
 
 ```sh
 docker build -f runtime/Dockerfile -t kegryn/runtime .
 ```
 
-The container runs as the unprivileged `kegryn` user and listens on port
-`8090`. The initial service host exposes:
+The multi-stage build installs the runtime dependencies, generates Python gRPC
+bindings from `proto/kegryn/runtime/runtime.proto`, and copies only the runtime
+environment and generated bindings into the final image. The final image runs
+as the unprivileged `kegryn` user.
 
-- `GET /healthz` — process liveness.
-- `GET /readyz` — runtime readiness; returns HTTP 503 until an agent/pipeline is configured.
-- `GET /v1/runtime` — runtime transport and integration status.
+## Go control-plane interface
 
-The current HTTP host is a bootstrap transport, not a voice-session API. It
-does not register an agent, construct provider adapters, process audio, or
-connect to RTPengine. Those operations require an explicit agent/pipeline
-composition and a separately specified media bridge. The status endpoint
-reports these capabilities as unconfigured rather than implying that calls
-can already be processed.
+The runtime exposes the private `kegryn.runtime.v1.RuntimeService` gRPC
+service on fixed container port `8090`. The protobuf schema is the source of
+truth for the Go/Python contract. Python bindings are generated during the
+container build and in CI; Go bindings are generated from the same schema as
+the Go integration is implemented.
 
-Configuration:
+The initial RPC is:
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `RUNTIME_HTTP_HOST` | `0.0.0.0` | Bind address inside the container |
-| `RUNTIME_HTTP_PORT` | `8090` | Private HTTP listener |
-| `LOG_LEVEL` | `INFO` | Process log level |
+- `GetRuntimeStatus` — reports runtime and media-bridge configuration state.
 
-The Compose service does not publish the runtime port on the host. The Go
-server can reach it over the private `proxy` network. The runtime also joins
-`egress` for future outbound STT/LLM/TTS provider connections.
+The standard gRPC health service is also enabled. Compose uses it for the
+container healthcheck. The listener is not published to the host and is
+reachable only on the dedicated internal `runtime_control` network.
+
+The current process is a transport foundation, not a completed voice-call
+execution service. It deliberately reports `runtime_configured=false` and
+`media_bridge_configured=false` until agent/provider/pipeline composition
+and the RTPengine-to-runtime media bridge are implemented. Session lifecycle
+RPCs will be added when those lifecycle semantics are defined.
+
+## Configuration
+
+The gRPC bind address (`0.0.0.0`) and port (`8090`) are fixed service
+configuration. They are not deployment environment variables. Process log
+verbosity uses the standard Python logging level and currently defaults to
+`INFO`.

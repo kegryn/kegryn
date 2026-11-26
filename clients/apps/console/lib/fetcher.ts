@@ -2,38 +2,38 @@ import "server-only";
 
 import { getSessionCookies } from "./cookies";
 
-export class GoApiAuthenticationError extends Error {
+export class BackendApiAuthenticationError extends Error {
   constructor(message = "A valid Stytch session JWT is required.") {
     super(message);
-    this.name = "GoApiAuthenticationError";
+    this.name = "BackendApiAuthenticationError";
   }
 }
 
-function getGoApiUrl(path: string): URL {
-  const configuredUrl = process.env.GO_API_URL;
+function getBackendUrl(path: string): URL {
+  const configuredUrl = process.env.BACKEND_URL;
 
   if (!configuredUrl) {
-    throw new Error("GO_API_URL must be configured.");
+    throw new Error("BACKEND_URL must be configured.");
   }
 
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
-    throw new Error("Go API paths must be absolute paths on the configured API origin.");
+    throw new Error("backend API paths must be absolute paths on the configured API origin.");
   }
 
   const baseUrl = new URL(configuredUrl);
 
   if (baseUrl.username || baseUrl.password) {
-    throw new Error("GO_API_URL must not contain credentials.");
+    throw new Error("BACKEND_URL must not contain credentials.");
   }
 
   if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
-    throw new Error("GO_API_URL must use HTTPS in production.");
+    throw new Error("BACKEND_URL must use HTTPS in production.");
   }
 
   const requestUrl = new URL(path, baseUrl);
 
   if (requestUrl.origin !== baseUrl.origin) {
-    throw new Error("Go API requests must stay on the configured API origin.");
+    throw new Error("backend API requests must stay on the configured API origin.");
   }
 
   return requestUrl;
@@ -44,14 +44,14 @@ function getGoApiUrl(path: string): URL {
  * Session renewal is explicit: use authenticateSession in a Route Handler or
  * Server Action, then persist the renewed JWT with attachSessionCookies.
  */
-export async function fetchGoApi(
+export async function fetchBackendApi(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
   const { sessionJwt } = await getSessionCookies();
 
   if (!sessionJwt) {
-    throw new GoApiAuthenticationError();
+    throw new BackendApiAuthenticationError();
   }
 
   const headers = new Headers(init.headers);
@@ -61,7 +61,7 @@ export async function fetchGoApi(
     headers.set("Content-Type", "application/json");
   }
 
-  return fetch(getGoApiUrl(path), {
+  return fetch(getBackendUrl(path), {
     ...init,
     headers,
     cache: "no-store",

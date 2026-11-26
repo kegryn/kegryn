@@ -1,3 +1,5 @@
+import "server-only";
+
 import { getSessionCookies } from "./cookies";
 
 export class GoApiAuthenticationError extends Error {

@@ -1,4 +1,6 @@
-const SESSION_DURATION_MINUTES = 60 * 24 * 7;
+import "server-only";
+
+const SESSION_JWT_DURATION_MINUTES = 5;
 const STYTCH_REQUEST_TIMEOUT_MS = 10_000;
 
 type StytchSessionResponse = {
@@ -70,7 +72,7 @@ export async function authenticateSession(
     },
     body: JSON.stringify({
       session_token: sessionToken,
-      session_duration_minutes: SESSION_DURATION_MINUTES,
+      session_duration_minutes: SESSION_JWT_DURATION_MINUTES,
     }),
     cache: "no-store",
     signal: AbortSignal.timeout(STYTCH_REQUEST_TIMEOUT_MS),

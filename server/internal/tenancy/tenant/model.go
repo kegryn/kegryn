@@ -15,15 +15,14 @@ const (
 )
 
 var (
-	ErrNotFound          = errors.New("tenant: not found")
-	ErrForbidden         = errors.New("tenant: forbidden")
-	ErrInvalidInput      = errors.New("tenant: invalid input")
+	ErrNotFound           = errors.New("tenant: not found")
+	ErrInvalidInput       = errors.New("tenant: invalid input")
 	ErrUserNotProvisioned = errors.New("tenant: authenticated user is not provisioned")
-	ErrNameRequired      = errors.New("tenant: name is required")
-	ErrEmailRequired     = errors.New("tenant: email is required")
-	ErrInvalidEmail      = errors.New("tenant: invalid email")
-	ErrInvalidName       = errors.New("tenant: invalid name")
-	ErrUnavailable       = errors.New("tenant: service unavailable")
+	ErrNameRequired       = errors.New("tenant: name is required")
+	ErrEmailRequired      = errors.New("tenant: email is required")
+	ErrInvalidEmail       = errors.New("tenant: invalid email")
+	ErrInvalidName        = errors.New("tenant: invalid name")
+	ErrUnavailable        = errors.New("tenant: service unavailable")
 )
 
 type Tenant struct {
@@ -37,9 +36,8 @@ type Tenant struct {
 }
 
 type CreateInput struct {
-	Name       string  `json:"name"`
-	Email      string  `json:"email"`
-	CustomerID *string `json:"customer_id,omitempty"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 type UpdateInput struct {

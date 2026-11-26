@@ -2,14 +2,14 @@
 
 This Compose stack provides the Kegryn API, data services, SIP signaling, and
 media relay. Container topology and internal ports use fixed defaults; only
-deployment-specific values belong in the environment file.
+deployment-specific values belong in the repository-root environment file.
 
 ## Configure
 
 From the repository root:
 
 ```sh
-cp deploy/compose/.env.example deploy/compose/.env
+cp .env.example .env
 ```
 
 Set `SIP_DOMAIN` and `POSTGRES_PASSWORD`. Set the advertised public address
@@ -44,7 +44,7 @@ container.
 ## Start
 
 ```sh
-docker compose --env-file deploy/compose/.env \
+docker compose --env-file .env \
   -f deploy/compose/docker.yaml up -d --build
 ```
 

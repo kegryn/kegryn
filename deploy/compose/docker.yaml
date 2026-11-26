@@ -204,7 +204,7 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: 172.30.4.0/24
+                - subnet: 172.30.5.0/24
 
     # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:
@@ -213,7 +213,7 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: 172.30.5.0/24
+                - subnet: 172.30.4.0/24
 
     # RTPengine <-> Coturn/media traffic. Must remain externally routable.
     media:

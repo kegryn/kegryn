@@ -8,7 +8,7 @@ docker build -f runtime/Dockerfile -t kegryn/runtime .
 ```
 
 The multi-stage build installs the runtime dependencies, generates Python gRPC
-bindings from `proto/kegryn/runtime/runtime.proto`, and copies only the runtime
+bindings from `proto/kegryn/runtime/v1/runtime.proto`, and copies only the runtime
 environment and generated bindings into the final image. The final image runs
 as the unprivileged `kegryn` user.
 

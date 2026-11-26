@@ -46,11 +46,11 @@ func (p *Publisher) Publish(
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fmt.Errorf("%w: valid context is required", ErrInvalidMessage)
 	}
-	if strings.TrimSpace(subject) == "" || len(payload) == 0 {
-		return nil, fmt.Errorf("%w: subject and payload are required", ErrInvalidMessage)
+	if strings.TrimSpace(subject) == "" {
+		return nil, fmt.Errorf("%w: subject is required", ErrInvalidMessage)
 	}
 	if err := ValidateSubject(subject); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidMessage, err)
 	}
 	if p.maxPayloadSize > 0 && len(payload) > p.maxPayloadSize {
 		return nil, fmt.Errorf(

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { env } from "@/env";
 import { getSessionCookies } from "./cookies";
 
 export class BackendApiAuthenticationError extends Error {
@@ -10,11 +11,7 @@ export class BackendApiAuthenticationError extends Error {
 }
 
 function getBackendUrl(path: string): URL {
-  const configuredUrl = process.env.BACKEND_URL;
-
-  if (!configuredUrl) {
-    throw new Error("BACKEND_URL must be configured.");
-  }
+  const baseUrl = new URL(env.BACKEND_URL);
 
   if (
     !path.startsWith("/") ||
@@ -25,8 +22,6 @@ function getBackendUrl(path: string): URL {
       "Backend API paths must be absolute paths on the configured API origin.",
     );
   }
-
-  const baseUrl = new URL(configuredUrl);
 
   if (baseUrl.username || baseUrl.password) {
     throw new Error("BACKEND_URL must not contain credentials.");

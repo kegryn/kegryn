@@ -27,6 +27,12 @@ jobs:
     clients:
         name: Client workspace
         runs-on: ubuntu-latest
+        env:
+            CONSOLE_URL: https://console.example.test
+            BACKEND_URL: https://api.example.test
+            STYTCH_PROJECT_ID: project-test-ci
+            STYTCH_PUBLIC_TOKEN: public-token-ci
+            STYTCH_SECRET: secret-ci
         steps:
             - uses: actions/checkout@v7
             - uses: oven-sh/setup-bun@v2

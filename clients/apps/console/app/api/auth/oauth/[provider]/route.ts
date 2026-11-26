@@ -1,3 +1,4 @@
+import { env } from "@/env";
 import { NextResponse } from "next/server";
 
 const providers = new Set(["google", "github"]);
@@ -15,15 +16,15 @@ export async function GET(
     );
   }
 
-  const projectId = process.env.STYTCH_PROJECT_ID!;
-  const publicToken = process.env.STYTCH_PUBLIC_TOKEN!;
+  const projectId = env.STYTCH_PROJECT_ID;
+  const publicToken = env.STYTCH_PUBLIC_TOKEN;
   const baseUrl = projectId.startsWith("project-test-")
     ? "https://test.stytch.com"
     : "https://api.stytch.com";
 
   const callbackUrl = new URL(
     "/api/auth/callback",
-    process.env.CONSOLE_URL!,
+    env.CONSOLE_URL,
   ).toString();
 
   const redirectUrl = new URL(

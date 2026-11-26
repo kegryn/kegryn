@@ -46,6 +46,7 @@ services:
             - data
             - events
             - runtime_control
+            - opensips_control
 
     # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
     runtime:
@@ -133,7 +134,9 @@ services:
             - "127.0.0.1:5060:5060/udp"
             - "127.0.0.1:5060:5060/tcp"
         networks:
-            - sip_control
+            sip_control:
+            opensips_control:
+                ipv4_address: 172.30.8.10
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:
@@ -234,6 +237,15 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.7.0/24
+
+    # Go control plane <-> OpenSIPS private MI HTTP interface only.
+    opensips_control:
+        name: kegryn_opensips_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.8.0/24
 
     # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:

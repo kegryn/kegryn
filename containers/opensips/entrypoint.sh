@@ -5,7 +5,7 @@ umask 077
 : "${SIP_DOMAIN:?SIP_DOMAIN must be set}"
 
 case "$SIP_DOMAIN" in
-    ""|*[!A-Za-z0-9.-]*|.*|*.|*..*)
+    ""|*[!A-Za-z0-9.-]*|.*|*.|*..*|*-.*|*.-*)
         echo "SIP_DOMAIN must be a valid DNS-style domain" >&2
         exit 64
         ;;
@@ -27,7 +27,13 @@ case "$rtpengine_ng" in
         ;;
 esac
 
+rtpengine_authority="${rtpengine_ng#udp:}"
+rtpengine_host="${rtpengine_authority%:*}"
 rtpengine_port="${rtpengine_ng##*:}"
+if [ -z "$rtpengine_host" ]; then
+    echo "RTPENGINE_NG host must not be empty" >&2
+    exit 64
+fi
 case "$rtpengine_port" in
     ""|*[!0-9]*)
         echo "RTPENGINE_NG port must be numeric" >&2

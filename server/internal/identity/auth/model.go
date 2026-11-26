@@ -2,7 +2,6 @@ package auth
 
 import (
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,8 +12,6 @@ var (
 	ErrUnauthenticated  = errors.New("auth: unauthenticated")
 	ErrUnavailable      = errors.New("auth: service unavailable")
 	ErrIdentityNotFound = errors.New("auth: identity not provisioned")
-	ErrEmailUnavailable = errors.New("auth: no verified email available")
-	ErrEmailConflict    = errors.New("auth: email already belongs to another identity")
 )
 
 // Principal is the verified external identity attached to a request.
@@ -32,10 +29,7 @@ type Identity struct {
 
 // User is Kegryn's persisted identity record.
 type User struct {
-	ID        uuid.UUID `json:"id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID uuid.UUID `json:"id"`
 }
 
 // Me is the authenticated identity and its Kegryn user record.

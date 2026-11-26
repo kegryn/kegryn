@@ -8,7 +8,7 @@ package sqlc
 import "context"
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT id, identity_issuer, identity_subject, email, created_at, updated_at
+SELECT id, identity_issuer, identity_subject, created_at, updated_at
 FROM users
 WHERE identity_issuer = $1
   AND identity_subject = $2
@@ -27,7 +27,6 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.ID,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.Email,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -37,34 +36,30 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 const upsertUserByIdentity = `-- name: UpsertUserByIdentity :one
 INSERT INTO users (
     identity_issuer,
-    identity_subject,
-    email
+    identity_subject
 )
 VALUES (
     $1,
-    $2,
-    $3
+    $2
 )
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
-    email = EXCLUDED.email
-RETURNING id, identity_issuer, identity_subject, email, created_at, updated_at
+    identity_subject = EXCLUDED.identity_subject
+RETURNING id, identity_issuer, identity_subject, created_at, updated_at
 `
 
 type UpsertUserByIdentityParams struct {
 	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
-	Email           string `db:"email" json:"email"`
 }
 
 func (q *Queries) UpsertUserByIdentity(ctx context.Context, arg UpsertUserByIdentityParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject, arg.Email)
+	row := q.db.QueryRow(ctx, upsertUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
 	var i User
 	err := row.Scan(
 		&i.ID,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.Email,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

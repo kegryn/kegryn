@@ -57,7 +57,6 @@ type User struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
-	Email           string             `db:"email" json:"email"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }

@@ -6,9 +6,7 @@ import (
 	"strings"
 )
 
-// RequireSession authenticates requests carrying a Stytch session JWT in the
-// Bearer authorization header. It is intended for requests forwarded by the
-// trusted Next.js BFF.
+// RequireSession verifies the Stytch session JWT forwarded by the Console BFF.
 func RequireSession(service *Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,16 +22,12 @@ func RequireSession(service *Service) func(http.Handler) http.Handler {
 					writeUnauthenticated(w)
 					return
 				}
-				http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+				writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), principal)))
+			ctx := WithPrincipal(r.Context(), principal)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
-}
-
-func writeUnauthenticated(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }

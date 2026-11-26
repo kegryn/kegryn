@@ -1,19 +1,43 @@
 package auth
 
-import "errors"
+import (
+	"errors"
 
-var (
-	ErrUnauthenticated = errors.New("auth: unauthenticated")
-	ErrUnavailable     = errors.New("auth: authentication service unavailable")
+	"github.com/google/uuid"
 )
 
-// Principal is the authenticated identity attached to a request.
+const IdentityIssuerStytch = "stytch"
+
+var (
+	ErrUnauthenticated  = errors.New("auth: unauthenticated")
+	ErrUnavailable      = errors.New("auth: service unavailable")
+	ErrIdentityNotFound = errors.New("auth: identity not provisioned")
+)
+
+// Principal is the verified external identity attached to a request.
 type Principal struct {
-	UserID    string `json:"user_id"`
-	SessionID string `json:"session_id"`
+	Issuer  string
+	Subject string
 }
 
-// IsValid reports whether the principal contains a complete identity.
+// Identity is the authenticated external identity.
+type Identity struct {
+	Issuer        string `json:"issuer"`
+	Subject       string `json:"subject"`
+	Authenticated bool   `json:"authenticated"`
+}
+
+// User is Kegryn's persisted identity record.
+type User struct {
+	ID uuid.UUID `json:"id"`
+}
+
+// Me is the authenticated identity and its Kegryn user record.
+type Me struct {
+	Identity Identity `json:"identity"`
+	User     *User    `json:"user"`
+}
+
 func (p Principal) IsValid() bool {
-	return p.UserID != "" && p.SessionID != ""
+	return p.Issuer == IdentityIssuerStytch && p.Subject != ""
 }

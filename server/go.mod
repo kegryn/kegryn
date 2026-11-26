@@ -3,6 +3,7 @@ module github.com/kegryn/kegryn/server
 go 1.27.4
 
 require (
+	github.com/go-chi/chi/v5 v5.2.3
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/nats-io/nats.go v1.55.0

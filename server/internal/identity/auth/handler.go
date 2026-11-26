@@ -5,15 +5,15 @@ import (
 	"net/http"
 )
 
-// Handler serves the authentication HTTP endpoints.
-type Handler struct{}
-
-// NewHandler creates an authentication handler.
-func NewHandler() *Handler {
-	return &Handler{}
+// Handler serves authenticated identity endpoints.
+type Handler struct {
+	service *Service
 }
 
-// Me returns the identity associated with the authenticated request.
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
@@ -21,10 +21,44 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(principal); err != nil {
-		// The response may already be partially written; there is no useful
-		// recovery response to send at this point.
+	response, err := h.service.Me(r.Context(), principal)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
+
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
+	principal, ok := PrincipalFromContext(r.Context())
+	if !ok {
+		writeUnauthenticated(w)
+		return
+	}
+
+	response, err := h.service.Provision(r.Context(), principal)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, response)
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code},
+	})
+}
+
+func writeUnauthenticated(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, "unauthenticated")
 }

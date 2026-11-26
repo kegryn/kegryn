@@ -9,12 +9,11 @@ from contextlib import suppress
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
-from kegryn.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 GRPC_PORT = 8090
-SERVICE_NAME = "kegryn.runtime.v1.RuntimeService"
-RUNTIME_VERSION = "0.1.0"
+SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
 class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
@@ -29,7 +28,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         return runtime_pb2.GetRuntimeStatusResponse(
             runtime_configured=False,
             media_bridge_configured=False,
-            version=RUNTIME_VERSION,
         )
 
 

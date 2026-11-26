@@ -185,7 +185,11 @@ func (c *Client) Ping(ctx context.Context) error {
 // With no prefixes, the MI command returns all available statistics.
 func (c *Client) GetStatistics(ctx context.Context, prefixes ...string) (map[string]any, error) {
 	var statistics map[string]any
-	if err := c.Call(ctx, "get_statistics", prefixes, &statistics); err != nil {
+	var params any
+	if len(prefixes) > 0 {
+		params = [][]string{prefixes}
+	}
+	if err := c.Call(ctx, "get_statistics", params, &statistics); err != nil {
 		return nil, err
 	}
 	return statistics, nil

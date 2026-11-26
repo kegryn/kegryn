@@ -19,7 +19,7 @@ RUN python -m grpc_tools.protoc \
     -I /app/proto \
     --python_out=/app \
     --grpc_python_out=/app \
-    /app/proto/kegryn/runtime/v1/runtime.proto
+    /app/proto/kegryn/runtime/runtime.proto
 
 FROM python:3.14-slim AS runtime
 

@@ -97,15 +97,13 @@ services:
         networks:
             - events
 
-    # SIP signaling. Loopback-only host binding remains until SIP authentication
-    # and tenant admission policy are implemented and reviewed.
+    # SIP signaling. Carrier/tenant routing is intentionally not configured yet.
+    # Loopback-only host binding prevents this generic proxy becoming a public relay.
     opensips:
         build:
             context: ../../containers/opensips
             dockerfile: Dockerfile
         restart: unless-stopped
-        environment:
-            SIP_DOMAIN: ${SIP_DOMAIN:?SIP_DOMAIN is required}
         depends_on:
             rtpengine:
                 condition: service_started
@@ -131,14 +129,13 @@ services:
             media:
                 ipv4_address: 172.30.5.10
 
-    # TURN service. Only the secret and deployment-specific public address vary.
+    # TURN service. The TURN auth realm is platform-scoped, never carrier-scoped.
     coturn:
         build:
             context: ../../containers/coturn
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            TURN_REALM: ${SIP_DOMAIN:?SIP_DOMAIN is required}
             TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
         secrets:
             - turn_shared_secret

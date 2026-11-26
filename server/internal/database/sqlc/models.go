@@ -40,17 +40,17 @@ type TenantMember struct {
 	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type TenantToken struct {
-	ID          uuid.UUID          `db:"id" json:"id"`
-	TenantID    uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	CreatedBy   uuid.UUID          `db:"created_by" json:"created_by"`
-	Name        string             `db:"name" json:"name"`
-	TokenPrefix string             `db:"token_prefix" json:"token_prefix"`
-	TokenHash   string             `db:"token_hash" json:"token_hash"`
-	LastUsedAt  pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+type TenantAPIKey struct {
+	ID         uuid.UUID          `db:"id" json:"id"`
+	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
+	CreatedBy  uuid.UUID          `db:"created_by" json:"created_by"`
+	Name       string             `db:"name" json:"name"`
+	KeyPrefix  string             `db:"key_prefix" json:"key_prefix"`
+	KeyHash    string             `db:"key_hash" json:"key_hash"`
+	LastUsedAt pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
+	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type User struct {

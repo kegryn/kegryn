@@ -1,182 +1,77 @@
-"""Private HTTP host for the Kegryn Python runtime process."""
+"""Private gRPC host for the Kegryn Python runtime."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
 import signal
 from contextlib import suppress
 
+import grpc
+from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+from kegryn.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+
 LOGGER = logging.getLogger("kegryn.runtime.service")
-MAX_REQUEST_BYTES = 16 * 1024
+GRPC_PORT = 8090
+SERVICE_NAME = "kegryn.runtime.v1.RuntimeService"
+RUNTIME_VERSION = "0.1.0"
 
 
-class RuntimeHTTPServer:
-    """Small dependency-free HTTP health/status endpoint for the runtime."""
+class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
+    """Implements the protobuf runtime control-plane contract."""
 
-    def __init__(self, host: str, port: int) -> None:
-        self.host = host
-        self.port = port
-        self._server: asyncio.Server | None = None
-        self._closing = False
-
-    async def start(self) -> None:
-        if self._server is not None:
-            raise RuntimeError("HTTP server is already started")
-        self._server = await asyncio.start_server(
-            self._handle,
-            self.host,
-            self.port,
-            limit=MAX_REQUEST_BYTES,
-        )
-        LOGGER.info("runtime HTTP listener started on %s:%s", self.host, self.port)
-
-    async def close(self) -> None:
-        if self._server is None:
-            return
-        self._closing = True
-        self._server.close()
-        await self._server.wait_closed()
-        self._server = None
-
-    async def _handle(
+    async def GetRuntimeStatus(
         self,
-        reader: asyncio.StreamReader,
-        writer: asyncio.StreamWriter,
-    ) -> None:
-        try:
-            request_line = await asyncio.wait_for(reader.readline(), timeout=5)
-            if len(request_line) > 4096:
-                await self._respond(writer, 414, {"error": "request line too long"})
-                return
-
-            try:
-                method, target, version = request_line.decode("ascii").strip().split(" ")
-            except (UnicodeDecodeError, ValueError):
-                await self._respond(writer, 400, {"error": "invalid request line"})
-                return
-
-            if version not in ("HTTP/1.0", "HTTP/1.1"):
-                await self._respond(writer, 400, {"error": "unsupported HTTP version"})
-                return
-
-            content_length = 0
-            while True:
-                header = await asyncio.wait_for(reader.readline(), timeout=5)
-                if header in (b"\r\n", b"\n", b""):
-                    break
-                if len(header) > 8192:
-                    await self._respond(writer, 431, {"error": "header too large"})
-                    return
-                name, separator, value = header.partition(b":")
-                if not separator:
-                    await self._respond(writer, 400, {"error": "invalid header"})
-                    return
-                if name.strip().lower() == b"content-length":
-                    try:
-                        content_length = int(value.strip())
-                    except ValueError:
-                        await self._respond(writer, 400, {"error": "invalid content length"})
-                        return
-
-            if content_length < 0 or content_length > MAX_REQUEST_BYTES:
-                await self._respond(writer, 413, {"error": "request body too large"})
-                return
-            if content_length:
-                await asyncio.wait_for(reader.readexactly(content_length), timeout=5)
-
-            path = target.split("?", 1)[0]
-            if method != "GET":
-                await self._respond(writer, 405, {"error": "method not allowed"})
-            elif path == "/healthz":
-                await self._respond(writer, 200, {"status": "ok"})
-            elif path == "/readyz":
-                await self._respond(
-                    writer,
-                    503,
-                    {"status": "not_ready", "runtime_configured": False},
-                )
-            elif path == "/v1/runtime":
-                await self._respond(
-                    writer,
-                    200,
-                    {
-                        "service": "kegryn-python-runtime",
-                        "transport": "http-health",
-                        "runtime_configured": False,
-                        "media_bridge_configured": False,
-                    },
-                )
-            else:
-                await self._respond(writer, 404, {"error": "not found"})
-        except (asyncio.TimeoutError, asyncio.IncompleteReadError):
-            with suppress(Exception):
-                await self._respond(writer, 408, {"error": "request timeout"})
-        except Exception:
-            LOGGER.exception("runtime HTTP request failed")
-            with suppress(Exception):
-                await self._respond(writer, 500, {"error": "internal server error"})
-        finally:
-            writer.close()
-            with suppress(Exception):
-                await writer.wait_closed()
-
-    @staticmethod
-    async def _respond(
-        writer: asyncio.StreamWriter,
-        status: int,
-        payload: dict[str, object],
-    ) -> None:
-        reasons = {
-            200: "OK",
-            503: "Service Unavailable",
-            400: "Bad Request",
-            404: "Not Found",
-            405: "Method Not Allowed",
-            408: "Request Timeout",
-            413: "Content Too Large",
-            414: "URI Too Long",
-            431: "Request Header Fields Too Large",
-            500: "Internal Server Error",
-        }
-        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        headers = (
-            f"HTTP/1.1 {status} {reasons[status]}\r\n"
-            "Content-Type: application/json\r\n"
-            f"Content-Length: {len(body)}\r\n"
-            "Connection: close\r\n"
-            "Cache-Control: no-store\r\n"
-            "\r\n"
-        ).encode("ascii")
-        writer.write(headers + body)
-        await writer.drain()
+        request: runtime_pb2.GetRuntimeStatusRequest,
+        context: grpc.aio.ServicerContext,
+    ) -> runtime_pb2.GetRuntimeStatusResponse:
+        del request, context
+        return runtime_pb2.GetRuntimeStatusResponse(
+            runtime_configured=False,
+            media_bridge_configured=False,
+            version=RUNTIME_VERSION,
+        )
 
 
 async def serve() -> None:
-    """Run the HTTP host until SIGINT/SIGTERM and shut down cleanly."""
-    host = os.getenv("RUNTIME_HTTP_HOST", "0.0.0.0")
-    port = int(os.getenv("RUNTIME_HTTP_PORT", "8090"))
-    server = RuntimeHTTPServer(host, port)
+    """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
+    server = grpc.aio.server(
+        options=(
+            ("grpc.max_receive_message_length", 1024 * 1024),
+            ("grpc.max_send_message_length", 1024 * 1024),
+        )
+    )
+    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
+
+    health_servicer = health.aio.HealthServicer()
+    health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
+    await health_servicer.set(SERVICE_NAME, health_pb2.HealthCheckResponse.SERVING)
+    await health_servicer.set("", health_pb2.HealthCheckResponse.SERVING)
+
+    bound_port = server.add_insecure_port(f"0.0.0.0:{GRPC_PORT}")
+    if bound_port != GRPC_PORT:
+        raise RuntimeError(f"failed to bind runtime gRPC port {GRPC_PORT}")
+
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-
     for sig in (signal.SIGINT, signal.SIGTERM):
         with suppress(NotImplementedError):
             loop.add_signal_handler(sig, stop.set)
 
     await server.start()
-    LOGGER.info("runtime service process is accepting health requests")
+    LOGGER.info("runtime gRPC server listening on port %s", GRPC_PORT)
     try:
         await stop.wait()
     finally:
-        await server.close()
+        await health_servicer.set("", health_pb2.HealthCheckResponse.NOT_SERVING)
+        await health_servicer.set(SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING)
+        await server.stop(grace=10)
+        await server.wait_for_termination()
 
 
 def main() -> None:
     logging.basicConfig(
-        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     asyncio.run(serve())

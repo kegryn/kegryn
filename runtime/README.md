@@ -17,12 +17,14 @@ as the unprivileged `kegryn` user.
 The runtime exposes the private `kegryn.runtime.v1.RuntimeService` gRPC
 service on fixed container port `8090`. The protobuf schema is the source of
 truth for the Go/Python contract. Python bindings are generated during the
-container build and in CI; Go bindings are generated from the same schema as
-the Go integration is implemented.
+container build and in CI. The Go server still needs its generated bindings and
+server implementation wired into its process before the bidirectional contract
+is operational end to end.
 
-The initial RPC is:
+The runtime-facing RPCs are:
 
-- `GetRuntimeStatus` — reports runtime and media-bridge configuration state.
+- `RuntimeService.GetRuntimeStatus` — reports runtime and media-bridge configuration state.
+- `ControlPlaneService.AuthorizeTool` — authorizes one scoped tool operation. The Python bridge client uses this RPC over mutual TLS.
 
 The standard gRPC health service is also enabled. Compose uses it for the
 container healthcheck. The listener is not published to the host and is

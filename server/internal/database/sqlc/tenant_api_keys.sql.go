@@ -19,8 +19,8 @@ INSERT INTO tenant_api_keys (
 SELECT $1, u.id, $4, $5, $6, $7
 FROM users AS u
 INNER JOIN tenant_members AS tm ON tm.user_id = u.id
-WHERE u.identity_issuer = $2
-  AND u.identity_subject = $3
+WHERE u.identity_issuer = $6
+  AND u.identity_subject = $7
   AND tm.tenant_id = $1
   AND tm.role IN ('owner', 'admin')
 RETURNING id, tenant_id, created_by, name, key_prefix, key_hash, last_used_at, expires_at, created_at, updated_at
@@ -28,16 +28,16 @@ RETURNING id, tenant_id, created_by, name, key_prefix, key_hash, last_used_at, e
 
 type CreateTenantAPIKeyParams struct {
 	TenantID        uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
 	Name            string             `db:"name" json:"name"`
 	KeyPrefix       string             `db:"key_prefix" json:"key_prefix"`
 	KeyHash         string             `db:"key_hash" json:"key_hash"`
 	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) CreateTenantAPIKey(ctx context.Context, arg CreateTenantAPIKeyParams) (TenantAPIKey, error) {
-	row := q.db.QueryRow(ctx, createTenantAPIKey, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject, arg.Name, arg.KeyPrefix, arg.KeyHash, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, createTenantAPIKey, arg.TenantID, arg.Name, arg.KeyPrefix, arg.KeyHash, arg.ExpiresAt, arg.IdentityIssuer, arg.IdentitySubject)
 	var i TenantAPIKey
 	err := row.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt)
 	return i, err

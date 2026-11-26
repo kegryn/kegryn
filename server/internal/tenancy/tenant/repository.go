@@ -154,6 +154,7 @@ func (r *Repository) Update(ctx context.Context, principal auth.Principal, id uu
 			FROM tenant_members AS tm
 			INNER JOIN users AS u ON u.id = tm.user_id
 			WHERE tm.tenant_id = t.id
+			  AND tm.role IN ('owner', 'admin')
 			  AND u.identity_issuer = $4
 			  AND u.identity_subject = $5
 		  )

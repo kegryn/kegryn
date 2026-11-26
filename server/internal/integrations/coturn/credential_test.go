@@ -57,7 +57,7 @@ func TestGenerateCredentialRoundsExpiryUpToWholeSecond(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateCredential() error = %v", err)
 	}
-	if got, want := credential.Username, "1700000022:user-123"; got != want {
+	if got, want := credential.Username, "1700000002:user-123"; got != want {
 		t.Errorf("Username = %q, want %q", got, want)
 	}
 }

@@ -41,11 +41,16 @@ async function stytchRequest(path: string, body: Record<string, unknown>): Promi
   const response = await fetch(`${baseUrl}${path}`, {
     method: "POST",
     headers: { Authorization: authorization, "Content-Type": "application/json" },
-    body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   let payload: StytchPayload;
-  try { payload = (await response.json()) as StytchPayload; }
-  catch { throw new StytchApiError("Stytch returned an invalid response.", response.status); }
+  try {
+    payload = (await response.json()) as StytchPayload;
+  } catch {
+    throw new StytchApiError("Stytch returned an invalid response.", response.status);
+  }
   if (!response.ok) throw new StytchApiError(payload.error_message ?? "Stytch request failed.", response.status, payload.error_type);
   return payload;
 }
@@ -57,7 +62,10 @@ function asSession(payload: StytchPayload): SessionResponse {
 
 export async function authenticateSession(sessionToken: string): Promise<{ session_jwt: string }> {
   if (!sessionToken) throw new Error("A Stytch session token is required.");
-  const payload = await stytchRequest("/v1/sessions/authenticate", { session_token: sessionToken, session_duration_minutes: SESSION_DURATION_MINUTES });
+  const payload = await stytchRequest("/v1/sessions/authenticate", {
+    session_token: sessionToken,
+    session_duration_minutes: SESSION_DURATION_MINUTES,
+  });
   if (typeof payload.session_jwt !== "string") throw new StytchApiError("Stytch returned a response without a session JWT.", 502);
   return { session_jwt: payload.session_jwt };
 }
@@ -71,31 +79,32 @@ export async function authenticateMagicLinkToken(token: string): Promise<Session
 }
 
 export async function sendEmailMagicLink(email: string, callbackUrl: string): Promise<void> {
-  await stytchRequest("/v1/magic_links/email/login_or_create", { email, login_magic_link_url: callbackUrl, signup_magic_link_url: callbackUrl });
+  await stytchRequest("/v1/magic_links/email/login_or_create", {
+    email,
+    login_magic_link_url: callbackUrl,
+    signup_magic_link_url: callbackUrl,
+  });
 }
 
 export async function revokeSession(sessionToken: string): Promise<void> {
   if (sessionToken) await stytchRequest("/v1/sessions/revoke", { session_token: sessionToken });
 }
 
-export async function startOAuth(provider: OAuthProvider, callbackUrl: string): Promise<string> {
+/**
+ * Builds Stytch's public OAuth start URL. The browser must navigate to this
+ * URL; Stytch then redirects through the selected identity provider.
+ */
+export function getOAuthStartUrl(provider: OAuthProvider, callbackUrl: string): URL {
   const projectId = process.env.STYTCH_PROJECT_ID;
   const publicToken = process.env.STYTCH_PUBLIC_TOKEN;
   if (!projectId || !publicToken) throw new Error("STYTCH_PROJECT_ID and STYTCH_PUBLIC_TOKEN must be configured.");
+
   const baseUrl = projectId.startsWith("project-test-") ? "https://test.stytch.com" : projectId.startsWith("project-live-") ? "https://api.stytch.com" : null;
-  if (!baseUrl) throw new Error("STYTCH_PROJECT_ID must use a Stytch test or live project ID.");
-  const endpoint = new URL(`/v1/public/oauth/${provider}/start`, baseUrl);
-  endpoint.searchParams.set("public_token", publicToken);
-  const response = await fetch(endpoint, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ login_redirect_url: callbackUrl, signup_redirect_url: callbackUrl }),
-    cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  let payload: { url?: string; error_message?: string; error_type?: string };
-  try { payload = (await response.json()) as typeof payload; }
-  catch { throw new StytchApiError("Stytch returned an invalid OAuth start response.", response.status); }
-  if (!response.ok || typeof payload.url !== "string") throw new StytchApiError(payload.error_message ?? "Unable to start OAuth authentication.", response.status, payload.error_type);
-  const redirect = new URL(payload.url);
-  if (redirect.protocol !== "https:" || !["stytch.com", "stytch.dev"].some((domain) => redirect.hostname === domain || redirect.hostname.endsWith(`.${domain}`))) throw new StytchApiError("Stytch returned an invalid OAuth redirect URL.", 502);
-  return redirect.toString();
+  if (!baseUrl) throw new Error("STYTCH_PROJECT_ID must be a Stytch test or live project ID.");
+
+  const url = new URL(`/v1/public/oauth/${provider}/start`, baseUrl);
+  url.searchParams.set("public_token", publicToken);
+  url.searchParams.set("login_redirect_url", callbackUrl);
+  url.searchParams.set("signup_redirect_url", callbackUrl);
+  return url;
 }

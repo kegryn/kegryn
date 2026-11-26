@@ -10,13 +10,13 @@ import (
 
 // Service handles session authentication and identity provisioning.
 type Service struct {
-	stytch    *stytch.Client
+	stytch     *stytch.Client
 	identities *Repository
 }
 
 func NewService(stytchClient *stytch.Client, identities *Repository) *Service {
 	return &Service{
-		stytch:    stytchClient,
+		stytch:     stytchClient,
 		identities: identities,
 	}
 }

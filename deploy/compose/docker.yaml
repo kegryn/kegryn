@@ -45,6 +45,7 @@ services:
             - egress
             - data
             - events
+            - runtime_control
 
     # Python voice runtime. Private API and outbound provider access only.
     # This bootstrap currently exposes health/status; voice agents and media bridging
@@ -69,7 +70,7 @@ services:
             timeout: 3s
             retries: 5
         networks:
-            - proxy
+            - runtime_control
             - egress
 
     # Private data stores. No host-published ports.
@@ -229,6 +230,15 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.6.0/24
+
+    # Go control plane <-> Python runtime API only. Keep Caddy off this network.
+    runtime_control:
+        name: kegryn_runtime_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.7.0/24
 
     # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:

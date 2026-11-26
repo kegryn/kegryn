@@ -88,7 +88,7 @@ if [ -n "$tls_cert" ] || [ -n "$tls_key" ]; then
         echo "TURN_TLS_PORT must be between 1 and 65535" >&2
         exit 64
     fi
-    printf 'tls-listening-port=%s\ncert=%s\n pkey=%s\n' "$tls_port" "$tls_cert" "$tls_key" >> "$runtime_config"
+    printf 'tls-listening-port=%s\ncert=%s\npkey=%s\n' "$tls_port" "$tls_cert" "$tls_key" >> "$runtime_config"
 else
     printf 'no-tls\n' >> "$runtime_config"
 fi

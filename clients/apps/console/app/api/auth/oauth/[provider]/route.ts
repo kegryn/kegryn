@@ -1,12 +1,6 @@
 import { NextResponse } from "next/server";
 
-import {
-  getConsoleUrl,
-  getOAuthStartUrl,
-  type OAuthProvider,
-} from "@/lib/stytch";
-
-const providers = new Set<OAuthProvider>(["google", "github"]);
+const providers = new Set(["google", "github"]);
 
 export async function GET(
   _request: Request,
@@ -14,27 +8,32 @@ export async function GET(
 ) {
   const { provider } = await context.params;
 
-  if (!providers.has(provider as OAuthProvider)) {
+  if (!providers.has(provider)) {
     return NextResponse.json(
       { error: "Unsupported OAuth provider." },
       { status: 404 },
     );
   }
 
-  try {
-    const callbackUrl = new URL(
-      "/api/auth/callback",
-      getConsoleUrl(),
-    ).toString();
-    const redirectUrl = getOAuthStartUrl(
-      provider as OAuthProvider,
-      callbackUrl,
-    );
+  const projectId = process.env.STYTCH_PROJECT_ID!;
+  const publicToken = process.env.STYTCH_PUBLIC_TOKEN!;
+  const baseUrl = projectId.startsWith("project-test-")
+    ? "https://test.stytch.com"
+    : "https://api.stytch.com";
 
-    return NextResponse.redirect(redirectUrl);
-  } catch {
-    return NextResponse.redirect(
-      new URL("/login?error=oauth_unavailable", getConsoleUrl()),
-    );
-  }
+  const callbackUrl = new URL(
+    "/api/auth/callback",
+    process.env.CONSOLE_URL!,
+  ).toString();
+
+  const redirectUrl = new URL(
+    `/v1/public/oauth/${provider}/start`,
+    baseUrl,
+  );
+
+  redirectUrl.searchParams.set("public_token", publicToken);
+  redirectUrl.searchParams.set("login_redirect_url", callbackUrl);
+  redirectUrl.searchParams.set("signup_redirect_url", callbackUrl);
+
+  return NextResponse.redirect(redirectUrl);
 }

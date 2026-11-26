@@ -11,19 +11,16 @@ case "$TURN_REALM" in
         ;;
 esac
 
-if [ -n "${TURN_SHARED_SECRET_FILE:-}" ]; then
-    if [ ! -r "$TURN_SHARED_SECRET_FILE" ]; then
-        echo "TURN_SHARED_SECRET_FILE must point to a readable file" >&2
-        exit 64
-    fi
-    TURN_SHARED_SECRET="$(cat "$TURN_SHARED_SECRET_FILE")"
-else
-    : "${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET or TURN_SHARED_SECRET_FILE}"
+secret_file=/run/secrets/turn_shared_secret
+if [ ! -r "$secret_file" ]; then
+    echo "Missing readable secret: $secret_file" >&2
+    exit 64
 fi
+TURN_SHARED_SECRET="$(cat "$secret_file")"
 
 case "$TURN_SHARED_SECRET" in
     ""|*[!A-Za-z0-9._~+/=-]*)
-        echo "TURN_SHARED_SECRET must be a non-empty token without whitespace" >&2
+        echo "TURN shared secret must be a non-empty token without whitespace" >&2
         exit 64
         ;;
 esac
@@ -46,49 +43,18 @@ if [ -n "${TURN_EXTERNAL_IP:-}" ]; then
     printf 'external-ip=%s\n' "$TURN_EXTERNAL_IP" >> "$runtime_config"
 fi
 
-min_port="${TURN_MIN_PORT:-49160}"
-max_port="${TURN_MAX_PORT:-49200}"
-case "$min_port:$max_port" in
-    *[!0-9:]*)
-        echo "TURN_MIN_PORT and TURN_MAX_PORT must be numeric" >&2
-        exit 64
-        ;;
-esac
-if [ "${#min_port}" -gt 5 ] || [ "${#max_port}" -gt 5 ] ||
-   [ "$min_port" -lt 1 ] || [ "$max_port" -gt 65535 ] ||
-   [ "$min_port" -gt "$max_port" ]; then
-    echo "TURN relay port range must be within 1-65535 and ordered" >&2
-    exit 64
-fi
-printf 'min-port=%s\nmax-port=%s\n' "$min_port" "$max_port" >> "$runtime_config"
+# Fixed relay range; keep this in sync with Compose port publishing.
+printf 'min-port=49160\nmax-port=49200\n' >> "$runtime_config"
 
-tls_cert="${TURN_TLS_CERT_FILE:-}"
-tls_key="${TURN_TLS_KEY_FILE:-}"
-if [ -n "$tls_cert" ] || [ -n "$tls_key" ]; then
-    if [ -z "$tls_cert" ] || [ -z "$tls_key" ] ||
-       [ ! -r "$tls_cert" ] || [ ! -r "$tls_key" ]; then
-        echo "TURN_TLS_CERT_FILE and TURN_TLS_KEY_FILE must both be readable" >&2
+# TLS is enabled automatically when the standard mounted certificate pair exists.
+tls_cert=/etc/coturn/certs/tls.crt
+tls_key=/etc/coturn/certs/tls.key
+if [ -e "$tls_cert" ] || [ -e "$tls_key" ]; then
+    if [ ! -r "$tls_cert" ] || [ ! -r "$tls_key" ]; then
+        echo "Both /etc/coturn/certs/tls.crt and tls.key must be readable" >&2
         exit 64
     fi
-    case "$tls_cert:$tls_key" in
-        *[!A-Za-z0-9_./:-]*)
-            echo "TURN TLS certificate paths contain unsupported characters" >&2
-            exit 64
-            ;;
-    esac
-
-    tls_port="${TURN_TLS_PORT:-5349}"
-    case "$tls_port" in
-        ""|*[!0-9]*)
-            echo "TURN_TLS_PORT must be numeric" >&2
-            exit 64
-            ;;
-    esac
-    if [ "${#tls_port}" -gt 5 ] || [ "$tls_port" -lt 1 ] || [ "$tls_port" -gt 65535 ]; then
-        echo "TURN_TLS_PORT must be between 1 and 65535" >&2
-        exit 64
-    fi
-    printf 'tls-listening-port=%s\ncert=%s\npkey=%s\n' "$tls_port" "$tls_cert" "$tls_key" >> "$runtime_config"
+    printf 'tls-listening-port=5349\ncert=%s\npkey=%s\n' "$tls_cert" "$tls_key" >> "$runtime_config"
 else
     printf 'no-tls\n' >> "$runtime_config"
 fi

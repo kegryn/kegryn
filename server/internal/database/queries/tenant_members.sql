@@ -41,3 +41,20 @@ RETURNING tm.*;
 DELETE FROM tenant_members
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND user_id = sqlc.arg(user_id);
+ 
+-- name: ListTenantMembers :many
+SELECT *
+FROM tenant_members AS tm
+INNER JOIN tenants AS t
+    ON t.id = tm.tenant_id
+INNER JOIN users AS u
+    ON u.id = tm.user_id
+WHERE tm.tenant_id = sqlc.arg(tenant_id)
+  AND t.status = 'active'
+ORDER BY
+    CASE tm.role
+        WHEN 'owner' THEN 1
+        WHEN 'admin' THEN 2
+        ELSE 3
+    END,
+    tm.created_at ASC;

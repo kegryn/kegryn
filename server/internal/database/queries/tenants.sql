@@ -2,14 +2,12 @@
 WITH created_tenant AS (
     INSERT INTO tenants (
         name,
-        slug,
         email,
         status,
         customer_id
     )
     VALUES (
         sqlc.arg(name),
-        sqlc.arg(slug),
         sqlc.arg(email),
         COALESCE(sqlc.narg(status), 'active'),
         sqlc.narg(customer_id)
@@ -41,20 +39,13 @@ WHERE id = sqlc.arg(id)
   AND status = 'active'
 LIMIT 1;
 
--- name: GetTenantBySlug :one
-SELECT *
-FROM tenants
-WHERE slug = sqlc.arg(slug)
-  AND status = 'active'
-LIMIT 1;
-
 -- name: UpdateTenant :one
 UPDATE tenants
 SET
     name        = COALESCE(sqlc.narg(name), name),
-    slug        = COALESCE(sqlc.narg(slug), slug),
     email       = COALESCE(sqlc.narg(email), email),
-    customer_id = COALESCE(sqlc.narg(customer_id), customer_id)
+    customer_id = COALESCE(sqlc.narg(customer_id), customer_id),
+    updated_at  = NOW()
 WHERE id = sqlc.arg(id)
   AND status = 'active'
 RETURNING *;
@@ -66,19 +57,14 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id);
 
--- name: ListTenantMembers :many
-SELECT *
-FROM tenant_members AS tm
-INNER JOIN tenants AS t
-    ON t.id = tm.tenant_id
+-- name: ListTenantsByUser :many
+SELECT t.*
+FROM tenants AS t
+INNER JOIN tenant_members AS tm
+    ON tm.tenant_id = t.id
 INNER JOIN users AS u
     ON u.id = tm.user_id
-WHERE tm.tenant_id = sqlc.arg(tenant_id)
+WHERE u.identity_issuer = sqlc.arg(identity_issuer)
+  AND u.identity_subject = sqlc.arg(identity_subject)
   AND t.status = 'active'
-ORDER BY
-    CASE tm.role
-        WHEN 'owner' THEN 1
-        WHEN 'admin' THEN 2
-        ELSE 3
-    END,
-    tm.created_at ASC;
+ORDER BY t.created_at DESC;

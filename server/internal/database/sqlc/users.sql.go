@@ -147,7 +147,7 @@ VALUES (
     $1,
     $2,
     $3,
-    COALESCE($4, FALSE),
+    $4,
     $5,
     $6,
     now()
@@ -155,7 +155,7 @@ VALUES (
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
     email          = EXCLUDED.email,
-    email_verified = users.email_verified OR EXCLUDED.email_verified,
+    email_verified = EXCLUDED.email_verified,
     full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
     avatar_url     = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
     last_login_at  = now()
@@ -163,12 +163,12 @@ RETURNING id, identity_issuer, identity_subject, email, email_verified, full_nam
 `
 
 type UpsertUserByIdentityParams struct {
-	IdentityIssuer  string      `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string      `db:"identity_subject" json:"identity_subject"`
-	Email           string      `db:"email" json:"email"`
-	EmailVerified   interface{} `db:"email_verified" json:"email_verified"`
-	FullName        *string     `db:"full_name" json:"full_name"`
-	AvatarUrl       *string     `db:"avatar_url" json:"avatar_url"`
+	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
+	Email           string  `db:"email" json:"email"`
+	EmailVerified   bool    `db:"email_verified" json:"email_verified"`
+	FullName        *string `db:"full_name" json:"full_name"`
+	AvatarUrl       *string `db:"avatar_url" json:"avatar_url"`
 }
 
 func (q *Queries) UpsertUserByIdentity(ctx context.Context, arg UpsertUserByIdentityParams) (User, error) {

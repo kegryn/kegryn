@@ -1,11 +1,20 @@
 package auth
 
-import "net/http"
+import (
+	"github.com/go-chi/chi/v5"
 
-// RegisterRoutes registers authentication endpoints on the supplied mux.
-// The session endpoint is protected and expects a Bearer token forwarded by
-// the trusted Next.js BFF.
-func RegisterRoutes(mux *http.ServeMux, service *Service) {
-	handler := NewHandler()
-	mux.Handle("GET /auth/me", RequireSession(service)(http.HandlerFunc(handler.Me)))
+	"github.com/kegryn/kegryn/server/internal/identity/users"
+)
+
+// RegisterRoutes registers the authenticated application identity endpoints.
+func RegisterRoutes(router chi.Router, authService *Service, userService *users.Service) {
+	handler := NewHandler(userService)
+
+	router.Route("/auth", func(r chi.Router) {
+		r.Group(func(r chi.Router) {
+			r.Use(RequireSession(authService))
+			r.Get("/me", handler.Me)
+			r.Post("/provision", handler.Provision)
+		})
+	})
 }

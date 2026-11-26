@@ -12,7 +12,7 @@ VALUES (
     sqlc.arg(identity_issuer),
     sqlc.arg(identity_subject),
     sqlc.arg(email),
-    COALESCE(sqlc.arg(email_verified), FALSE),
+    sqlc.arg(email_verified),
     sqlc.narg(full_name),
     sqlc.narg(avatar_url),
     now()
@@ -20,7 +20,7 @@ VALUES (
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
     email          = EXCLUDED.email,
-    email_verified = users.email_verified OR EXCLUDED.email_verified,
+    email_verified = EXCLUDED.email_verified,
     full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
     avatar_url     = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
     last_login_at  = now()

@@ -26,7 +26,8 @@ func RequireSession(service *Service) func(http.Handler) http.Handler {
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), principal)))
+			ctx := WithPrincipal(r.Context(), principal)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

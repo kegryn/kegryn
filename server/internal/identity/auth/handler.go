@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -14,7 +15,6 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// Me returns the authenticated Stytch identity and its Kegryn record, if provisioned.
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
@@ -24,13 +24,13 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 
 	response, err := h.service.Me(r.Context(), principal)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		writeServiceError(w, err)
 		return
 	}
+
 	writeJSON(w, http.StatusOK, response)
 }
 
-// Provision creates or resolves the Kegryn identity for the authenticated Stytch user.
 func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
@@ -38,19 +38,24 @@ func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.service.Provision(r.Context(), principal)
+	response, err := h.service.Provision(r.Context(), principal)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, Me{
-		Identity: Identity{
-			Issuer: principal.Issuer,
-			Subject: principal.Subject,
-			Authenticated: true,
-		},
-		User: &user,
-	})
+
+	writeJSON(w, http.StatusOK, response)
+}
+
+func writeServiceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrEmailUnavailable):
+		writeError(w, http.StatusUnprocessableEntity, "verified_email_required")
+	case errors.Is(err, ErrEmailConflict):
+		writeError(w, http.StatusConflict, "email_conflict")
+	default:
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -60,7 +65,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code}})
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code},
+	})
 }
 
 func writeUnauthenticated(w http.ResponseWriter) {

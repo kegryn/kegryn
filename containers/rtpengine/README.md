@@ -22,7 +22,9 @@ The source is pinned to upstream commit
 Optional environment variables:
 
 - `RTPENGINE_INTERFACE`: media interface declaration; defaults to `any`.
-  Configure an explicit local/advertised address mapping for NAT deployments.
+  Configure explicit local/advertised address mappings for NAT deployments.
+  Multiple named interfaces can be separated with semicolons; use RTPengine's
+  `local!advertised` form when a single interface is behind NAT.
 - `RTPENGINE_LISTEN_NG`: NG control listener; defaults to
   `0.0.0.0:2223` for access from peer containers on the private Docker network.
 - `RTPENGINE_PORT_MIN`: first UDP media port; defaults to `30000`.

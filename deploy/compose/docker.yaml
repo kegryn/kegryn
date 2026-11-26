@@ -63,6 +63,65 @@ services:
         networks:
             - kegryn_net
 
+    coturn:
+        build:
+            context: ../../containers/coturn
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        environment:
+            TURN_REALM: ${TURN_REALM:?TURN_REALM is required}
+            TURN_SHARED_SECRET_FILE: /run/secrets/turn_shared_secret
+            TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+            TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
+            TURN_MAX_PORT: ${TURN_MAX_PORT:-49200}
+            TURN_TLS_PORT: ${TURN_TLS_PORT:-5349}
+        secrets:
+            - turn_shared_secret
+        ports:
+            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/udp"
+            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/tcp"
+            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_TLS_PORT:-5349}:5349/tcp"
+            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
+        networks:
+            - kegryn_net
+
+    rtpengine:
+        build:
+            context: ../../containers/rtpengine
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        environment:
+            RTPENGINE_INTERFACE: ${RTPENGINE_INTERFACE:-any}
+            RTPENGINE_LISTEN_NG: 0.0.0.0:2223
+            RTPENGINE_PORT_MIN: ${RTPENGINE_PORT_MIN:-30000}
+            RTPENGINE_PORT_MAX: ${RTPENGINE_PORT_MAX:-39999}
+        ports:
+            - "${RTPENGINE_BIND_ADDRESS:-0.0.0.0}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}/udp"
+        expose:
+            - "2223/udp"
+        networks:
+            - kegryn_net
+
+    opensips:
+        build:
+            context: ../../containers/opensips
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        environment:
+            SIP_DOMAIN: ${SIP_DOMAIN:?SIP_DOMAIN is required}
+            RTPENGINE_NG: udp:rtpengine:2223
+        depends_on:
+            rtpengine:
+                condition: service_started
+        ports:
+            # Keep the unauthenticated baseline proxy local-only by default.
+            # Explicitly override SIP_BIND_ADDRESS only behind an appropriate
+            # network firewall and SIP admission policy.
+            - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_UDP_PORT:-5060}:5060/udp"
+            - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_TCP_PORT:-5060}:5060/tcp"
+        networks:
+            - kegryn_net
+
     caddy:
         image: caddy:2.11-alpine
         restart: unless-stopped
@@ -88,6 +147,10 @@ volumes:
     natsdata:
     caddy_data:
     caddy_config:
+
+secrets:
+    turn_shared_secret:
+        file: ${TURN_SHARED_SECRET_FILE:?TURN_SHARED_SECRET_FILE must point to a host secret file}
 
 networks:
     kegryn_net:

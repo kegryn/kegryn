@@ -97,8 +97,8 @@ services:
         networks:
             - events
 
-    # SIP signaling. Host binding stays loopback until SIP authentication and
-    # tenant admission policy are implemented and reviewed.
+    # SIP signaling. Loopback-only host binding remains until SIP authentication
+    # and tenant admission policy are implemented and reviewed.
     opensips:
         build:
             context: ../../containers/opensips
@@ -106,53 +106,48 @@ services:
         restart: unless-stopped
         environment:
             SIP_DOMAIN: ${SIP_DOMAIN:?SIP_DOMAIN is required}
-            RTPENGINE_NG: udp:172.30.4.20:2223
         depends_on:
             rtpengine:
                 condition: service_started
         ports:
-            - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_UDP_PORT:-5060}:5060/udp"
-            - "${SIP_BIND_ADDRESS:-127.0.0.1}:${SIP_TCP_PORT:-5060}:5060/tcp"
+            - "127.0.0.1:5060:5060/udp"
+            - "127.0.0.1:5060:5060/tcp"
         networks:
             - sip_control
 
-    # Media relay. NG control listens only on the private SIP-control address.
+    # Media relay. Control address and media range are fixed container defaults.
     rtpengine:
         build:
             context: ../../containers/rtpengine
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            RTPENGINE_INTERFACE: "${RTPENGINE_INTERFACE:-172.30.5.10!${RTPENGINE_ADVERTISED_IP:-172.30.5.10}}"
-            RTPENGINE_LISTEN_NG: 172.30.4.20:2223
-            RTPENGINE_PORT_MIN: ${RTPENGINE_PORT_MIN:-30000}
-            RTPENGINE_PORT_MAX: ${RTPENGINE_PORT_MAX:-39999}
+            RTPENGINE_ADVERTISED_IP: ${RTPENGINE_ADVERTISED_IP:-}
         ports:
-            - "${RTPENGINE_BIND_ADDRESS:-0.0.0.0}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}:${RTPENGINE_PORT_MIN:-30000}-${RTPENGINE_PORT_MAX:-39999}/udp"
+            - "30000-39999:30000-39999/udp"
         networks:
             sip_control:
                 ipv4_address: 172.30.4.20
             media:
                 ipv4_address: 172.30.5.10
 
-    # TURN service. Listener and relay ports are intentionally host-published.
+    # TURN service. Only the secret and deployment-specific public address vary.
     coturn:
         build:
             context: ../../containers/coturn
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            TURN_REALM: ${TURN_REALM:?TURN_REALM is required}
-            TURN_SHARED_SECRET_FILE: /run/secrets/turn_shared_secret
+            TURN_REALM: ${SIP_DOMAIN:?SIP_DOMAIN is required}
             TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
-            TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
-            TURN_MAX_PORT: ${TURN_MAX_PORT:-49200}
         secrets:
             - turn_shared_secret
+        volumes:
+            - ./certs/coturn:/etc/coturn/certs:ro
         ports:
-            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/udp"
-            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_PORT:-3478}:3478/tcp"
-            - "${TURN_BIND_ADDRESS:-0.0.0.0}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
+            - "3478:3478/udp"
+            - "3478:3478/tcp"
+            - "49160-49200:49160-49200/udp"
         networks:
             - media
 
@@ -165,16 +160,16 @@ volumes:
 
 secrets:
     turn_shared_secret:
-        file: ${TURN_SHARED_SECRET_FILE:?TURN_SHARED_SECRET_FILE must point to a host secret file}
+        file: ./secrets/turn_shared_secret
 
 networks:
-    # Public-facing network for Caddy (including outbound ACME certificate traffic).
+    # Public-facing network for Caddy and outbound ACME certificate traffic.
     edge:
         name: kegryn_edge
         driver: bridge
         ipam:
             config:
-                - subnet: ${KEGRYN_EDGE_SUBNET:-172.30.0.0/24}
+                - subnet: 172.30.0.0/24
 
     # Caddy <-> API only. Internal: no external egress on this path.
     proxy:
@@ -183,16 +178,15 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_PROXY_SUBNET:-172.30.1.0/24}
+                - subnet: 172.30.1.0/24
 
-    # Only the API joins this network for external identity, billing,
-    # and provider API calls.
+    # Only the API joins this network for external provider API calls.
     egress:
         name: kegryn_egress
         driver: bridge
         ipam:
             config:
-                - subnet: ${KEGRYN_EGRESS_SUBNET:-172.30.2.0/24}
+                - subnet: 172.30.2.0/24
 
     # API <-> PostgreSQL/Valkey only. No host ports or external egress.
     data:
@@ -201,7 +195,7 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_DATA_SUBNET:-172.30.3.0/24}
+                - subnet: 172.30.3.0/24
 
     # API <-> NATS only. No host ports or external egress.
     events:
@@ -210,7 +204,7 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_EVENTS_SUBNET:-172.30.4.0/24}
+                - subnet: 172.30.4.0/24
 
     # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
     sip_control:
@@ -219,7 +213,7 @@ networks:
         internal: true
         ipam:
             config:
-                - subnet: ${KEGRYN_SIP_CONTROL_SUBNET:-172.30.5.0/24}
+                - subnet: 172.30.5.0/24
 
     # RTPengine <-> Coturn/media traffic. Must remain externally routable.
     media:
@@ -227,4 +221,4 @@ networks:
         driver: bridge
         ipam:
             config:
-                - subnet: ${KEGRYN_MEDIA_SUBNET:-172.30.6.0/24}
+                - subnet: 172.30.6.0/24

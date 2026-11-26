@@ -13,7 +13,7 @@ esac
 
 rtpengine_ng="${RTPENGINE_NG:-udp:rtpengine:2223}"
 case "$rtpengine_ng" in
-    udp:*:[0-9]*)
+    udp:*:*)
         ;;
     *)
         echo "RTPENGINE_NG must use udp:host:port format" >&2
@@ -26,6 +26,18 @@ case "$rtpengine_ng" in
         exit 64
         ;;
 esac
+
+rtpengine_port="${rtpengine_ng##*:}"
+case "$rtpengine_port" in
+    ""|*[!0-9]*)
+        echo "RTPENGINE_NG port must be numeric" >&2
+        exit 64
+        ;;
+esac
+if [ "${#rtpengine_port}" -gt 5 ] || [ "$rtpengine_port" -lt 1 ] || [ "$rtpengine_port" -gt 65535 ]; then
+    echo "RTPENGINE_NG port must be between 1 and 65535" >&2
+    exit 64
+fi
 
 runtime_config="$(mktemp /tmp/opensips.XXXXXX.cfg)"
 trap 'rm -f "$runtime_config"' EXIT HUP INT TERM

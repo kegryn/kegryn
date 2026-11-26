@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { env } from "@/env";
 import {
   attachSessionCookies,
   clearSessionCookies,
@@ -10,7 +11,7 @@ import { stytchClient } from "@/lib/stytch";
 const SESSION_DURATION_MINUTES = 60 * 24 * 7;
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== new URL(process.env.CONSOLE_URL!).origin) {
+  if (request.headers.get("origin") !== new URL(env.CONSOLE_URL).origin) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 

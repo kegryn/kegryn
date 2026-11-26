@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { env } from "@/env";
 import { stytchClient } from "@/lib/stytch";
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== new URL(process.env.CONSOLE_URL!).origin) {
+  if (request.headers.get("origin") !== new URL(env.CONSOLE_URL).origin) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
 
   const callbackUrl = new URL(
     "/api/auth/callback",
-    process.env.CONSOLE_URL!,
+    env.CONSOLE_URL,
   ).toString();
 
   await stytchClient.magicLinks.email.loginOrCreate({

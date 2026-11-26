@@ -11,12 +11,14 @@
     "format": "biome format --write"
   },
   "dependencies": {
+    "@t3-oss/env-nextjs": "0.13.11",
+    "@kegryn/ui": "workspace:*",
+    "@kegryn/utils": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "@kegryn/ui": "workspace:*",
-    "@kegryn/utils": "workspace:*",
-    "stytch": "14.3.0"
+    "stytch": "14.3.0",
+    "zod": "4.1.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",

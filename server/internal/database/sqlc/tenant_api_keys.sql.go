@@ -16,7 +16,7 @@ const createTenantAPIKey = `-- name: CreateTenantAPIKey :one
 INSERT INTO tenant_api_keys (
     tenant_id, created_by, name, key_prefix, key_hash, expires_at
 )
-SELECT $1, u.id, $4, $5, $6, $7
+SELECT $1, u.id, $2, $3, $4, $5
 FROM users AS u
 INNER JOIN tenant_members AS tm ON tm.user_id = u.id
 WHERE u.identity_issuer = $6

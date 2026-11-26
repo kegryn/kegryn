@@ -1,4 +1,4 @@
--- name: UpsertUserByIdentity :one
+-- name: CreateUserByIdentity :exec
 INSERT INTO users (
     identity_issuer,
     identity_subject
@@ -7,10 +7,7 @@ VALUES (
     sqlc.arg(identity_issuer),
     sqlc.arg(identity_subject)
 )
-ON CONFLICT ON CONSTRAINT uq_users_identity
-DO UPDATE SET
-    identity_subject = EXCLUDED.identity_subject
-RETURNING id, identity_issuer, identity_subject, created_at, updated_at;
+ON CONFLICT ON CONSTRAINT uq_users_identity DO NOTHING;
 
 -- name: GetUserByIdentity :one
 SELECT id, identity_issuer, identity_subject, created_at, updated_at

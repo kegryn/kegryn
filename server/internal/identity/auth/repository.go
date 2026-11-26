@@ -27,15 +27,15 @@ func (r *Repository) Provision(ctx context.Context, issuer, subject string) (Use
 		return User{}, ErrUnavailable
 	}
 
-	row, err := r.queries.UpsertUserByIdentity(ctx, sqlc.UpsertUserByIdentityParams{
+	params := sqlc.CreateUserByIdentityParams{
 		IdentityIssuer:  issuer,
 		IdentitySubject: subject,
-	})
-	if err != nil {
+	}
+	if err := r.queries.CreateUserByIdentity(ctx, params); err != nil {
 		return User{}, fmt.Errorf("auth: provision identity: %w", err)
 	}
 
-	return User{ID: row.ID}, nil
+	return r.Get(ctx, issuer, subject)
 }
 
 func (r *Repository) Get(ctx context.Context, issuer, subject string) (User, error) {

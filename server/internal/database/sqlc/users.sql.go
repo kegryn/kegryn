@@ -7,6 +7,28 @@ package sqlc
 
 import "context"
 
+const createUserByIdentity = `-- name: CreateUserByIdentity :exec
+INSERT INTO users (
+    identity_issuer,
+    identity_subject
+)
+VALUES (
+    $1,
+    $2
+)
+ON CONFLICT ON CONSTRAINT uq_users_identity DO NOTHING
+`
+
+type CreateUserByIdentityParams struct {
+	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+}
+
+func (q *Queries) CreateUserByIdentity(ctx context.Context, arg CreateUserByIdentityParams) error {
+	_, err := q.db.Exec(ctx, createUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
+	return err
+}
+
 const getUserByIdentity = `-- name: GetUserByIdentity :one
 SELECT id, identity_issuer, identity_subject, created_at, updated_at
 FROM users
@@ -22,39 +44,6 @@ type GetUserByIdentityParams struct {
 
 func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const upsertUserByIdentity = `-- name: UpsertUserByIdentity :one
-INSERT INTO users (
-    identity_issuer,
-    identity_subject
-)
-VALUES (
-    $1,
-    $2
-)
-ON CONFLICT ON CONSTRAINT uq_users_identity
-DO UPDATE SET
-    identity_subject = EXCLUDED.identity_subject
-RETURNING id, identity_issuer, identity_subject, created_at, updated_at
-`
-
-type UpsertUserByIdentityParams struct {
-	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
-}
-
-func (q *Queries) UpsertUserByIdentity(ctx context.Context, arg UpsertUserByIdentityParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
 	var i User
 	err := row.Scan(
 		&i.ID,

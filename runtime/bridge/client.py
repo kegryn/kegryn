@@ -7,7 +7,7 @@ from pathlib import Path
 
 import grpc
 
-from kegryn.runtime.v1 import runtime_pb2, runtime_pb2_grpc
+from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.bridge.protocol import ToolAuthorization
 
 

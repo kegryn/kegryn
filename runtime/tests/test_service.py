@@ -6,12 +6,17 @@ import json
 from runtime.service import RuntimeHTTPServer
 
 
-async def request(server: RuntimeHTTPServer, method: str, path: str) -> tuple[int, dict[str, object]]:
+async def request(
+    server: RuntimeHTTPServer,
+    method: str,
+    path: str,
+) -> tuple[int, dict[str, object]]:
     await server.start()
     assert server._server is not None
     port = server._server.sockets[0].getsockname()[1]
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
-    writer.write(f"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
+    request_line = f"{method} {path} HTTP/1.1\r\n"
+    writer.write(f"{request_line}Host: localhost\r\nConnection: close\r\n\r\n".encode())
     await writer.drain()
     response = await reader.read()
     writer.close()

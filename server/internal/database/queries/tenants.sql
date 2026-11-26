@@ -2,11 +2,15 @@
 WITH created_tenant AS (
     INSERT INTO tenants (
         name,
+        slug,
+        email,
         status,
         customer_id
     )
     VALUES (
         sqlc.arg(name),
+        sqlc.arg(slug),
+        sqlc.arg(email),
         COALESCE(sqlc.narg(status), 'active'),
         sqlc.narg(customer_id)
     )
@@ -37,10 +41,19 @@ WHERE id = sqlc.arg(id)
   AND status = 'active'
 LIMIT 1;
 
+-- name: GetTenantBySlug :one
+SELECT *
+FROM tenants
+WHERE slug = sqlc.arg(slug)
+  AND status = 'active'
+LIMIT 1;
+
 -- name: UpdateTenant :one
 UPDATE tenants
 SET
     name        = COALESCE(sqlc.narg(name), name),
+    slug        = COALESCE(sqlc.narg(slug), slug),
+    email       = COALESCE(sqlc.narg(email), email),
     customer_id = COALESCE(sqlc.narg(customer_id), customer_id)
 WHERE id = sqlc.arg(id)
   AND status = 'active'

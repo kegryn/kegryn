@@ -1,31 +1,34 @@
-# Build RTPengine from a pinned upstream release.
+# Build RTPengine from a pinned upstream commit.
 ARG DEBIAN_VERSION=trixie
-ARG RTPENGINE_VERSION=mr26.0.1.29
+ARG RTPENGINE_COMMIT=2725b6276e3df9801a6c0e8a7acba6dc2420f833
 
 FROM debian:${DEBIAN_VERSION}-slim AS build
 
-ARG RTPENGINE_VERSION
-
+ARG RTPENGINE_COMMIT
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
         ca-certificates \
+        curl \
+        default-libmysqlclient-dev \
         git \
         gperf \
+        iproute2 \
+        iptables \
         libavcodec-extra \
         libavfilter-dev \
         libbcg729-dev \
-        libcodec2-dev \
         libcurl4-openssl-dev \
         libevent-dev \
-        libglib2.0-dev \
         libhiredis-dev \
         libiptc-dev \
         libjson-glib-dev \
         libjwt-dev \
+        libmnl-dev \
         libncursesw5-dev \
+        libnftnl-dev \
         libopus-dev \
         libpcap-dev \
         libpcre2-dev \
@@ -33,13 +36,16 @@ RUN apt-get update \
         libssl-dev \
         libwebsockets-dev \
         make \
+        markdown \
         patch \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/rtpengine
 
-RUN git clone --depth 1 --branch "${RTPENGINE_VERSION}" \
-        https://github.com/sipwise/rtpengine.git .
+RUN git init \
+    && git remote add origin https://github.com/sipwise/rtpengine.git \
+    && git fetch --depth=1 origin "${RTPENGINE_COMMIT}" \
+    && git checkout --detach FETCH_HEAD
 
 WORKDIR /usr/src/rtpengine/daemon
 
@@ -52,20 +58,22 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        iproute2 \
+        iptables \
+        libglib2.0-0 \
         libavcodec-extra \
         libavfilter10 \
         libbcg729-0 \
         libcurl4 \
         libevent-2.1-7 \
-        libevent-pthreads-2.1-7 \
-        libglib2.0-0 \
         libhiredis1.1.0 \
-        libip4tc2 \
         libip6tc2 \
         libjson-glib-1.0-0 \
         libjwt2 \
         libmariadb3 \
+        libmnl0 \
         libncursesw6 \
+        libnftnl11 \
         libopus0 \
         libpcap0.8 \
         libpcre2-8-0 \

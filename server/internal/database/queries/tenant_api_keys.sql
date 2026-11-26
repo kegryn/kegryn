@@ -23,24 +23,6 @@ WHERE u.identity_issuer = sqlc.arg(identity_issuer)
   AND tm.role IN ('owner', 'admin')
 RETURNING *;
 
--- name: GetTenantAPIKeyByID :one
-SELECT k.*
-FROM tenant_api_keys AS k
-INNER JOIN tenants AS t ON t.id = k.tenant_id
-WHERE k.id = sqlc.arg(id)
-  AND k.tenant_id = sqlc.arg(tenant_id)
-  AND t.status = 'active'
-  AND EXISTS (
-      SELECT 1
-      FROM tenant_members AS tm
-      INNER JOIN users AS u ON u.id = tm.user_id
-      WHERE tm.tenant_id = k.tenant_id
-        AND tm.role IN ('owner', 'admin')
-        AND u.identity_issuer = sqlc.arg(identity_issuer)
-        AND u.identity_subject = sqlc.arg(identity_subject)
-  )
-LIMIT 1;
-
 -- name: GetActiveTenantAPIKeyByHash :one
 SELECT k.*
 FROM tenant_api_keys AS k

@@ -55,7 +55,7 @@ docker compose --env-file deploy/compose/.env \
 | Caddy | TCP 80/443, UDP 443 | Public |
 | OpenSIPS | UDP/TCP 5060 | Host loopback only |
 | RTPengine | UDP 30000-39999 | Public media relay |
-| Coturn | UDP/TCP 3478, UDP 49160-49200 | Public TURN |
+| Coturn | UDP/TCP 3478, TCP 5349 (TLS), UDP 49160-49200 | Public TURN |
 | RTPengine NG | UDP 2223 | Private SIP-control network only |
 | PostgreSQL | TCP 5432 | Private data network only |
 | Valkey | TCP 6379 | Private data network only |

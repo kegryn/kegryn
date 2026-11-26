@@ -11,7 +11,7 @@ The container runs as the unprivileged `kegryn` user and listens on port
 `8090`. The initial service host exposes:
 
 - `GET /healthz` — process liveness.
-- `GET /readyz` — HTTP host readiness.
+- `GET /readyz` — runtime readiness; returns HTTP 503 until an agent/pipeline is configured.
 - `GET /v1/runtime` — runtime transport and integration status.
 
 The current HTTP host is a bootstrap transport, not a voice-session API. It

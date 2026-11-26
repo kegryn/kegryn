@@ -129,3 +129,18 @@ func (q *Queries) DeleteTenantAPIKey(ctx context.Context, arg DeleteTenantAPIKey
 	if err != nil { return 0, err }
 	return tag.RowsAffected(), nil
 }
+
+const touchTenantAPIKeyLastUsed = `-- name: TouchTenantAPIKeyLastUsed :exec
+UPDATE tenant_api_keys
+SET last_used_at = NOW(), updated_at = NOW()
+WHERE id = $1
+`
+
+type TouchTenantAPIKeyLastUsedParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) TouchTenantAPIKeyLastUsed(ctx context.Context, arg TouchTenantAPIKeyLastUsedParams) error {
+	_, err := q.db.Exec(ctx, touchTenantAPIKeyLastUsed, arg.ID)
+	return err
+}

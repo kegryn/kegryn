@@ -14,82 +14,42 @@ import (
 
 const createTenantAPIKey = `-- name: CreateTenantAPIKey :one
 INSERT INTO tenant_api_keys (
-    tenant_id,
-    created_by,
-    name,
-    key_prefix,
-    key_hash,
-    expires_at
+    tenant_id, created_by, name, key_prefix, key_hash, expires_at
 )
-VALUES (
-    $1,
-    $2,
-    $3,
-    $4,
-    $5,
-    $6
-)
+SELECT $1, u.id, $4, $5, $6, $7
+FROM users AS u
+INNER JOIN tenant_members AS tm ON tm.user_id = u.id
+WHERE u.identity_issuer = $2
+  AND u.identity_subject = $3
+  AND tm.tenant_id = $1
+  AND tm.role IN ('owner', 'admin')
 RETURNING id, tenant_id, created_by, name, key_prefix, key_hash, last_used_at, expires_at, created_at, updated_at
 `
 
 type CreateTenantAPIKeyParams struct {
-	TenantID    uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	CreatedBy   uuid.UUID          `db:"created_by" json:"created_by"`
-	Name        string             `db:"name" json:"name"`
-	KeyPrefix string             `db:"key_prefix" json:"key_prefix"`
-	KeyHash   string             `db:"key_hash" json:"key_hash"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	TenantID        uuid.UUID          `db:"tenant_id" json:"tenant_id"`
+	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
+	Name            string             `db:"name" json:"name"`
+	KeyPrefix       string             `db:"key_prefix" json:"key_prefix"`
+	KeyHash         string             `db:"key_hash" json:"key_hash"`
+	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 }
 
 func (q *Queries) CreateTenantAPIKey(ctx context.Context, arg CreateTenantAPIKeyParams) (TenantAPIKey, error) {
-	row := q.db.QueryRow(ctx, createTenantAPIKey,
-		arg.TenantID,
-		arg.CreatedBy,
-		arg.Name,
-		arg.KeyPrefix,
-		arg.KeyHash,
-		arg.ExpiresAt,
-	)
+	row := q.db.QueryRow(ctx, createTenantAPIKey, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject, arg.Name, arg.KeyPrefix, arg.KeyHash, arg.ExpiresAt)
 	var i TenantAPIKey
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Name,
-		&i.KeyPrefix,
-		&i.KeyHash,
-		&i.LastUsedAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt)
 	return i, err
 }
 
-const deleteTenantAPIKey = `-- name: DeleteTenantAPIKey :exec
-DELETE FROM tenant_api_keys
-WHERE id = $1
-  AND tenant_id = $2
-`
-
-type DeleteTenantAPIKeyParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-}
-
-func (q *Queries) DeleteTenantAPIKey(ctx context.Context, arg DeleteTenantAPIKeyParams) error {
-	_, err := q.db.Exec(ctx, deleteTenantAPIKey, arg.ID, arg.TenantID)
-	return err
-}
-
 const getActiveTenantAPIKeyByHash = `-- name: GetActiveTenantAPIKeyByHash :one
-SELECT tt.id, tt.tenant_id, tt.created_by, tt.name, tt.key_prefix, tt.key_hash, tt.last_used_at, tt.expires_at, tt.created_at, tt.updated_at
-FROM tenant_api_keys AS tt
-INNER JOIN tenants AS t
-    ON t.id = tt.tenant_id
-WHERE tt.key_hash = $1
+SELECT k.id, k.tenant_id, k.created_by, k.name, k.key_prefix, k.key_hash, k.last_used_at, k.expires_at, k.created_at, k.updated_at
+FROM tenant_api_keys AS k
+INNER JOIN tenants AS t ON t.id = k.tenant_id
+WHERE k.key_hash = $1
   AND t.status = 'active'
-  AND (tt.expires_at IS NULL OR tt.expires_at > NOW())
+  AND (k.expires_at IS NULL OR k.expires_at > NOW())
 LIMIT 1
 `
 
@@ -100,157 +60,72 @@ type GetActiveTenantAPIKeyByHashParams struct {
 func (q *Queries) GetActiveTenantAPIKeyByHash(ctx context.Context, arg GetActiveTenantAPIKeyByHashParams) (TenantAPIKey, error) {
 	row := q.db.QueryRow(ctx, getActiveTenantAPIKeyByHash, arg.KeyHash)
 	var i TenantAPIKey
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Name,
-		&i.KeyPrefix,
-		&i.KeyHash,
-		&i.LastUsedAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getTenantAPIKeyByID = `-- name: GetTenantAPIKeyByID :one
-SELECT tt.id, tt.tenant_id, tt.created_by, tt.name, tt.key_prefix, tt.key_hash, tt.last_used_at, tt.expires_at, tt.created_at, tt.updated_at
-FROM tenant_api_keys AS tt
-INNER JOIN tenants AS t
-    ON t.id = tt.tenant_id
-WHERE tt.id = $1
-  AND tt.tenant_id = $2
-  AND t.status = 'active'
-LIMIT 1
-`
-
-type GetTenantAPIKeyByIDParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-}
-
-func (q *Queries) GetTenantAPIKeyByID(ctx context.Context, arg GetTenantAPIKeyByIDParams) (TenantAPIKey, error) {
-	row := q.db.QueryRow(ctx, getTenantAPIKeyByID, arg.ID, arg.TenantID)
-	var i TenantAPIKey
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Name,
-		&i.KeyPrefix,
-		&i.KeyHash,
-		&i.LastUsedAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt)
 	return i, err
 }
 
 const listTenantAPIKeys = `-- name: ListTenantAPIKeys :many
-SELECT tt.id, tt.tenant_id, tt.created_by, tt.name, tt.key_prefix, tt.key_hash, tt.last_used_at, tt.expires_at, tt.created_at, tt.updated_at
-FROM tenant_api_keys AS tt
-INNER JOIN tenants AS t
-    ON t.id = tt.tenant_id
-WHERE tt.tenant_id = $1
+SELECT k.id, k.tenant_id, k.created_by, k.name, k.key_prefix, k.key_hash, k.last_used_at, k.expires_at, k.created_at, k.updated_at
+FROM tenant_api_keys AS k
+INNER JOIN tenants AS t ON t.id = k.tenant_id
+WHERE k.tenant_id = $1
   AND t.status = 'active'
-ORDER BY tt.created_at DESC
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = k.tenant_id
+        AND tm.role IN ('owner', 'admin')
+        AND u.identity_issuer = $2
+        AND u.identity_subject = $3
+  )
+ORDER BY k.created_at DESC
 `
 
 type ListTenantAPIKeysParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) ListTenantAPIKeys(ctx context.Context, arg ListTenantAPIKeysParams) ([]TenantAPIKey, error) {
-	rows, err := q.db.Query(ctx, listTenantAPIKeys, arg.TenantID)
-	if err != nil {
-		return nil, err
-	}
+	rows, err := q.db.Query(ctx, listTenantAPIKeys, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
+	if err != nil { return nil, err }
 	defer rows.Close()
 	items := []TenantAPIKey{}
 	for rows.Next() {
 		var i TenantAPIKey
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.CreatedBy,
-			&i.Name,
-			&i.KeyPrefix,
-			&i.KeyHash,
-			&i.LastUsedAt,
-			&i.ExpiresAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
+		if err := rows.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt); err != nil { return nil, err }
 		items = append(items, i)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	if err := rows.Err(); err != nil { return nil, err }
 	return items, nil
 }
 
-const touchTenantAPIKeyLastUsed = `-- name: TouchTenantAPIKeyLastUsed :exec
-UPDATE tenant_api_keys
-SET
-    last_used_at = NOW(),
-    updated_at   = NOW()
-WHERE id = $1
+const deleteTenantAPIKey = `-- name: DeleteTenantAPIKey :execrows
+DELETE FROM tenant_api_keys AS k
+WHERE k.id = $1
+  AND k.tenant_id = $2
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = k.tenant_id
+        AND tm.role IN ('owner', 'admin')
+        AND u.identity_issuer = $3
+        AND u.identity_subject = $4
+  )
 `
 
-type TouchTenantAPIKeyLastUsedParams struct {
-	ID uuid.UUID `db:"id" json:"id"`
+type DeleteTenantAPIKeyParams struct {
+	ID              uuid.UUID `db:"id" json:"id"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
-func (q *Queries) TouchTenantAPIKeyLastUsed(ctx context.Context, arg TouchTenantAPIKeyLastUsedParams) error {
-	_, err := q.db.Exec(ctx, touchTenantAPIKeyLastUsed, arg.ID)
-	return err
-}
-
-const updateTenantAPIKey = `-- name: UpdateTenantAPIKey :one
-UPDATE tenant_api_keys AS tt
-SET
-    name       = COALESCE($1, tt.name),
-    expires_at = COALESCE($2, tt.expires_at),
-    updated_at = NOW()
-FROM tenants AS t
-WHERE tt.id = $3
-  AND tt.tenant_id = $4
-  AND t.id = tt.tenant_id
-  AND t.status = 'active'
-RETURNING tt.id, tt.tenant_id, tt.created_by, tt.name, tt.key_prefix, tt.key_hash, tt.last_used_at, tt.expires_at, tt.created_at, tt.updated_at
-`
-
-type UpdateTenantAPIKeyParams struct {
-	Name      *string            `db:"name" json:"name"`
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ID        uuid.UUID          `db:"id" json:"id"`
-	TenantID  uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-}
-
-func (q *Queries) UpdateTenantAPIKey(ctx context.Context, arg UpdateTenantAPIKeyParams) (TenantAPIKey, error) {
-	row := q.db.QueryRow(ctx, updateTenantAPIKey,
-		arg.Name,
-		arg.ExpiresAt,
-		arg.ID,
-		arg.TenantID,
-	)
-	var i TenantAPIKey
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Name,
-		&i.KeyPrefix,
-		&i.KeyHash,
-		&i.LastUsedAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) DeleteTenantAPIKey(ctx context.Context, arg DeleteTenantAPIKeyParams) (int64, error) {
+	tag, err := q.db.Exec(ctx, deleteTenantAPIKey, arg.ID, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
+	if err != nil { return 0, err }
+	return tag.RowsAffected(), nil
 }

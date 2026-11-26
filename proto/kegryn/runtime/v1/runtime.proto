@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package kegryn.runtime.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/runtime/v1;runtimev1";
 
 // RuntimeService is the private control-plane interface exposed by the Python

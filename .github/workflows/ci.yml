@@ -19,6 +19,7 @@ jobs:
               with:
                   python-version-file: runtime/.python-version
             - run: uv sync --project runtime --group dev --locked
+            - run: uv run --project runtime python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/kegryn/runtime/runtime.proto
             - run: uv run --project runtime ruff check runtime
             - run: uv run --project runtime ruff format --check runtime
             - run: uv run --project runtime python -m pytest runtime/tests

@@ -16,8 +16,14 @@ function getBackendUrl(path: string): URL {
     throw new Error("BACKEND_URL must be configured.");
   }
 
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
-    throw new Error("backend API paths must be absolute paths on the configured API origin.");
+  if (
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path.includes("\\")
+  ) {
+    throw new Error(
+      "Backend API paths must be absolute paths on the configured API origin.",
+    );
   }
 
   const baseUrl = new URL(configuredUrl);
@@ -26,23 +32,29 @@ function getBackendUrl(path: string): URL {
     throw new Error("BACKEND_URL must not contain credentials.");
   }
 
-  if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
+  if (
+    process.env.NODE_ENV === "production" &&
+    baseUrl.protocol !== "https:"
+  ) {
     throw new Error("BACKEND_URL must use HTTPS in production.");
   }
 
   const requestUrl = new URL(path, baseUrl);
 
   if (requestUrl.origin !== baseUrl.origin) {
-    throw new Error("backend API requests must stay on the configured API origin.");
+    throw new Error(
+      "Backend API requests must stay on the configured API origin.",
+    );
   }
 
   return requestUrl;
 }
 
 /**
- * Server-only helper for authenticated requests from the Console BFF to Go.
- * Session renewal is explicit: use authenticateSession in a Route Handler or
- * Server Action, then persist the renewed JWT with attachSessionCookies.
+ * Sends an authenticated server-to-server request from the Console BFF.
+ *
+ * Session renewal is explicit. Use a Route Handler or Server Action to
+ * authenticate the Stytch session and persist the renewed JWT cookie.
  */
 export async function fetchBackendApi(
   path: string,

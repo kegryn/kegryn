@@ -28,7 +28,7 @@ func (c *Client) Get(ctx context.Context, key string) (string, error) {
 }
 
 // Set stores a string value. A non-positive TTL stores the value without an
-// expiration; a positive TTL is applied with millisecond precision.
+// expiration; a positive TTL is rounded up to Valkey's millisecond precision.
 func (c *Client) Set(ctx context.Context, key, value string, ttl time.Duration) error {
 	if err := c.validateCacheRequest(ctx, key); err != nil {
 		return err
@@ -37,11 +37,15 @@ func (c *Client) Set(ctx context.Context, key, value string, ttl time.Duration) 
 		return fmt.Errorf("%w: cache TTL cannot be negative", ErrInvalidConfig)
 	}
 
-	builder := c.client.B().Set().Key(key).Value(value)
+	command := c.client.B().Set().Key(key).Value(value).Build()
 	if ttl > 0 {
-		builder = builder.PxMilliseconds(ttl.Milliseconds())
+		milliseconds := ttl / time.Millisecond
+		if ttl%time.Millisecond != 0 {
+			milliseconds++
+		}
+		command = c.client.B().Set().Key(key).Value(value).PxMilliseconds(int64(milliseconds)).Build()
 	}
-	if err := c.client.Do(ctx, builder.Build()).Error(); err != nil {
+	if err := c.client.Do(ctx, command).Error(); err != nil {
 		return fmt.Errorf("valkey: set key %q: %w", key, err)
 	}
 	return nil

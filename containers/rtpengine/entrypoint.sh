@@ -8,7 +8,7 @@ port_min="${RTPENGINE_PORT_MIN:-30000}"
 port_max="${RTPENGINE_PORT_MAX:-39999}"
 
 case "$interface" in
-    ""|*[!A-Za-z0-9_./:;!-]*)
+    ""|*[!A-Za-z0-9_./:!-]*)
         echo "RTPENGINE_INTERFACE contains unsupported characters" >&2
         exit 64
         ;;

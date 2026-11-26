@@ -21,7 +21,6 @@ dev = [
     "mypy>=2.4.1",
     "ruff>=0.17.6",
     "grpcio-tools>=1.76.0",
-    "grpcio-tools>=1.76.0",
 ]
 
 [tool.uv]

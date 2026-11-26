@@ -12,6 +12,24 @@ service RuntimeService {
   rpc GetRuntimeStatus(GetRuntimeStatusRequest) returns (GetRuntimeStatusResponse);
 }
 
+service ControlPlaneService {
+  // Authorizes one tool operation for a specific call, agent, and task.
+  rpc AuthorizeTool(AuthorizeToolRequest) returns (AuthorizeToolResponse);
+}
+
+message AuthorizeToolRequest {
+  string call_id = 1;
+  string agent_id = 2;
+  string task_id = 3;
+  string tool_name = 4;
+  string operation = 5;
+}
+
+message AuthorizeToolResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
 message GetRuntimeStatusRequest {}
 
 message GetRuntimeStatusResponse {

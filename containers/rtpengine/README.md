@@ -21,28 +21,40 @@ The source is pinned to upstream commit
 
 Optional environment variables:
 
-- `RTPENGINE_INTERFACE`: media interface declaration; defaults to `any`.
-  Configure explicit local/advertised address mappings for NAT deployments.
-  Multiple named interfaces can be separated with semicolons; use RTPengine's
-  `local!advertised` form when a single interface is behind NAT.
-- `RTPENGINE_LISTEN_NG`: NG control listener; defaults to
-  `0.0.0.0:2223` for access from peer containers on the private Docker network.
+- `RTPENGINE_INTERFACE`: RTPengine media interface declaration; defaults to
+  `any` for local development only. Production deployments should configure
+  named interfaces and explicit local/advertised addresses.
+- `RTPENGINE_LISTEN_NG`: NG control listener in `address:port` format;
+  defaults to `0.0.0.0:2223` so OpenSIPS can reach it over a private container
+  network.
 - `RTPENGINE_PORT_MIN`: first UDP media port; defaults to `30000`.
 - `RTPENGINE_PORT_MAX`: last UDP media port; defaults to `39999`.
 
-The entrypoint validates values and writes a private runtime configuration
-under `/run/rtpengine`. The daemon runs in the foreground and logs to stderr.
+For a deployment with separate private control/media reachability and public
+media advertisement, configure RTPengine's named interface syntax, for example:
 
-## Network
+```sh
+RTPENGINE_INTERFACE='internal/10.20.0.12;external/10.20.0.12!203.0.113.12'
+RTPENGINE_LISTEN_NG='10.20.0.12:2223'
+```
+
+Replace the example addresses with the container's actual reachable private
+address and the public address routed to it. The exact interface mapping must
+match the network/NAT design; do not copy example addresses into deployment
+configuration. The entrypoint validates the listener, media interface string,
+and port ranges before writing a mode-0600 runtime configuration.
+
+## Network and trust boundary
 
 - `2223/udp`: RTPengine NG control protocol. Keep this on a trusted private
   network shared with OpenSIPS; do not publish it to the public internet.
 - `30000-39999/udp`: media relay range. Publish/route the complete configured
-  range and make it consistent with `RTPENGINE_PORT_MIN` and
+  range and keep it consistent with `RTPENGINE_PORT_MIN` and
   `RTPENGINE_PORT_MAX`.
 
 The NG control protocol is not authenticated by this container configuration.
-Network isolation is therefore mandatory.
+Network isolation is mandatory. Bind the NG listener to the private interface
+where the deployment can do so.
 
 ## Forwarding mode and privileges
 
@@ -52,14 +64,5 @@ host networking, or additional Linux capabilities. This is a conservative
 baseline for development and initial integration; benchmark it under expected
 media load before production use.
 
-## Addressing and production deployment
-
-The default `interface = any` is suitable only as a starting point. For a
-real deployment, configure RTPengine's interface declaration to match the
-container's reachable local address and the address advertised to remote media
-peers. If the service is behind NAT, configure the correct advertised address
-mapping and firewall/NAT forwarding for the full UDP media range.
-
-Compose wiring, OpenSIPS integration, TLS/SRTP policy, production NAT rules,
-capacity testing, and automated image-build CI are intentionally outside this
-container-only change.
+Compose wiring, TLS/SRTP policy, production NAT rules, capacity testing, and
+automated image-build CI remain outside this container implementation.

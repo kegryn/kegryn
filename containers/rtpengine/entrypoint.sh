@@ -15,7 +15,7 @@ case "$interface" in
 esac
 
 case "$listen_ng" in
-    ""|*[!A-Za-z0-9_.:\[\]-]*)
+    ""|*[!A-Za-z0-9_.:-]*)
         echo "RTPENGINE_LISTEN_NG contains unsupported characters" >&2
         exit 64
         ;;

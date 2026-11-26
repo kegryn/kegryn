@@ -16,7 +16,9 @@ async def request(server: RuntimeHTTPServer, method: str, path: str) -> tuple[in
     response = await reader.read()
     writer.close()
     await writer.wait_closed()
-    status_line, raw_headers, body = response.split(b"\r\n", 1)[0], *response.split(b"\r\n\r\n", 1)
+    response_parts = response.split(b"\r\n\r\n", 1)
+    status_line = response_parts[0].split(b"\r\n", 1)[0]
+    body = response_parts[1]
     status = int(status_line.split()[1])
     return status, json.loads(body)
 

@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 077
 
 : "${TURN_REALM:?TURN_REALM must be set}"
 : "${TURN_SHARED_SECRET:?TURN_SHARED_SECRET must be set}"
@@ -11,18 +12,32 @@ case "$TURN_REALM" in
         ;;
 esac
 
-set -- --realm="$TURN_REALM" --static-auth-secret="$TURN_SHARED_SECRET"
+runtime_config="$(mktemp)"
+cat /etc/coturn/turnserver.conf > "$runtime_config"
+printf '\nrealm=%s\nstatic-auth-secret=%s\n' "$TURN_REALM" "$TURN_SHARED_SECRET" >> "$runtime_config"
 
 if [ -n "${TURN_EXTERNAL_IP:-}" ]; then
-    set -- "$@" --external-ip="$TURN_EXTERNAL_IP"
+    case "$TURN_EXTERNAL_IP" in
+        *[!A-Fa-f0-9:./]*)
+            echo "TURN_EXTERNAL_IP contains unsupported characters" >&2
+            exit 64
+            ;;
+    esac
+    printf 'external-ip=%s\n' "$TURN_EXTERNAL_IP" >> "$runtime_config"
 fi
 
-if [ -n "${TURN_MIN_PORT:-}" ]; then
-    set -- "$@" --min-port="$TURN_MIN_PORT"
+min_port="${TURN_MIN_PORT:-49160}"
+max_port="${TURN_MAX_PORT:-49200}"
+case "$min_port:$max_port" in
+    *[!0-9:]*)
+        echo "TURN_MIN_PORT and TURN_MAX_PORT must be numeric" >&2
+        exit 64
+        ;;
+esac
+if [ "$min_port" -lt 1 ] || [ "$max_port" -gt 65535 ] || [ "$min_port" -gt "$max_port" ]; then
+    echo "TURN relay port range is invalid" >&2
+    exit 64
 fi
+printf 'min-port=%s\nmax-port=%s\n' "$min_port" "$max_port" >> "$runtime_config"
 
-if [ -n "${TURN_MAX_PORT:-}" ]; then
-    set -- "$@" --max-port="$TURN_MAX_PORT"
-fi
-
-exec turnserver --no-config -c /etc/coturn/turnserver.conf "$@"
+exec turnserver -c "$runtime_config"

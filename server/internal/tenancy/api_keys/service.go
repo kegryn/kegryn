@@ -42,7 +42,7 @@ func (s *Service) Create(ctx context.Context, principal auth.Principal, tenantID
 	digest := sha256.Sum256([]byte(secret))
 	hash := hex.EncodeToString(digest[:])
 
-	key, err := s.repository.Create(ctx, principal, tenantID, input, keyPrefix, hash)
+	key, err := s.repository.Create(ctx, principal, tenantID, input, secret[:len(keyPrefix)+8], hash)
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -69,5 +69,8 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (APIKey, erro
 		return APIKey{}, ErrNotFound
 	}
 	digest := sha256.Sum256([]byte(secret))
-	return s.repository.GetActiveByHash(ctx, hex.EncodeToString(digest[:]))
+	key, err := s.repository.GetActiveByHash(ctx, hex.EncodeToString(digest[:]))
+	if err != nil { return APIKey{}, err }
+	if err := s.repository.TouchLastUsed(ctx, key.ID); err != nil { return APIKey{}, err }
+	return key, nil
 }

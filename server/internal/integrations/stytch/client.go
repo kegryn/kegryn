@@ -18,7 +18,7 @@ type Config struct {
 	Secret    string
 }
 
-// Client provides access to Stytch Consumer authentication and user operations.
+// Client provides access to Stytch Consumer session operations.
 type Client struct {
 	api *stytchapi.API
 }

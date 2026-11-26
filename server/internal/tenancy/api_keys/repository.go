@@ -70,6 +70,10 @@ func (r *Repository) Revoke(ctx context.Context, principal auth.Principal, tenan
 	return nil
 }
 
+func (r *Repository) TouchLastUsed(ctx context.Context, id uuid.UUID) error {
+	return r.queries.TouchTenantAPIKeyLastUsed(ctx, sqlc.TouchTenantAPIKeyLastUsedParams{ID: id})
+}
+
 func (r *Repository) GetActiveByHash(ctx context.Context, hash string) (APIKey, error) {
 	row, err := r.queries.GetActiveTenantAPIKeyByHash(ctx, sqlc.GetActiveTenantAPIKeyByHashParams{KeyHash: hash})
 	if errors.Is(err, pgx.ErrNoRows) {

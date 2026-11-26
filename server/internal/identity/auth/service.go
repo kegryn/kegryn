@@ -13,28 +13,21 @@ type SessionVerifier interface {
 	AuthenticateSession(ctx context.Context, sessionJWT string) (stytch.Session, error)
 }
 
-// UserProvider retrieves trusted user data from Stytch.
-type UserProvider interface {
-	GetUserProfile(ctx context.Context, userID string) (stytch.Profile, error)
-}
-
 // IdentityRepository persists Kegryn's mapping to an external identity.
 type IdentityRepository interface {
-	Provision(ctx context.Context, issuer, subject, email string) (User, error)
+	Provision(ctx context.Context, issuer, subject string) (User, error)
 	Get(ctx context.Context, issuer, subject string) (User, error)
 }
 
 // Service handles session authentication and identity provisioning.
 type Service struct {
 	verifier   SessionVerifier
-	users      UserProvider
 	identities IdentityRepository
 }
 
-func NewService(verifier SessionVerifier, users UserProvider, identities IdentityRepository) *Service {
+func NewService(verifier SessionVerifier, identities IdentityRepository) *Service {
 	return &Service{
 		verifier:   verifier,
-		users:      users,
 		identities: identities,
 	}
 }
@@ -72,22 +65,11 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 }
 
 func (s *Service) Provision(ctx context.Context, principal Principal) (Me, error) {
-	if s == nil || s.users == nil || s.identities == nil || !principal.IsValid() {
+	if s == nil || s.identities == nil || !principal.IsValid() {
 		return Me{}, ErrUnavailable
 	}
 
-	profile, err := s.users.GetUserProfile(ctx, principal.Subject)
-	if err != nil {
-		if errors.Is(err, stytch.ErrNoVerifiedEmail) {
-			return Me{}, ErrEmailUnavailable
-		}
-		if ctx.Err() != nil {
-			return Me{}, ctx.Err()
-		}
-		return Me{}, ErrUnavailable
-	}
-
-	user, err := s.identities.Provision(ctx, principal.Issuer, principal.Subject, profile.Email)
+	user, err := s.identities.Provision(ctx, principal.Issuer, principal.Subject)
 	if err != nil {
 		return Me{}, err
 	}

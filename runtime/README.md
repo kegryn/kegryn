@@ -28,7 +28,9 @@ The runtime-facing RPCs are:
 
 The standard gRPC health service is also enabled. Compose uses it for the
 container healthcheck. The listener is not published to the host and is
-reachable only on the dedicated internal `runtime_control` network.
+reachable only on the dedicated internal `runtime_control` network. This
+runtime-facing listener currently uses plaintext gRPC on that isolated network;
+configure mTLS before allowing access from any untrusted network.
 
 The current process is a transport foundation, not a completed voice-call
 execution service. It deliberately reports `runtime_configured=false` and

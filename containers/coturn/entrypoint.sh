@@ -2,15 +2,6 @@
 set -eu
 umask 077
 
-: "${TURN_REALM:?TURN_REALM must be set}"
-
-case "$TURN_REALM" in
-    ""|*[!A-Za-z0-9._:-]*|.*|*.|*..*)
-        echo "TURN_REALM must be a DNS-style realm" >&2
-        exit 64
-        ;;
-esac
-
 secret_file=/run/secrets/turn_shared_secret
 if [ ! -r "$secret_file" ]; then
     echo "Missing readable secret: $secret_file" >&2
@@ -30,7 +21,7 @@ runtime_config="$runtime_dir/turnserver.conf"
 chmod 0700 "$runtime_dir"
 cat /etc/coturn/turnserver.conf > "$runtime_config"
 chmod 0600 "$runtime_config"
-printf '\nrealm=%s\nstatic-auth-secret=%s\n' "$TURN_REALM" "$TURN_SHARED_SECRET" >> "$runtime_config"
+printf '\nstatic-auth-secret=%s\n' "$TURN_SHARED_SECRET" >> "$runtime_config"
 unset TURN_SHARED_SECRET
 
 if [ -n "${TURN_EXTERNAL_IP:-}" ]; then

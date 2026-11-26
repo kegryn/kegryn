@@ -4,6 +4,7 @@
 !.env.example
 !.env.template
 /secrets/
+deploy/compose/secrets/
 *.pem
 *.key
 *.crt

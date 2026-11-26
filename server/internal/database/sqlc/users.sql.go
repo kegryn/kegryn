@@ -34,18 +34,26 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 }
 
 const upsertUserByIdentity = `-- name: UpsertUserByIdentity :one
-INSERT INTO users (
-    identity_issuer,
-    identity_subject
+WITH inserted AS (
+    INSERT INTO users (
+        identity_issuer,
+        identity_subject
+    )
+    VALUES (
+        $1,
+        $2
+    )
+    ON CONFLICT ON CONSTRAINT uq_users_identity DO NOTHING
+    RETURNING id, identity_issuer, identity_subject, created_at, updated_at
 )
-VALUES (
-    $1,
-    $2
-)
-ON CONFLICT ON CONSTRAINT uq_users_identity
-DO UPDATE SET
-    identity_subject = EXCLUDED.identity_subject
-RETURNING id, identity_issuer, identity_subject, created_at, updated_at
+SELECT id, identity_issuer, identity_subject, created_at, updated_at
+FROM inserted
+UNION ALL
+SELECT id, identity_issuer, identity_subject, created_at, updated_at
+FROM users
+WHERE identity_issuer = $1
+  AND identity_subject = $2
+LIMIT 1
 `
 
 type UpsertUserByIdentityParams struct {

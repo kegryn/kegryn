@@ -2,7 +2,6 @@ package auth
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 )
 
@@ -24,7 +23,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 
 	response, err := h.service.Me(r.Context(), principal)
 	if err != nil {
-		writeServiceError(w, err)
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
 
@@ -40,22 +39,11 @@ func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 
 	response, err := h.service.Provision(r.Context(), principal)
 	if err != nil {
-		writeServiceError(w, err)
+		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, response)
-}
-
-func writeServiceError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, ErrEmailUnavailable):
-		writeError(w, http.StatusUnprocessableEntity, "verified_email_required")
-	case errors.Is(err, ErrEmailConflict):
-		writeError(w, http.StatusConflict, "email_conflict")
-	default:
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
-	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

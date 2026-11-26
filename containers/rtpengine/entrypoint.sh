@@ -2,56 +2,22 @@
 set -eu
 umask 077
 
-interface="${RTPENGINE_INTERFACE:-any}"
-listen_ng="${RTPENGINE_LISTEN_NG:-0.0.0.0:2223}"
-port_min="${RTPENGINE_PORT_MIN:-30000}"
-port_max="${RTPENGINE_PORT_MAX:-39999}"
+# These addresses are part of the fixed Compose network topology.
+control_address=172.30.4.20
+media_address=172.30.5.10
+listen_ng="$control_address:2223"
+port_min=30000
+port_max=39999
 
-case "$interface" in
-    ""|*[!A-Za-z0-9_./:!\;-]*)
-        echo "RTPENGINE_INTERFACE contains unsupported characters" >&2
-        exit 64
-        ;;
-esac
-
-case "$listen_ng" in
-    *:*)
-        ;;
-    *)
-        echo "RTPENGINE_LISTEN_NG must use address:port format" >&2
-        exit 64
-        ;;
-esac
-case "$listen_ng" in
-    ""|*[!A-Za-z0-9_.:-]*)
-        echo "RTPENGINE_LISTEN_NG contains unsupported characters" >&2
-        exit 64
-        ;;
-esac
-listen_ng_port="${listen_ng##*:}"
-case "$listen_ng_port" in
-    ""|*[!0-9]*)
-        echo "RTPENGINE_LISTEN_NG port must be numeric" >&2
-        exit 64
-        ;;
-esac
-if [ "${#listen_ng_port}" -gt 5 ] || [ "$listen_ng_port" -lt 1 ] || [ "$listen_ng_port" -gt 65535 ]; then
-    echo "RTPENGINE_LISTEN_NG port must be between 1 and 65535" >&2
-    exit 64
-fi
-
-case "$port_min:$port_max" in
-    *[!0-9:]*) 
-        echo "RTPENGINE_PORT_MIN and RTPENGINE_PORT_MAX must be numeric" >&2
-        exit 64
-        ;;
-esac
-
-if [ "${#port_min}" -gt 5 ] || [ "${#port_max}" -gt 5 ] ||
-   [ "$port_min" -lt 1 ] || [ "$port_max" -gt 65535 ] ||
-   [ "$port_min" -gt "$port_max" ]; then
-    echo "RTPengine media port range must be within 1-65535 and ordered" >&2
-    exit 64
+interface="internal/$media_address;external/$media_address"
+if [ -n "${RTPENGINE_ADVERTISED_IP:-}" ]; then
+    case "$RTPENGINE_ADVERTISED_IP" in
+        *[!A-Fa-f0-9:./]*|"")
+            echo "RTPENGINE_ADVERTISED_IP must be an IP address" >&2
+            exit 64
+            ;;
+    esac
+    interface="$interface!${RTPENGINE_ADVERTISED_IP}"
 fi
 
 runtime_config="$(mktemp /tmp/rtpengine.XXXXXX.conf)"

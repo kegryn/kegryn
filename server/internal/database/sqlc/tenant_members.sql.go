@@ -24,7 +24,7 @@ VALUES (
 )
 ON CONFLICT (tenant_id, user_id)
 DO UPDATE SET
-    role       = EXCLUDED.role,
+    role = EXCLUDED.role,
     updated_at = NOW()
 RETURNING tenant_id, user_id, role, created_at, updated_at
 `
@@ -37,6 +37,7 @@ type CreateTenantMemberParams struct {
 
 func (q *Queries) CreateTenantMember(ctx context.Context, arg CreateTenantMemberParams) (TenantMember, error) {
 	row := q.db.QueryRow(ctx, createTenantMember, arg.TenantID, arg.UserID, arg.Role)
+
 	var i TenantMember
 	err := row.Scan(
 		&i.TenantID,
@@ -45,23 +46,8 @@ func (q *Queries) CreateTenantMember(ctx context.Context, arg CreateTenantMember
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+
 	return i, err
-}
-
-const deleteTenantMember = `-- name: DeleteTenantMember :exec
-DELETE FROM tenant_members
-WHERE tenant_id = $1
-  AND user_id = $2
-`
-
-type DeleteTenantMemberParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-func (q *Queries) DeleteTenantMember(ctx context.Context, arg DeleteTenantMemberParams) error {
-	_, err := q.db.Exec(ctx, deleteTenantMember, arg.TenantID, arg.UserID)
-	return err
 }
 
 const getTenantMember = `-- name: GetTenantMember :one
@@ -72,16 +58,33 @@ INNER JOIN tenants AS t
 WHERE tm.tenant_id = $1
   AND tm.user_id = $2
   AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS actor
+      INNER JOIN users AS u
+          ON u.id = actor.user_id
+      WHERE actor.tenant_id = tm.tenant_id
+        AND u.identity_issuer = $3
+        AND u.identity_subject = $4
+  )
 LIMIT 1
 `
 
 type GetTenantMemberParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID          uuid.UUID `db:"user_id" json:"user_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) GetTenantMember(ctx context.Context, arg GetTenantMemberParams) (TenantMember, error) {
-	row := q.db.QueryRow(ctx, getTenantMember, arg.TenantID, arg.UserID)
+	row := q.db.QueryRow(ctx, getTenantMember,
+		arg.TenantID,
+		arg.UserID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+
 	var i TenantMember
 	err := row.Scan(
 		&i.TenantID,
@@ -90,30 +93,115 @@ func (q *Queries) GetTenantMember(ctx context.Context, arg GetTenantMemberParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+
 	return i, err
+}
+
+const listTenantMembers = `-- name: ListTenantMembers :many
+SELECT tm.tenant_id, tm.user_id, tm.role, tm.created_at, tm.updated_at
+FROM tenant_members AS tm
+INNER JOIN tenants AS t
+    ON t.id = tm.tenant_id
+WHERE tm.tenant_id = $1
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS actor
+      INNER JOIN users AS u
+          ON u.id = actor.user_id
+      WHERE actor.tenant_id = tm.tenant_id
+        AND u.identity_issuer = $2
+        AND u.identity_subject = $3
+  )
+ORDER BY
+    CASE tm.role
+        WHEN 'owner' THEN 1
+        WHEN 'admin' THEN 2
+        ELSE 3
+    END,
+    tm.created_at ASC
+`
+
+type ListTenantMembersParams struct {
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
+}
+
+func (q *Queries) ListTenantMembers(ctx context.Context, arg ListTenantMembersParams) ([]TenantMember, error) {
+	rows, err := q.db.Query(ctx, listTenantMembers,
+		arg.TenantID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]TenantMember, 0)
+	for rows.Next() {
+		var i TenantMember
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.UserID,
+			&i.Role,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return items, nil
 }
 
 const updateTenantMember = `-- name: UpdateTenantMember :one
 UPDATE tenant_members AS tm
 SET
-    role       = COALESCE($1, tm.role),
+    role = $1,
     updated_at = NOW()
 FROM tenants AS t
 WHERE tm.tenant_id = $2
   AND tm.user_id = $3
   AND t.id = tm.tenant_id
   AND t.status = 'active'
+  AND tm.role <> 'owner'
+  AND $1::text IN ('admin', 'member')
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS actor
+      INNER JOIN users AS u
+          ON u.id = actor.user_id
+      WHERE actor.tenant_id = tm.tenant_id
+        AND actor.role = 'owner'
+        AND u.identity_issuer = $4
+        AND u.identity_subject = $5
+  )
 RETURNING tm.tenant_id, tm.user_id, tm.role, tm.created_at, tm.updated_at
 `
 
 type UpdateTenantMemberParams struct {
-	Role     *string   `db:"role" json:"role"`
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
+	Role            string    `db:"role" json:"role"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID          uuid.UUID `db:"user_id" json:"user_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) UpdateTenantMember(ctx context.Context, arg UpdateTenantMemberParams) (TenantMember, error) {
-	row := q.db.QueryRow(ctx, updateTenantMember, arg.Role, arg.TenantID, arg.UserID)
+	row := q.db.QueryRow(ctx, updateTenantMember,
+		arg.Role,
+		arg.TenantID,
+		arg.UserID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+
 	var i TenantMember
 	err := row.Scan(
 		&i.TenantID,
@@ -122,5 +210,53 @@ func (q *Queries) UpdateTenantMember(ctx context.Context, arg UpdateTenantMember
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+
 	return i, err
+}
+
+const deleteTenantMember = `-- name: DeleteTenantMember :execrows
+DELETE FROM tenant_members AS tm
+WHERE tm.tenant_id = $1
+  AND tm.user_id = $2
+  AND tm.role <> 'owner'
+  AND EXISTS (
+      SELECT 1
+      FROM tenants AS t
+      WHERE t.id = tm.tenant_id
+        AND t.status = 'active'
+  )
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS actor
+      INNER JOIN users AS u
+          ON u.id = actor.user_id
+      WHERE actor.tenant_id = tm.tenant_id
+        AND (
+            actor.role = 'owner'
+            OR (actor.role = 'admin' AND tm.role = 'member')
+        )
+        AND u.identity_issuer = $3
+        AND u.identity_subject = $4
+  )
+`
+
+type DeleteTenantMemberParams struct {
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID          uuid.UUID `db:"user_id" json:"user_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
+}
+
+func (q *Queries) DeleteTenantMember(ctx context.Context, arg DeleteTenantMemberParams) (int64, error) {
+	tag, err := q.db.Exec(ctx, deleteTenantMember,
+		arg.TenantID,
+		arg.UserID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
 }

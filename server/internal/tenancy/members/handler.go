@@ -164,10 +164,6 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "validation_error")
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "member_not_found")
-	case errors.Is(err, ErrForbidden), errors.Is(err, ErrOwnerRequired):
-		writeError(w, http.StatusForbidden, "forbidden")
-	case errors.Is(err, ErrLastOwner):
-		writeError(w, http.StatusConflict, "last_owner_required")
 	default:
 		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
 	}

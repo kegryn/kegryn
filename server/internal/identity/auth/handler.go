@@ -1,8 +1,9 @@
 package auth
 
 import (
-	"encoding/json"
 	"net/http"
+
+	"github.com/kegryn/kegryn/server/pkg/response"
 )
 
 // Handler serves authenticated identity endpoints.
@@ -21,13 +22,13 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.service.Me(r.Context(), principal)
+	result, err := h.service.Me(r.Context(), principal)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, response)
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
@@ -37,28 +38,16 @@ func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.service.Provision(r.Context(), principal)
+	result, err := h.service.Provision(r.Context(), principal)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, response)
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
-}
-
-func writeError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]any{
-		"error": map[string]string{"code": code},
-	})
+	response.JSON(w, http.StatusOK, result)
 }
 
 func writeUnauthenticated(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
-	writeError(w, http.StatusUnauthorized, "unauthenticated")
+	response.ErrorCode(w, http.StatusUnauthorized, "unauthenticated")
 }

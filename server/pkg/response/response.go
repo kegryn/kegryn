@@ -28,19 +28,25 @@ func NoContent(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ErrorCode writes an API error using an explicit HTTP status and error code.
+// Use this when an endpoint has a stable, module-specific error code.
+func ErrorCode(w http.ResponseWriter, status int, code string) {
+	JSON(w, status, errorResponse{
+		Error: errorBody{
+			Code: code,
+		},
+	})
+}
+
 // Error writes an application error using the API error response format.
 func Error(w http.ResponseWriter, err error) {
 	var appErr *apperror.Error
 	if !errors.As(err, &appErr) || appErr == nil {
-		JSON(w, http.StatusInternalServerError, errorResponse{
-			Error: errorBody{Code: string(apperror.CodeInternal)},
-		})
+		ErrorCode(w, http.StatusInternalServerError, string(apperror.CodeInternal))
 		return
 	}
 
-	JSON(w, statusForCode(appErr.Code), errorResponse{
-		Error: errorBody{Code: string(appErr.Code)},
-	})
+	ErrorCode(w, statusForCode(appErr.Code), string(appErr.Code))
 }
 
 func statusForCode(code apperror.Code) int {

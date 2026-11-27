@@ -1,14 +1,14 @@
 package members
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/identity/auth"
+	"github.com/kegryn/kegryn/server/pkg/httpx"
+	"github.com/kegryn/kegryn/server/pkg/response"
+	"github.com/kegryn/kegryn/server/pkg/uuid"
 )
 
 type Handler struct {
@@ -22,12 +22,13 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		response.ErrorCode(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 
-	tenantID, ok := parseTenantID(w, r)
+	tenantID, ok := parseTenantID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_tenant_id")
 		return
 	}
 
@@ -37,23 +38,25 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, result)
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		response.ErrorCode(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 
-	tenantID, ok := parseTenantID(w, r)
+	tenantID, ok := parseTenantID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_tenant_id")
 		return
 	}
 
-	userID, ok := parseUserID(w, r)
+	userID, ok := parseUserID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_user_id")
 		return
 	}
 
@@ -63,29 +66,31 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, result)
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		response.ErrorCode(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 
-	tenantID, ok := parseTenantID(w, r)
+	tenantID, ok := parseTenantID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_tenant_id")
 		return
 	}
 
-	userID, ok := parseUserID(w, r)
+	userID, ok := parseUserID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_user_id")
 		return
 	}
 
-	var input UpdateRoleInput
-	if err := decodeJSON(w, r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request")
+	input, err := httpx.DecodeJSON[UpdateRoleInput](r)
+	if err != nil {
+		writeRequestError(w, err)
 		return
 	}
 
@@ -95,23 +100,25 @@ func (h *Handler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, result)
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		response.ErrorCode(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 
-	tenantID, ok := parseTenantID(w, r)
+	tenantID, ok := parseTenantID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_tenant_id")
 		return
 	}
 
-	userID, ok := parseUserID(w, r)
+	userID, ok := parseUserID(r)
 	if !ok {
+		response.ErrorCode(w, http.StatusBadRequest, "invalid_user_id")
 		return
 	}
 
@@ -120,63 +127,35 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	response.NoContent(w)
 }
 
-func parseTenantID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+func parseTenantID(r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "tenant_id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_tenant_id")
-		return uuid.Nil, false
-	}
-
-	return id, true
+	return id, err == nil
 }
 
-func parseUserID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+func parseUserID(r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "user_id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_user_id")
-		return uuid.Nil, false
-	}
-
-	return id, true
+	return id, err == nil
 }
 
-func decodeJSON(w http.ResponseWriter, r *http.Request, value any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(value); err != nil {
-		return err
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return errors.New("member: request must contain one JSON value")
+func writeRequestError(w http.ResponseWriter, err error) {
+	if errors.Is(err, httpx.ErrBodyTooLarge) {
+		response.ErrorCode(w, http.StatusRequestEntityTooLarge, "request_body_too_large")
+		return
 	}
 
-	return nil
+	response.ErrorCode(w, http.StatusBadRequest, "invalid_request")
 }
 
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrInvalidRole):
-		writeError(w, http.StatusBadRequest, "validation_error")
+		response.ErrorCode(w, http.StatusBadRequest, "validation_error")
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "member_not_found")
+		response.ErrorCode(w, http.StatusNotFound, "member_not_found")
 	default:
-		writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
 	}
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
-}
-
-func writeError(w http.ResponseWriter, status int, code string) {
-	writeJSON(w, status, map[string]any{
-		"error": map[string]string{"code": code},
-	})
 }

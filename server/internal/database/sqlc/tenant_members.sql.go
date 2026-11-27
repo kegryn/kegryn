@@ -11,6 +11,45 @@ import (
 	"github.com/google/uuid"
 )
 
+const createTenantMember = `-- name: CreateTenantMember :one
+INSERT INTO tenant_members (
+    tenant_id,
+    user_id,
+    role
+)
+VALUES (
+    $1,
+    $2,
+    COALESCE($3, 'member')
+)
+ON CONFLICT (tenant_id, user_id)
+DO UPDATE SET
+    role = EXCLUDED.role,
+    updated_at = NOW()
+RETURNING tenant_id, user_id, role, created_at, updated_at
+`
+
+type CreateTenantMemberParams struct {
+	TenantID uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID   `db:"user_id" json:"user_id"`
+	Role     interface{} `db:"role" json:"role"`
+}
+
+func (q *Queries) CreateTenantMember(ctx context.Context, arg CreateTenantMemberParams) (TenantMember, error) {
+	row := q.db.QueryRow(ctx, createTenantMember, arg.TenantID, arg.UserID, arg.Role)
+
+	var i TenantMember
+	err := row.Scan(
+		&i.TenantID,
+		&i.UserID,
+		&i.Role,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+
+	return i, err
+}
+
 const getTenantMember = `-- name: GetTenantMember :one
 SELECT tm.tenant_id, tm.user_id, tm.role, tm.created_at, tm.updated_at
 FROM tenant_members AS tm

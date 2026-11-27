@@ -1,0 +1,64 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.template
+/secrets/
+deploy/compose/secrets/
+*.pem
+*.key
+*.crt
+
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Bun & Next.js / Turborepo
+.bun/
+.next/
+out/
+.turbo/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Go
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work.sum
+
+# Protobuf / Buf generated artifacts (if ignored in favor of build/gen)
+proto/gen/
+*.pb.go
+
+# Containers / logs / local data
+*.log
+logs/
+tmp/
+data/
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Python Runtime
+.venv/
+__pycache__/
+*.py[cod]
+*.onnx
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/

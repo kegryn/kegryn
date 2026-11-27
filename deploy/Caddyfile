@@ -1,0 +1,25 @@
+{
+	email ops@kegryn.com
+}
+
+(security_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+# Control Plane HTTP API (server/)
+api.kegryn.com {
+	import security_headers
+	header Cache-Control "no-store"
+	reverse_proxy server:8080 {
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+	}
+}

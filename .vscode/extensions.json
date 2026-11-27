@@ -1,0 +1,15 @@
+{
+    "recommendations": [
+        "golang.go",
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "biomejs.biome",
+        "bradlc.vscode-tailwindcss",
+        "bufbuild.vscode-buf",
+        "ms-azuretools.vscode-docker",
+        "matthewpi.caddyfile-support",
+        "redhat.vscode-yaml",
+        "tamasfe.even-better-toml"
+    ]
+}

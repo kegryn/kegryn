@@ -1,0 +1,265 @@
+name: kegryn
+
+services:
+    # Public HTTP entry point. Caddy alone publishes web ports.
+    caddy:
+        image: caddy:2.11-alpine
+        restart: unless-stopped
+        cap_add:
+            - NET_ADMIN
+        depends_on:
+            server:
+                condition: service_healthy
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        volumes:
+            - ../Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy_data:/data
+            - caddy_config:/config
+        networks:
+            - edge
+            - proxy
+
+    # Kegryn API/control plane. Only this service gets general outbound egress.
+    server:
+        build:
+            context: ../..
+            dockerfile: server/Dockerfile
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+            valkey:
+                condition: service_healthy
+            nats:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - proxy
+            - egress
+            - data
+            - events
+            - runtime_control
+            - opensips_control
+
+    # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
+    runtime:
+        build:
+            context: ../..
+            dockerfile: runtime/Dockerfile
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "python",
+                    "-c",
+                    "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; c=grpc.insecure_channel('127.0.0.1:8090'); r=health_pb2_grpc.HealthStub(c).Check(health_pb2.HealthCheckRequest(), timeout=2); assert r.status == health_pb2.HealthCheckResponse.SERVING",
+                ]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - runtime_control
+            - egress
+
+    # Private data stores. No host-published ports.
+    postgres:
+        image: postgres:19-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-kegryn}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+            POSTGRES_DB: ${POSTGRES_DB:-kegryn}
+        volumes:
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-kegryn} -d ${POSTGRES_DB:-kegryn}",
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        networks:
+            - data
+
+    valkey:
+        image: valkey/valkey:9.2-alpine
+        restart: unless-stopped
+        command: ["valkey-server", "--appendonly", "yes"]
+        volumes:
+            - valkeydata:/data
+        healthcheck:
+            test: ["CMD", "valkey-cli", "ping"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        networks:
+            - data
+
+    # Private event transport. NATS ports are not published to the host.
+    nats:
+        image: nats:2.15-alpine
+        restart: unless-stopped
+        command: ["-js", "-sd", "/data/jetstream", "-m", "8222"]
+        volumes:
+            - natsdata:/data/jetstream
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        networks:
+            - events
+
+    # SIP signaling. Carrier/tenant routing is intentionally not configured yet.
+    # Loopback-only host binding prevents this generic proxy becoming a public relay.
+    opensips:
+        build:
+            context: ../../containers/opensips
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        depends_on:
+            rtpengine:
+                condition: service_started
+        ports:
+            - "127.0.0.1:5060:5060/udp"
+            - "127.0.0.1:5060:5060/tcp"
+        networks:
+            sip_control:
+            opensips_control:
+                ipv4_address: 172.30.8.10
+
+    # Media relay. Control address and media range are fixed container defaults.
+    rtpengine:
+        build:
+            context: ../../containers/rtpengine
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        environment:
+            RTPENGINE_ADVERTISED_IP: ${RTPENGINE_ADVERTISED_IP:-}
+        ports:
+            - "30000-39999:30000-39999/udp"
+        networks:
+            sip_control:
+                ipv4_address: 172.30.4.20
+            media:
+                ipv4_address: 172.30.5.10
+
+    # TURN service. The TURN auth realm is platform-scoped, never carrier-scoped.
+    coturn:
+        build:
+            context: ../../containers/coturn
+            dockerfile: Dockerfile
+        restart: unless-stopped
+        environment:
+            TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+        secrets:
+            - turn_shared_secret
+        volumes:
+            - ./certs/coturn:/etc/coturn/certs:ro
+        ports:
+            - "3478:3478/udp"
+            - "3478:3478/tcp"
+            - "5349:5349/tcp"
+            - "49160-49200:49160-49200/udp"
+        networks:
+            - media
+
+volumes:
+    pgdata:
+    valkeydata:
+    natsdata:
+    caddy_data:
+    caddy_config:
+
+secrets:
+    turn_shared_secret:
+        file: ./secrets/turn_shared_secret
+
+networks:
+    # Public-facing network for Caddy and outbound ACME certificate traffic.
+    edge:
+        name: kegryn_edge
+        driver: bridge
+        ipam:
+            config:
+                - subnet: 172.30.0.0/24
+
+    # Caddy <-> API only. Internal: no external egress on this path.
+    proxy:
+        name: kegryn_proxy
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.1.0/24
+
+    # Only the API joins this network for external provider API calls.
+    egress:
+        name: kegryn_egress
+        driver: bridge
+        ipam:
+            config:
+                - subnet: 172.30.2.0/24
+
+    # API <-> PostgreSQL/Valkey only. No host ports or external egress.
+    data:
+        name: kegryn_data
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.3.0/24
+
+    # API <-> NATS only. No host ports or external egress.
+    events:
+        name: kegryn_events
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.6.0/24
+
+    # Go control plane <-> Python runtime gRPC only. Keep Caddy off this network.
+    runtime_control:
+        name: kegryn_runtime_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.7.0/24
+
+    # Go control plane <-> OpenSIPS private MI HTTP interface only.
+    opensips_control:
+        name: kegryn_opensips_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.8.0/24
+
+    # OpenSIPS <-> RTPengine NG control only. Never publish port 2223.
+    sip_control:
+        name: kegryn_sip_control
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.4.0/24
+
+    # RTPengine <-> Coturn/media traffic. Must remain externally routable.
+    media:
+        name: kegryn_media
+        driver: bridge
+        ipam:
+            config:
+                - subnet: 172.30.5.0/24

@@ -40,7 +40,7 @@ type TenantMember struct {
 	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type TenantAPIKey struct {
+type APIKey struct {
 	ID         uuid.UUID          `db:"id" json:"id"`
 	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
 	CreatedBy  uuid.UUID          `db:"created_by" json:"created_by"`

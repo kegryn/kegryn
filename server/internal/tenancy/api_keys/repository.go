@@ -30,7 +30,7 @@ func (r *Repository) Create(ctx context.Context, principal auth.Principal, tenan
 	if input.ExpiresAt != nil {
 		expiresAt = pgtype.Timestamptz{Time: *input.ExpiresAt, Valid: true}
 	}
-	row, err := r.queries.CreateTenantAPIKey(ctx, sqlc.CreateTenantAPIKeyParams{
+	row, err := r.queries.CreateAPIKey(ctx, sqlc.CreateAPIKeyParams{
 		TenantID: tenantID, IdentityIssuer: principal.Issuer, IdentitySubject: principal.Subject,
 		Name: input.Name, KeyPrefix: prefix, KeyHash: hash, ExpiresAt: expiresAt,
 	})
@@ -44,7 +44,7 @@ func (r *Repository) Create(ctx context.Context, principal auth.Principal, tenan
 }
 
 func (r *Repository) List(ctx context.Context, principal auth.Principal, tenantID uuid.UUID) ([]APIKey, error) {
-	rows, err := r.queries.ListTenantAPIKeys(ctx, sqlc.ListTenantAPIKeysParams{
+	rows, err := r.queries.ListAPIKeys(ctx, sqlc.ListAPIKeysParams{
 		TenantID: tenantID, IdentityIssuer: principal.Issuer, IdentitySubject: principal.Subject,
 	})
 	if err != nil {
@@ -58,7 +58,7 @@ func (r *Repository) List(ctx context.Context, principal auth.Principal, tenantI
 }
 
 func (r *Repository) Revoke(ctx context.Context, principal auth.Principal, tenantID, id uuid.UUID) error {
-	count, err := r.queries.DeleteTenantAPIKey(ctx, sqlc.DeleteTenantAPIKeyParams{
+	count, err := r.queries.DeleteAPIKey(ctx, sqlc.DeleteAPIKeyParams{
 		ID: id, TenantID: tenantID, IdentityIssuer: principal.Issuer, IdentitySubject: principal.Subject,
 	})
 	if err != nil {
@@ -71,11 +71,11 @@ func (r *Repository) Revoke(ctx context.Context, principal auth.Principal, tenan
 }
 
 func (r *Repository) TouchLastUsed(ctx context.Context, id uuid.UUID) error {
-	return r.queries.TouchTenantAPIKeyLastUsed(ctx, sqlc.TouchTenantAPIKeyLastUsedParams{ID: id})
+	return r.queries.TouchAPIKeyLastUsed(ctx, sqlc.TouchAPIKeyLastUsedParams{ID: id})
 }
 
 func (r *Repository) GetActiveByHash(ctx context.Context, hash string) (APIKey, error) {
-	row, err := r.queries.GetActiveTenantAPIKeyByHash(ctx, sqlc.GetActiveTenantAPIKeyByHashParams{KeyHash: hash})
+	row, err := r.queries.GetActiveAPIKeyByHash(ctx, sqlc.GetActiveAPIKeyByHashParams{KeyHash: hash})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return APIKey{}, ErrNotFound
 	}

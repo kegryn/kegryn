@@ -1,3 +1,20 @@
+-- name: CreateTenantMember :one
+INSERT INTO tenant_members (
+    tenant_id,
+    user_id,
+    role
+)
+VALUES (
+    sqlc.arg(tenant_id),
+    sqlc.arg(user_id),
+    COALESCE(sqlc.narg(role), 'member')
+)
+ON CONFLICT (tenant_id, user_id)
+DO UPDATE SET
+    role = EXCLUDED.role,
+    updated_at = NOW()
+RETURNING *;
+
 -- name: GetTenantMember :one
 SELECT tm.*
 FROM tenant_members AS tm

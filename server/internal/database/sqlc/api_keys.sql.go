@@ -90,12 +90,27 @@ type ListAPIKeysParams struct {
 
 func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]APIKey, error) {
 	rows, err := q.db.Query(ctx, listAPIKeys, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	items := []APIKey{}
 	for rows.Next() {
 		var i APIKey
-		if err := rows.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt); err != nil { return nil, err }
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CreatedBy,
+			&i.Name,
+			&i.KeyPrefix,
+			&i.KeyHash,
+			&i.LastUsedAt,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
 		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil { return nil, err }
@@ -126,7 +141,9 @@ type DeleteAPIKeyParams struct {
 
 func (q *Queries) DeleteAPIKey(ctx context.Context, arg DeleteAPIKeyParams) (int64, error) {
 	tag, err := q.db.Exec(ctx, deleteAPIKey, arg.ID, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	return tag.RowsAffected(), nil
 }
 

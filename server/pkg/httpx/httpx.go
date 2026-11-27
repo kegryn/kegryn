@@ -11,7 +11,7 @@ import (
 const MaxRequestBodyBytes = 1 << 20
 
 var (
-	ErrInvalidJSON = errors.New("httpx: invalid JSON request body")
+	ErrInvalidJSON  = errors.New("httpx: invalid JSON request body")
 	ErrBodyTooLarge = errors.New("httpx: request body too large")
 )
 

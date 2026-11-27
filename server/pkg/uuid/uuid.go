@@ -1,9 +1,15 @@
 package uuid
 
-import googleuuid "github.com/google/uuid"
+import (
+	"errors"
+
+	googleuuid "github.com/google/uuid"
+)
 
 // UUID is the UUID type used throughout Kegryn.
 type UUID = googleuuid.UUID
+
+var ErrNilUUID = errors.New("uuid: nil UUID is not allowed")
 
 // New returns a newly generated random UUID.
 func New() UUID {
@@ -22,7 +28,7 @@ func ParseNonNil(value string) (UUID, error) {
 		return googleuuid.Nil, err
 	}
 	if id == googleuuid.Nil {
-		return googleuuid.Nil, googleuuid.ErrInvalidUUID
+		return googleuuid.Nil, ErrNilUUID
 	}
 
 	return id, nil

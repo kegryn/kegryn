@@ -15,7 +15,6 @@ const (
 	StatusRevoked  Status = "revoked"
 	StatusExpired  Status = "expired"
 
-	defaultExpiry = 7 * 24 * time.Hour
 )
 
 type Role string

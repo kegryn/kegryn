@@ -16,38 +16,38 @@ type Service struct {
 
 func NewService(stytchClient *stytch.Client, identities *Repository) *Service {
 	return &Service{
-	    stytch:     stytchClient,
-	    identities: identities,
+		stytch:     stytchClient,
+		identities: identities,
 	}
 }
 
 func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principal, error) {
 	if s == nil || s.stytch == nil {
-	    return Principal{}, ErrUnavailable
+		return Principal{}, ErrUnavailable
 	}
 
 	sessionJWT = strings.TrimSpace(sessionJWT)
 	if sessionJWT == "" {
-	    return Principal{}, ErrUnauthenticated
+		return Principal{}, ErrUnauthenticated
 	}
 
 	session, err := s.stytch.AuthenticateSession(ctx, sessionJWT)
 	if err != nil {
-	    if errors.Is(err, stytch.ErrInvalidSession) {
-	        return Principal{}, ErrUnauthenticated
-	    }
-	    if ctx.Err() != nil {
-	        return Principal{}, ctx.Err()
-	    }
-	    return Principal{}, ErrUnavailable
+		if errors.Is(err, stytch.ErrInvalidSession) {
+		return Principal{}, ErrUnauthenticated
+		}
+		if ctx.Err() != nil {
+		return Principal{}, ctx.Err()
+		}
+		return Principal{}, ErrUnavailable
 	}
 
 	principal := Principal{
-	    Issuer:  IdentityIssuerStytch,
-	    Subject: strings.TrimSpace(session.UserID),
+		Issuer:  IdentityIssuerStytch,
+		Subject: strings.TrimSpace(session.UserID),
 	}
 	if !principal.IsValid() || strings.TrimSpace(session.SessionID) == "" {
-	    return Principal{}, ErrUnauthenticated
+		return Principal{}, ErrUnauthenticated
 	}
 
 	return principal, nil
@@ -55,43 +55,43 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 
 func (s *Service) Provision(ctx context.Context, principal Principal) (Me, error) {
 	if s == nil || s.stytch == nil || s.identities == nil || !principal.IsValid() {
-	    return Me{}, ErrUnavailable
+		return Me{}, ErrUnavailable
 	}
 
 	email, err := s.stytch.GetVerifiedEmail(ctx, principal.Subject)
 	if errors.Is(err, stytch.ErrVerifiedEmailNotFound) {
-	    return Me{}, ErrVerifiedEmailRequired
+		return Me{}, ErrVerifiedEmailRequired
 	}
 	if err != nil {
-	    if ctx.Err() != nil {
-	        return Me{}, ctx.Err()
-	    }
-	    return Me{}, ErrUnavailable
+		if ctx.Err() != nil {
+		return Me{}, ctx.Err()
+		}
+		return Me{}, ErrUnavailable
 	}
 
 	user, err := s.identities.Provision(ctx, principal.Issuer, principal.Subject, email)
 	if err != nil {
-	    return Me{}, err
+		return Me{}, err
 	}
 
 	return Me{
-	    Identity: identityFromPrincipal(principal),
-	    User:     &user,
+		Identity: identityFromPrincipal(principal),
+		User:     &user,
 	}, nil
 }
 
 func (s *Service) Me(ctx context.Context, principal Principal) (Me, error) {
 	if s == nil || s.identities == nil || !principal.IsValid() {
-	    return Me{}, ErrUnavailable
+		return Me{}, ErrUnavailable
 	}
 
 	response := Me{Identity: identityFromPrincipal(principal)}
 	user, err := s.identities.Get(ctx, principal.Issuer, principal.Subject)
 	if errors.Is(err, ErrIdentityNotFound) {
-	    return response, nil
+		return response, nil
 	}
 	if err != nil {
-	    return Me{}, err
+		return Me{}, err
 	}
 
 	response.User = &user
@@ -100,8 +100,8 @@ func (s *Service) Me(ctx context.Context, principal Principal) (Me, error) {
 
 func identityFromPrincipal(principal Principal) Identity {
 	return Identity{
-	    Issuer:        principal.Issuer,
-	    Subject:       principal.Subject,
-	    Authenticated: true,
+		Issuer:        principal.Issuer,
+		Subject:       principal.Subject,
+		Authenticated: true,
 	}
 }

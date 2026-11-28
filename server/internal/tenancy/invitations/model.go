@@ -14,12 +14,14 @@ const (
 	StatusAccepted Status = "accepted"
 	StatusRevoked  Status = "revoked"
 	StatusExpired  Status = "expired"
-	defaultExpiry         = 7 * 24 * time.Hour
+
+	defaultExpiry = 7 * 24 * time.Hour
 )
 
 type Role string
 
 const (
+	RoleOwner  Role = "owner"
 	RoleAdmin  Role = "admin"
 	RoleMember Role = "member"
 )

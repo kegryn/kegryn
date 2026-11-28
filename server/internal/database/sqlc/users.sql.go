@@ -10,27 +10,33 @@ import "context"
 const createUserByIdentity = `-- name: CreateUserByIdentity :exec
 INSERT INTO users (
     identity_issuer,
-    identity_subject
+    identity_subject,
+    email
 )
 VALUES (
     $1,
-    $2
+    $2,
+    $3
 )
-ON CONFLICT ON CONSTRAINT uq_users_identity DO NOTHING
+ON CONFLICT ON CONSTRAINT uq_users_identity
+DO UPDATE SET
+    email = EXCLUDED.email,
+    updated_at = NOW()
 `
 
 type CreateUserByIdentityParams struct {
-	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+    IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+    IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+    Email           string `db:"email" json:"email"`
 }
 
 func (q *Queries) CreateUserByIdentity(ctx context.Context, arg CreateUserByIdentityParams) error {
-	_, err := q.db.Exec(ctx, createUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
-	return err
+    _, err := q.db.Exec(ctx, createUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject, arg.Email)
+    return err
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT id, identity_issuer, identity_subject, created_at, updated_at
+SELECT id, identity_issuer, identity_subject, email, created_at, updated_at
 FROM users
 WHERE identity_issuer = $1
   AND identity_subject = $2
@@ -38,19 +44,20 @@ LIMIT 1
 `
 
 type GetUserByIdentityParams struct {
-	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+    IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+    IdentitySubject string `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+    row := q.db.QueryRow(ctx, getUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
+    var i User
+    err := row.Scan(
+        &i.ID,
+        &i.IdentityIssuer,
+        &i.IdentitySubject,
+        &i.Email,
+        &i.CreatedAt,
+        &i.UpdatedAt,
+    )
+    return i, err
 }

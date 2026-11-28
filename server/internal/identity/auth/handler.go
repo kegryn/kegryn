@@ -19,14 +19,14 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
-	    writeUnauthenticated(w)
-	    return
+		writeUnauthenticated(w)
+		return
 	}
 
 	result, err := h.service.Me(r.Context(), principal)
 	if err != nil {
-	    response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
-	    return
+		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
 	}
 
 	response.JSON(w, http.StatusOK, result)
@@ -35,18 +35,18 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
-	    writeUnauthenticated(w)
-	    return
+		writeUnauthenticated(w)
+		return
 	}
 
 	result, err := h.service.Provision(r.Context(), principal)
 	if errors.Is(err, ErrVerifiedEmailRequired) {
-	    response.ErrorCode(w, http.StatusUnprocessableEntity, "verified_email_required")
-	    return
+		response.ErrorCode(w, http.StatusUnprocessableEntity, "verified_email_required")
+		return
 	}
 	if err != nil {
-	    response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
-	    return
+		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
 	}
 
 	response.JSON(w, http.StatusOK, result)

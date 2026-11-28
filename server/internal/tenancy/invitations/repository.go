@@ -378,7 +378,7 @@ func resolveActor(
 ) (Actor, error) {
 	var actor Actor
 	err := tx.QueryRow(ctx, `
-		SELECT u.id, u.email, tm.role
+		SELECT u.id, tm.role
 		FROM tenant_members AS tm
 		INNER JOIN users AS u ON u.id = tm.user_id
 		INNER JOIN tenants AS t ON t.id = tm.tenant_id
@@ -388,7 +388,7 @@ func resolveActor(
 		  AND t.status = 'active'
 		FOR UPDATE OF tm
 	`, tenantID, principal.Issuer, principal.Subject).Scan(
-		&actor.UserID, &actor.Email, &actor.Role,
+		&actor.UserID, &actor.Role,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Actor{}, ErrNotFound

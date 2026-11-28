@@ -39,7 +39,7 @@ const getUserByIdentity = `-- name: GetUserByIdentity :one
 SELECT id, identity_issuer, identity_subject, email, created_at, updated_at
 FROM users
 WHERE identity_issuer = $1
-  AND identity_subject = $2
+	AND identity_subject = $2
 LIMIT 1
 `
 
@@ -52,12 +52,12 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 	row := q.db.QueryRow(ctx, getUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
 	var i User
 	err := row.Scan(
-	    &i.ID,
-	    &i.IdentityIssuer,
-	    &i.IdentitySubject,
-	    &i.Email,
-	    &i.CreatedAt,
-	    &i.UpdatedAt,
+		&i.ID,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

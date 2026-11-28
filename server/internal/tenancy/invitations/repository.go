@@ -88,10 +88,10 @@ func (r *Repository) Create(
 		INSERT INTO tenant_invitations (
 			tenant_id, invited_by, email, role, token_hash, expires_at
 		)
-		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '7 days')
+		VALUES ($1, $2, $3, $4, $5, NOW() + ($6 * INTERVAL '1 microsecond'))
 		RETURNING id, tenant_id, invited_by, email, role, status,
 		          expires_at, accepted_at, created_at, updated_at
-	`, tenantID, actor.UserID, input.Email, string(input.Role), hashToken(token)).Scan(
+	`, tenantID, actor.UserID, input.Email, string(input.Role), hashToken(token), (7 * 24 * time.Hour).Microseconds()).Scan(
 		&row.ID, &row.TenantID, &row.InvitedBy, &row.Email, &row.Role, &row.Status,
 		&row.ExpiresAt, &row.AcceptedAt, &row.CreatedAt, &row.UpdatedAt,
 	)

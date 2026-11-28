@@ -9,9 +9,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiKey struct {
+	ID         uuid.UUID          `db:"id" json:"id"`
+	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
+	CreatedBy  uuid.UUID          `db:"created_by" json:"created_by"`
+	Name       string             `db:"name" json:"name"`
+	KeyPrefix  string             `db:"key_prefix" json:"key_prefix"`
+	KeyHash    string             `db:"key_hash" json:"key_hash"`
+	LastUsedAt pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
+	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
 type Tenant struct {
 	ID         uuid.UUID          `db:"id" json:"id"`
 	Name       string             `db:"name" json:"name"`
+	Email      string             `db:"email" json:"email"`
 	Status     string             `db:"status" json:"status"`
 	CustomerID *string            `db:"customer_id" json:"customer_id"`
 	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
@@ -38,19 +52,6 @@ type TenantMember struct {
 	Role      string             `db:"role" json:"role"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type APIKey struct {
-	ID         uuid.UUID          `db:"id" json:"id"`
-	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	CreatedBy  uuid.UUID          `db:"created_by" json:"created_by"`
-	Name       string             `db:"name" json:"name"`
-	KeyPrefix  string             `db:"key_prefix" json:"key_prefix"`
-	KeyHash    string             `db:"key_hash" json:"key_hash"`
-	LastUsedAt pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
-	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type User struct {

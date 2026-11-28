@@ -5,23 +5,25 @@
 
 package sqlc
 
-import "context"
+import (
+	"context"
+)
 
 const createUserByIdentity = `-- name: CreateUserByIdentity :exec
 INSERT INTO users (
-	identity_issuer,
-	identity_subject,
-	email
+    identity_issuer,
+    identity_subject,
+    email
 )
 VALUES (
-	$1,
-	$2,
-	$3
+    $1,
+    $2,
+    $3
 )
 ON CONFLICT ON CONSTRAINT uq_users_identity
 DO UPDATE SET
-	email = EXCLUDED.email,
-	updated_at = NOW()
+    email = EXCLUDED.email,
+    updated_at = NOW()
 `
 
 type CreateUserByIdentityParams struct {
@@ -39,7 +41,7 @@ const getUserByIdentity = `-- name: GetUserByIdentity :one
 SELECT id, identity_issuer, identity_subject, email, created_at, updated_at
 FROM users
 WHERE identity_issuer = $1
-	AND identity_subject = $2
+  AND identity_subject = $2
 LIMIT 1
 `
 

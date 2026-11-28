@@ -6,7 +6,7 @@ import "time"
 // with use-auth-secret. It does not make network requests to Coturn.
 type Client struct {
 	sharedSecret []byte
-	now           func() time.Time
+	now          func() time.Time
 }
 
 // NewClient creates a credential client using the Coturn shared secret.

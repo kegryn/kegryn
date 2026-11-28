@@ -7,9 +7,9 @@ import (
 )
 
 var (
-	ErrInvalidConfig   = errors.New("opensips: invalid client configuration")
-	ErrInvalidRequest  = errors.New("opensips: invalid management request")
-	ErrInvalidResponse = errors.New("opensips: invalid management response")
+	ErrInvalidConfig     = errors.New("opensips: invalid client configuration")
+	ErrInvalidRequest    = errors.New("opensips: invalid management request")
+	ErrInvalidResponse   = errors.New("opensips: invalid management response")
 	ErrClientUnavailable = errors.New("opensips: client is unavailable")
 )
 

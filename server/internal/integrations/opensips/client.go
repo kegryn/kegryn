@@ -30,12 +30,12 @@ func NewClient(config Config) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
-		endpoint: normalized.endpoint,
-		httpClient: normalized.httpClient,
-		ownsHTTPClient: normalized.ownsHTTPClient,
-		timeout: normalized.timeout,
+		endpoint:         normalized.endpoint,
+		httpClient:       normalized.httpClient,
+		ownsHTTPClient:   normalized.ownsHTTPClient,
+		timeout:          normalized.timeout,
 		maxResponseBytes: normalized.maxResponseBytes,
-		headers: normalized.headers,
+		headers:          normalized.headers,
 	}, nil
 }
 

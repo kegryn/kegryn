@@ -16,10 +16,10 @@ const (
 )
 
 var (
-	ErrNotFound      = errors.New("member: not found")
-	ErrInvalidInput  = errors.New("member: invalid input")
-	ErrInvalidRole   = errors.New("member: invalid role")
-	ErrUnavailable   = errors.New("member: service unavailable")
+	ErrNotFound     = errors.New("member: not found")
+	ErrInvalidInput = errors.New("member: invalid input")
+	ErrInvalidRole  = errors.New("member: invalid role")
+	ErrUnavailable  = errors.New("member: service unavailable")
 )
 
 type Member struct {

@@ -35,7 +35,7 @@ func (c *Client) GetVerifiedEmail(ctx context.Context, userID string) (string, e
 	for _, email := range result.Emails {
 		address := strings.TrimSpace(email.Email)
 		if email.Verified && address != "" {
-		return address, nil
+			return address, nil
 		}
 	}
 

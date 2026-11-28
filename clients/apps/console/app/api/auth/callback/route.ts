@@ -38,11 +38,7 @@ export async function GET(request: NextRequest) {
 
   const response = NextResponse.redirect(new URL("/", consoleUrl));
 
-  attachSessionCookies(
-    response,
-    session.session_token,
-    session.session_jwt,
-  );
+  attachSessionCookies(response, session.session_token, session.session_jwt);
 
   return response;
 }

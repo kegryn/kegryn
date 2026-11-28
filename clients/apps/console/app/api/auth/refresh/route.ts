@@ -34,11 +34,7 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.json({ refreshed: true });
 
-  attachSessionCookies(
-    response,
-    sessionToken,
-    session.session_jwt,
-  );
+  attachSessionCookies(response, sessionToken, session.session_jwt);
 
   return response;
 }

@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	defaultEndpointPath = "/mi"
-	defaultRequestTimeout = 5 * time.Second
+	defaultEndpointPath     = "/mi"
+	defaultRequestTimeout   = 5 * time.Second
 	defaultMaxResponseBytes = 4 << 20
 )
 
@@ -18,8 +18,8 @@ const (
 type Config struct {
 	// Endpoint is the complete MI URL, for example http://172.30.8.10:8888/mi.
 	// When the URL has no path, /mi is used.
-	Endpoint string
-	Timeout time.Duration
+	Endpoint         string
+	Timeout          time.Duration
 	MaxResponseBytes int
 	// Headers are added to each request. Content-Type and Accept are managed by the client.
 	Headers http.Header
@@ -28,12 +28,12 @@ type Config struct {
 }
 
 type clientConfig struct {
-	endpoint string
-	timeout time.Duration
+	endpoint         string
+	timeout          time.Duration
 	maxResponseBytes int
-	headers http.Header
-	httpClient *http.Client
-	ownsHTTPClient bool
+	headers          http.Header
+	httpClient       *http.Client
+	ownsHTTPClient   bool
 }
 
 func (config Config) normalize() (clientConfig, error) {
@@ -80,11 +80,11 @@ func (config Config) normalize() (clientConfig, error) {
 	}
 
 	return clientConfig{
-		endpoint: parsed.String(),
-		timeout: timeout,
+		endpoint:         parsed.String(),
+		timeout:          timeout,
 		maxResponseBytes: maxResponseBytes,
-		headers: config.Headers.Clone(),
-		httpClient: httpClient,
-		ownsHTTPClient: ownsHTTPClient,
+		headers:          config.Headers.Clone(),
+		httpClient:       httpClient,
+		ownsHTTPClient:   ownsHTTPClient,
 	}, nil
 }

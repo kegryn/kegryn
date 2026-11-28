@@ -22,15 +22,9 @@ export async function GET(
     ? "https://test.stytch.com"
     : "https://api.stytch.com";
 
-  const callbackUrl = new URL(
-    "/api/auth/callback",
-    env.CONSOLE_URL,
-  ).toString();
+  const callbackUrl = new URL("/api/auth/callback", env.CONSOLE_URL).toString();
 
-  const redirectUrl = new URL(
-    `/v1/public/oauth/${provider}/start`,
-    baseUrl,
-  );
+  const redirectUrl = new URL(`/v1/public/oauth/${provider}/start`, baseUrl);
 
   redirectUrl.searchParams.set("public_token", publicToken);
   redirectUrl.searchParams.set("login_redirect_url", callbackUrl);

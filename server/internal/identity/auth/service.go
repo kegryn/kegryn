@@ -34,10 +34,10 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 	session, err := s.stytch.AuthenticateSession(ctx, sessionJWT)
 	if err != nil {
 		if errors.Is(err, stytch.ErrInvalidSession) {
-		return Principal{}, ErrUnauthenticated
+			return Principal{}, ErrUnauthenticated
 		}
 		if ctx.Err() != nil {
-		return Principal{}, ctx.Err()
+			return Principal{}, ctx.Err()
 		}
 		return Principal{}, ErrUnavailable
 	}
@@ -64,7 +64,7 @@ func (s *Service) Provision(ctx context.Context, principal Principal) (Me, error
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-		return Me{}, ctx.Err()
+			return Me{}, ctx.Err()
 		}
 		return Me{}, ErrUnavailable
 	}

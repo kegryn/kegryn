@@ -40,7 +40,7 @@ type Client struct {
 
 // RuntimeStatus reports whether the Python runtime has its execution components configured.
 type RuntimeStatus struct {
-	RuntimeConfigured    bool
+	RuntimeConfigured     bool
 	MediaBridgeConfigured bool
 }
 

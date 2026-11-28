@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	ErrAuthorizationDenied = errors.New("runtime: tool authorization denied")
+	ErrAuthorizationDenied  = errors.New("runtime: tool authorization denied")
 	ErrInvalidAuthorization = errors.New("runtime: invalid tool authorization")
 )
 

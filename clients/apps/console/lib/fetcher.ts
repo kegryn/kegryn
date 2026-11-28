@@ -13,11 +13,7 @@ export class BackendApiAuthenticationError extends Error {
 function getBackendUrl(path: string): URL {
   const baseUrl = new URL(env.BACKEND_URL);
 
-  if (
-    !path.startsWith("/") ||
-    path.startsWith("//") ||
-    path.includes("\\")
-  ) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
     throw new Error(
       "Backend API paths must be absolute paths on the configured API origin.",
     );
@@ -27,10 +23,7 @@ function getBackendUrl(path: string): URL {
     throw new Error("BACKEND_URL must not contain credentials.");
   }
 
-  if (
-    process.env.NODE_ENV === "production" &&
-    baseUrl.protocol !== "https:"
-  ) {
+  if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
     throw new Error("BACKEND_URL must use HTTPS in production.");
   }
 

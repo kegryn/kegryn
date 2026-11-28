@@ -38,10 +38,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const callbackUrl = new URL(
-    "/api/auth/callback",
-    env.CONSOLE_URL,
-  ).toString();
+  const callbackUrl = new URL("/api/auth/callback", env.CONSOLE_URL).toString();
 
   await stytchClient.magicLinks.email.loginOrCreate({
     email,
@@ -51,8 +48,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json(
     {
-      message:
-        "If the address can receive a sign-in link, one will be sent.",
+      message: "If the address can receive a sign-in link, one will be sent.",
     },
     { status: 202 },
   );

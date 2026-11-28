@@ -14,11 +14,23 @@ import (
 
 const createAPIKey = `-- name: CreateAPIKey :one
 INSERT INTO api_keys (
-    tenant_id, created_by, name, key_prefix, key_hash, expires_at
+    tenant_id,
+    created_by,
+    name,
+    key_prefix,
+    key_hash,
+    expires_at
 )
-SELECT $1, u.id, $2, $3, $4, $5
+SELECT
+    $1,
+    u.id,
+    $2,
+    $3,
+    $4,
+    $5
 FROM users AS u
-INNER JOIN tenant_members AS tm ON tm.user_id = u.id
+INNER JOIN tenant_members AS tm
+    ON tm.user_id = u.id
 WHERE u.identity_issuer = $6
   AND u.identity_subject = $7
   AND tm.tenant_id = $1
@@ -36,11 +48,65 @@ type CreateAPIKeyParams struct {
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
 }
 
-func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (APIKey, error) {
-	row := q.db.QueryRow(ctx, createAPIKey, arg.TenantID, arg.Name, arg.KeyPrefix, arg.KeyHash, arg.ExpiresAt, arg.IdentityIssuer, arg.IdentitySubject)
-	var i APIKey
-	err := row.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt)
+func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error) {
+	row := q.db.QueryRow(ctx, createAPIKey,
+		arg.TenantID,
+		arg.Name,
+		arg.KeyPrefix,
+		arg.KeyHash,
+		arg.ExpiresAt,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+	var i ApiKey
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CreatedBy,
+		&i.Name,
+		&i.KeyPrefix,
+		&i.KeyHash,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
+}
+
+const deleteAPIKey = `-- name: DeleteAPIKey :execrows
+DELETE FROM api_keys AS k
+WHERE k.id = $1
+  AND k.tenant_id = $2
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = k.tenant_id
+        AND tm.role IN ('owner', 'admin')
+        AND u.identity_issuer = $3
+        AND u.identity_subject = $4
+  )
+`
+
+type DeleteAPIKeyParams struct {
+	ID              uuid.UUID `db:"id" json:"id"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
+}
+
+func (q *Queries) DeleteAPIKey(ctx context.Context, arg DeleteAPIKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAPIKey,
+		arg.ID,
+		arg.TenantID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getActiveAPIKeyByHash = `-- name: GetActiveAPIKeyByHash :one
@@ -57,10 +123,21 @@ type GetActiveAPIKeyByHashParams struct {
 	KeyHash string `db:"key_hash" json:"key_hash"`
 }
 
-func (q *Queries) GetActiveAPIKeyByHash(ctx context.Context, arg GetActiveAPIKeyByHashParams) (APIKey, error) {
+func (q *Queries) GetActiveAPIKeyByHash(ctx context.Context, arg GetActiveAPIKeyByHashParams) (ApiKey, error) {
 	row := q.db.QueryRow(ctx, getActiveAPIKeyByHash, arg.KeyHash)
-	var i APIKey
-	err := row.Scan(&i.ID, &i.TenantID, &i.CreatedBy, &i.Name, &i.KeyPrefix, &i.KeyHash, &i.LastUsedAt, &i.ExpiresAt, &i.CreatedAt, &i.UpdatedAt)
+	var i ApiKey
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CreatedBy,
+		&i.Name,
+		&i.KeyPrefix,
+		&i.KeyHash,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -88,15 +165,15 @@ type ListAPIKeysParams struct {
 	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
-func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]APIKey, error) {
+func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ApiKey, error) {
 	rows, err := q.db.Query(ctx, listAPIKeys, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []APIKey{}
+	items := []ApiKey{}
 	for rows.Next() {
-		var i APIKey
+		var i ApiKey
 		if err := rows.Scan(
 			&i.ID,
 			&i.TenantID,
@@ -113,38 +190,10 @@ func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]API
 		}
 		items = append(items, i)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	return items, nil
-}
-
-const deleteAPIKey = `-- name: DeleteAPIKey :execrows
-DELETE FROM api_keys AS k
-WHERE k.id = $1
-  AND k.tenant_id = $2
-  AND EXISTS (
-      SELECT 1
-      FROM tenant_members AS tm
-      INNER JOIN users AS u ON u.id = tm.user_id
-      WHERE tm.tenant_id = k.tenant_id
-        AND tm.role IN ('owner', 'admin')
-        AND u.identity_issuer = $3
-        AND u.identity_subject = $4
-  )
-`
-
-type DeleteAPIKeyParams struct {
-	ID              uuid.UUID `db:"id" json:"id"`
-	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
-}
-
-func (q *Queries) DeleteAPIKey(ctx context.Context, arg DeleteAPIKeyParams) (int64, error) {
-	tag, err := q.db.Exec(ctx, deleteAPIKey, arg.ID, arg.TenantID, arg.IdentityIssuer, arg.IdentitySubject)
-	if err != nil {
-		return 0, err
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
-	return tag.RowsAffected(), nil
+	return items, nil
 }
 
 const touchAPIKeyLastUsed = `-- name: TouchAPIKeyLastUsed :exec

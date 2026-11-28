@@ -13,48 +13,42 @@ import (
 )
 
 const createTenant = `-- name: CreateTenant :one
-WITH created_tenant AS (
-    INSERT INTO tenants (
-        name,
-        status,
-        customer_id
-    )
-    VALUES (
-        $1,
-        COALESCE($2, 'active'),
-        $3
-    )
-    RETURNING id, name, status, customer_id, created_at, updated_at
+WITH owner_user AS (
+    SELECT id
+    FROM users
+    WHERE identity_issuer = $1
+      AND identity_subject = $2
+),
+created_tenant AS (
+    INSERT INTO tenants (name, email, status)
+    SELECT $3, $4, 'active'
+    FROM owner_user
+    RETURNING id, name, email, status, customer_id, created_at, updated_at
 ),
 added_owner AS (
-    INSERT INTO tenant_members (
-        tenant_id,
-        user_id,
-        role
-    )
-    SELECT
-        id,
-        $4,
-        'owner'
+    INSERT INTO tenant_members (tenant_id, user_id, role)
+    SELECT created_tenant.id, owner_user.id, 'owner'
     FROM created_tenant
+    CROSS JOIN owner_user
     RETURNING tenant_id
 )
-SELECT t.id, t.name, t.status, t.customer_id, t.created_at, t.updated_at
-FROM created_tenant AS t
-INNER JOIN added_owner AS o
-    ON o.tenant_id = t.id
+SELECT created_tenant.id, created_tenant.name, created_tenant.email, created_tenant.status, created_tenant.customer_id, created_tenant.created_at, created_tenant.updated_at
+FROM created_tenant
+INNER JOIN added_owner
+    ON added_owner.tenant_id = created_tenant.id
 `
 
 type CreateTenantParams struct {
-	Name       string      `db:"name" json:"name"`
-	Status     interface{} `db:"status" json:"status"`
-	CustomerID *string     `db:"customer_id" json:"customer_id"`
-	UserID     uuid.UUID   `db:"user_id" json:"user_id"`
+	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+	Name            string `db:"name" json:"name"`
+	Email           string `db:"email" json:"email"`
 }
 
 type CreateTenantRow struct {
 	ID         uuid.UUID          `db:"id" json:"id"`
 	Name       string             `db:"name" json:"name"`
+	Email      string             `db:"email" json:"email"`
 	Status     string             `db:"status" json:"status"`
 	CustomerID *string            `db:"customer_id" json:"customer_id"`
 	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
@@ -63,15 +57,16 @@ type CreateTenantRow struct {
 
 func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (CreateTenantRow, error) {
 	row := q.db.QueryRow(ctx, createTenant,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
 		arg.Name,
-		arg.Status,
-		arg.CustomerID,
-		arg.UserID,
+		arg.Email,
 	)
 	var i CreateTenantRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Email,
 		&i.Status,
 		&i.CustomerID,
 		&i.CreatedAt,
@@ -80,41 +75,67 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Cre
 	return i, err
 }
 
-const deleteTenant = `-- name: DeleteTenant :exec
-UPDATE tenants
+const deleteTenant = `-- name: DeleteTenant :execrows
+UPDATE tenants AS t
 SET
     status     = 'disabled',
     updated_at = NOW()
-WHERE id = $1
+WHERE t.id = $1
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND tm.role = 'owner'
+        AND u.identity_issuer = $2
+        AND u.identity_subject = $3
+  )
 `
 
 type DeleteTenantParams struct {
-	ID uuid.UUID `db:"id" json:"id"`
+	ID              uuid.UUID `db:"id" json:"id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
-func (q *Queries) DeleteTenant(ctx context.Context, arg DeleteTenantParams) error {
-	_, err := q.db.Exec(ctx, deleteTenant, arg.ID)
-	return err
+func (q *Queries) DeleteTenant(ctx context.Context, arg DeleteTenantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTenant, arg.ID, arg.IdentityIssuer, arg.IdentitySubject)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getTenantByID = `-- name: GetTenantByID :one
-SELECT id, name, status, customer_id, created_at, updated_at
-FROM tenants
-WHERE id = $1
-  AND status = 'active'
+SELECT t.id, t.name, t.email, t.status, t.customer_id, t.created_at, t.updated_at
+FROM tenants AS t
+WHERE t.id = $1
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND u.identity_issuer = $2
+        AND u.identity_subject = $3
+  )
 LIMIT 1
 `
 
 type GetTenantByIDParams struct {
-	ID uuid.UUID `db:"id" json:"id"`
+	ID              uuid.UUID `db:"id" json:"id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) GetTenantByID(ctx context.Context, arg GetTenantByIDParams) (Tenant, error) {
-	row := q.db.QueryRow(ctx, getTenantByID, arg.ID)
+	row := q.db.QueryRow(ctx, getTenantByID, arg.ID, arg.IdentityIssuer, arg.IdentitySubject)
 	var i Tenant
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Email,
 		&i.Status,
 		&i.CustomerID,
 		&i.CreatedAt,
@@ -123,83 +144,41 @@ func (q *Queries) GetTenantByID(ctx context.Context, arg GetTenantByIDParams) (T
 	return i, err
 }
 
-const listTenantMembers = `-- name: ListTenantMembers :many
-SELECT tenant_id, user_id, role, tm.created_at, tm.updated_at, t.id, name, status, customer_id, t.created_at, t.updated_at, u.id, identity_issuer, identity_subject, email, email_verified, full_name, avatar_url, last_login_at, u.created_at, u.updated_at
-FROM tenant_members AS tm
-INNER JOIN tenants AS t
-    ON t.id = tm.tenant_id
+const listTenantsByUser = `-- name: ListTenantsByUser :many
+SELECT t.id, t.name, t.email, t.status, t.customer_id, t.created_at, t.updated_at
+FROM tenants AS t
+INNER JOIN tenant_members AS tm
+    ON tm.tenant_id = t.id
 INNER JOIN users AS u
     ON u.id = tm.user_id
-WHERE tm.tenant_id = $1
+WHERE u.identity_issuer = $1
+  AND u.identity_subject = $2
   AND t.status = 'active'
-ORDER BY
-    CASE tm.role
-        WHEN 'owner' THEN 1
-        WHEN 'admin' THEN 2
-        ELSE 3
-    END,
-    tm.created_at ASC
+ORDER BY t.created_at DESC
 `
 
-type ListTenantMembersParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+type ListTenantsByUserParams struct {
+	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
 }
 
-type ListTenantMembersRow struct {
-	TenantID        uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	UserID          uuid.UUID          `db:"user_id" json:"user_id"`
-	Role            string             `db:"role" json:"role"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	ID              uuid.UUID          `db:"id" json:"id"`
-	Name            string             `db:"name" json:"name"`
-	Status          string             `db:"status" json:"status"`
-	CustomerID      *string            `db:"customer_id" json:"customer_id"`
-	CreatedAt_2     pgtype.Timestamptz `db:"created_at_2" json:"created_at_2"`
-	UpdatedAt_2     pgtype.Timestamptz `db:"updated_at_2" json:"updated_at_2"`
-	ID_2            uuid.UUID          `db:"id_2" json:"id_2"`
-	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
-	Email           string             `db:"email" json:"email"`
-	EmailVerified   bool               `db:"email_verified" json:"email_verified"`
-	FullName        *string            `db:"full_name" json:"full_name"`
-	AvatarUrl       *string            `db:"avatar_url" json:"avatar_url"`
-	LastLoginAt     pgtype.Timestamptz `db:"last_login_at" json:"last_login_at"`
-	CreatedAt_3     pgtype.Timestamptz `db:"created_at_3" json:"created_at_3"`
-	UpdatedAt_3     pgtype.Timestamptz `db:"updated_at_3" json:"updated_at_3"`
-}
-
-func (q *Queries) ListTenantMembers(ctx context.Context, arg ListTenantMembersParams) ([]ListTenantMembersRow, error) {
-	rows, err := q.db.Query(ctx, listTenantMembers, arg.TenantID)
+func (q *Queries) ListTenantsByUser(ctx context.Context, arg ListTenantsByUserParams) ([]Tenant, error) {
+	rows, err := q.db.Query(ctx, listTenantsByUser, arg.IdentityIssuer, arg.IdentitySubject)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListTenantMembersRow{}
+	items := []Tenant{}
 	for rows.Next() {
-		var i ListTenantMembersRow
+		var i Tenant
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.UserID,
-			&i.Role,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 			&i.ID,
 			&i.Name,
+			&i.Email,
 			&i.Status,
 			&i.CustomerID,
-			&i.CreatedAt_2,
-			&i.UpdatedAt_2,
-			&i.ID_2,
-			&i.IdentityIssuer,
-			&i.IdentitySubject,
-			&i.Email,
-			&i.EmailVerified,
-			&i.FullName,
-			&i.AvatarUrl,
-			&i.LastLoginAt,
-			&i.CreatedAt_3,
-			&i.UpdatedAt_3,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -212,27 +191,46 @@ func (q *Queries) ListTenantMembers(ctx context.Context, arg ListTenantMembersPa
 }
 
 const updateTenant = `-- name: UpdateTenant :one
-UPDATE tenants
+UPDATE tenants AS t
 SET
-    name        = COALESCE($1, name),
-    customer_id = COALESCE($2, customer_id)
-WHERE id = $3
-  AND status = 'active'
-RETURNING id, name, status, customer_id, created_at, updated_at
+    name       = COALESCE($1, t.name),
+    email      = COALESCE($2, t.email),
+    updated_at = NOW()
+WHERE t.id = $3
+  AND t.status = 'active'
+  AND EXISTS (
+      SELECT 1
+      FROM tenant_members AS tm
+      INNER JOIN users AS u ON u.id = tm.user_id
+      WHERE tm.tenant_id = t.id
+        AND tm.role IN ('owner', 'admin')
+        AND u.identity_issuer = $4
+        AND u.identity_subject = $5
+  )
+RETURNING t.id, t.name, t.email, t.status, t.customer_id, t.created_at, t.updated_at
 `
 
 type UpdateTenantParams struct {
-	Name       *string   `db:"name" json:"name"`
-	CustomerID *string   `db:"customer_id" json:"customer_id"`
-	ID         uuid.UUID `db:"id" json:"id"`
+	Name            *string   `db:"name" json:"name"`
+	Email           *string   `db:"email" json:"email"`
+	ID              uuid.UUID `db:"id" json:"id"`
+	IdentityIssuer  string    `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string    `db:"identity_subject" json:"identity_subject"`
 }
 
 func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Tenant, error) {
-	row := q.db.QueryRow(ctx, updateTenant, arg.Name, arg.CustomerID, arg.ID)
+	row := q.db.QueryRow(ctx, updateTenant,
+		arg.Name,
+		arg.Email,
+		arg.ID,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+	)
 	var i Tenant
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Email,
 		&i.Status,
 		&i.CustomerID,
 		&i.CreatedAt,

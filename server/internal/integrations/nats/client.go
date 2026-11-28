@@ -31,10 +31,10 @@ type Config struct {
 
 // Client owns the NATS connection and its JetStream API context.
 type Client struct {
-	conn          *natsgo.Conn
-	jetstream     jetstream.JetStream
+	conn           *natsgo.Conn
+	jetstream      jetstream.JetStream
 	maxPayloadSize int
-	closeOnce     sync.Once
+	closeOnce      sync.Once
 }
 
 // NewClient connects to NATS and initializes the JetStream API context.

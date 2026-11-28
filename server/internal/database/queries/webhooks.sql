@@ -121,7 +121,7 @@ SET
     END,
     disabled_reason = CASE
         WHEN sqlc.arg(enabled)::boolean THEN NULL
-        ELSE sqlc.arg(disabled_reason)
+        ELSE sqlc.narg(disabled_reason)
     END,
     consecutive_failures = CASE
         WHEN sqlc.arg(enabled)::boolean THEN 0
@@ -155,6 +155,7 @@ RETURNING endpoint.*;
 UPDATE webhook_endpoints AS endpoint
 SET
     deleted_at = NOW(),
+    secret_ciphertext = ''::bytea,
     enabled = FALSE,
     disabled_at = NOW(),
     disabled_reason = 'manual',
@@ -435,3 +436,15 @@ OFFSET sqlc.arg(offset_count);
 -- name: DeleteWebhookEventsBefore :execrows
 DELETE FROM webhook_events
 WHERE created_at < sqlc.arg(created_before);
+
+-- name: CancelWebhookDeliveriesForEndpoint :execrows
+UPDATE webhook_deliveries
+SET
+    status = 'failed',
+    last_error = 'webhook endpoint was deleted',
+    locked_at = NULL,
+    locked_until = NULL,
+    locked_by = NULL,
+    updated_at = NOW()
+WHERE endpoint_id = sqlc.arg(endpoint_id)
+  AND status IN ('pending', 'delivering');

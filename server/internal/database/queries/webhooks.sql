@@ -127,7 +127,7 @@ SET
     END,
     disabled_reason = CASE
         WHEN sqlc.arg(enabled)::boolean THEN NULL
-        ELSE sqlc.narg(disabled_reason)
+        ELSE sqlc.arg(disabled_reason)
     END,
     consecutive_failures = CASE
         WHEN sqlc.arg(enabled)::boolean THEN 0

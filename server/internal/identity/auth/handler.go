@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/kegryn/kegryn/server/pkg/response"
@@ -39,6 +40,10 @@ func (h *Handler) Provision(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := h.service.Provision(r.Context(), principal)
+	if errors.Is(err, ErrVerifiedEmailRequired) {
+		response.ErrorCode(w, http.StatusUnprocessableEntity, "verified_email_required")
+		return
+	}
 	if err != nil {
 		response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
 		return

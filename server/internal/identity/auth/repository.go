@@ -22,7 +22,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{queries: sqlc.New(pool)}
 }
 
-func (r *Repository) Provision(ctx context.Context, issuer, subject string) (User, error) {
+func (r *Repository) Provision(ctx context.Context, issuer, subject, email string) (User, error) {
 	if r == nil || r.queries == nil {
 		return User{}, ErrUnavailable
 	}
@@ -30,6 +30,7 @@ func (r *Repository) Provision(ctx context.Context, issuer, subject string) (Use
 	params := sqlc.CreateUserByIdentityParams{
 		IdentityIssuer:  issuer,
 		IdentitySubject: subject,
+		Email:           email,
 	}
 	if err := r.queries.CreateUserByIdentity(ctx, params); err != nil {
 		return User{}, fmt.Errorf("auth: provision identity: %w", err)
@@ -54,5 +55,8 @@ func (r *Repository) Get(ctx context.Context, issuer, subject string) (User, err
 		return User{}, fmt.Errorf("auth: get identity: %w", err)
 	}
 
-	return User{ID: row.ID}, nil
+	return User{
+		ID:    row.ID,
+		Email: row.Email,
+	}, nil
 }

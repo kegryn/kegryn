@@ -9,9 +9,10 @@ import (
 const IdentityIssuerStytch = "stytch"
 
 var (
-	ErrUnauthenticated  = errors.New("auth: unauthenticated")
-	ErrUnavailable      = errors.New("auth: service unavailable")
-	ErrIdentityNotFound = errors.New("auth: identity not provisioned")
+	ErrUnauthenticated       = errors.New("auth: unauthenticated")
+	ErrUnavailable           = errors.New("auth: service unavailable")
+	ErrIdentityNotFound      = errors.New("auth: identity not provisioned")
+	ErrVerifiedEmailRequired = errors.New("auth: verified email required")
 )
 
 // Principal is the verified external identity attached to a request.
@@ -29,7 +30,8 @@ type Identity struct {
 
 // User is Kegryn's persisted identity record.
 type User struct {
-	ID uuid.UUID `json:"id"`
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
 }
 
 // Me is the authenticated identity and its Kegryn user record.

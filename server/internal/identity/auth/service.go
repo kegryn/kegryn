@@ -34,10 +34,10 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 	session, err := s.stytch.AuthenticateSession(ctx, sessionJWT)
 	if err != nil {
 		if errors.Is(err, stytch.ErrInvalidSession) {
-			return Principal{}, ErrUnauthenticated
+		return Principal{}, ErrUnauthenticated
 		}
 		if ctx.Err() != nil {
-			return Principal{}, ctx.Err()
+		return Principal{}, ctx.Err()
 		}
 		return Principal{}, ErrUnavailable
 	}
@@ -54,11 +54,22 @@ func (s *Service) Authenticate(ctx context.Context, sessionJWT string) (Principa
 }
 
 func (s *Service) Provision(ctx context.Context, principal Principal) (Me, error) {
-	if s == nil || s.identities == nil || !principal.IsValid() {
+	if s == nil || s.stytch == nil || s.identities == nil || !principal.IsValid() {
 		return Me{}, ErrUnavailable
 	}
 
-	user, err := s.identities.Provision(ctx, principal.Issuer, principal.Subject)
+	email, err := s.stytch.GetVerifiedEmail(ctx, principal.Subject)
+	if errors.Is(err, stytch.ErrVerifiedEmailNotFound) {
+		return Me{}, ErrVerifiedEmailRequired
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+		return Me{}, ctx.Err()
+		}
+		return Me{}, ErrUnavailable
+	}
+
+	user, err := s.identities.Provision(ctx, principal.Issuer, principal.Subject, email)
 	if err != nil {
 		return Me{}, err
 	}

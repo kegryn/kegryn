@@ -1,11 +1,16 @@
 package invitations
 
-import "context"
+import (
+	"context"
 
-// Publisher delivers invitation-created events to the configured delivery system.
+	"github.com/jackc/pgx/v5"
+)
+
+// Publisher records invitation-created events in the caller's transaction.
 type Publisher interface {
 	PublishInvitationCreated(
 		ctx context.Context,
+		tx pgx.Tx,
 		invitation Invitation,
 		token string,
 	) error

@@ -31,11 +31,7 @@ func (s *Service) Create(
 		return CreateResult{}, ErrInvalidInput
 	}
 
-	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
-	input.Role = Role(strings.ToLower(strings.TrimSpace(string(input.Role))))
-	if input.Role == "" {
-		input.Role = RoleMember
-	}
+	input = NormalizeCreate(input)
 	if err := ValidateCreate(input); err != nil {
 		return CreateResult{}, err
 	}

@@ -71,5 +71,4 @@ type AcceptInput struct {
 type Actor struct {
 	UserID uuid.UUID
 	Role   Role
-	Email  string
 }

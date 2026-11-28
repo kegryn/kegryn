@@ -12,14 +12,10 @@ import (
 
 type Service struct {
 	repository *Repository
-	publisher  Publisher
 }
 
-func NewService(repository *Repository, publisher Publisher) *Service {
-	return &Service{
-		repository: repository,
-		publisher:  publisher,
-	}
+func NewService(repository *Repository) *Service {
+	return &Service{repository: repository}
 }
 
 func (s *Service) Create(
@@ -53,12 +49,6 @@ func (s *Service) Create(
 	if err != nil {
 		return CreateResult{}, err
 	}
-	if s.publisher != nil {
-		if err := s.publisher.PublishInvitationCreated(ctx, invitation, token); err != nil {
-			return CreateResult{}, err
-		}
-	}
-
 	return CreateResult{
 		Invitation: invitation,
 		Token:      token,

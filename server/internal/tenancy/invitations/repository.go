@@ -50,13 +50,25 @@ func (r *Repository) Create(
 	if err != nil {
 		return Invitation{}, err
 	}
-	if actor.Role != RoleAdmin && actor.Role != Role("owner") {
+	if actor.Role != RoleAdmin && actor.Role != RoleOwner {
 		return Invitation{}, ErrForbidden
 	}
 	if actor.Role == RoleAdmin && input.Role != RoleMember {
 		return Invitation{}, ErrForbidden
 	}
-	if strings.EqualFold(actor.Email, input.Email) {
+	var alreadyMember bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM tenant_members AS tm
+			INNER JOIN users AS u ON u.id = tm.user_id
+			WHERE tm.tenant_id = $1 AND u.email = $2
+		)
+	`, tenantID, input.Email).Scan(&alreadyMember)
+	if err != nil {
+		return Invitation{}, fmt.Errorf("invitation: check existing membership: %w", err)
+	}
+	if alreadyMember {
 		return Invitation{}, ErrAlreadyMember
 	}
 

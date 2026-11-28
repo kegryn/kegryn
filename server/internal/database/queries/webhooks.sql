@@ -75,8 +75,11 @@ SET
     url = sqlc.arg(url),
     subscribed_events = sqlc.arg(subscribed_events),
     updated_at = NOW()
+FROM tenants AS tenant
 WHERE endpoint.id = sqlc.arg(id)
   AND endpoint.tenant_id = sqlc.arg(tenant_id)
+  AND tenant.id = endpoint.tenant_id
+  AND tenant.status = 'active'
   AND endpoint.deleted_at IS NULL
   AND EXISTS (
       SELECT 1
@@ -96,8 +99,11 @@ SET
     secret_ciphertext = sqlc.arg(secret_ciphertext),
     secret_key_version = sqlc.arg(secret_key_version),
     updated_at = NOW()
+FROM tenants AS tenant
 WHERE endpoint.id = sqlc.arg(id)
   AND endpoint.tenant_id = sqlc.arg(tenant_id)
+  AND tenant.id = endpoint.tenant_id
+  AND tenant.status = 'active'
   AND endpoint.deleted_at IS NULL
   AND EXISTS (
       SELECT 1
@@ -136,8 +142,11 @@ SET
         ELSE endpoint.last_failure_reason
     END,
     updated_at = NOW()
+FROM tenants AS tenant
 WHERE endpoint.id = sqlc.arg(id)
   AND endpoint.tenant_id = sqlc.arg(tenant_id)
+  AND tenant.id = endpoint.tenant_id
+  AND tenant.status = 'active'
   AND endpoint.deleted_at IS NULL
   AND EXISTS (
       SELECT 1
@@ -160,8 +169,11 @@ SET
     disabled_at = NOW(),
     disabled_reason = 'manual',
     updated_at = NOW()
+FROM tenants AS tenant
 WHERE endpoint.id = sqlc.arg(id)
   AND endpoint.tenant_id = sqlc.arg(tenant_id)
+  AND tenant.id = endpoint.tenant_id
+  AND tenant.status = 'active'
   AND endpoint.deleted_at IS NULL
   AND EXISTS (
       SELECT 1
@@ -272,6 +284,9 @@ SELECT
     endpoint.name,
     endpoint.url
 FROM webhook_endpoints AS endpoint
+INNER JOIN webhook_events AS event
+    ON event.id = sqlc.arg(event_id)
+   AND event.tenant_id = endpoint.tenant_id
 WHERE endpoint.tenant_id = sqlc.arg(tenant_id)
   AND endpoint.enabled = TRUE
   AND endpoint.deleted_at IS NULL

@@ -18,15 +18,19 @@ import (
 )
 
 type Repository struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	publisher Publisher
 }
 
-func NewRepository(pool *pgxpool.Pool) *Repository {
+func NewRepository(pool *pgxpool.Pool, publisher Publisher) *Repository {
 	if pool == nil {
 		return nil
 	}
 
-	return &Repository{pool: pool}
+	return &Repository{
+		pool:      pool,
+		publisher: publisher,
+	}
 }
 
 func (r *Repository) Create(
@@ -102,11 +106,18 @@ func (r *Repository) Create(
 		return Invitation{}, fmt.Errorf("invitation: create: %w", err)
 	}
 
+	invitation := mapInvitation(row)
+	if r.publisher != nil {
+		if err := r.publisher.PublishInvitationCreated(ctx, tx, invitation, token); err != nil {
+			return Invitation{}, fmt.Errorf("invitation: publish created event: %w", err)
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return Invitation{}, fmt.Errorf("invitation: commit create: %w", err)
 	}
 
-	return mapInvitation(row), nil
+	return invitation, nil
 }
 
 func (r *Repository) List(

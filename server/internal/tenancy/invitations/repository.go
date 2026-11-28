@@ -72,6 +72,17 @@ func (r *Repository) Create(
 		return Invitation{}, ErrAlreadyMember
 	}
 
+	if _, err := tx.Exec(ctx, `
+		UPDATE tenant_invitations
+		SET status = 'expired', updated_at = NOW()
+		WHERE tenant_id = $1
+		  AND email = $2
+		  AND status = 'pending'
+		  AND expires_at <= NOW()
+	`, tenantID, input.Email); err != nil {
+		return Invitation{}, fmt.Errorf("invitation: expire previous invitation: %w", err)
+	}
+
 	var row invitationRow
 	err = tx.QueryRow(ctx, `
 		INSERT INTO tenant_invitations (

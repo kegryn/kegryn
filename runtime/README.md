@@ -12,6 +12,22 @@ bindings from `proto/kegryn/runtime/runtime.proto`, and copies only the runtime
 environment and generated bindings into the final image. The final image runs
 as the unprivileged `kegryn` user.
 
+## Python import conventions
+
+Runtime implementation modules use package-relative imports for dependencies
+inside the `runtime` package:
+
+- Use `from .module import Name` for modules in the same package.
+- Use `from ..package.module import Name` for sibling packages.
+- Keep standard-library, third-party, and generated protocol imports absolute.
+- Do not use `from runtime...` or `import runtime...` inside runtime
+  implementation modules.
+
+The import convention is enforced by
+`runtime/tests/test_import_conventions.py` and runs with the runtime pytest
+suite in CI. Tests are excluded from the rule so test modules can use explicit
+package imports where useful.
+
 ## Go control-plane interface
 
 The runtime exposes the private `kegryn.runtime.RuntimeService` gRPC

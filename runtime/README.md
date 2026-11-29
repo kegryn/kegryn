@@ -16,8 +16,7 @@ as the unprivileged `kegryn` user.
 
 The runtime exposes the private `kegryn.runtime.RuntimeService` gRPC
 service on fixed container port `8090`. The protobuf schema is the source of
-truth for the Go/Python contract. Python bindings are generated during the
-container build and in CI. The Go server still needs its generated bindings and
+truth for the Go/Python contract. The Go server still needs its generated bindings and
 server implementation wired into its process before the bidirectional contract
 is operational end to end.
 
@@ -45,6 +44,19 @@ configuration. They are not deployment environment variables. Process log
 verbosity uses the standard Python logging level and currently defaults to
 `INFO`.
 
+## Event loop
+
+The runtime continues to use the standard `asyncio` programming interface.
+On supported platforms, the service installs uvloop as the event-loop
+implementation before calling `asyncio.run()`. This keeps coroutine and
+asyncio primitive usage unchanged while using uvloop for event-loop and
+network I/O scheduling. Windows uses the standard asyncio event loop because
+uvloop does not support that platform.
+
+Install uvloop only in the service entrypoint. Reusable runtime modules should
+depend on asyncio interfaces and must not configure a process-wide event-loop
+policy during import.
+
 ## Audio decoding
 
 `runtime.audio.AudioDecoder` decodes complete compressed codec packets with
@@ -61,8 +73,8 @@ generation. Construct a `PrivacyConfig`, `PresidioAnalyzer`, and
 `build_voice_pipeline(privacy_processor=...)`. The default configuration uses
 the English spaCy `en_core_web_sm` model, detects configured entities including
 URLs and IP addresses, and replaces detected entities with typed placeholders
-such as `<PERSON>` and `<EMAIL_ADDRESS>`. `PrivacyConfig` also exposes the
-`replace`, `mask`, `hash`, and `redact` Presidio operators. The replacement
+such as `<PERSON>` and `<EMAIL_ADDRESS>`. `PrivacyConfig` also exposes
+the `replace`, `mask`, `hash`, and `redact` Presidio operators. The replacement
 format is configurable through `redaction_text`, which supports the
 `{entity_type}` placeholder. The other operators use Presidio's operator
 defaults.

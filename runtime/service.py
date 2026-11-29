@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import sys
 from contextlib import suppress
 
 import grpc
@@ -72,6 +73,12 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+
+    if sys.platform != "win32":
+        import uvloop
+
+        uvloop.install()
+
     asyncio.run(serve())
 
 

@@ -232,6 +232,7 @@ WHERE id = $1
   AND published_at IS NULL
   AND failed_at IS NULL
   AND locked_by = $2
+  AND locked_until > NOW()
 `
 
 type MarkOutboxEventPublishedParams struct {
@@ -284,6 +285,7 @@ WHERE id = $3
   AND published_at IS NULL
   AND failed_at IS NULL
   AND locked_by = $4
+  AND locked_until > NOW()
 `
 
 type RetryOutboxEventParams struct {

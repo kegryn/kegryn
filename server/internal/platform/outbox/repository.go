@@ -2,16 +2,11 @@ package outbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
-
-type transaction interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
 
 // Repository writes outbox records using the transaction supplied by the caller.
 // This keeps the business mutation and its event in the same database transaction.
@@ -56,10 +51,8 @@ func (r *Repository) Create(ctx context.Context, tx pgx.Tx, event Event) (uuid.U
 		[]byte(headers),
 	).Scan(&id)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return uuid.Nil, err
-		}
 		return uuid.Nil, fmt.Errorf("outbox: create event: %w", err)
 	}
+
 	return id, nil
 }

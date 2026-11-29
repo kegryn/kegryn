@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from runtime.agents.config import AgentConfig
-from runtime.agents.lifecycle import AgentLifecycle, AgentState
+from .config import AgentConfig
+from .lifecycle import AgentLifecycle, AgentState
 
 
 @dataclass(slots=True)

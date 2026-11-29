@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import asyncio
 
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.worker.pool import WorkerPool
-
+from ..frames.base import Frame
+from ..frames.control import ControlFrame
+from ..pipeline.context import PipelineContext
+from ..pipeline.pipeline import Pipeline
+from ..worker.pool import WorkerPool
 from .lifecycle import SessionLifecycle, SessionState
 
 

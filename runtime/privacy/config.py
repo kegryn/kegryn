@@ -38,5 +38,7 @@ class PrivacyConfig:
             raise ValueError("at least one PII entity must be configured")
         if any(not entity.strip() for entity in self.entities):
             raise ValueError("PII entity names must not be empty")
+        if self.anonymizer_operator not in ("replace", "mask", "hash", "redact"):
+            raise ValueError("anonymizer_operator must be replace, mask, hash, or redact")
         if not self.redaction_text:
             raise ValueError("redaction_text must not be empty")

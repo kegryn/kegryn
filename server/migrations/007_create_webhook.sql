@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS webhook_endpoints (
         CHECK (url ~ '^https://'),
     CONSTRAINT chk_webhook_endpoints_secret_key_version
         CHECK (secret_key_version > 0),
+    CONSTRAINT chk_webhook_endpoints_secret_ciphertext
+        CHECK (octet_length(secret_ciphertext) > 0 OR deleted_at IS NOT NULL),
     CONSTRAINT chk_webhook_endpoints_subscribed_events
         CHECK (
             cardinality(subscribed_events) > 0
@@ -41,7 +43,9 @@ CREATE TABLE IF NOT EXISTS webhook_endpoints (
         CHECK (
             (enabled AND disabled_at IS NULL AND disabled_reason IS NULL)
             OR (NOT enabled AND disabled_at IS NOT NULL AND disabled_reason IS NOT NULL)
-        )
+        ),
+    CONSTRAINT chk_webhook_endpoints_deleted_state
+        CHECK (deleted_at IS NULL OR NOT enabled)
 );
 
 CREATE INDEX IF NOT EXISTS idx_webhook_endpoints_tenant_id
@@ -127,7 +131,12 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
             OR (locked_at IS NOT NULL AND locked_until IS NOT NULL AND locked_by IS NOT NULL)
         ),
     CONSTRAINT chk_webhook_deliveries_delivered_at
-        CHECK (status <> 'delivered' OR delivered_at IS NOT NULL)
+        CHECK (
+            (status = 'delivered' AND delivered_at IS NOT NULL)
+            OR (status <> 'delivered' AND delivered_at IS NULL)
+        ),
+    CONSTRAINT chk_webhook_deliveries_response_body
+        CHECK (response_body IS NULL OR octet_length(response_body) <= 16384)
 );
 
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_pending

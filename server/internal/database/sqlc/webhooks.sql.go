@@ -828,6 +828,7 @@ SET
 WHERE id = $3
   AND status = 'delivering'
   AND locked_by = $4
+  AND locked_until > NOW()
 `
 
 type MarkWebhookDeliveryDeliveredParams struct {
@@ -951,6 +952,13 @@ WHERE delivery.id = $1
   AND delivery.status IN ('failed', 'delivered')
   AND EXISTS (
       SELECT 1
+      FROM webhook_endpoints AS endpoint
+      WHERE endpoint.id = delivery.endpoint_id
+        AND endpoint.enabled = TRUE
+        AND endpoint.deleted_at IS NULL
+  )
+  AND EXISTS (
+      SELECT 1
       FROM webhook_events AS event
       INNER JOIN tenant_members AS member
           ON member.tenant_id = event.tenant_id
@@ -1019,6 +1027,7 @@ SET
 WHERE id = $5
   AND status = 'delivering'
   AND locked_by = $6
+  AND locked_until > NOW()
 `
 
 type RetryWebhookDeliveryParams struct {

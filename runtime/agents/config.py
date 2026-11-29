@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from runtime.processors.contracts import ToolDefinition
+from ..processors.contracts import ToolDefinition
 
 
 @dataclass(frozen=True, slots=True)

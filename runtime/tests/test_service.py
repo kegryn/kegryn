@@ -3,13 +3,19 @@
 import asyncio
 
 import grpc
+import pytest
 
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.service import RuntimeService
 
 
-def test_runtime_status_is_available_over_grpc() -> None:
+def test_runtime_status_is_available_over_grpc_with_uvloop() -> None:
+    uvloop = pytest.importorskip("uvloop")
+    original_policy = asyncio.get_event_loop_policy()
+
     async def scenario() -> None:
+        assert isinstance(asyncio.get_running_loop(), uvloop.Loop)
+
         server = grpc.aio.server()
         runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
         port = server.add_insecure_port("127.0.0.1:0")
@@ -28,4 +34,8 @@ def test_runtime_status_is_available_over_grpc() -> None:
         finally:
             await server.stop(grace=0)
 
-    asyncio.run(scenario())
+    try:
+        uvloop.install()
+        asyncio.run(scenario())
+    finally:
+        asyncio.set_event_loop_policy(original_policy)

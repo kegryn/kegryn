@@ -4,7 +4,7 @@ import ipaddress
 import re
 from ipaddress import IPv4Address, IPv6Address
 
-from runtime.utils.errors import NetworkAddressError
+from .errors import NetworkAddressError
 
 IPAddress = IPv4Address | IPv6Address
 

@@ -47,13 +47,15 @@ class PIIAnonymizationProcessor(TextProcessor):
                 "transcript privacy processing failed; the original transcript was withheld"
             ) from None
 
-        return (TextFrame(
-            session_id=frame.session_id,
-            sequence=frame.sequence,
-            text=sanitized,
-            is_final=frame.is_final,
-            role=frame.role,
-        ),)
+        return (
+            TextFrame(
+                session_id=frame.session_id,
+                sequence=frame.sequence,
+                text=sanitized,
+                is_final=frame.is_final,
+                role=frame.role,
+            ),
+        )
 
     def _anonymize(self, text: str) -> str:
         with self._lock:

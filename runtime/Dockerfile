@@ -11,7 +11,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip uv
 
 COPY runtime/pyproject.toml /app/runtime/pyproject.toml
 RUN uv sync --project /app/runtime --no-dev --no-install-project \
-    && uv pip install --python /app/runtime/.venv/bin/python "grpcio-tools>=1.76.0"
+    && uv pip install --python /app/runtime/.venv/bin/python "grpcio-tools>=1.76.0" \
+    && /app/runtime/.venv/bin/python -m spacy download en_core_web_sm
 
 COPY proto /app/proto
 

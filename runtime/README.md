@@ -59,8 +59,13 @@ The optional Presidio-backed privacy stage belongs between STT and LLM
 generation. Construct a `PrivacyConfig`, `PresidioAnalyzer`, and
 `PresidioAnonymizer`, then inject a `PIIAnonymizationProcessor` into
 `build_voice_pipeline(privacy_processor=...)`. The default configuration uses
-the English spaCy `en_core_web_sm` model and replaces detected entities with
-typed placeholders such as `<PERSON>` and `<EMAIL_ADDRESS>`.
+the English spaCy `en_core_web_sm` model, detects configured entities including
+URLs and IP addresses, and replaces detected entities with typed placeholders
+such as `<PERSON>` and `<EMAIL_ADDRESS>`. `PrivacyConfig` also exposes the
+`replace`, `mask`, `hash`, and `redact` Presidio operators. The replacement
+format is configurable through `redaction_text`, which supports the
+`{entity_type}` placeholder. The other operators use Presidio's operator
+defaults.
 
 The processor only transforms final user transcript frames. It passes other
 frames and assistant text through unchanged. If analysis or anonymization fails,
@@ -69,5 +74,8 @@ transcript rather than forwarding it to downstream stages.
 
 PII detection is probabilistic and depends on configured recognizers, language,
 and model quality. It is not a guarantee that every sensitive value will be
-detected. Deployments should validate entity coverage for their supported
-languages and data, and should keep raw transcript logging disabled.
+detected. URL and IP detection are additional transcript hygiene controls;
+they do not prevent SSRF or data exfiltration. Tool execution must independently
+validate destinations, enforce authorization, and restrict network egress.
+Deployments should validate entity coverage for their supported languages and
+data, and should keep raw transcript logging disabled.

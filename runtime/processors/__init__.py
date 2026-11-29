@@ -12,6 +12,7 @@ from .contracts import (
 )
 from .generation import LLMGenerationProcessor
 from .output import AudioOutputProcessor
+from .privacy import PIIAnonymizationProcessor, PrivacyProcessingError
 from .stt import STTProcessor
 from .text import TextProcessor
 from .tts import TTSProcessor
@@ -22,6 +23,8 @@ __all__ = [
     "AudioOutputProcessor",
     "LanguageModel",
     "LLMGenerationProcessor",
+    "PIIAnonymizationProcessor",
+    "PrivacyProcessingError",
     "Processor",
     "SpeechRecognizer",
     "SpeechSynthesizer",

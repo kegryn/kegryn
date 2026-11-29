@@ -2,9 +2,8 @@
 
 import asyncio
 
-from runtime.pipeline.pipeline import Pipeline
-from runtime.worker.pool import WorkerPool
-
+from ..pipeline.pipeline import Pipeline
+from ..worker.pool import WorkerPool
 from .realtime import RealtimeSession
 from .registry import SessionRegistry
 

@@ -48,7 +48,8 @@ SET
 WHERE id = sqlc.arg(id)
   AND published_at IS NULL
   AND failed_at IS NULL
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: RetryOutboxEvent :execrows
 UPDATE outbox_events
@@ -61,7 +62,8 @@ SET
 WHERE id = sqlc.arg(id)
   AND published_at IS NULL
   AND failed_at IS NULL
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: FailOutboxEvent :execrows
 UPDATE outbox_events
@@ -74,7 +76,8 @@ SET
 WHERE id = sqlc.arg(id)
   AND published_at IS NULL
   AND failed_at IS NULL
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: ReleaseOutboxEvent :execrows
 UPDATE outbox_events
@@ -85,7 +88,8 @@ SET
 WHERE id = sqlc.arg(id)
   AND published_at IS NULL
   AND failed_at IS NULL
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: MarkEventProcessed :execrows
 INSERT INTO processed_events (

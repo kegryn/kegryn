@@ -1,15 +1,21 @@
 """Configuration for transcript PII detection and anonymization."""
 
 from dataclasses import dataclass
+from typing import Literal
+
+
+AnonymizerOperator = Literal["replace", "mask", "hash", "redact"]
 
 
 @dataclass(frozen=True, slots=True)
 class PrivacyConfig:
-    """Presidio language, model, and entity selection."""
+    """Presidio language, model, entity, and anonymization configuration."""
 
     language: str = "en"
     spacy_model: str = "en_core_web_sm"
     score_threshold: float = 0.5
+    redaction_text: str = "<{entity_type}>"
+    anonymizer_operator: AnonymizerOperator = "replace"
     entities: tuple[str, ...] = (
         "CREDIT_CARD",
         "EMAIL_ADDRESS",
@@ -17,6 +23,8 @@ class PrivacyConfig:
         "PERSON",
         "PHONE_NUMBER",
         "US_BANK_NUMBER",
+        "URL",
+        "IP_ADDRESS",
     )
 
     def __post_init__(self) -> None:
@@ -30,3 +38,5 @@ class PrivacyConfig:
             raise ValueError("at least one PII entity must be configured")
         if any(not entity.strip() for entity in self.entities):
             raise ValueError("PII entity names must not be empty")
+        if not self.redaction_text:
+            raise ValueError("redaction_text must not be empty")

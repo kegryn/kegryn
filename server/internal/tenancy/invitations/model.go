@@ -16,7 +16,6 @@ const (
 	StatusExpired  Status = "expired"
 
 	invitationLifetime = 7 * 24 * time.Hour
-
 )
 
 type Role string

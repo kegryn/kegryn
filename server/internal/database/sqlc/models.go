@@ -22,6 +22,30 @@ type ApiKey struct {
 	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type OutboxEvent struct {
+	ID            uuid.UUID          `db:"id" json:"id"`
+	Subject       string             `db:"subject" json:"subject"`
+	AggregateType string             `db:"aggregate_type" json:"aggregate_type"`
+	AggregateID   uuid.UUID          `db:"aggregate_id" json:"aggregate_id"`
+	Payload       []byte             `db:"payload" json:"payload"`
+	Headers       []byte             `db:"headers" json:"headers"`
+	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	AvailableAt   pgtype.Timestamptz `db:"available_at" json:"available_at"`
+	PublishedAt   pgtype.Timestamptz `db:"published_at" json:"published_at"`
+	FailedAt      pgtype.Timestamptz `db:"failed_at" json:"failed_at"`
+	Attempts      int32              `db:"attempts" json:"attempts"`
+	LastError     *string            `db:"last_error" json:"last_error"`
+	LockedAt      pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
+	LockedUntil   pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
+	LockedBy      *string            `db:"locked_by" json:"locked_by"`
+}
+
+type ProcessedEvent struct {
+	ConsumerName string             `db:"consumer_name" json:"consumer_name"`
+	EventID      uuid.UUID          `db:"event_id" json:"event_id"`
+	ProcessedAt  pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+}
+
 type Tenant struct {
 	ID         uuid.UUID          `db:"id" json:"id"`
 	Name       string             `db:"name" json:"name"`
@@ -61,4 +85,57 @@ type User struct {
 	Email           string             `db:"email" json:"email"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type WebhookDelivery struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	EventID        uuid.UUID          `db:"event_id" json:"event_id"`
+	EndpointID     *uuid.UUID         `db:"endpoint_id" json:"endpoint_id"`
+	EndpointName   string             `db:"endpoint_name" json:"endpoint_name"`
+	EndpointUrl    string             `db:"endpoint_url" json:"endpoint_url"`
+	Status         string             `db:"status" json:"status"`
+	Attempts       int32              `db:"attempts" json:"attempts"`
+	ReplayCount    int32              `db:"replay_count" json:"replay_count"`
+	LastAttemptAt  pgtype.Timestamptz `db:"last_attempt_at" json:"last_attempt_at"`
+	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
+	DeliveredAt    pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
+	ResponseStatus *int32             `db:"response_status" json:"response_status"`
+	ResponseBody   *string            `db:"response_body" json:"response_body"`
+	LastError      *string            `db:"last_error" json:"last_error"`
+	LockedAt       pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
+	LockedUntil    pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
+	LockedBy       *string            `db:"locked_by" json:"locked_by"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type WebhookEndpoint struct {
+	ID                  uuid.UUID          `db:"id" json:"id"`
+	TenantID            uuid.UUID          `db:"tenant_id" json:"tenant_id"`
+	Name                string             `db:"name" json:"name"`
+	Url                 string             `db:"url" json:"url"`
+	SecretCiphertext    []byte             `db:"secret_ciphertext" json:"secret_ciphertext"`
+	SecretKeyVersion    int32              `db:"secret_key_version" json:"secret_key_version"`
+	SubscribedEvents    []string           `db:"subscribed_events" json:"subscribed_events"`
+	Enabled             bool               `db:"enabled" json:"enabled"`
+	DisabledAt          pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	DisabledReason      *string            `db:"disabled_reason" json:"disabled_reason"`
+	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
+	LastFailureAt       pgtype.Timestamptz `db:"last_failure_at" json:"last_failure_at"`
+	LastFailureReason   *string            `db:"last_failure_reason" json:"last_failure_reason"`
+	DeletedAt           pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type WebhookEvent struct {
+	ID            uuid.UUID          `db:"id" json:"id"`
+	SourceEventID uuid.UUID          `db:"source_event_id" json:"source_event_id"`
+	TenantID      uuid.UUID          `db:"tenant_id" json:"tenant_id"`
+	EventType     string             `db:"event_type" json:"event_type"`
+	ObjectType    string             `db:"object_type" json:"object_type"`
+	ObjectID      uuid.UUID          `db:"object_id" json:"object_id"`
+	Payload       []byte             `db:"payload" json:"payload"`
+	OccurredAt    pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }

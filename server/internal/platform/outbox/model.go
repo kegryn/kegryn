@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	nats "github.com/kegryn/kegryn/server/internal/integrations/nats"
 )
 
 var (
-	ErrUnavailable    = errors.New("outbox: service is unavailable")
-	ErrInvalidEvent   = errors.New("outbox: invalid event")
-	ErrLeaseLost      = errors.New("outbox: event lease is no longer owned")
+	ErrUnavailable  = errors.New("outbox: service is unavailable")
+	ErrInvalidEvent = errors.New("outbox: invalid event")
 )
 
 type Event struct {
@@ -24,8 +25,8 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
-	if strings.TrimSpace(e.Subject) == "" {
-		return fmt.Errorf("%w: subject is required", ErrInvalidEvent)
+	if err := nats.ValidateSubject(e.Subject); err != nil {
+		return fmt.Errorf("%w: invalid subject: %v", ErrInvalidEvent, err)
 	}
 	if strings.TrimSpace(e.AggregateType) == "" {
 		return fmt.Errorf("%w: aggregate type is required", ErrInvalidEvent)
@@ -46,9 +47,11 @@ func isJSONObject(value []byte) bool {
 	if len(value) == 0 {
 		return false
 	}
+
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(value, &object); err != nil {
 		return false
 	}
+
 	return object != nil
 }

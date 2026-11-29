@@ -47,6 +47,10 @@ CREATE INDEX IF NOT EXISTS idx_outbox_events_expired_leases
 CREATE INDEX IF NOT EXISTS idx_outbox_events_aggregate
     ON outbox_events (aggregate_type, aggregate_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_outbox_events_failed
+    ON outbox_events (failed_at DESC)
+    WHERE failed_at IS NOT NULL;
+
 
 CREATE TABLE IF NOT EXISTS processed_events (
     consumer_name  TEXT NOT NULL,

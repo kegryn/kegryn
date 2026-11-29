@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM python:3.14-slim AS builder
+FROM python:3.12-slim AS builder
 
 ENV PATH="/app/runtime/.venv/bin:$PATH" \
     UV_LINK_MODE=copy
@@ -11,7 +11,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip uv
 
 COPY runtime/pyproject.toml /app/runtime/pyproject.toml
 RUN uv sync --project /app/runtime --no-dev --no-install-project \
-    && uv pip install --python /app/runtime/.venv/bin/python "grpcio-tools>=1.76.0"
+    && uv pip install --python /app/runtime/.venv/bin/python "grpcio-tools>=1.76.0" \
+    && /app/runtime/.venv/bin/python -m spacy download en_core_web_sm
 
 COPY proto /app/proto
 
@@ -21,7 +22,7 @@ RUN python -m grpc_tools.protoc \
     --grpc_python_out=/app \
     /app/proto/kegryn/runtime/runtime.proto
 
-FROM python:3.14-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

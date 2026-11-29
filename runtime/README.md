@@ -44,3 +44,30 @@ The gRPC bind address (`0.0.0.0`) and port (`8090`) are fixed service
 configuration. They are not deployment environment variables. Process log
 verbosity uses the standard Python logging level and currently defaults to
 `INFO`.
+
+## Audio decoding
+
+`runtime.audio.AudioDecoder` decodes complete compressed codec packets with
+PyAV into interleaved signed 16-bit PCM. Keep one decoder instance per codec
+stream and call `decode(None)` to flush delayed frames at end of stream.
+The decoder does not parse RTP headers, assemble fragmented packets, or resample
+audio. Existing PCM input should continue to use the PCM codecs directly.
+
+## Transcript privacy
+
+The optional Presidio-backed privacy stage belongs between STT and LLM
+generation. Construct a `PrivacyConfig`, `PresidioAnalyzer`, and
+`PresidioAnonymizer`, then inject a `PIIAnonymizationProcessor` into
+`build_voice_pipeline(privacy_processor=...)`. The default configuration uses
+the English spaCy `en_core_web_sm` model and replaces detected entities with
+typed placeholders such as `<PERSON>` and `<EMAIL_ADDRESS>`.
+
+The processor only transforms final user transcript frames. It passes other
+frames and assistant text through unchanged. If analysis or anonymization fails,
+the processor raises `PrivacyProcessingError` and withholds the original
+transcript rather than forwarding it to downstream stages.
+
+PII detection is probabilistic and depends on configured recognizers, language,
+and model quality. It is not a guarantee that every sensitive value will be
+detected. Deployments should validate entity coverage for their supported
+languages and data, and should keep raw transcript logging disabled.

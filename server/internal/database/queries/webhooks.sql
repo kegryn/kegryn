@@ -344,7 +344,8 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND status = 'delivering'
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: RetryWebhookDelivery :execrows
 UPDATE webhook_deliveries
@@ -360,7 +361,8 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND status = 'delivering'
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: FailWebhookDelivery :execrows
 UPDATE webhook_deliveries
@@ -375,7 +377,8 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND status = 'delivering'
-  AND locked_by = sqlc.arg(worker_id);
+  AND locked_by = sqlc.arg(worker_id)
+  AND locked_until > NOW();
 
 -- name: ReplayWebhookDelivery :one
 UPDATE webhook_deliveries AS delivery
@@ -395,6 +398,13 @@ SET
     updated_at = NOW()
 WHERE delivery.id = sqlc.arg(id)
   AND delivery.status IN ('failed', 'delivered')
+  AND EXISTS (
+      SELECT 1
+      FROM webhook_endpoints AS endpoint
+      WHERE endpoint.id = delivery.endpoint_id
+        AND endpoint.enabled = TRUE
+        AND endpoint.deleted_at IS NULL
+  )
   AND EXISTS (
       SELECT 1
       FROM webhook_events AS event

@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from time import monotonic
 
 from .agents.agent import Agent
+from .audio.ingress import AudioIngress
 from .audio.input import AudioInput
-from .frames.audio import AudioFrame
 from .frames.base import Frame
 from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
@@ -18,8 +18,6 @@ from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
-from .turns.detection import TurnEventType
-from .turns.manager import TurnManager
 from .worker.pool import WorkerPool
 
 
@@ -53,27 +51,13 @@ class Runtime:
         self._closing = False
         self._closed = False
         self._shutdown_task: asyncio.Task[None] | None = None
-        self._audio_input: AudioInput | None = None
+        self._audio_ingress: AudioIngress | None = None
         self._audio_tasks: set[asyncio.Task[None]] = set()
         self._inflight_processes: set[asyncio.Task[object]] = set()
         self._process_idle = asyncio.Event()
         self._process_idle.set()
-        self._audio_turns: dict[str, TurnManager] = {}
-        self._audio_timestamps: dict[str, float] = {}
-        self._turn_started_at: dict[str, float] = {}
         self._active_sessions = self.metrics.gauge("runtime_sessions_active")
         self._process_duration = self.metrics.histogram("runtime_frame_processing_seconds")
-        self._audio_failed = self.metrics.counter("runtime_audio_ingress_failures_total")
-        self._audio_chunks = self.metrics.counter("runtime_audio_ingress_chunks_total")
-        self._audio_processing = self.metrics.histogram("runtime_audio_processing_seconds")
-        self._audio_queue_depth = self.metrics.gauge("runtime_audio_queue_depth")
-        self._audio_backpressure = self.metrics.counter("runtime_audio_backpressure_events_total")
-        self._audio_discarded = self.metrics.counter("runtime_audio_discarded_chunks_total")
-        self._audio_backpressure_seen = 0
-        self._vad_windows = self.metrics.counter("runtime_vad_windows_total")
-        self._vad_speech = self.metrics.counter("runtime_vad_speech_windows_total")
-        self._turn_interruptions = self.metrics.counter("runtime_turn_interruptions_total")
-        self._turn_duration = self.metrics.histogram("runtime_turn_duration_seconds")
         self._session_created = self.metrics.counter("runtime_sessions_created_total")
         self._session_closed = self.metrics.counter("runtime_sessions_closed_total")
 
@@ -86,9 +70,16 @@ class Runtime:
         """Attach one bounded audio ingress before runtime startup."""
         if self._started or self._closing or self._closed:
             raise RuntimeError("audio ingress must be attached before runtime startup")
-        if self._audio_input is not None:
+        if self._audio_ingress is not None:
             raise ValueError("audio ingress is already attached")
-        self._audio_input = audio_input
+        self._audio_ingress = AudioIngress(
+            audio_input,
+            self.metrics,
+            session_active=self._audio_session_active,
+            next_sequence=self._next_audio_sequence,
+            process_frame=self.process,
+            interrupt_session=self.interrupt_session,
+        )
 
     async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:
         """Register an agent and its isolated processor graph before startup."""
@@ -126,9 +117,9 @@ class Runtime:
                 await self._workers.stop()
                 raise
             self._started = True
-            if self._audio_input is not None:
+            if self._audio_ingress is not None:
                 task = asyncio.create_task(
-                    self._dispatch_audio(),
+                    self._audio_ingress.run(),
                     name="kegryn-runtime-audio-ingress",
                 )
                 self._audio_tasks.add(task)
@@ -261,119 +252,21 @@ class Runtime:
         try:
             await owner.sessions.close(session_id)
         finally:
-            self._audio_turns.pop(session_id, None)
-            self._audio_timestamps.pop(session_id, None)
-            self._turn_started_at.pop(session_id, None)
-            if self._audio_input is not None:
-                await self._audio_input.processor.remove_session(session_id)
+            if self._audio_ingress is not None:
+                await self._audio_ingress.remove_session(session_id)
 
-    async def _dispatch_audio(self) -> None:
-        """Normalize ingress audio, detect turns, and dispatch session frames."""
-        audio_input = self._audio_input
-        if audio_input is None:
-            return
+    async def _audio_session_active(self, session_id: str) -> bool:
+        """Check audio admission under the runtime lifecycle lock."""
+        async with self._lock:
+            return self.started and session_id in self._sessions
 
-        while True:
-            chunk = await audio_input.receive_raw()
-            self._audio_queue_depth.set(audio_input.queue_depth)
-            backpressure = audio_input.backpressure_count
-            if backpressure > self._audio_backpressure_seen:
-                self._audio_backpressure.increment(backpressure - self._audio_backpressure_seen)
-                self._audio_backpressure_seen = backpressure
-            try:
-                async with self._lock:
-                    session = self._sessions.get(chunk.session_id)
-                    if not self.started or session is None:
-                        self._audio_discarded.increment()
-                        continue
-
-                audio_started = monotonic()
-                result = await audio_input.processor.process(
-                    chunk.session_id,
-                    chunk.data,
-                )
-                self._audio_chunks.increment()
-                self._audio_processing.observe(monotonic() - audio_started)
-                self._vad_windows.increment(len(result.vad))
-                self._vad_speech.increment(sum(1 for item in result.vad if item.is_speech))
-                turn_manager = self._audio_turns.setdefault(
-                    chunk.session_id,
-                    TurnManager(),
-                )
-                window_samples = {8000: 256, 16000: 512}[result.sample_rate]
-                window_duration = window_samples / result.sample_rate
-                timestamp = max(
-                    monotonic(),
-                    self._audio_timestamps.get(chunk.session_id, 0.0),
-                )
-
-                if chunk.speech_started:
-                    timestamp = max(
-                        monotonic(),
-                        self._audio_timestamps.get(chunk.session_id, 0.0),
-                    )
-                    turn_manager.update_speech(True, timestamp)
-                    self._audio_timestamps[chunk.session_id] = timestamp
-                    self._turn_started_at.setdefault(chunk.session_id, timestamp)
-                    self._turn_interruptions.increment()
-                    await self.interrupt_session(chunk.session_id)
-
-                for detection in result.vad:
-                    timestamp = max(
-                        timestamp,
-                        self._audio_timestamps.get(chunk.session_id, timestamp) + window_duration,
-                    )
-                    self._audio_timestamps[chunk.session_id] = timestamp
-                    events = turn_manager.update_speech(
-                        detection.is_speech,
-                        timestamp,
-                    )
-                    for event in events:
-                        if event.type is TurnEventType.STARTED:
-                            self._turn_started_at[chunk.session_id] = timestamp
-                            if not chunk.speech_started:
-                                self._turn_interruptions.increment()
-                                await self.interrupt_session(chunk.session_id)
-                        elif event.type is TurnEventType.ENDED:
-                            turn_started = self._turn_started_at.pop(chunk.session_id, None)
-                            if turn_started is not None:
-                                self._turn_duration.observe(timestamp - turn_started)
-                            async with self._lock:
-                                current = self._sessions.get(chunk.session_id)
-                                if not self.started or current is None:
-                                    break
-                                sequence = current.last_sequence + 1
-                            await self.process(
-                                chunk.session_id,
-                                ControlFrame(
-                                    session_id=chunk.session_id,
-                                    sequence=sequence,
-                                    action="user_turn_ended",
-                                ),
-                            )
-
-                async with self._lock:
-                    current = self._sessions.get(chunk.session_id)
-                    if not self.started or current is None:
-                        continue
-                    sequence = current.last_sequence + 1
-
-                frame = AudioFrame(
-                    session_id=chunk.session_id,
-                    sequence=sequence,
-                    data=result.pcm,
-                    sample_rate=result.sample_rate,
-                    channels=result.channels,
-                )
-                await self.process(chunk.session_id, frame)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                self._audio_failed.increment()
-                self._audio_discarded.increment()
-            finally:
-                audio_input.task_done()
-                self._audio_queue_depth.set(audio_input.queue_depth)
+    async def _next_audio_sequence(self, session_id: str) -> int | None:
+        """Get the next sequence while the session remains admitted."""
+        async with self._lock:
+            session = self._sessions.get(session_id)
+            if not self.started or session is None:
+                return None
+            return session.last_sequence + 1
 
     async def close(self) -> None:
         """Start one shielded shutdown operation shared by all close callers."""
@@ -404,11 +297,9 @@ class Runtime:
             )
         self._audio_tasks.clear()
 
-        if self._audio_input is not None:
+        if self._audio_ingress is not None:
             try:
-                await self._audio_input.close()
-                self._audio_queue_depth.set(self._audio_input.queue_depth)
-                self._audio_discarded.increment(self._audio_input.discarded_count)
+                await self._audio_ingress.stop_accepting()
             except BaseException as error:
                 failures.append(error)
 
@@ -420,14 +311,11 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
-        if self._audio_input is not None:
+        if self._audio_ingress is not None:
             try:
-                await self._audio_input.processor.close()
+                await self._audio_ingress.close()
             except BaseException as error:
                 failures.append(error)
-        self._audio_turns.clear()
-        self._audio_timestamps.clear()
-        self._turn_started_at.clear()
 
         async with self._lock:
             self._sessions.clear()

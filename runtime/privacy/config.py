@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from typing import Literal
 
-
 AnonymizerOperator = Literal["replace", "mask", "hash", "redact"]
 
 

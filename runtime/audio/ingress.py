@@ -1,4 +1,4 @@
-"""Coordinate normalized audio ingress, VAD, and session frame dispatch."""
+"""Coordinate normalized audio ingress and session frame dispatch."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ ProcessFrame = Callable[[str, AudioFrame | ControlFrame], Awaitable[object]]
 
 
 class AudioIngress:
-    """Own the audio-ingress loop and its per-session turn-detection state."""
+    """Own raw audio consumption, preprocessing, and normalized frame dispatch."""
 
     def __init__(
         self,
@@ -52,6 +52,7 @@ class AudioIngress:
             if backpressure > self._backpressure_seen:
                 self._backpressure.increment(backpressure - self._backpressure_seen)
                 self._backpressure_seen = backpressure
+
             try:
                 await self._process_chunk(chunk)
             except asyncio.CancelledError:
@@ -89,6 +90,7 @@ class AudioIngress:
         result = await self._input.processor.process(session_id, chunk.data)
         self._chunks.increment()
         self._processing.observe(monotonic() - audio_started)
+
         await self._turn_coordinator.process(
             session_id,
             result.vad,
@@ -97,20 +99,9 @@ class AudioIngress:
         )
 
         sequence = await self._next_sequence(session_id)
-                    if sequence is None:
-                        break
-                    await self._process_frame(
-                        session_id,
-                        ControlFrame(
-                            session_id=session_id,
-                            sequence=sequence,
-                            action="user_turn_ended",
-                        ),
-                    )
-
-        sequence = await self._next_sequence(session_id)
         if sequence is None:
             return
+
         await self._process_frame(
             session_id,
             AudioFrame(

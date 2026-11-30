@@ -27,9 +27,7 @@ def test_runtime_modules_use_relative_internal_imports() -> None:
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
                 if module == "runtime" or module.startswith("runtime."):
-                    violations.append(
-                        f"{relative_path}:{node.lineno}: from {module} import ..."
-                    )
+                    violations.append(f"{relative_path}:{node.lineno}: from {module} import ...")
 
     assert not violations, (
         "Runtime implementation modules must use package-relative imports "

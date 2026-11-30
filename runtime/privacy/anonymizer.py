@@ -49,10 +49,7 @@ class PresidioAnonymizer:
                 },
             )
         else:
-            operators = {
-                result.entity_type: OperatorConfig(operator)
-                for result in results
-            }
+            operators = {result.entity_type: OperatorConfig(operator) for result in results}
             operators["DEFAULT"] = OperatorConfig(operator)
 
         return self._engine.anonymize(

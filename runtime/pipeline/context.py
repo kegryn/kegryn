@@ -1,5 +1,7 @@
 """Per-session context shared by pipeline processors."""
 
+from __future__ import annotations
+
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING

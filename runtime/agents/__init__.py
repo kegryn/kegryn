@@ -1,7 +1,7 @@
 """Agent configuration and runtime lifecycle."""
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.agents.lifecycle import AgentLifecycle, AgentState
+from .agent import Agent
+from .config import AgentConfig
+from .lifecycle import AgentLifecycle, AgentState
 
 __all__ = ["Agent", "AgentConfig", "AgentLifecycle", "AgentState"]

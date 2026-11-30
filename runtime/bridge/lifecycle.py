@@ -1,6 +1,6 @@
 """Lifecycle management for the control-plane bridge client."""
 
-from runtime.bridge.client import ControlPlaneClient
+from .client import ControlPlaneClient
 
 
 class BridgeLifecycle:

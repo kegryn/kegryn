@@ -1,7 +1,6 @@
 """Tests for transcript privacy configuration."""
 
 import pytest
-
 from runtime.privacy.config import PrivacyConfig
 
 

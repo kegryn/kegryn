@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError

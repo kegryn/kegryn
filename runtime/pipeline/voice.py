@@ -1,6 +1,7 @@
 """Canonical streaming voice pipeline composition."""
 
 from ..audio.streaming import StreamingAudioProcessor
+from ..privacy.processor import PIIAnonymizationProcessor
 from ..processors.base import Processor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
 from ..processors.language.generation import LLMGenerationProcessor
@@ -9,7 +10,6 @@ from ..processors.speech.stt import STTProcessor
 from ..processors.speech.tts import TTSProcessor
 from ..processors.speech.vad import VADProcessor
 from ..processors.tools.execution import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
-from ..privacy.processor import PIIAnonymizationProcessor
 from .pipeline import Pipeline
 
 

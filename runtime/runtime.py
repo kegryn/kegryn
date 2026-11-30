@@ -10,9 +10,9 @@ from time import monotonic
 from .agents.agent import Agent
 from .audio.ingress import AudioIngress
 from .audio.input import AudioInput
-from .turns.coordinator import TurnCoordinator
 from .frames.base import Frame
 from .frames.control import ControlFrame
+from .turns.coordinator import TurnCoordinator
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory

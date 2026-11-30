@@ -19,11 +19,11 @@ def test_runtime_modules_use_relative_internal_imports() -> None:
         tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == "runtime" or alias.name.startswith("runtime."):
-                        violations.append(
-                            f"{relative_path}:{node.lineno}: import {alias.name}"
-                        )
+                violations.extend(
+                    f"{relative_path}:{node.lineno}: import {alias.name}"
+                    for alias in node.names
+                    if alias.name == "runtime" or alias.name.startswith("runtime.")
+                )
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
                 if module == "runtime" or module.startswith("runtime."):

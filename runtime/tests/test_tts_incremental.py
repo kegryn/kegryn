@@ -8,8 +8,8 @@ from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.output import AudioOutputProcessor
-from runtime.processors.tts import TTSProcessor
+from runtime.processors.speech.output import AudioOutputProcessor
+from runtime.processors.speech.tts import TTSProcessor
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 
 
@@ -198,7 +198,7 @@ def test_tts_session_end_cancels_and_awaits_active_synthesis() -> None:
         result = await asyncio.gather(response, return_exceptions=True)
         assert isinstance(result[0], asyncio.CancelledError)
         assert synthesizer.cancelled.is_set()
-        assert "call-cleanup" not in processor._active_tasks
+        assert processor._session_state.active_task("call-cleanup") is None
         await pipeline.close()
 
     asyncio.run(scenario())
@@ -233,7 +233,7 @@ def test_tts_close_cancels_all_active_synthesis_tasks() -> None:
         await asyncio.wait_for(processor.close(), timeout=1.0)
         results = await asyncio.gather(*responses, return_exceptions=True)
         assert all(isinstance(item, asyncio.CancelledError) for item in results)
-        assert not processor._active_tasks
+        assert processor._session_state.active_session_ids() == ()
         await pipeline.close()
 
     asyncio.run(scenario())

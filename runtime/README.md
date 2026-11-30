@@ -28,6 +28,20 @@ The import convention is enforced by
 suite in CI. Tests are excluded from the rule so test modules can use explicit
 package imports where useful.
 
+## Processor packages
+
+Pipeline stages are grouped by responsibility under `runtime.processors`:
+
+- `processors.speech` contains audio, VAD, STT, TTS, and audio-output stages, plus TTS chunking and session-state helpers.
+- `processors.language` contains language-model generation.
+- `processors.tools` contains tool authorization and invocation.
+- `processors.base` and `processors.contracts` define shared processor and provider interfaces.
+- `processors.text` provides the shared text-frame processor base.
+
+Transcript privacy remains in the existing `runtime.privacy` package. Its
+`PIIAnonymizationProcessor` is implemented in `runtime.privacy.processor`
+and is injected into the voice pipeline between STT and language generation.
+
 ## Go control-plane interface
 
 The runtime exposes the private `kegryn.runtime.RuntimeService` gRPC

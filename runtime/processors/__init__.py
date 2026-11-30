@@ -1,38 +1,41 @@
-"""Composable voice pipeline processor stages."""
+"""Shared abstractions and contracts for runtime pipeline processors."""
 
-from .audio import AudioProcessor
 from .base import Processor
 from .contracts import (
+    AsyncCloseable,
+    AudioOutput,
+    InterruptibleAudioOutput,
     LanguageModel,
+    ModelMessage,
+    ModelToolCall,
+    SessionCloseable,
     SpeechRecognizer,
     SpeechSynthesizer,
     StreamingLanguageModel,
     StreamingSpeechRecognizer,
     StreamingSpeechSynthesizer,
+    TextDelta,
+    ToolCallEvent,
+    ToolDefinition,
+    TranscriptEvent,
 )
-from .generation import LLMGenerationProcessor
-from .output import AudioOutputProcessor
-from .privacy import PIIAnonymizationProcessor, PrivacyProcessingError
-from .stt import STTProcessor
-from .text import TextProcessor
-from .tts import TTSProcessor
-from .vad import VADProcessor
 
 __all__ = [
-    "AudioProcessor",
-    "AudioOutputProcessor",
+    "AsyncCloseable",
+    "AudioOutput",
+    "InterruptibleAudioOutput",
     "LanguageModel",
-    "LLMGenerationProcessor",
-    "PIIAnonymizationProcessor",
-    "PrivacyProcessingError",
+    "ModelMessage",
+    "ModelToolCall",
     "Processor",
+    "SessionCloseable",
     "SpeechRecognizer",
     "SpeechSynthesizer",
     "StreamingLanguageModel",
     "StreamingSpeechRecognizer",
     "StreamingSpeechSynthesizer",
-    "STTProcessor",
-    "TextProcessor",
-    "TTSProcessor",
-    "VADProcessor",
+    "TextDelta",
+    "ToolCallEvent",
+    "ToolDefinition",
+    "TranscriptEvent",
 ]

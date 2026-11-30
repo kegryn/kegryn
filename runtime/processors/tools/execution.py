@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from time import monotonic
 from typing import Protocol, cast
 
-from ..bridge.protocol import ToolAuthorization
-from ..frames.base import Frame
-from ..frames.tool import ToolCallFrame, ToolResultFrame
-from ..pipeline.context import PipelineContext
-from .base import Processor
-from .contracts import AsyncCloseable
+from ...bridge.protocol import ToolAuthorization
+from ...frames.base import Frame
+from ...frames.tool import ToolCallFrame, ToolResultFrame
+from ...pipeline.context import PipelineContext
+from ..base import Processor
+from ..contracts import AsyncCloseable
 
 
 class ToolAuthorizer(Protocol):

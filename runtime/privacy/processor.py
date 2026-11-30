@@ -11,7 +11,7 @@ from ..frames.text import TextFrame
 from ..pipeline.context import PipelineContext
 from ..privacy.analyzer import PresidioAnalyzer
 from ..privacy.anonymizer import PresidioAnonymizer
-from .text import TextProcessor
+from ..processors.text import TextProcessor
 
 
 class PrivacyProcessingError(RuntimeError):

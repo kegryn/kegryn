@@ -6,12 +6,12 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from ..frames.audio import AudioFrame
-from ..frames.base import Frame
+from ...frames.audio import AudioFrame
+from ...frames.base import Frame
 
 if TYPE_CHECKING:
-    from ..pipeline.context import PipelineContext
-from .base import Processor
+    from ...pipeline.context import PipelineContext
+from ..base import Processor
 
 
 class AudioProcessor(Processor):

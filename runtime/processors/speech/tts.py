@@ -7,20 +7,20 @@ from contextlib import aclosing
 from time import monotonic
 from typing import cast
 
-from ..frames.audio import AudioFrame
-from ..frames.base import Frame
-from ..frames.control import ControlFrame
-from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
-from .base import Processor
-from .contracts import (
+from ...frames.audio import AudioFrame
+from ...frames.base import Frame
+from ...frames.control import ControlFrame
+from ...frames.text import TextFrame
+from ...pipeline.context import PipelineContext
+from ..base import Processor
+from ..contracts import (
     AsyncCloseable,
     SessionCloseable,
     SpeechSynthesizer,
     StreamingSpeechSynthesizer,
 )
-from .tts_chunking import extract_text_chunks
-from .tts_session import TTSSessionState
+from .chunking import extract_text_chunks
+from .session import TTSSessionState
 
 
 class TTSProcessor(Processor):

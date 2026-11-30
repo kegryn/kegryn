@@ -1,6 +1,6 @@
 import asyncio
 
-from runtime.processors.tts_session import TTSSessionState
+from runtime.processors.speech.session import TTSSessionState
 
 
 def test_tracks_text_and_sequence_state_per_session() -> None:

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import time
 
-from ..audio.streaming import StreamingAudioProcessor
-from ..frames.audio import AudioFrame
-from ..frames.base import Frame
-from ..frames.control import ControlFrame
-from ..pipeline.context import PipelineContext
-from ..turns.detection import TurnEventType
-from ..turns.manager import TurnManager
-from .base import Processor
+from ...audio.streaming import StreamingAudioProcessor
+from ...frames.audio import AudioFrame
+from ...frames.base import Frame
+from ...frames.control import ControlFrame
+from ...pipeline.context import PipelineContext
+from ...turns.detection import TurnEventType
+from ...turns.manager import TurnManager
+from ..base import Processor
 
 
 class VADProcessor(Processor):

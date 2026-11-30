@@ -1,4 +1,4 @@
-from runtime.processors.tts_chunking import extract_text_chunks
+from runtime.processors.speech.chunking import extract_text_chunks
 
 
 def test_extracts_sentence_boundaries() -> None:

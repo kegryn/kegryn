@@ -3,13 +3,13 @@
 from ..audio.streaming import StreamingAudioProcessor
 from ..processors.base import Processor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
-from ..processors.generation import LLMGenerationProcessor
-from ..processors.output import AudioOutputProcessor
-from ..processors.privacy import PIIAnonymizationProcessor
-from ..processors.stt import STTProcessor
-from ..processors.tools import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
-from ..processors.tts import TTSProcessor
-from ..processors.vad import VADProcessor
+from ..processors.language.generation import LLMGenerationProcessor
+from ..processors.speech.output import AudioOutputProcessor
+from ..privacy.processor import PIIAnonymizationProcessor
+from ..processors.speech.stt import STTProcessor
+from ..processors.tools.execution import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
+from ..processors.speech.tts import TTSProcessor
+from ..processors.speech.vad import VADProcessor
 from .pipeline import Pipeline
 
 

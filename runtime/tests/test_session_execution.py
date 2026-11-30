@@ -9,7 +9,7 @@ from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
-from runtime.processors.generation import LLMGenerationProcessor
+from runtime.processors.language.generation import LLMGenerationProcessor
 from runtime.session.factory import SessionFactory
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker

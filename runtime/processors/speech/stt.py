@@ -7,13 +7,13 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
 
-from ..frames.audio import AudioFrame
-from ..frames.base import Frame
-from ..frames.control import ControlFrame
-from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
-from .base import Processor
-from .contracts import AsyncCloseable, SpeechRecognizer
+from ...frames.audio import AudioFrame
+from ...frames.base import Frame
+from ...frames.control import ControlFrame
+from ...frames.text import TextFrame
+from ...pipeline.context import PipelineContext
+from ..base import Processor
+from ..contracts import AsyncCloseable, SpeechRecognizer
 
 
 @dataclass(slots=True)

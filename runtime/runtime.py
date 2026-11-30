@@ -10,6 +10,7 @@ from time import monotonic
 from .agents.agent import Agent
 from .audio.ingress import AudioIngress
 from .audio.input import AudioInput
+from .turns.coordinator import TurnCoordinator
 from .frames.base import Frame
 from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
@@ -72,13 +73,19 @@ class Runtime:
             raise RuntimeError("audio ingress must be attached before runtime startup")
         if self._audio_ingress is not None:
             raise ValueError("audio ingress is already attached")
+        turn_coordinator = TurnCoordinator(
+            self.metrics,
+            next_sequence=self._next_audio_sequence,
+            process_frame=self.process,
+            interrupt_session=self.interrupt_session,
+        )
         self._audio_ingress = AudioIngress(
             audio_input,
             self.metrics,
             session_active=self._audio_session_active,
             next_sequence=self._next_audio_sequence,
             process_frame=self.process,
-            interrupt_session=self.interrupt_session,
+            turn_coordinator=turn_coordinator,
         )
 
     async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:

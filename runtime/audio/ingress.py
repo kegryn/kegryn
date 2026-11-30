@@ -11,7 +11,7 @@ from ..frames.control import ControlFrame
 from ..telemetry.metrics import MetricRegistry
 from ..turns.detection import TurnEventType
 from ..turns.manager import TurnManager
-from .input import AudioInput
+from .input import AudioInput, AudioInputChunk
 
 SessionActive = Callable[[str], Awaitable[bool]]
 NextSequence = Callable[[str], Awaitable[int | None]]
@@ -92,7 +92,7 @@ class AudioIngress:
         self._timestamps.clear()
         self._turn_started_at.clear()
 
-    async def _process_chunk(self, chunk: object) -> None:
+    async def _process_chunk(self, chunk: AudioInputChunk) -> None:
         session_id = chunk.session_id
         if not await self._session_active(session_id):
             self._discarded.increment()

@@ -40,7 +40,7 @@ def test_queue_backpressure_does_not_block_session_cancellation() -> None:
             await release.wait()
 
         active = asyncio.create_task(worker.submit("call-a", blocked))
-        await started.wait()
+        await asyncio.wait_for(started.wait(), timeout=5.0)
         queued = asyncio.create_task(worker.submit("call-b", blocked))
         await asyncio.sleep(0)
         waiting = asyncio.create_task(worker.submit("call-c", blocked))
@@ -73,7 +73,7 @@ def test_worker_runs_independent_sessions_concurrently() -> None:
             await release.wait()
 
         first_task = asyncio.create_task(worker.submit("call-a", first))
-        await first_started.wait()
+        await asyncio.wait_for(first_started.wait(), timeout=5.0)
         second_task = asyncio.create_task(worker.submit("call-b", second))
         await asyncio.wait_for(second_started.wait(), timeout=1.0)
         release.set()
@@ -129,7 +129,7 @@ def test_interrupt_preempts_active_session_operation() -> None:
             interrupted.set()
 
         active = asyncio.create_task(worker.submit("call-a", long_operation))
-        await started.wait()
+        await asyncio.wait_for(started.wait(), timeout=5.0)
         preempt = asyncio.create_task(worker.submit("call-a", interrupt_operation, interrupt=True))
         await asyncio.wait_for(interrupted.wait(), timeout=1.0)
         assert cancelled.is_set()
@@ -189,7 +189,7 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
             role="user",
         )
         generation = asyncio.create_task(session.process(user))
-        await model.started.wait()
+        await asyncio.wait_for(model.started.wait(), timeout=5.0)
 
         interruption = ControlFrame(
             session_id="call-3",
@@ -250,7 +250,7 @@ def test_closing_session_cancels_active_and_queued_work() -> None:
             await asyncio.Event().wait()
 
         active = asyncio.create_task(worker.submit("call-5", blocked_operation))
-        await started.wait()
+        await asyncio.wait_for(started.wait(), timeout=5.0)
         queued = asyncio.create_task(worker.submit("call-5", blocked_operation))
         await asyncio.sleep(0)
         await worker.cancel_session("call-5")
@@ -274,7 +274,7 @@ def test_worker_failure_releases_producers_blocked_on_full_queue() -> None:
             await asyncio.Event().wait()
 
         active = asyncio.create_task(worker.submit("call-a", blocked))
-        await active_started.wait()
+        await asyncio.wait_for(active_started.wait(), timeout=5.0)
         queued = asyncio.create_task(worker.submit("call-b", blocked))
         await asyncio.sleep(0)
         blocked_admission = asyncio.create_task(worker.submit("call-c", blocked))
@@ -306,7 +306,7 @@ def test_worker_concurrent_stop_drains_queue_once() -> None:
             await release.wait()
 
         first = asyncio.create_task(worker.submit("call-a", blocked))
-        await started.wait()
+        await asyncio.wait_for(started.wait(), timeout=5.0)
         second = asyncio.create_task(worker.submit("call-b", blocked))
         await asyncio.sleep(0)
         stopping = asyncio.gather(worker.stop(), worker.stop(), worker.stop())

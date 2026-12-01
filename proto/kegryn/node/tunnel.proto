@@ -2,5 +2,7 @@ syntax = "proto3";
 
 package kegryn.node;
 
+option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/node;node";
+
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";

@@ -31,7 +31,7 @@ def extract_text_chunks(
             continue
 
         if len(remaining) > max_chunk_chars:
-            split_at = remaining.rfind(" ", 0, max_chunk_chars + 1)
+            split_at = remaining.rfind(" ", 0, max_chunk_chars)
             if split_at <= 0:
                 split_at = max_chunk_chars
             chunk = remaining[:split_at].strip()

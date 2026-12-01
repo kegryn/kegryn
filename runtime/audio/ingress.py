@@ -91,11 +91,12 @@ class AudioIngress:
         self._chunks.increment()
         self._processing.observe(monotonic() - audio_started)
 
-        await self._turn_coordinator.process(
+        completed_turns = await self._turn_coordinator.process(
             session_id,
             result.vad,
             result.sample_rate,
             speech_started=chunk.speech_started,
+            defer_turn_end=True,
         )
 
         sequence = await self._next_sequence(session_id)
@@ -112,3 +113,6 @@ class AudioIngress:
                 channels=result.channels,
             ),
         )
+
+        if completed_turns:
+            await self._turn_coordinator.dispatch_turn_ends(session_id, completed_turns)

@@ -77,9 +77,9 @@ def main() -> None:
     if sys.platform != "win32":
         import uvloop
 
-        uvloop.install()
-
-    asyncio.run(serve())
+        uvloop.run(serve())
+    else:
+        asyncio.run(serve())
 
 
 if __name__ == "__main__":

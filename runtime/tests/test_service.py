@@ -1,11 +1,14 @@
 """Tests for the runtime gRPC service contract."""
 
 import asyncio
+import sys
 
 import grpc
 import pytest
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.service import RuntimeService
+
+from runtime import service
 
 
 async def assert_runtime_status_is_available() -> None:
@@ -34,14 +37,23 @@ def test_runtime_status_is_available_over_grpc() -> None:
 
 def test_runtime_status_is_available_over_grpc_with_uvloop() -> None:
     uvloop = pytest.importorskip("uvloop")
-    original_policy = asyncio.get_event_loop_policy()
 
     async def scenario() -> None:
         assert isinstance(asyncio.get_running_loop(), uvloop.Loop)
         await assert_runtime_status_is_available()
 
-    try:
-        uvloop.install()
-        asyncio.run(scenario())
-    finally:
-        asyncio.set_event_loop_policy(original_policy)
+    uvloop.run(scenario())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uvloop is POSIX only")
+def test_main_runs_service_on_a_uvloop_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    uvloop = pytest.importorskip("uvloop")
+    observed: list[type[asyncio.AbstractEventLoop]] = []
+
+    async def fake_serve() -> None:
+        observed.append(type(asyncio.get_running_loop()))
+
+    monkeypatch.setattr(service, "serve", fake_serve)
+    service.main()
+
+    assert observed == [uvloop.Loop]

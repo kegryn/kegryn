@@ -1,9 +1,7 @@
-"""Tests for the composed streaming voice pipeline."""
+"""Tests for the composed downstream voice pipeline."""
 
 import asyncio
 
-from runtime.audio.streaming import AudioChunkResult
-from runtime.audio.vad import VADResult
 from runtime.frames.audio import AudioFrame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
@@ -12,24 +10,6 @@ from runtime.pipeline.voice import build_voice_pipeline
 from runtime.session.realtime import RealtimeSession
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
-
-
-class FakeAudio:
-    source_format = type("Format", (), {"sample_rate": 16000, "channels": 1})()
-
-    async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
-        return AudioChunkResult(
-            pcm=data,
-            sample_rate=16000,
-            channels=1,
-            vad=(VADResult(0.0, False),),
-        )
-
-    async def remove_session(self, session_id: str) -> None:
-        return None
-
-    async def close(self) -> None:
-        return None
 
 
 class FakeRecognizer:
@@ -60,7 +40,16 @@ class FakeSynthesizer:
         )
 
 
-def test_voice_pipeline_connects_audio_stt_llm_tts_and_output() -> None:
+def build_test_pipeline(output):
+    return build_voice_pipeline(
+        FakeRecognizer(),
+        FakeModel(),
+        FakeSynthesizer(),
+        output,
+    )
+
+
+def test_voice_pipeline_connects_normalized_audio_stt_llm_tts_and_output() -> None:
     async def scenario() -> None:
         delivered: list[AudioFrame] = []
         delivered_event = asyncio.Event()
@@ -69,13 +58,7 @@ def test_voice_pipeline_connects_audio_stt_llm_tts_and_output() -> None:
             delivered.append(frame)
             delivered_event.set()
 
-        pipeline = build_voice_pipeline(
-            FakeAudio(),  # type: ignore[arg-type]
-            FakeRecognizer(),
-            FakeModel(),
-            FakeSynthesizer(),
-            output,
-        )
+        pipeline = build_test_pipeline(output)
         context = PipelineContext(session_id="call-1", agent_id="agent-1")
 
         audio = AudioFrame(
@@ -108,13 +91,7 @@ def test_pipeline_rejects_frames_from_another_session() -> None:
         async def discard_output(frame: AudioFrame) -> None:
             return None
 
-        pipeline = build_voice_pipeline(
-            FakeAudio(),  # type: ignore[arg-type]
-            FakeRecognizer(),
-            FakeModel(),
-            FakeSynthesizer(),
-            discard_output,
-        )
+        pipeline = build_test_pipeline(discard_output)
         context = PipelineContext(session_id="call-1", agent_id="agent-1")
         frame = AudioFrame(
             session_id="call-2",
@@ -156,7 +133,6 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
             return None
 
         pipeline = build_voice_pipeline(
-            FakeAudio(),  # type: ignore[arg-type]
             FakeRecognizer(),
             model,
             FakeSynthesizer(),

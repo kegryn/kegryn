@@ -45,8 +45,16 @@ class TurnCoordinator:
         sample_rate: int,
         *,
         speech_started: bool = False,
-    ) -> None:
-        """Apply VAD detections and dispatch turn-boundary side effects."""
+        defer_turn_end: bool = False,
+    ) -> int:
+        """Apply VAD detections and dispatch turn-boundary side effects.
+
+        When `defer_turn_end` is true, return the number of completed turns
+        instead of publishing their end controls. The caller must publish those
+        controls after forwarding the audio chunk that produced the detections.
+        Speech-start interruption remains immediate so active output is stopped
+        before the new microphone audio is processed.
+        """
         self._vad_windows.increment(len(detections))
         self._vad_speech.increment(sum(1 for item in detections if item.is_speech))
 
@@ -54,6 +62,7 @@ class TurnCoordinator:
         window_samples = {8000: 256, 16000: 512}[sample_rate]
         window_duration = window_samples / sample_rate
         timestamp = max(monotonic(), self._timestamps.get(session_id, 0.0))
+        completed_turns = 0
 
         if speech_started:
             timestamp = max(monotonic(), self._timestamps.get(session_id, 0.0))
@@ -79,17 +88,30 @@ class TurnCoordinator:
                     turn_started = self._turn_started_at.pop(session_id, None)
                     if turn_started is not None:
                         self._turn_duration.observe(event.timestamp - turn_started)
-                    sequence = await self._next_sequence(session_id)
-                    if sequence is None:
-                        break
-                    await self._process_frame(
-                        session_id,
-                        ControlFrame(
-                            session_id=session_id,
-                            sequence=sequence,
-                            action="user_turn_ended",
-                        ),
-                    )
+                    if defer_turn_end:
+                        completed_turns += 1
+                    else:
+                        await self._dispatch_turn_end(session_id)
+
+        return completed_turns
+
+    async def dispatch_turn_ends(self, session_id: str, count: int) -> None:
+        """Publish deferred turn-end controls after their audio frames."""
+        for _ in range(count):
+            await self._dispatch_turn_end(session_id)
+
+    async def _dispatch_turn_end(self, session_id: str) -> None:
+        sequence = await self._next_sequence(session_id)
+        if sequence is None:
+            return
+        await self._process_frame(
+            session_id,
+            ControlFrame(
+                session_id=session_id,
+                sequence=sequence,
+                action="user_turn_ended",
+            ),
+        )
 
     async def remove_session(self, session_id: str) -> None:
         """Release turn state for a closed session."""

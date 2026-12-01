@@ -10,7 +10,6 @@ from time import monotonic
 from .agents.agent import Agent
 from .audio.ingress import AudioIngress
 from .audio.input import AudioInput
-from .turns.coordinator import TurnCoordinator
 from .frames.base import Frame
 from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
@@ -19,6 +18,7 @@ from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
+from .turns.coordinator import TurnCoordinator
 from .worker.pool import WorkerPool
 
 
@@ -310,13 +310,13 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
-        await self._process_idle.wait()
-
         for item in agents:
             try:
                 await item.sessions.close_all()
             except BaseException as error:
                 failures.append(error)
+
+        await self._process_idle.wait()
 
         if self._audio_ingress is not None:
             try:

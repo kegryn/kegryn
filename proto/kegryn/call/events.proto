@@ -2,4 +2,6 @@ syntax = "proto3";
 
 package kegryn.call;
 
+option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/call;call";
+
 import "google/protobuf/timestamp.proto";

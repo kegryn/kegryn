@@ -1,5 +1,7 @@
 """Contract tests for HTTP streaming provider adapters."""
 
+from __future__ import annotations
+
 import asyncio
 import json
 from collections.abc import AsyncIterator
@@ -26,9 +28,9 @@ from runtime.processors.contracts import (
     TextDelta,
     ToolDefinition,
 )
-from runtime.processors.generation import LLMGenerationProcessor
-from runtime.processors.output import AudioOutputProcessor
-from runtime.processors.tts import TTSProcessor
+from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.processors.speech.output import AudioOutputProcessor
+from runtime.processors.speech.tts import TTSProcessor
 
 
 def test_openai_language_model_collects_streamed_response_deltas() -> None:

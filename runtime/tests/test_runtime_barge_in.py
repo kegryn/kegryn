@@ -12,8 +12,8 @@ from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
-from runtime.processors.output import AudioOutputProcessor
-from runtime.processors.tts import TTSProcessor
+from runtime.processors.speech.output import AudioOutputProcessor
+from runtime.processors.speech.tts import TTSProcessor
 from runtime.runtime import Runtime
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker

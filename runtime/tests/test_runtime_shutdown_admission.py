@@ -25,7 +25,7 @@ class CloseRecorder(Processor):
         self.closed = True
 
 
-def test_shutdown_waits_for_admitted_process_before_pipeline_close() -> None:
+def test_shutdown_cancels_admitted_process_before_pipeline_close() -> None:
     async def scenario() -> None:
         processor = CloseRecorder()
         runtime = Runtime(WorkerPool((Worker("worker-admission"),)))
@@ -63,7 +63,7 @@ def test_shutdown_waits_for_admitted_process_before_pipeline_close() -> None:
         release.set()
         result = await asyncio.gather(processing, return_exceptions=True)
         await closing
-        assert isinstance(result[0], RuntimeError)
+        assert isinstance(result[0], asyncio.CancelledError)
         assert processor.closed
         assert not runtime._inflight_processes
 

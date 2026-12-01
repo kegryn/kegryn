@@ -18,10 +18,10 @@ from runtime.audio.streaming import StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
 from runtime.frames.audio import AudioFrame
 from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.generation import LLMGenerationProcessor
-from runtime.processors.output import AudioOutputProcessor
-from runtime.processors.stt import STTProcessor
-from runtime.processors.tts import TTSProcessor
+from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.processors.speech.output import AudioOutputProcessor
+from runtime.processors.speech.stt import STTProcessor
+from runtime.processors.speech.tts import TTSProcessor
 from runtime.runtime import Runtime
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker

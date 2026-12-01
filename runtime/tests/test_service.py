@@ -4,7 +4,6 @@ import asyncio
 
 import grpc
 import pytest
-
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.service import RuntimeService
 

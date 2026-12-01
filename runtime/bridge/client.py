@@ -6,7 +6,6 @@ from datetime import UTC
 from pathlib import Path
 
 import grpc
-
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from .protocol import ToolAuthorization

@@ -2,4 +2,6 @@ syntax = "proto3";
 
 package kegryn.token;
 
+option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/token;token";
+
 import "google/protobuf/timestamp.proto";

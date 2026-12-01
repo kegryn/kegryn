@@ -8,13 +8,13 @@ from collections.abc import AsyncIterator, Sequence
 from time import monotonic
 from typing import cast
 
-from ..frames.base import Frame
-from ..frames.control import ControlFrame
-from ..frames.text import TextFrame
-from ..frames.tool import ToolCallFrame, ToolResultFrame
-from ..pipeline.context import FrameEmitter, PipelineContext
-from .base import Processor
-from .contracts import (
+from ...frames.base import Frame
+from ...frames.control import ControlFrame
+from ...frames.text import TextFrame
+from ...frames.tool import ToolCallFrame, ToolResultFrame
+from ...pipeline.context import FrameEmitter, PipelineContext
+from ..base import Processor
+from ..contracts import (
     AsyncCloseable,
     LanguageModel,
     ModelMessage,

@@ -3,10 +3,9 @@
 import asyncio
 
 import pytest
-
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
-from runtime.processors.privacy import PIIAnonymizationProcessor, PrivacyProcessingError
+from runtime.privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
 
 
 class FakeAnalyzer:

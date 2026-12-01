@@ -16,9 +16,9 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent, ToolDefinition
-from runtime.processors.generation import LLMGenerationProcessor
-from runtime.processors.stt import STTProcessor
-from runtime.processors.tools import ToolInvocationProcessor
+from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.processors.speech.stt import STTProcessor
+from runtime.processors.tools.execution import ToolInvocationProcessor
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.worker.pool import WorkerPool

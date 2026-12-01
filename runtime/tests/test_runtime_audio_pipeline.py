@@ -1,4 +1,4 @@
-""""Tests for the canonical runtime audio-to-audio composition."""
+"""Tests for the canonical runtime audio-to-audio composition."""
 
 import asyncio
 
@@ -108,4 +108,3 @@ def test_runtime_audio_ingress_uses_one_vad_pass_and_returns_audio() -> None:
             await runtime.close()
 
     asyncio.run(scenario())
-"

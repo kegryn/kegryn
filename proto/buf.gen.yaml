@@ -6,6 +6,6 @@ plugins:
     opt:
       - paths=source_relative
   - remote: buf.build/grpc/go:v1.5.1
-    out: ../server/gen
+    out: server/gen
     opt:
       - paths=source_relative

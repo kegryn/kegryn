@@ -9,6 +9,9 @@ from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
+from runtime.session.realtime import RealtimeSession
+from runtime.worker.pool import WorkerPool
+from runtime.worker.worker import Worker
 
 
 class FakeAudio:
@@ -159,7 +162,11 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
             FakeSynthesizer(),
             output,
         )
-        context = PipelineContext(session_id="call-2", agent_id="agent-1")
+        workers = WorkerPool((Worker("worker-0"),))
+        await workers.start()
+        session = RealtimeSession("call-2", "agent-1", pipeline, workers)
+        session.start()
+
         user_text = TextFrame(
             session_id="call-2",
             sequence=1,
@@ -167,7 +174,7 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
             is_final=True,
             role="user",
         )
-        await pipeline.process(user_text, context)
+        generation = asyncio.create_task(session.process(user_text))
         await asyncio.wait_for(model.started.wait(), timeout=1.0)
 
         interruption = ControlFrame(
@@ -175,9 +182,13 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
             sequence=2,
             action="user_turn_started",
         )
-        await pipeline.process(interruption, context)
+        await asyncio.wait_for(session.process(interruption), timeout=1.0)
         await asyncio.wait_for(model.cancelled.wait(), timeout=1.0)
-        await pipeline.on_session_end("call-2")
-        await pipeline.close()
+
+        result = await asyncio.gather(generation, return_exceptions=True)
+        assert isinstance(result[0], asyncio.CancelledError)
+
+        await session.close()
+        await workers.stop()
 
     asyncio.run(scenario())

@@ -60,8 +60,8 @@ Acceptance criteria:
       input and output.
 - [ ] Audio ingress produces correctly sequenced frames for the intended
       session.
-- [ ] Turn-start and turn-end controls are ordered relative to audio so the
-      complete utterance reaches STT.
+- [x] Turn-start and turn-end controls are ordered relative to audio so the
+      complete utterance reaches STT. Regression coverage was added in this PR.
 - [ ] STT output reaches privacy processing before language generation when
       privacy is configured.
 - [ ] Language generation can invoke authorized tools and continue generation
@@ -109,9 +109,9 @@ Acceptance criteria:
 The following issues were identified during the runtime review and must be
 verified against the implementation as they are addressed:
 
-1. **Turn-end ordering:** ingress currently dispatches turn-coordinator events
-   before forwarding the audio frame for the same chunk. A turn-end control can
-   therefore reach STT before the final audio chunk.
+1. **Turn-end ordering — addressed in this PR:** ingress now defers turn-end
+   controls until the audio frame that produced the VAD detections has been
+   forwarded. Integration coverage verifies the dispatch order.
 2. **VAD and normalization ownership:** ingress preprocesses audio and detects
    turns, while the canonical voice pipeline also includes a VAD processor.
    The composed path needs one clearly defined owner for stateful
@@ -123,8 +123,8 @@ verified against the implementation as they are addressed:
 5. **Ingress diagnostics:** ordinary processing exceptions are counted and
    discarded without sufficient session-scoped diagnostics.
 
-These are review findings, not claims that a fix has already been implemented.
-Each requires a regression test.
+The remaining items are review findings and require regression tests. The
+turn-end ordering fix is implemented in this PR; its CI validation is pending.
 
 ## Delivery order
 

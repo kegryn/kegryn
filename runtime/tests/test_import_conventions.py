@@ -13,7 +13,10 @@ def test_runtime_modules_use_relative_internal_imports() -> None:
 
     for source_path in sorted(RUNTIME_ROOT.rglob("*.py")):
         relative_path = source_path.relative_to(RUNTIME_ROOT)
-        if TESTS_DIRECTORY in relative_path.parts:
+        if TESTS_DIRECTORY in relative_path.parts or any(
+            part in {".venv", ".git", "__pycache__"}
+            for part in relative_path.parts
+        ):
             continue
 
         tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))

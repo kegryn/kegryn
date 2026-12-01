@@ -15,6 +15,10 @@ from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
 
 
+async def _wait_for_event(event: asyncio.Event) -> None:
+    await asyncio.wait_for(event.wait(), timeout=5.0)
+
+
 class RecordingProcessor(Processor):
     def __init__(self) -> None:
         self.sequences: list[int] = []

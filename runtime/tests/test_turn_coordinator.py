@@ -92,3 +92,53 @@ def test_upstream_speech_start_does_not_duplicate_vad_interruption() -> None:
         assert metrics.counter("runtime_turn_interruptions_total").value == 1
 
     asyncio.run(scenario())
+
+
+def test_turn_end_can_be_deferred_until_audio_frame_is_dispatched() -> None:
+    async def scenario() -> None:
+        metrics = MetricRegistry()
+        dispatched: list[str] = []
+        sequence = 0
+
+        async def next_sequence(session_id: str) -> int:
+            nonlocal sequence
+            current = sequence
+            sequence += 1
+            return current
+
+        async def process_frame(session_id: str, frame: object) -> None:
+            dispatched.append(getattr(frame, "action", "audio"))
+
+        async def interrupt_session(session_id: str) -> None:
+            return None
+
+        coordinator = TurnCoordinator(
+            metrics,
+            next_sequence=next_sequence,
+            process_frame=process_frame,
+            interrupt_session=interrupt_session,
+        )
+
+        await coordinator.process(
+            "call-order",
+            (VADResult(0.99, True),),
+            16000,
+        )
+        completed_turns = 0
+        for _ in range(16):
+            completed_turns += await coordinator.process(
+                "call-order",
+                (VADResult(0.01, False),),
+                16000,
+                defer_turn_end=True,
+            )
+
+        assert completed_turns == 1
+        assert dispatched == []
+
+        dispatched.append("audio")
+        await coordinator.dispatch_turn_ends("call-order", completed_turns)
+
+        assert dispatched == ["audio", "user_turn_ended"]
+
+    asyncio.run(scenario())

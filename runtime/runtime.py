@@ -310,13 +310,13 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
-        await self._process_idle.wait()
-
         for item in agents:
             try:
                 await item.sessions.close_all()
             except BaseException as error:
                 failures.append(error)
+
+        await self._process_idle.wait()
 
         if self._audio_ingress is not None:
             try:

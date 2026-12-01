@@ -1,4 +1,4 @@
-"""Opt-in live audio acceptance across VAD, STT, LLM, TTS, and runtime ingress."""
+"""Opt-in live audio acceptance across the canonical runtime audio pipeline."""
 
 import asyncio
 import os
@@ -7,6 +7,7 @@ from array import array
 from pathlib import Path
 
 import pytest
+
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
@@ -17,11 +18,7 @@ from runtime.audio.input import AudioInput
 from runtime.audio.streaming import StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
 from runtime.frames.audio import AudioFrame
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.language.generation import LLMGenerationProcessor
-from runtime.processors.speech.output import AudioOutputProcessor
-from runtime.processors.speech.stt import STTProcessor
-from runtime.processors.speech.tts import TTSProcessor
+from runtime.pipeline.voice import build_voice_pipeline
 from runtime.runtime import Runtime
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
@@ -60,20 +57,16 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         api_key = os.environ["OPENAI_API_KEY"]
         recognizer = OpenAISpeechRecognizer(api_key)
         model = OpenAILanguageModel(api_key, model=os.environ["KEGRYN_OPENAI_LLM_MODEL"])
-        synthesizer = OpenAISpeechSynthesizer(api_key, model=os.environ["KEGRYN_OPENAI_TTS_MODEL"])
+        synthesizer = OpenAISpeechSynthesizer(
+            api_key,
+            model=os.environ["KEGRYN_OPENAI_TTS_MODEL"],
+        )
         delivered: list[AudioFrame] = []
 
         async def output(frame: AudioFrame) -> None:
             delivered.append(frame)
 
-        pipeline = Pipeline(
-            (
-                STTProcessor(recognizer),
-                LLMGenerationProcessor(model),
-                TTSProcessor(synthesizer),
-                AudioOutputProcessor(output),
-            )
-        )
+        pipeline = build_voice_pipeline(recognizer, model, synthesizer, output)
         audio_processor = StreamingAudioProcessor(
             SileroVAD(os.environ["KEGRYN_SILERO_MODEL"]),
             source_format=AudioFormat(16000, 1, SampleFormat.PCM_S16LE),

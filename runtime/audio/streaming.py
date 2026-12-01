@@ -85,6 +85,29 @@ class StreamingAudioProcessor:
                 encode_pcm(resampled, output_format), self.target_sample_rate, 1, tuple(detections)
             )
 
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        """Emit the resampler tail for a finished turn and start a fresh stream.
+
+        The returned audio is the resampler's filter tail, not new input, so it is
+        not re-analysed by VAD. Returns None when no stream exists or the stream
+        had nothing buffered.
+        """
+        async with self._lock:
+            state = self._streams.get(session_id)
+        if state is None:
+            return None
+
+        async with state.lock:
+            tail = await asyncio.to_thread(
+                state.resampler.process, np.zeros((0, 1), dtype=np.float32), final=True
+            )
+            state.resampler.reset()
+
+        if tail.size == 0:
+            return None
+        output_format = AudioFormat(self.target_sample_rate, 1, SampleFormat.PCM_S16LE)
+        return AudioChunkResult(encode_pcm(tail, output_format), self.target_sample_rate, 1, ())
+
     async def remove_session(self, session_id: str) -> None:
         async with self._lock:
             state = self._streams.pop(session_id, None)

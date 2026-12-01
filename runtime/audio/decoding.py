@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import av
@@ -36,6 +37,9 @@ class AudioDecoder:
             raise ValueError("max_packet_bytes must be positive")
 
         self._codec = av.CodecContext.create(codec_name, "r")
+        # Sample rate and channel layout are preserved; this only converts the
+        # decoded sample format to interleaved s16. AudioFrame has no reformat().
+        self._resampler = av.AudioResampler(format="s16")
         self._max_packet_bytes = max_packet_bytes
         self._closed = False
 
@@ -52,7 +56,14 @@ class AudioDecoder:
         else:
             packet = None
 
-        frames = self._codec.decode(packet)
+        decoded = self._convert(self._codec.decode(packet))
+        if packet_data is None:
+            # Drain any samples the format converter still holds.
+            decoded.extend(self._convert(self._resampler.resample(None)))
+            self._closed = True
+        return tuple(decoded)
+
+    def _convert(self, frames: Iterable[av.AudioFrame]) -> list[DecodedAudio]:
         decoded: list[DecodedAudio] = []
         for frame in frames:
             channels = frame.layout.nb_channels
@@ -61,19 +72,16 @@ class AudioDecoder:
             if frame.sample_rate <= 0:
                 raise ValueError("decoded audio has an invalid sample rate")
 
-            pcm_frame = frame.reformat(format="s16", layout=frame.layout.name)
-            samples = np.asarray(pcm_frame.to_ndarray(), dtype="<i2")
-            decoded.append(
-                DecodedAudio(
-                    data=samples.reshape(-1).tobytes(),
-                    sample_rate=frame.sample_rate,
-                    channels=channels,
+            for pcm_frame in self._resampler.resample(frame):
+                samples = np.asarray(pcm_frame.to_ndarray(), dtype="<i2")
+                decoded.append(
+                    DecodedAudio(
+                        data=samples.reshape(-1).tobytes(),
+                        sample_rate=pcm_frame.sample_rate,
+                        channels=pcm_frame.layout.nb_channels,
+                    )
                 )
-            )
-
-        if packet_data is None:
-            self._closed = True
-        return tuple(decoded)
+        return decoded
 
     def close(self) -> None:
         """Release codec state and prevent further packet decoding."""

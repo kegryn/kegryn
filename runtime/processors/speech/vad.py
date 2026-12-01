@@ -35,6 +35,7 @@ class VADProcessor(Processor):
         result = await self._audio.process(context.session_id, frame.data)
         turn_manager = self._turns.setdefault(context.session_id, TurnManager())
         events: list[ControlFrame] = []
+        turn_ended = False
         window_duration = self._WINDOW_SAMPLES[result.sample_rate] / result.sample_rate
         timestamp = max(
             time.monotonic(),
@@ -57,6 +58,7 @@ class VADProcessor(Processor):
                         )
                     )
                 elif event.type is TurnEventType.ENDED:
+                    turn_ended = True
                     events.append(
                         ControlFrame(
                             session_id=frame.session_id,
@@ -72,6 +74,22 @@ class VADProcessor(Processor):
             sample_rate=result.sample_rate,
             channels=result.channels,
         )
+        if turn_ended:
+            # Resampler filter tails are lost otherwise; deliver them as part of
+            # the turn's audio, before the turn-ended control frame.
+            tail = await self._audio.flush(context.session_id)
+            if tail is not None:
+                return (
+                    normalized,
+                    AudioFrame(
+                        session_id=frame.session_id,
+                        sequence=frame.sequence,
+                        data=tail.pcm,
+                        sample_rate=tail.sample_rate,
+                        channels=tail.channels,
+                    ),
+                    *events,
+                )
         return (normalized, *events)
 
     async def on_session_end(self, session_id: str) -> None:

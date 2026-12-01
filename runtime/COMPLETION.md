@@ -1,143 +1,89 @@
 # Runtime Completion
 
-This document defines the completion criteria for the Kegryn Python runtime.
-The runtime is complete only when all three milestones below are independently
-verified. Structural organization, end-to-end behavior, and production
-reliability are separate outcomes.
+This document defines the evidence required to consider the Kegryn runtime
+complete. Structural organization, end-to-end behavior, and operational
+reliability are separate milestones.
 
-## Completion status
+## Status
 
-| Milestone | Status | Completion evidence |
+| Milestone | Status | Required evidence |
 | --- | --- | --- |
-| Structural | In progress | Package boundaries, ownership, contracts, and lifecycle responsibilities are audited and covered by architecture checks. |
-| Functional | Incomplete | A real audio input can traverse the composed runtime and voice pipeline, produce a response, and reach the session's audio output. |
-| Operational | Incomplete | Concurrency, interruption, failure, reconnection, cleanup, and workload behavior pass deterministic reliability and load tests. |
+| Structural | In progress | Clear package ownership, explicit contracts and lifecycle boundaries, and architecture checks |
+| Functional | Incomplete | A real audio input traverses the composed runtime, produces a response, and reaches session audio output |
+| Operational | Incomplete | Deterministic concurrency, interruption, failure, reconnect, cleanup, and load validation |
 
 A merged refactor or passing unit-test suite does not, by itself, complete a
 milestone.
 
-## 1. Structural completion
+## Structural
 
-Modules, contracts, lifecycle management, workers, processors, and provider
-adapters are organized around explicit responsibilities.
-
-Acceptance criteria:
-
-- [ ] Each runtime package has a clear ownership boundary and no duplicate
-      responsibility.
-- [ ] Public processor and provider contracts are explicit and provider-neutral.
+- [ ] Every package has a documented ownership boundary.
+- [ ] Processor and provider contracts are explicit and provider-neutral.
 - [ ] Runtime, agent, session, worker, pipeline, and processor lifecycle
-      ownership is documented and consistent.
-- [ ] Provider adapters implement the shared contracts without leaking vendor
-      types into the runtime orchestration layer.
-- [ ] Dependencies flow through explicit construction/injection boundaries.
-- [ ] Internal imports and formatting conventions are enforced consistently.
-- [ ] Architecture tests cover the boundaries that must remain stable.
+      ownership is consistent.
+- [ ] Provider-specific types do not leak into orchestration.
+- [ ] Dependencies are passed through explicit construction boundaries.
+- [ ] Import, formatting, and architecture conventions are checked in CI.
 
-Structural work must preserve the existing package boundaries unless the audit
-identifies a concrete responsibility or dependency violation. Do not create
-parallel packages for responsibilities already owned elsewhere.
+## Functional
 
-## 2. Functional completion
+Canonical execution must be proven as one composed path:
 
-Audio must travel through one canonical execution path:
+`Audio Input -> Ingress -> Session -> Worker -> Voice Pipeline -> Audio Output`
 
-`Audio Input -> Audio Ingress -> Runtime Session -> Worker -> Voice Pipeline
--> Audio Output`
+The voice-processing path must preserve the intended sequence:
 
-The voice pipeline must preserve this processing order:
+`Turn Handling -> STT -> Privacy (when configured) -> Language Generation -> Tools -> TTS -> Output`
 
-`VAD / turn handling -> STT -> Privacy -> Language Generation -> Tools -> TTS
--> Audio Output`
-
-The exact ownership of VAD and audio normalization must be singular and
-explicit. Ingress and pipeline stages must not independently normalize or
-perform stateful VAD on the same audio stream.
-
-Acceptance criteria:
-
-- [ ] A session can be created for a registered agent and bound to an audio
-      input and output.
-- [ ] Audio ingress produces correctly sequenced frames for the intended
-      session.
-- [x] Turn-start and turn-end controls are ordered relative to audio so the
-      complete utterance reaches STT. Regression coverage was added in this PR.
-- [ ] STT output reaches privacy processing before language generation when
-      privacy is configured.
-- [ ] Language generation can invoke authorized tools and continue generation
-      with tool results.
-- [ ] TTS output is emitted through the output bound to the originating session.
+- [ ] A session can be created for a registered agent and bound to audio input
+      and output.
+- [ ] Ingress emits correctly sequenced frames for the intended session.
+- [x] Turn-end controls are dispatched after the audio frame that triggered
+      them; regression coverage was added.
+- [ ] STT, privacy, language generation, authorized tools, and TTS are exercised
+      together in the composed runtime.
 - [ ] The actual runtime, worker, pipeline, and input/output composition is
-      exercised by an end-to-end integration test.
-- [ ] The service reports runtime and media-bridge readiness from real
-      configuration rather than hard-coded status values.
+      covered by an end-to-end integration test.
+- [ ] Service readiness reflects real runtime and media-bridge configuration.
 
-The runtime service README currently describes the service as a transport
-foundation: agent/provider/pipeline composition, the RTPengine-to-runtime media
-bridge, and session lifecycle RPCs are not yet wired into the service. These
-are functional integration gaps, not merely documentation tasks.
-
-## 3. Operational completion
-
-The runtime must remain correct under concurrency, interruption, failure,
-reconnection, shutdown, and representative production workloads.
-
-Acceptance criteria:
+## Operational
 
 - [ ] Per-session frame sequence allocation is atomic across audio and control
       producers.
-- [ ] Turn completion cannot overtake the final audio chunk belonging to that
-      turn.
-- [ ] Barge-in cancels obsolete generation/synthesis work and flushes only the
-      affected session's output.
-- [ ] Worker failure cancels and awaits active session lanes and operations,
-      then settles queued and pending work.
-- [ ] Provider operations have bounded timeouts and cancellation behavior.
-- [ ] Session disconnect and reconnect release old resources and restore only
-      valid session state.
-- [ ] Shutdown stops admission, drains or cancels in-flight work according to
-      the documented policy, and closes providers and media resources.
-- [ ] Audio ingress failures are observable through structured diagnostics and
-      metrics without logging audio or transcript contents.
-- [ ] Tests cover simultaneous sessions, queue saturation, interruption races,
-      provider failure, worker failure, reconnect, and shutdown.
-- [ ] Load and soak tests establish resource bounds and latency/error-rate
-      expectations for the supported deployment profile.
+- [ ] VAD and normalization each have one clear owner in the canonical path.
+- [ ] Barge-in cancels obsolete generation and synthesis work.
+- [ ] Worker failure cancels and awaits active lanes and operations, then
+      settles queued and pending work.
+- [ ] Provider operations have bounded timeouts and defined cancellation.
+- [ ] Disconnect, reconnect, and shutdown release resources according to a
+      documented policy.
+- [ ] Ingress failures produce structured diagnostics without logging audio or
+      transcript content.
+- [ ] Reliability tests cover concurrent sessions, queue saturation,
+      interruption races, provider and worker failures, reconnect, and
+      shutdown.
+- [ ] Load and soak tests establish supported resource and latency bounds.
 
-## Known issues to resolve
+## Open implementation findings
 
-The following issues were identified during the runtime review and must be
-verified against the implementation as they are addressed:
+These findings must be closed with code changes and regression evidence; this
+document does not imply they are already fixed.
 
-1. **Turn-end ordering — addressed in this PR:** ingress now defers turn-end
-   controls until the audio frame that produced the VAD detections has been
-   forwarded. Integration coverage verifies the dispatch order.
-2. **VAD and normalization ownership:** ingress preprocesses audio and detects
-   turns, while the canonical voice pipeline also includes a VAD processor.
-   The composed path needs one clearly defined owner for stateful
-   normalization and VAD.
-3. **Worker failure cleanup:** worker failure handling must cancel and await
-   active session lanes and operation tasks, not only fail queued work.
-4. **Sequence allocation:** audio and control producers can calculate the same
-   next sequence unless allocation is reserved atomically.
-5. **Ingress diagnostics:** ordinary processing exceptions are counted and
-   discarded without sufficient session-scoped diagnostics.
-
-The remaining items are review findings and require regression tests. The
-turn-end ordering fix is implemented in this PR; its CI validation is pending.
+1. **VAD and normalization ownership:** ingress preprocessing and the pipeline
+   VAD stage must not independently process the same stream.
+2. **Worker failure cleanup:** active session lanes and operation tasks must be
+   cancelled and awaited, not only queued work.
+3. **Sequence allocation:** concurrent audio and control producers must reserve
+   unique sequence numbers atomically.
+4. **Ingress diagnostics:** discarded processing failures need session-scoped
+   structured diagnostics and metrics.
 
 ## Delivery order
 
-Work should proceed in dependency order:
-
-1. **Structural audit:** verify package ownership, contracts, lifecycle
-   boundaries, provider adapters, and architecture checks. Make only targeted
-   structural changes supported by a concrete violation.
-2. **Functional integration:** establish the canonical audio path, resolve VAD
-   and normalization ownership, wire service composition and media transport,
-   and prove audio-in to audio-out behavior.
-3. **Operational hardening:** fix ordering and concurrency hazards, complete
-   failure and reconnect cleanup, add observability, and validate under load.
+1. Complete structural ownership and contract checks.
+2. Prove the canonical audio-in to audio-out execution path.
+3. Resolve concurrency and lifecycle findings, then validate representative
+   workloads.
 
 A milestone is complete only when its acceptance criteria are checked off and
 the corresponding tests or operational evidence are linked in the pull request.

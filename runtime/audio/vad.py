@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -79,7 +80,14 @@ class SileroVAD:
     async def process(
         self, session_id: str, samples: FloatAudio, sample_rate: int = 16000
     ) -> list[VADResult]:
-        """Consume arbitrary-sized mono chunks and evaluate complete model windows."""
+        """Consume arbitrary-sized mono chunks and evaluate complete model windows.
+
+        Every complete window in the chunk is prepared up front and scored inside a
+        single worker-thread hop, instead of handing each 32 ms window to the
+        executor separately. The model is recurrent and only produces one
+        probability per input row, so the windows still run one ONNX inference at
+        a time, in order, sharing this session's state.
+        """
         if sample_rate not in self._WINDOWS:
             raise ValueError("Silero VAD supports 8000 Hz and 16000 Hz audio")
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
@@ -91,18 +99,28 @@ class SileroVAD:
         async with state.lock:
             state.pending = np.concatenate((state.pending, audio))
             window, context_size = self._WINDOWS[sample_rate], self._CONTEXT[sample_rate]
-            results: list[VADResult] = []
+            model_inputs: list[FloatAudio] = []
             while state.pending.size >= window:
                 chunk = state.pending[:window]
                 state.pending = state.pending[window:]
-                model_input = np.concatenate((state.context, chunk)).astype(np.float32)
-                probability, recurrent = await asyncio.to_thread(
-                    self._infer, model_input, state.recurrent.copy(), sample_rate
-                )
-                state.recurrent = recurrent
+                model_inputs.append(np.concatenate((state.context, chunk)).astype(np.float32))
                 state.context = chunk[-context_size:].copy()
-                results.append(VADResult(probability, probability >= self.threshold))
-            return results
+            if not model_inputs:
+                return []
+            probabilities, state.recurrent = await asyncio.to_thread(
+                self._score_windows, model_inputs, state.recurrent, sample_rate
+            )
+            return [VADResult(value, value >= self.threshold) for value in probabilities]
+
+    def _score_windows(
+        self, model_inputs: Sequence[FloatAudio], recurrent: FloatAudio, sample_rate: int
+    ) -> tuple[list[float], FloatAudio]:
+        """Score prepared windows in order, carrying recurrent state between them."""
+        probabilities: list[float] = []
+        for model_input in model_inputs:
+            probability, recurrent = self._infer(model_input, recurrent, sample_rate)
+            probabilities.append(probability)
+        return probabilities, recurrent
 
     def _infer(
         self, audio: FloatAudio, recurrent: FloatAudio, sample_rate: int

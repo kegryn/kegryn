@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/kegryn/kegryn/server/pkg/response"
 )
 
 // RequireSession verifies the Stytch session JWT forwarded by the Console BFF.
@@ -22,7 +24,7 @@ func RequireSession(service *Service) func(http.Handler) http.Handler {
 					writeUnauthenticated(w)
 					return
 				}
-				writeError(w, http.StatusServiceUnavailable, "service_unavailable")
+				response.ErrorCode(w, http.StatusServiceUnavailable, "service_unavailable")
 				return
 			}
 

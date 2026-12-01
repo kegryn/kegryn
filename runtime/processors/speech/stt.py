@@ -53,7 +53,7 @@ class STTProcessor(Processor):
                 self._utterances.pop(context.session_id, None)
                 raise ValueError("user utterance exceeds configured size limit")
             utterance.chunks.append(frame.data)
-            return (frame,)
+            return ()
 
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_ended":
             utterance = self._utterances.pop(context.session_id, None)

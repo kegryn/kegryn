@@ -122,7 +122,7 @@ func (r *Repository) GetActiveByHash(ctx context.Context, hash string) (APIKey, 
 	return mapAPIKey(row), nil
 }
 
-func mapAPIKey(row sqlc.APIKey) APIKey {
+func mapAPIKey(row sqlc.ApiKey) APIKey {
 	return APIKey{
 		ID:         row.ID,
 		TenantID:   row.TenantID,

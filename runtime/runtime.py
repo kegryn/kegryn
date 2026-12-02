@@ -218,9 +218,7 @@ class Runtime:
             return frame
 
         try:
-            with self.tracer.start_span(
-                "runtime.session.process", {"frame_type": "Frame"}
-            ):
+            with self.tracer.start_span("runtime.session.process", {"frame_type": "Frame"}):
                 result = await session.process_next(build_sequenced_frame)
             if self._closing or self._closed:
                 raise RuntimeError("runtime is shutting down")

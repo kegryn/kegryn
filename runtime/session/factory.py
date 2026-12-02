@@ -4,8 +4,8 @@ import asyncio
 
 from ..pipeline.pipeline import Pipeline
 from ..worker.pool import WorkerPool
-from .session import RuntimeSession
 from .registry import SessionRegistry
+from .session import RuntimeSession
 
 
 class SessionFactory:

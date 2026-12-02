@@ -1,9 +1,9 @@
 """Integration tests for audio ingress and turn-control ordering."""
 
 import asyncio
+from collections.abc import Callable
 
 import pytest
-from collections.abc import Callable
 
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk

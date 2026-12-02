@@ -61,4 +61,3 @@ func validHeaderValue(value string) bool {
 	}
 	return true
 }
-

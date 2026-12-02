@@ -4,33 +4,33 @@ import asyncio
 
 from ..pipeline.pipeline import Pipeline
 from ..worker.pool import WorkerPool
-from .realtime import RealtimeSession
 from .registry import SessionRegistry
+from .session import RuntimeSession
 
 
 class SessionFactory:
-    """Creates, tracks, and tears down active realtime sessions."""
+    """Creates, tracks, and tears down active runtime sessions."""
 
     def __init__(self, pipeline: Pipeline, workers: WorkerPool) -> None:
         self._pipeline = pipeline
         self._workers = workers
-        self._sessions: SessionRegistry[RealtimeSession] = SessionRegistry()
+        self._sessions: SessionRegistry[RuntimeSession] = SessionRegistry()
         self._lock = asyncio.Lock()
         self._closing = False
         self._closing_sessions: set[str] = set()
 
     @property
-    def sessions(self) -> SessionRegistry[RealtimeSession]:
+    def sessions(self) -> SessionRegistry[RuntimeSession]:
         return self._sessions
 
-    async def create(self, session_id: str, agent_id: str) -> RealtimeSession:
+    async def create(self, session_id: str, agent_id: str) -> RuntimeSession:
         """Create a session only while this factory accepts new sessions."""
         async with self._lock:
             if self._closing:
                 raise RuntimeError("session factory is closing")
             if not self._workers.started:
                 raise RuntimeError("worker pool must be started before creating sessions")
-            session = RealtimeSession(session_id, agent_id, self._pipeline, self._workers)
+            session = RuntimeSession(session_id, agent_id, self._pipeline, self._workers)
             session.start()
             self._sessions.register(session_id, session)
             return session

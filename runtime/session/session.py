@@ -1,4 +1,4 @@
-"""Realtime session coordinating ordered frame processing and cancellation."""
+"""Runtime session coordinating ordered frame processing and cancellation."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from ..worker.pool import WorkerPool
 from .lifecycle import SessionLifecycle, SessionState
 
 
-class RealtimeSession:
+class RuntimeSession:
     """Own one call's pipeline context and ordered execution lifecycle."""
 
     def __init__(

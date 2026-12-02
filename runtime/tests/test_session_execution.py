@@ -11,6 +11,7 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.session import RuntimeSession
 from runtime.session.factory import SessionFactory
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
@@ -148,6 +149,7 @@ def test_session_rejects_non_monotonic_frame_sequences() -> None:
         await workers.start()
         factory = SessionFactory(Pipeline(()), workers)
         session = await factory.create("call-2", "agent-1")
+        assert isinstance(session, RuntimeSession)
         await session.process(TextFrame(session_id="call-2", sequence=4, text="first"))
         with pytest.raises(ValueError, match="monotonically"):
             await session.process(TextFrame(session_id="call-2", sequence=4, text="duplicate"))

@@ -4,6 +4,19 @@ This document defines the evidence required to consider the Kegryn runtime
 complete. Structural organization, end-to-end behavior, and operational
 reliability are separate milestones.
 
+## Execution model
+
+Kegryn supports exactly one voice execution model:
+
+`Audio Input → Ingress → Session/Worker → STT → Privacy → LLM → Authorized Tools → TTS → Audio Output`
+
+The runtime owns this sequence. Provider adapters implement discrete STT,
+LLM, and TTS operations. Realtime speech-to-speech (S2S) execution, provider-
+owned conversation loops, and S2S fallback modes are not supported.
+
+Streaming STT or streaming TTS does not constitute S2S execution: each remains
+a discrete provider operation within the Kegryn-owned pipeline.
+
 ## Status
 
 | Milestone | Status | Required evidence |
@@ -18,22 +31,24 @@ milestone.
 ## Structural
 
 - [ ] Every package has a documented ownership boundary.
-- [ ] Processor and provider contracts are explicit and provider-neutral.
+- [ ] STT, LLM, and TTS provider contracts are explicit and provider-neutral.
 - [ ] Runtime, agent, session, worker, pipeline, and processor lifecycle
       ownership is consistent.
 - [ ] Provider-specific types do not leak into orchestration.
 - [ ] Dependencies are passed through explicit construction boundaries.
+- [ ] No Realtime S2S adapter, provider-owned conversation loop, S2S config,
+      or alternate S2S execution path exists.
 - [ ] Import, formatting, and architecture conventions are checked in CI.
 
 ## Functional
 
-Canonical execution must be proven as one composed path:
+The canonical execution must be proven as one composed path:
 
-`Audio Input -> Ingress -> Session -> Worker -> Voice Pipeline -> Audio Output`
+`Audio Input → Ingress → Session → Worker → Voice Pipeline → Audio Output`
 
 The voice-processing path must preserve the intended sequence:
 
-`Turn Handling -> STT -> Privacy (when configured) -> Language Generation -> Tools -> TTS -> Output`
+`Turn Handling → STT → Privacy (when configured) → LLM → Authorized Tools → TTS → Output`
 
 - [ ] A session can be created for a registered agent and bound to audio input
       and output.

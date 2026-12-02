@@ -7,9 +7,8 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 import pytest
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
-from runtime.service import RuntimeService
-
 from runtime import service
+from runtime.service import RuntimeService
 
 
 async def assert_runtime_status_is_available() -> None:

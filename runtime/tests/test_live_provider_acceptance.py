@@ -7,7 +7,6 @@ from array import array
 from pathlib import Path
 
 import pytest
-
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer

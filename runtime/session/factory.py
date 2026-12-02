@@ -1,18 +1,18 @@
-"""Factory and registry owner for realtime runtime sessions."""
+"""Factory and registry owner for realtime agent sessions."""
 
 import asyncio
 
-from ..pipeline.pipeline import Pipeline
+from ..agents.execution import AgentExecution, AgentSessionContext
 from ..worker.pool import WorkerPool
 from .realtime import RealtimeSession
 from .registry import SessionRegistry
 
 
 class SessionFactory:
-    """Creates, tracks, and tears down active realtime sessions."""
+    """Creates, tracks, and tears down active realtime agent sessions."""
 
-    def __init__(self, pipeline: Pipeline, workers: WorkerPool) -> None:
-        self._pipeline = pipeline
+    def __init__(self, execution: AgentExecution, workers: WorkerPool) -> None:
+        self._execution = execution
         self._workers = workers
         self._sessions: SessionRegistry[RealtimeSession] = SessionRegistry()
         self._lock = asyncio.Lock()
@@ -23,16 +23,29 @@ class SessionFactory:
     def sessions(self) -> SessionRegistry[RealtimeSession]:
         return self._sessions
 
-    async def create(self, session_id: str, agent_id: str) -> RealtimeSession:
-        """Create a session only while this factory accepts new sessions."""
+    async def create(self, context: AgentSessionContext) -> RealtimeSession:
+        """Open a conversation and register its session atomically."""
         async with self._lock:
             if self._closing:
                 raise RuntimeError("session factory is closing")
             if not self._workers.started:
                 raise RuntimeError("worker pool must be started before creating sessions")
-            session = RealtimeSession(session_id, agent_id, self._pipeline, self._workers)
-            session.start()
-            self._sessions.register(session_id, session)
+            if context.session_id in self._sessions:
+                raise ValueError(f"session {context.session_id!r} already exists")
+
+            conversation = await self._execution.open_session(context)
+            session = RealtimeSession(
+                context.session_id,
+                context.agent_id,
+                conversation,
+                self._workers,
+            )
+            try:
+                session.start()
+                self._sessions.register(context.session_id, session)
+            except BaseException:
+                await conversation.close()
+                raise
             return session
 
     async def close(self, session_id: str) -> None:
@@ -56,7 +69,7 @@ class SessionFactory:
                 self._closing_sessions.discard(session_id)
 
     async def close_all(self) -> None:
-        """Stop creation and close every registered or already-closing session."""
+        """Stop creation and close every registered session."""
         async with self._lock:
             self._closing = True
             sessions = self._sessions.values()

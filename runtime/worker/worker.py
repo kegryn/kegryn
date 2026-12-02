@@ -43,7 +43,7 @@ class Worker:
         self._cancelled_sessions: set[str] = set()
         self._admissions: dict[str, int] = {}
         self._admissions_idle: dict[str, asyncio.Event] = {}
-        self._admission_tasks: dict[str, set[asyncio.Task[None]]] = {}
+        self._admission_tasks: dict[str, dict[asyncio.Task[None], _WorkItem]] = {}
         self._total_admissions = 0
         self._all_admissions_idle = asyncio.Event()
         self._all_admissions_idle.set()
@@ -88,20 +88,22 @@ class Worker:
             self._total_admissions += 1
             self._all_admissions_idle.clear()
             put_task = asyncio.create_task(self._queue.put(item))
-            self._admission_tasks.setdefault(session_id, set()).add(put_task)
+            self._admission_tasks.setdefault(session_id, {})[put_task] = item
 
         try:
             await put_task
         except BaseException:
             put_task.cancel()
             await asyncio.gather(put_task, return_exceptions=True)
+            if completion.done() and not completion.cancelled():
+                completion.result()
             completion.cancel()
             raise
         finally:
             async with self._lock:
                 tasks = self._admission_tasks.get(session_id)
                 if tasks is not None:
-                    tasks.discard(put_task)
+                    tasks.pop(put_task, None)
                     if not tasks:
                         self._admission_tasks.pop(session_id, None)
                 count = self._admissions[session_id] - 1
@@ -140,7 +142,7 @@ class Worker:
             operation = self._operations.get(session_id)
             active = self._active.get(session_id)
             admission_idle = self._admissions_idle.get(session_id)
-            admission_tasks = tuple(self._admission_tasks.get(session_id, ()))
+            admission_tasks = tuple(self._admission_tasks.get(session_id, {}))
             for task in admission_tasks:
                 task.cancel()
 
@@ -324,12 +326,22 @@ class Worker:
             self._queue.put_nowait(item)
 
     async def _fail_pending(self, error: BaseException) -> None:
-        """Fail queued work and release producers blocked on a full queue."""
+        """Fail all admitted work and await every task owned by the worker."""
         async with self._lock:
+            admission_items = tuple(
+                item for tasks in self._admission_tasks.values() for item in tasks.values()
+            )
             admission_tasks = tuple(
                 task for tasks in self._admission_tasks.values() for task in tasks
             )
-            for task in admission_tasks:
+            active_tasks = tuple(self._active.values())
+            operation_tasks = tuple(self._operations.values())
+
+            for item in admission_items:
+                if not item.completion.done():
+                    item.completion.set_exception(error)
+
+            for task in (*admission_tasks, *active_tasks, *operation_tasks):
                 task.cancel()
 
             while not self._queue.empty():
@@ -344,11 +356,19 @@ class Worker:
                 for item in pending:
                     if not item.completion.done():
                         item.completion.set_exception(error)
-            self._pending.clear()
 
             for current in self._current.values():
                 if not current.completion.done():
                     current.completion.set_exception(error)
 
-        if admission_tasks:
-            await asyncio.gather(*admission_tasks, return_exceptions=True)
+            self._pending.clear()
+
+        owned_tasks = (*admission_tasks, *active_tasks, *operation_tasks)
+        if owned_tasks:
+            await asyncio.gather(*owned_tasks, return_exceptions=True)
+
+        async with self._lock:
+            self._active.clear()
+            self._operations.clear()
+            self._current.clear()
+            self._pending.clear()

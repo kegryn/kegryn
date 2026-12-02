@@ -1,76 +1,67 @@
-# Audio and Voice Pipeline
+# Composable Voice Pipeline
 
-## Execution path
+## Canonical execution path
 
-The canonical session path is:
+Kegryn has one voice execution model:
 
-`Audio Input -> Audio Ingress -> Runtime Session -> Worker -> Voice Pipeline -> Audio Output`
+`Audio Input → Audio Ingress → Session/Worker → STT → Privacy → LLM → Authorized Tools → TTS → Audio Output`
 
-Ingress consumes raw chunks, normalizes audio, runs VAD, and coordinates turn
-boundaries. It dispatches normalized audio frames and turn-control frames into
-the runtime session. The worker serializes work for that session. The voice
-pipeline performs speech recognition, optional transcript privacy, language
-generation, authorized tool execution, synthesis, and output delivery.
+The runtime owns this execution loop. Providers supply discrete STT, LLM, and
+TTS operations; no provider may replace the pipeline with a Realtime
+speech-to-speech conversation.
 
 ## Processing stages
 
-The downstream voice pipeline is conceptually:
+1. **STT** — consume normalized audio frames and emit transcript frames.
+2. **Privacy** — apply configured transcript privacy policy before language
+   processing.
+3. **LLM** — generate response text and normalized tool-call requests.
+4. **Tools** — verify live call/session state, authorize the requested action,
+   mint and consume a task-scoped single-use ephemeral token, and return the
+   tool result to the LLM.
+5. **TTS** — synthesize generated response text into audio frames.
+6. **Output** — deliver audio frames through the session's configured output.
 
-1. **STT** — buffer normalized audio frames until a turn ends, then produce a
-   transcript frame.
-2. **Privacy** — optionally transform final user transcript frames before
-   downstream language processing.
-3. **Language generation** — generate a response and request tool execution
-   when needed.
-4. **Tools** — authorize and execute scoped operations, then return results to
-   generation.
-5. **TTS** — synthesize generated text into audio frames.
-6. **Output** — deliver audio frames through the session output.
-
-The exact installed stages are determined by pipeline construction and
-configuration. Optional privacy processing is not implied when no privacy
-processor is supplied.
+The pipeline owns stage order and data flow. Adapters implement individual
+provider operations and do not control conversation/session orchestration.
 
 ## Audio responsibilities
 
 `audio/` owns audio data handling and transport-facing primitives:
-decoding, formats, normalization, ingress, and output. The speech processors
-consume and produce runtime frames for speech tasks. The pipeline owns
-composition and stage order; it should not become a second audio transport
-layer.
+decoding, formats, normalization, ingress, and output. Speech processors
+consume and produce runtime frames. The pipeline composes those processors;
+it is not a second audio transport layer.
 
 ## VAD and normalization ownership
 
 `AudioIngress` is the single owner of stateful audio normalization and VAD
 for the canonical runtime path. It invokes the attached
-`StreamingAudioProcessor` once per raw input chunk and passes its normalized
-PCM and VAD detections to turn coordination.
+`StreamingAudioProcessor` once per raw input chunk and passes normalized PCM
+and VAD detections to turn coordination.
 
-`build_voice_pipeline()` deliberately does not install `VADProcessor`.
 The downstream pipeline receives normalized `AudioFrame` instances and
-turn-control `ControlFrame` instances. This prevents a second resampling and
-VAD pass over already-normalized audio.
-
-`VADProcessor` remains available as a standalone processor for compositions
-that explicitly own raw audio processing inside a pipeline. It must not be
-combined with `AudioIngress` using the same stream.
+turn-control `ControlFrame` instances. It must not perform another
+normalization or VAD pass over the same stream.
 
 ## Ordering and interruption
 
 Audio frames and turn-control frames have ordering requirements. A turn-end
-control must not reach STT before the final audio frame belonging to that turn.
-Turn-start interruption remains immediate so obsolete assistant work can be
-cancelled before new user audio is processed.
+control must not reach STT before the final audio frame belonging to that
+turn. Turn-start interruption remains immediate so obsolete assistant work
+can be cancelled before new user audio is processed.
 
-Barge-in must be scoped to the originating session. Cancellation and output
+Barge-in is scoped to the originating session. Cancellation and output
 flushing for one session must not affect another session.
 
 ## Testing expectations
 
 - Unit-test individual processors and frame transformations.
-- Test pipeline stage order and optional stages.
-- Test ingress-to-runtime-session-to-worker-to-pipeline composition.
-- Assert final audio is delivered through the runtime's session output path.
+- Test pipeline stage order and optional privacy behavior.
+- Test ingress-to-session-to-worker-to-pipeline composition.
+- Assert final audio is delivered through the session output path.
 - Assert one audio normalization/VAD invocation per raw input chunk.
 - Include turn-end ordering, interruption, cancellation, and multiple-session
   cases.
+- Assert tool requests cannot reach execution without live-session
+  verification and a valid single-use token.
+- Assert no Realtime S2S adapter or alternate execution mode is registered.

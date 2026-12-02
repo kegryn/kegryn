@@ -28,7 +28,6 @@ class RecordingProcessor(Processor):
         self.sequences.append(frame.sequence)
         return (frame,)
 
-
 def test_queue_backpressure_does_not_block_session_cancellation() -> None:
     async def scenario() -> None:
         worker = Worker("worker-0", queue_size=1)
@@ -56,7 +55,6 @@ def test_queue_backpressure_does_not_block_session_cancellation() -> None:
 
     asyncio.run(scenario())
 
-
 def test_worker_runs_independent_sessions_concurrently() -> None:
     async def scenario() -> None:
         worker = Worker("worker-0", queue_size=4)
@@ -83,7 +81,6 @@ def test_worker_runs_independent_sessions_concurrently() -> None:
 
     asyncio.run(scenario())
 
-
 def test_worker_preserves_order_within_a_session() -> None:
     async def scenario() -> None:
         worker = Worker("worker-0", queue_size=8)
@@ -108,7 +105,6 @@ def test_worker_preserves_order_within_a_session() -> None:
         await worker.stop()
 
     asyncio.run(scenario())
-
 
 def test_interrupt_preempts_active_session_operation() -> None:
     async def scenario() -> None:
@@ -141,7 +137,6 @@ def test_interrupt_preempts_active_session_operation() -> None:
 
     asyncio.run(scenario())
 
-
 def test_session_rejects_non_monotonic_frame_sequences() -> None:
     async def scenario() -> None:
         workers = WorkerPool((Worker("worker-0"),))
@@ -155,7 +150,6 @@ def test_session_rejects_non_monotonic_frame_sequences() -> None:
         await workers.stop()
 
     asyncio.run(scenario())
-
 
 def test_session_interrupt_cancels_in_flight_generation() -> None:
     async def scenario() -> None:
@@ -205,12 +199,10 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
 
     asyncio.run(scenario())
 
-
 def test_pool_assigns_each_session_to_a_stable_worker() -> None:
     pool = WorkerPool((Worker("worker-0"), Worker("worker-1"), Worker("worker-2")))
     for session_id in ("call-a", "call-b", "call-c"):
         assert pool.worker_for_session(session_id) is pool.worker_for_session(session_id)
-
 
 def test_session_processes_frames_in_sequence_and_closes() -> None:
     async def scenario() -> None:
@@ -239,7 +231,6 @@ def test_session_processes_frames_in_sequence_and_closes() -> None:
 
     asyncio.run(scenario())
 
-
 def test_closing_session_cancels_active_and_queued_work() -> None:
     async def scenario() -> None:
         worker = Worker("worker-0", queue_size=4)
@@ -262,7 +253,6 @@ def test_closing_session_cancels_active_and_queued_work() -> None:
         assert worker.state.value == "stopped"
 
     asyncio.run(scenario())
-
 
 def test_worker_failure_releases_producers_blocked_on_full_queue() -> None:
     async def scenario() -> None:
@@ -294,7 +284,6 @@ def test_worker_failure_releases_producers_blocked_on_full_queue() -> None:
 
     asyncio.run(scenario())
 
-
 def test_worker_concurrent_stop_drains_queue_once() -> None:
     async def scenario() -> None:
         worker = Worker("worker-stop-race", queue_size=1)
@@ -318,8 +307,6 @@ def test_worker_concurrent_stop_drains_queue_once() -> None:
         assert worker.state.value == "stopped"
 
     asyncio.run(scenario())
-
-
 
 def test_session_concurrent_audio_and_control_producers_admit_in_order() -> None:
     async def scenario() -> None:

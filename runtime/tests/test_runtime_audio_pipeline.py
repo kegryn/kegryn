@@ -1,6 +1,7 @@
 """Tests for the canonical runtime audio-to-audio composition."""
 
 import asyncio
+from collections.abc import AsyncIterator
 
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
@@ -9,6 +10,7 @@ from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.frames.audio import AudioFrame
 from runtime.pipeline.voice import build_voice_pipeline
+from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
@@ -40,11 +42,22 @@ class FakeStreamingAudioProcessor:
 
 
 class FakeRecognizer:
-    async def transcribe(self, audio: bytes, *, sample_rate: int, channels: int) -> str:
-        assert audio == b"speechsilence"
+    async def stream_transcribe(
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        sample_rate: int,
+        channels: int = 1,
+    ) -> AsyncIterator[TranscriptEvent]:
         assert sample_rate == 16000
         assert channels == 1
-        return "What is the weather?"
+        chunks = [chunk async for chunk in audio]
+        assert b"".join(chunks) == b"speechsilence"
+        yield TranscriptEvent(
+            text="What is the weather?",
+            is_final=True,
+            speech_final=True,
+        )
 
 
 class FakeModel:

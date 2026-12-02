@@ -48,7 +48,11 @@ The canonical execution must be proven as one composed path:
 
 The voice-processing path must preserve the intended sequence:
 
-`Turn Handling → STT → Privacy (when configured) → LLM → Authorized Tools → TTS → Output`
+`Turn Handling → Streaming STT → Privacy (when required by policy) → LLM → Authorized Tools → Streaming TTS → Output`
+
+Buffered transcription adapters are separate capabilities and must not be
+passed to the canonical streaming voice-pipeline builder. OpenAI's completed-
+recording transcription endpoint is one such buffered adapter.
 
 - [ ] A session can be created for a registered agent and bound to audio input
       and output.
@@ -74,8 +78,8 @@ The voice-processing path must preserve the intended sequence:
 - [ ] Provider operations have bounded timeouts and defined cancellation.
 - [ ] Disconnect, reconnect, and shutdown release resources according to a
       documented policy.
-- [ ] Ingress failures produce structured diagnostics without logging audio or
-      transcript content.
+- [x] Ingress failures produce session-scoped structured diagnostics without
+      logging audio or transcript content.
 - [ ] Reliability tests cover concurrent sessions, queue saturation,
       interruption races, provider and worker failures, reconnect, and
       shutdown.
@@ -90,8 +94,10 @@ document does not imply they are already fixed.
    cancelled and awaited, not only queued work.
 2. **Sequence allocation:** concurrent audio and control producers must reserve
    unique sequence numbers atomically.
-3. **Ingress diagnostics:** discarded processing failures need session-scoped
-   structured diagnostics and metrics.
+3. **Service composition:** provider construction, production privacy policy,
+   RTPengine media-bridge integration, and session lifecycle RPC wiring remain
+   incomplete. The gRPC health service must remain NOT_SERVING until these
+   dependencies are composed and runtime readiness can be verified.
 
 ## Delivery order
 

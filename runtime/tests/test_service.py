@@ -5,6 +5,7 @@ import sys
 
 import grpc
 import pytest
+from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 from runtime.service import RuntimeService
 
@@ -14,6 +15,12 @@ from runtime import service
 async def assert_runtime_status_is_available() -> None:
     server = grpc.aio.server()
     runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
+    health_servicer = health.aio.HealthServicer()
+    health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
+    await health_servicer.set(
+        service.SERVICE_NAME,
+        health_pb2.HealthCheckResponse.NOT_SERVING,
+    )
     port = server.add_insecure_port("127.0.0.1:0")
     assert port > 0
 
@@ -27,6 +34,12 @@ async def assert_runtime_status_is_available() -> None:
             )
         assert response.runtime_configured is False
         assert response.media_bridge_configured is False
+        health_stub = health_pb2_grpc.HealthStub(channel)
+        health_response = await health_stub.Check(
+            health_pb2.HealthCheckRequest(service=service.SERVICE_NAME),
+            timeout=2,
+        )
+        assert health_response.status == health_pb2.HealthCheckResponse.NOT_SERVING
     finally:
         await server.stop(grace=0)
 

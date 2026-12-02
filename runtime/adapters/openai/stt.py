@@ -1,4 +1,4 @@
-"""OpenAI streaming transcription adapter for completed PCM recordings."""
+"""OpenAI buffered speech-to-text adapter for completed PCM recordings."""
 
 from __future__ import annotations
 
@@ -14,10 +14,12 @@ from .client import create_client
 
 
 class OpenAISpeechRecognizer:
-    """Stream transcription events while OpenAI processes a completed audio file.
+    """Transcribe a completed recording and collect its streamed transcript response.
 
-    This endpoint streams transcript events for a bounded recording. For audio
-    arriving continuously from a live call, use a WebSocket STT adapter instead.
+    OpenAI's transcription endpoint accepts a completed audio file. Although
+    transcript events are streamed back, incoming audio is uploaded as one
+    bounded recording. This adapter intentionally implements the buffered
+    SpeechRecognizer contract, not StreamingSpeechRecognizer.
     """
 
     _MAX_AUDIO_BYTES = 25 * 1024 * 1024
@@ -51,14 +53,14 @@ class OpenAISpeechRecognizer:
             wav_file.writeframes(audio)
         return output.getvalue()
 
-    async def stream_transcribe(
+    async def _stream_transcribe(
         self,
         audio: bytes,
         *,
         sample_rate: int,
         channels: int = 1,
     ) -> AsyncIterator[TranscriptEvent]:
-        """Yield transcript deltas and the final result for a completed recording."""
+        """Stream transcript events for one completed recording upload."""
         if len(audio) > self._MAX_AUDIO_BYTES:
             raise ValueError("audio exceeds OpenAI's 25 MB upload limit")
         wav_data = self._wav_bytes(audio, sample_rate, channels)
@@ -87,7 +89,7 @@ class OpenAISpeechRecognizer:
                     elif event_type == "error":
                         raise ProviderError("OpenAI transcription failed")
         except httpx.HTTPError as error:
-            raise ProviderError("OpenAI streaming transcription request failed") from error
+            raise ProviderError("OpenAI transcription request failed") from error
 
     async def transcribe(
         self,
@@ -96,9 +98,9 @@ class OpenAISpeechRecognizer:
         sample_rate: int,
         channels: int,
     ) -> str:
-        """Collect the final transcript for the pipeline's string contract."""
+        """Return the final transcript for a completed audio recording."""
         transcript = ""
-        async for event in self.stream_transcribe(
+        async for event in self._stream_transcribe(
             audio,
             sample_rate=sample_rate,
             channels=channels,

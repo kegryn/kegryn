@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from time import monotonic
 
@@ -11,6 +12,8 @@ from ..frames.control import ControlFrame
 from ..telemetry.metrics import MetricRegistry
 from ..turns.coordinator import TurnCoordinator
 from .input import AudioInput, AudioInputChunk
+
+LOGGER = logging.getLogger(__name__)
 
 SessionActive = Callable[[str], Awaitable[bool]]
 ProcessNextFrame = Callable[[str, Callable[[int], AudioFrame | ControlFrame]], Awaitable[object]]
@@ -55,9 +58,16 @@ class AudioIngress:
                 await self._process_chunk(chunk)
             except asyncio.CancelledError:
                 raise
-            except Exception:
+            except Exception as error:
                 self._failed.increment()
                 self._discarded.increment()
+                LOGGER.warning(
+                    "audio ingress discarded a chunk after processing failure",
+                    extra={
+                        "session_id": chunk.session_id,
+                        "error_type": type(error).__name__,
+                    },
+                )
             finally:
                 self._input.task_done()
                 self._queue_depth.set(self._input.queue_depth)

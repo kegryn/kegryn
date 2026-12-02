@@ -3,6 +3,8 @@
 import asyncio
 from collections.abc import Callable
 
+import pytest
+
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk
 from runtime.audio.streaming import AudioChunkResult
@@ -139,5 +141,61 @@ def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
         assert frames[1].data == b"speech"
 
         await ingress.close()
+
+    asyncio.run(scenario())
+
+
+def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario() -> None:
+        class BrokenAudioProcessor(FakeAudioProcessor):
+            async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+                raise ValueError("sensitive transcript must not be logged")
+
+        metrics = MetricRegistry()
+
+        async def process_next_frame(
+            session_id: str,
+            build_frame: Callable[[int], AudioFrame | ControlFrame],
+        ) -> None:
+            raise AssertionError("failed preprocessing must not dispatch a frame")
+
+        async def interrupt_session(session_id: str) -> None:
+            return None
+
+        async def session_active(session_id: str) -> bool:
+            return True
+
+        audio_input = AudioInput(BrokenAudioProcessor())
+        ingress = AudioIngress(
+            audio_input,
+            metrics,
+            session_active=session_active,
+            process_next_frame=process_next_frame,
+            turn_coordinator=TurnCoordinator(
+                metrics,
+                process_next_frame=process_next_frame,
+                interrupt_session=interrupt_session,
+            ),
+        )
+        task = asyncio.create_task(ingress.run())
+        try:
+            await audio_input.submit("call-diagnostic", b"private-audio-payload")
+            await asyncio.wait_for(audio_input.join(), timeout=1)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await ingress.close()
+
+        record = next(
+            record for record in caplog.records
+            if record.message == "audio ingress discarded a chunk after processing failure"
+        )
+        assert getattr(record, "session_id") == "call-diagnostic"
+        assert getattr(record, "error_type") == "ValueError"
+        assert "private-audio-payload" not in caplog.text
+        assert "sensitive transcript" not in caplog.text
+        assert metrics.counter("runtime_audio_ingress_failures_total").value == 1
 
     asyncio.run(scenario())

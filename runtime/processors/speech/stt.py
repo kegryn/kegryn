@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import aclosing
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from time import monotonic
@@ -73,9 +74,13 @@ class STTProcessor(Processor):
                 self._utterances[session_id] = utterance
 
             if utterance.sample_rate != frame.sample_rate:
+                await self._discard_utterance(session_id)
                 raise ValueError("sample rate changed during a user utterance")
             if utterance.channels != frame.channels:
+                await self._discard_utterance(session_id)
                 raise ValueError("channel count changed during a user utterance")
+            if utterance.task is not None and utterance.task.done():
+                await utterance.task
             utterance.size += len(frame.data)
             if utterance.size > self._max_utterance_bytes:
                 await self._discard_utterance(session_id)
@@ -142,23 +147,20 @@ class STTProcessor(Processor):
             sample_rate=utterance.sample_rate or 16000,
             channels=utterance.channels or 1,
         )
-        async for event in stream:
-            utterance.events.append(event)
+        async with aclosing(stream):
+            async for event in stream:
+                utterance.events.append(event)
 
     @staticmethod
     def _final_transcript(events: list[TranscriptEvent]) -> str:
         """Normalize provider segment events into one final user transcript."""
         finalized: list[str] = []
-        latest_interim = ""
         for event in events:
             value = event.text.strip()
             if not value:
                 continue
             if event.is_final:
                 finalized.append(value)
-                latest_interim = ""
-            elif not event.speech_final:
-                latest_interim = value
             if event.speech_final:
                 if not event.is_final:
                     finalized.append(value)

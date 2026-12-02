@@ -3,46 +3,48 @@
 ## Boundary
 
 Provider adapters isolate vendor SDKs and provider-specific behavior from
-runtime orchestration. The runtime should depend on provider-neutral contracts,
-not concrete SDK clients or vendor response types.
+real-time agent execution. Adapters translate between vendor protocols and
+provider-neutral agent capabilities. Vendor SDK types must not escape the
+adapter package.
 
-Shared processor and provider interfaces live under
-`processors/base.py` and `processors/contracts.py`. Provider-specific
-implementations belong under `adapters/` and are supplied through explicit
-construction or dependency-injection boundaries.
+The real-time agent execution contract is defined in
+`agents/execution.py`. A registered agent opens one conversation instance per
+live session. The conversation may use a native real-time provider or coordinate
+lower-level provider capabilities internally. The runtime does not compose
+independent STT, language-model, and TTS stages.
 
 ## Responsibilities
 
 An adapter is responsible for:
 
-- Translating runtime requests into provider requests.
-- Translating provider responses and errors into runtime-level results.
-- Defining and enforcing provider-operation timeouts and cancellation.
-- Managing provider client resources within its documented lifecycle.
-- Exposing capabilities through the shared contracts without leaking vendor
-  types into pipeline or orchestration code.
+- Translating agent requests and streaming events to provider protocols.
+- Translating provider events and errors into runtime-level frames or results.
+- Defining operation timeouts and cancellation behavior.
+- Managing provider client resources within their documented lifecycle.
+- Exposing only the capabilities required by its owning agent implementation.
 
-The pipeline and processors are responsible for coordinating work using those
-contracts. They should not construct provider clients implicitly or contain
-provider-specific branching.
+Agent execution is responsible for conversation policy, provider selection,
+stream coordination, and mapping provider events to runtime events. It must
+not leak provider SDK objects into frames or session state.
 
 ## Contract rules
 
-- Keep interfaces small and focused on the operation being performed.
-- Make asynchronous behavior and cancellation semantics explicit.
+- Keep interfaces provider-neutral and focused on real-time capabilities.
+- Make streaming, backpressure, timeout, and cancellation semantics explicit.
 - Normalize provider errors at the adapter boundary.
-- Avoid passing SDK objects through frames or session state.
+- Keep conversation state isolated by session.
 - Inject adapters so tests can use deterministic fakes.
 - Document capability differences where providers do not implement identical
   behavior.
 
 ## Testing
 
-Test adapters against their contracts, including successful responses,
-provider errors, timeout, cancellation, and resource cleanup. Processor tests
-should use fakes implementing the same contracts; they should not require live
-provider credentials.
+Test adapters for successful streaming, provider errors, timeout,
+cancellation, interruption, and resource cleanup. Agent-level tests should
+verify complete conversation behavior with deterministic provider fakes.
+Tests must not require live provider credentials unless explicitly marked as
+opt-in acceptance tests.
 
-The exact provider inventory and configuration are defined by the adapter
-implementations and service composition. This guide intentionally does not
-assume that every adapter is wired into the running service.
+The exact provider inventory and service wiring are defined by adapter
+implementations and runtime composition. This guide does not assume every
+adapter is already integrated into a running real-time agent.

@@ -15,7 +15,7 @@ from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
-from .session.session import RuntimeSession
+from .session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
 from .turns.coordinator import TurnCoordinator

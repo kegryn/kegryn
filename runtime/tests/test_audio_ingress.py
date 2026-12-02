@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk
 from runtime.audio.streaming import AudioChunkResult

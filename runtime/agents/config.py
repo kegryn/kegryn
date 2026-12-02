@@ -1,16 +1,13 @@
-"""Configuration for a voice-agent runtime instance."""
+"""Configuration for a real-time agent."""
 
 from dataclasses import dataclass
 
-from ..processors.contracts import ToolDefinition
+from ..tools.contracts import ToolDefinition
 
 
 @dataclass(frozen=True, slots=True)
 class AgentConfig:
-    """Immutable agent identity, instructions, and permitted tool declarations.
-
-    Provider credentials and tool authorization are deliberately excluded.
-    """
+    """Immutable agent identity, instructions, and permitted tool declarations."""
 
     agent_id: str
     name: str

@@ -317,3 +317,35 @@ def test_worker_concurrent_stop_drains_queue_once() -> None:
         assert worker.state.value == "stopped"
 
     asyncio.run(scenario())
+
+
+
+def test_session_concurrent_producers_reserve_and_admit_in_order() -> None:
+    async def scenario() -> None:
+        processor = RecordingProcessor()
+        workers = WorkerPool((Worker("worker-sequencing"),))
+        await workers.start()
+        factory = SessionFactory(Pipeline((processor,)), workers)
+        session = await factory.create("call-sequencing", "agent-1")
+
+        results = await asyncio.gather(
+            *(
+                session.process_next(
+                    lambda sequence: TextFrame(
+                        session_id="call-sequencing",
+                        sequence=sequence,
+                        text=str(sequence),
+                    )
+                )
+                for _ in range(64)
+            )
+        )
+
+        assert [frames[0].sequence for frames in results] == list(range(64))
+        assert processor.sequences == list(range(64))
+        assert session.last_sequence == 63
+
+        await factory.close("call-sequencing")
+        await workers.stop()
+
+    asyncio.run(scenario())

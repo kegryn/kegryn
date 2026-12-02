@@ -13,7 +13,7 @@ from ..turns.coordinator import TurnCoordinator
 from .input import AudioInput, AudioInputChunk
 
 SessionActive = Callable[[str], Awaitable[bool]]
-NextSequence = Callable[[str], Awaitable[int | None]]
+ProcessNextFrame = Callable[[str, Callable[[int], AudioFrame | ControlFrame]], Awaitable[object]]
 ProcessFrame = Callable[[str, AudioFrame | ControlFrame], Awaitable[object]]
 
 
@@ -26,14 +26,12 @@ class AudioIngress:
         metrics: MetricRegistry,
         *,
         session_active: SessionActive,
-        next_sequence: NextSequence,
-        process_frame: ProcessFrame,
+        process_next_frame: ProcessNextFrame,
         turn_coordinator: TurnCoordinator,
     ) -> None:
         self._input = audio_input
         self._session_active = session_active
-        self._next_sequence = next_sequence
-        self._process_frame = process_frame
+        self._process_next_frame = process_next_frame
         self._turn_coordinator = turn_coordinator
         self._backpressure_seen = 0
         self._failed = metrics.counter("runtime_audio_ingress_failures_total")
@@ -99,13 +97,9 @@ class AudioIngress:
             defer_turn_end=True,
         )
 
-        sequence = await self._next_sequence(session_id)
-        if sequence is None:
-            return
-
-        await self._process_frame(
+        await self._process_next_frame(
             session_id,
-            AudioFrame(
+            lambda sequence: AudioFrame(
                 session_id=session_id,
                 sequence=sequence,
                 data=result.pcm,

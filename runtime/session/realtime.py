@@ -65,7 +65,12 @@ class RealtimeSession:
         if frame.sequence < 0:
             raise ValueError("frame sequence must not be negative")
 
-        return await self._process_ordered(frame, reserve_sequence=False)
+        async with self._sequence_lock:
+            if frame.sequence <= self._last_sequence:
+                raise ValueError("frame sequence must increase monotonically")
+            submit_task, output, owner = await self._admit_locked(frame)
+
+        return await self._await_submission(submit_task, output, owner)
 
     async def process_next(
         self,
@@ -77,36 +82,22 @@ class RealtimeSession:
             frame = build_frame(sequence)
             if frame.session_id != self.session_id or frame.sequence != sequence:
                 raise ValueError("frame builder returned an invalid session or sequence")
-            return await self._process_ordered_locked(frame)
+            submit_task, output, owner = await self._admit_locked(frame)
 
-    async def _process_ordered(
+        return await self._await_submission(submit_task, output, owner)
+
+    async def _admit_locked(
         self,
         frame: Frame,
-        *,
-        reserve_sequence: bool,
-    ) -> tuple[Frame, ...]:
-        async with self._sequence_lock:
-            if frame.sequence <= self._last_sequence:
-                raise ValueError("frame sequence must increase monotonically")
-            return await self._process_ordered_locked(
-                frame,
-                reserve_sequence=reserve_sequence,
-            )
-
-    async def _process_ordered_locked(
-        self,
-        frame: Frame,
-        *,
-        reserve_sequence: bool = True,
-    ) -> tuple[Frame, ...]:
-        task = asyncio.current_task()
-        if task is None:
+    ) -> tuple[asyncio.Task[None], list[tuple[Frame, ...]], asyncio.Task[object]]:
+        owner = asyncio.current_task()
+        if owner is None:
             raise RuntimeError("session processing requires an asyncio task")
 
         async with self._admission_lock:
             if not self._accepting or self.state is not SessionState.ACTIVE:
                 raise RuntimeError(f"session is not active: {self.state.value}")
-            self._process_tasks.add(task)
+            self._process_tasks.add(owner)
 
         output: list[tuple[Frame, ...]] = []
 
@@ -129,12 +120,23 @@ class RealtimeSession:
         except BaseException:
             submit_task.cancel()
             await asyncio.gather(submit_task, return_exceptions=True)
+            async with self._admission_lock:
+                self._process_tasks.discard(owner)
             raise
+        return submit_task, output, owner
+
+    async def _await_submission(
+        self,
+        submit_task: asyncio.Task[None],
+        output: list[tuple[Frame, ...]],
+        owner: asyncio.Task[object],
+    ) -> tuple[Frame, ...]:
+        try:
+            await submit_task
+            return output[0]
         finally:
             async with self._admission_lock:
-                self._process_tasks.discard(task)
-
-        return await submit_task
+                self._process_tasks.discard(owner)
 
     async def close(self) -> None:
         """Stop admission, cancel active work, and release session resources."""

@@ -7,7 +7,7 @@ from runtime.worker.lifecycle import WorkerState
 from runtime.worker.worker import Worker
 
 
-def test_worker_shutdown_drains_active_and_pending_work() -> None:
+def test_worker_shutdown_drains_active_and_pending_work(monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         worker = Worker("worker-shutdown")
         first_started = asyncio.Event()
@@ -33,13 +33,16 @@ def test_worker_shutdown_drains_active_and_pending_work() -> None:
         second = asyncio.create_task(worker.submit("session-1", second_operation))
         await asyncio.wait_for(worker._queue.join(), timeout=1.0)
 
+        stopping = asyncio.Event()
+        begin_stop = worker._lifecycle.begin_stop
+
+        def signal_stopping() -> None:
+            begin_stop()
+            stopping.set()
+
+        monkeypatch.setattr(worker._lifecycle, "begin_stop", signal_stopping)
         closing = asyncio.create_task(worker.stop())
-
-        async def wait_for_stopping() -> None:
-            while worker.state is WorkerState.RUNNING:
-                await asyncio.sleep(0)
-
-        await asyncio.wait_for(wait_for_stopping(), timeout=1.0)
+        await asyncio.wait_for(stopping.wait(), timeout=1.0)
 
         assert worker.state is WorkerState.STOPPING
         assert not closing.done()

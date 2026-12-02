@@ -1,4 +1,4 @@
-"""Top-level lifecycle coordinator for agents, sessions, workers, and telemetry."""
+"""Top-level lifecycle coordinator for real-time agents, sessions, workers, and telemetry."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from time import monotonic
 
 from .agents.agent import Agent
+from .agents.execution import AgentExecution, AgentSessionContext
 from .audio.ingress import AudioIngress
 from .audio.input import AudioInput
+from .audio.output import AudioOutput
 from .frames.base import Frame
 from .frames.control import ControlFrame
-from .pipeline.pipeline import Pipeline
-from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
 from .session.realtime import RealtimeSession
 from .telemetry.metrics import MetricRegistry
@@ -27,12 +27,12 @@ class _AgentRuntime:
     """Resources owned by one registered agent."""
 
     agent: Agent
+    execution: AgentExecution
     sessions: SessionFactory
-    pipeline: Pipeline
 
 
 class Runtime:
-    """Own process lifecycle and coordinate admission, sessions, and shutdown."""
+    """Own process lifecycle and coordinate real-time agent execution."""
 
     def __init__(
         self,
@@ -47,6 +47,7 @@ class Runtime:
         self._agents: dict[str, _AgentRuntime] = {}
         self._sessions: dict[str, RealtimeSession] = {}
         self._session_owners: dict[str, _AgentRuntime] = {}
+        self._session_contexts: dict[str, AgentSessionContext] = {}
         self._lock = asyncio.Lock()
         self._started = False
         self._closing = False
@@ -86,18 +87,17 @@ class Runtime:
             turn_coordinator=turn_coordinator,
         )
 
-    async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:
-        """Register an agent and its isolated processor graph before startup."""
+    async def register_agent(self, agent: Agent, execution: AgentExecution) -> None:
+        """Register a real-time agent execution implementation before startup."""
         async with self._lock:
             if self._started or self._closing or self._closed:
                 raise RuntimeError("agents can only be registered before runtime startup")
             if agent.agent_id in self._agents:
                 raise ValueError(f"agent {agent.agent_id!r} is already registered")
-            pipeline.configure_telemetry(self.metrics, self.tracer)
             self._agents[agent.agent_id] = _AgentRuntime(
                 agent=agent,
-                sessions=SessionFactory(pipeline, self._workers),
-                pipeline=pipeline,
+                execution=execution,
+                sessions=SessionFactory(execution, self._workers),
             )
 
     async def start(self) -> None:
@@ -131,7 +131,7 @@ class Runtime:
                 task.add_done_callback(self._audio_tasks.discard)
 
     async def create_session(self, session_id: str, agent_id: str) -> RealtimeSession:
-        """Create a session while holding the runtime admission lock."""
+        """Open an isolated agent conversation for a new live session."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting sessions")
@@ -143,12 +143,17 @@ class Runtime:
             if item.agent.state.value != "running":
                 raise RuntimeError(f"agent {agent_id!r} is not running")
 
-            session = await item.sessions.create(session_id, agent_id)
-            session.context.metadata["agent_instructions"] = item.agent.config.instructions
-            session.context.metadata["agent_tools"] = item.agent.config.tools
-            session.context.metrics = self.metrics
+            context = AgentSessionContext(
+                session_id=session_id,
+                config=item.agent.config,
+                metrics=self.metrics,
+                tracer=self.tracer,
+                metadata={},
+            )
+            session = await item.sessions.create(context)
             self._sessions[session_id] = session
             self._session_owners[session_id] = item
+            self._session_contexts[session_id] = context
             self._active_sessions.add(1)
             self._session_created.increment()
             return session
@@ -164,14 +169,14 @@ class Runtime:
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting output configuration")
-            session = self._sessions.get(session_id)
-            if session is None:
+            context = self._session_contexts.get(session_id)
+            if context is None:
                 raise KeyError(f"unknown session {session_id!r}")
-            session.context.metadata["audio_output"] = output
+            context.metadata["audio_output"] = output
             if flush is not None:
-                session.context.metadata["audio_output_flush"] = flush
+                context.metadata["audio_output_flush"] = flush
             else:
-                session.context.metadata.pop("audio_output_flush", None)
+                context.metadata.pop("audio_output_flush", None)
 
     async def interrupt_session(
         self,
@@ -195,7 +200,7 @@ class Runtime:
         session_id: str,
         build_frame: Callable[[int], Frame],
     ) -> tuple[Frame, ...]:
-        """Reserve and admit the next session frame through its shared allocator."""
+        """Reserve and admit the next session event through its shared allocator."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting work")
@@ -249,7 +254,7 @@ class Runtime:
                     self._process_idle.set()
 
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
-        """Admit work only while running and record processing telemetry."""
+        """Admit one explicitly sequenced event while the runtime is active."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting work")
@@ -263,28 +268,29 @@ class Runtime:
             self._process_idle.clear()
 
         started_at = monotonic()
+        frame_type = type(frame).__name__
         try:
             with self.tracer.start_span(
-                "runtime.session.process", {"frame_type": type(frame).__name__}
+                "runtime.session.process", {"frame_type": frame_type}
             ):
                 result = await session.process(frame)
             if self._closing or self._closed:
                 raise RuntimeError("runtime is shutting down")
             self.metrics.counter(
                 "runtime_frames_processed_total",
-                {"frame_type": type(frame).__name__},
+                {"frame_type": frame_type},
             ).increment()
             return result
         except asyncio.CancelledError:
             self.metrics.counter(
                 "runtime_frames_cancelled_total",
-                {"frame_type": type(frame).__name__},
+                {"frame_type": frame_type},
             ).increment()
             raise
         except Exception:
             self.metrics.counter(
                 "runtime_frames_failed_total",
-                {"frame_type": type(frame).__name__},
+                {"frame_type": frame_type},
             ).increment()
             raise
         finally:
@@ -301,6 +307,7 @@ class Runtime:
         async with self._lock:
             session = self._sessions.pop(session_id, None)
             owner = self._session_owners.pop(session_id, None)
+            self._session_contexts.pop(session_id, None)
             if session is not None and owner is not None:
                 self._active_sessions.add(-1)
                 self._session_closed.increment()
@@ -370,11 +377,12 @@ class Runtime:
         async with self._lock:
             self._sessions.clear()
             self._session_owners.clear()
+            self._session_contexts.clear()
             self._active_sessions.set(0)
 
         for item in agents:
             try:
-                await item.pipeline.close()
+                await item.execution.close()
             except BaseException as error:
                 failures.append(error)
             try:

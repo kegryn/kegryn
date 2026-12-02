@@ -1,4 +1,4 @@
-"""Contract tests for HTTP streaming provider adapters."""
+"""Contract tests for discrete and streaming provider adapters."""
 
 from __future__ import annotations
 

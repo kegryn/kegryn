@@ -1,4 +1,4 @@
-"""Tests for the composed downstream voice pipeline."""
+""""Tests for the composed downstream voice pipeline."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -9,7 +9,7 @@ from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.processors.contracts import TranscriptEvent
-from runtime.session.realtime import RealtimeSession
+from runtime.session import RuntimeSession
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
 
@@ -173,7 +173,7 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
         )
         workers = WorkerPool((Worker("worker-0"),))
         await workers.start()
-        session = RealtimeSession("call-2", "agent-1", pipeline, workers)
+        session = RuntimeSession("call-2", "agent-1", pipeline, workers)
         session.start()
 
         user_text = TextFrame(

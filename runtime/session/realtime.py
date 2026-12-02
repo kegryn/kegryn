@@ -1,34 +1,32 @@
-"""Realtime session coordinating ordered frame processing and cancellation."""
+"""Realtime session coordinating ordered agent conversation events."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
 
+from ..agents.execution import AgentConversation
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
-from ..pipeline.context import PipelineContext
-from ..pipeline.pipeline import Pipeline
 from ..worker.pool import WorkerPool
 from .lifecycle import SessionLifecycle, SessionState
 
 
 class RealtimeSession:
-    """Own one call's pipeline context and ordered execution lifecycle."""
+    """Own one session's agent conversation and ordered execution lifecycle."""
 
     def __init__(
         self,
         session_id: str,
         agent_id: str,
-        pipeline: Pipeline,
+        conversation: AgentConversation,
         workers: WorkerPool,
     ) -> None:
         if not session_id or not agent_id:
             raise ValueError("session_id and agent_id must not be empty")
         self.session_id = session_id
         self.agent_id = agent_id
-        self.context = PipelineContext(session_id=session_id, agent_id=agent_id)
-        self._pipeline = pipeline
+        self._conversation = conversation
         self._workers = workers
         self._lifecycle = SessionLifecycle()
         self._sequence_lock = asyncio.Lock()
@@ -59,7 +57,7 @@ class RealtimeSession:
         self._accepting = True
 
     async def process(self, frame: Frame) -> tuple[Frame, ...]:
-        """Admit an explicitly sequenced frame in per-session order."""
+        """Admit an explicitly sequenced event in per-session order."""
         if frame.session_id != self.session_id:
             raise ValueError("frame belongs to a different session")
         if frame.sequence < 0:
@@ -76,7 +74,7 @@ class RealtimeSession:
         self,
         build_frame: Callable[[int], Frame],
     ) -> tuple[Frame, ...]:
-        """Reserve the next sequence and admit its frame atomically."""
+        """Reserve the next sequence and admit its event atomically."""
         async with self._sequence_lock:
             sequence = self._last_sequence + 1
             frame = build_frame(sequence)
@@ -102,7 +100,7 @@ class RealtimeSession:
         output: list[tuple[Frame, ...]] = []
 
         async def execute() -> None:
-            output.append(await self._pipeline.process(frame, self.context))
+            output.append(await self._conversation.handle(frame))
 
         interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
         admitted = asyncio.Event()
@@ -148,13 +146,14 @@ class RealtimeSession:
                 self._process_tasks.discard(owner)
 
     async def close(self) -> None:
-        """Stop admission, cancel active work, and release session resources."""
+        """Stop admission, cancel active work, and release conversation resources."""
         async with self._close_lock:
             if self.state is SessionState.CLOSED:
                 return
             if self.state is SessionState.CREATED:
                 self._accepting = False
                 self._lifecycle.close()
+                await self._conversation.close()
                 return
 
             async with self._admission_lock:
@@ -184,7 +183,7 @@ class RealtimeSession:
                 )
 
             try:
-                await self._pipeline.on_session_end(self.session_id)
+                await self._conversation.close()
             except BaseException as error:
                 failures.append(error)
             finally:

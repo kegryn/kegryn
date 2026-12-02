@@ -7,9 +7,9 @@ from array import array
 from pathlib import Path
 
 import pytest
-from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.deepgram.client import DeepgramConfig
 from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
@@ -56,7 +56,9 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             raise AssertionError("acceptance WAV must end with at least 0.5 seconds of silence")
 
         api_key = os.environ["OPENAI_API_KEY"]
-        recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key=os.environ["DEEPGRAM_API_KEY"]))
+        recognizer = DeepgramSpeechRecognizer(
+            DeepgramConfig(api_key=os.environ["DEEPGRAM_API_KEY"])
+        )
         model = OpenAILanguageModel(api_key, model=os.environ["KEGRYN_OPENAI_LLM_MODEL"])
         synthesizer = OpenAISpeechSynthesizer(
             api_key,

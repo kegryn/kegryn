@@ -28,6 +28,12 @@ async def assert_runtime_status_is_available() -> None:
             )
         assert response.runtime_configured is False
         assert response.media_bridge_configured is False
+        health_stub = health_pb2_grpc.HealthStub(channel)
+        health_response = await health_stub.Check(
+            health_pb2.HealthCheckRequest(service=service.SERVICE_NAME),
+            timeout=2,
+        )
+        assert health_response.status == health_pb2.HealthCheckResponse.NOT_SERVING
     finally:
         await server.stop(grace=0)
 

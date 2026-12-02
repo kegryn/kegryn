@@ -1,13 +1,14 @@
 """Tests for the composed downstream voice pipeline."""
 
 import asyncio
+from collections.abc import AsyncIterator
 
 from runtime.frames.audio import AudioFrame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
-from runtime.processors.contracts import TranscriptEvent
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
+from runtime.processors.contracts import TranscriptEvent
 from runtime.session.realtime import RealtimeSession
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
@@ -18,7 +19,13 @@ class FakeRecognizer:
         self.first_chunk_received = asyncio.Event()
         self.stream_finished = asyncio.Event()
 
-    async def stream_transcribe(self, audio, *, sample_rate: int, channels: int = 1):
+    async def stream_transcribe(
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        sample_rate: int,
+        channels: int = 1,
+    ) -> AsyncIterator[TranscriptEvent]:
         assert sample_rate == 16000
         assert channels == 1
         received: list[bytes] = []

@@ -100,9 +100,10 @@ class Worker:
                 completion.result()
             completion.cancel()
             raise
-        finally:
+        else:
             if admitted is not None:
                 admitted.set()
+        finally:
             async with self._lock:
                 tasks = self._admission_tasks.get(session_id)
                 if tasks is not None:

@@ -2,7 +2,12 @@
 
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..processors.base import Processor
-from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
+from ..processors.contracts import (
+    AudioOutput,
+    LanguageModel,
+    SpeechSynthesizer,
+    StreamingSpeechRecognizer,
+)
 from ..processors.language.generation import LLMGenerationProcessor
 from ..processors.speech.output import AudioOutputProcessor
 from ..processors.speech.stt import STTProcessor
@@ -12,7 +17,7 @@ from .pipeline import Pipeline
 
 
 def build_voice_pipeline(
-    recognizer: SpeechRecognizer,
+    recognizer: StreamingSpeechRecognizer,
     model: LanguageModel,
     synthesizer: SpeechSynthesizer,
     output: AudioOutput,
@@ -21,9 +26,11 @@ def build_voice_pipeline(
     tool_authorizer: ToolAuthorizer | None = None,
     tool_gateway: ToolGateway | None = None,
 ) -> Pipeline:
-    """Compose downstream voice stages for normalized audio and turn events.
+    """Compose streaming STT and downstream voice stages for normalized audio and turn events.
 
-    Audio decoding, normalization, VAD, and turn coordination belong to
+    Audio chunks are forwarded to the STT provider as they arrive; transcript
+    finalization is synchronized with the ordered turn-end control. Audio
+    decoding, normalization, VAD, and turn coordination belong to
     AudioIngress. This pipeline consumes its normalized AudioFrame and
     ControlFrame events; it must not run a second audio processor or VAD pass.
 

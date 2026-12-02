@@ -1,23 +1,44 @@
 """Tests for the composed downstream voice pipeline."""
 
 import asyncio
+from collections.abc import AsyncIterator
 
 from runtime.frames.audio import AudioFrame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
+from runtime.processors.contracts import TranscriptEvent
 from runtime.session.realtime import RealtimeSession
 from runtime.worker.pool import WorkerPool
 from runtime.worker.worker import Worker
 
 
 class FakeRecognizer:
-    async def transcribe(self, audio: bytes, *, sample_rate: int, channels: int) -> str:
-        assert audio == b"microphone"
+    def __init__(self) -> None:
+        self.first_chunk_received = asyncio.Event()
+        self.stream_finished = asyncio.Event()
+
+    async def stream_transcribe(
+        self,
+        audio: AsyncIterator[bytes],
+        *,
+        sample_rate: int,
+        channels: int = 1,
+    ) -> AsyncIterator[TranscriptEvent]:
         assert sample_rate == 16000
         assert channels == 1
-        return "What is the weather?"
+        received: list[bytes] = []
+        async for chunk in audio:
+            received.append(chunk)
+            self.first_chunk_received.set()
+        assert b"".join(received) == b"microphone"
+        self.stream_finished.set()
+        yield TranscriptEvent(
+            text="What is the weather?",
+            is_final=True,
+            speech_final=True,
+        )
 
 
 class FakeModel:
@@ -58,7 +79,13 @@ def test_voice_pipeline_connects_normalized_audio_stt_llm_tts_and_output() -> No
             delivered.append(frame)
             delivered_event.set()
 
-        pipeline = build_test_pipeline(output)
+        recognizer = FakeRecognizer()
+        pipeline = build_voice_pipeline(
+            recognizer,
+            FakeModel(),
+            FakeSynthesizer(),
+            output,
+        )
         context = PipelineContext(session_id="call-1", agent_id="agent-1")
 
         audio = AudioFrame(
@@ -69,6 +96,11 @@ def test_voice_pipeline_connects_normalized_audio_stt_llm_tts_and_output() -> No
             channels=1,
         )
         await pipeline.process(audio, context)
+        await asyncio.wait_for(recognizer.first_chunk_received.wait(), timeout=1.0)
+
+        # STT has received audio while the user is still speaking. LLM execution
+        # remains gated on the ordered turn-end control.
+        assert not recognizer.stream_finished.is_set()
 
         turn_end = ControlFrame(
             session_id="call-1",
@@ -76,6 +108,7 @@ def test_voice_pipeline_connects_normalized_audio_stt_llm_tts_and_output() -> No
             action="user_turn_ended",
         )
         await pipeline.process(turn_end, context)
+        await asyncio.wait_for(recognizer.stream_finished.wait(), timeout=1.0)
         await asyncio.wait_for(delivered_event.wait(), timeout=1.0)
 
         assert len(delivered) == 1

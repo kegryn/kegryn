@@ -15,7 +15,13 @@ from runtime.frames.tool import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
-from runtime.processors.contracts import ModelMessage, TextDelta, ToolCallEvent, ToolDefinition
+from runtime.processors.contracts import (
+    ModelMessage,
+    TextDelta,
+    ToolCallEvent,
+    ToolDefinition,
+    TranscriptEvent,
+)
 from runtime.processors.language.generation import LLMGenerationProcessor
 from runtime.processors.speech.stt import STTProcessor
 from runtime.processors.tools.execution import ToolInvocationProcessor
@@ -301,11 +307,22 @@ def test_expired_tool_authorization_never_reaches_gateway() -> None:
 def test_stt_processor_records_provider_request_metrics() -> None:
     async def scenario() -> None:
         class Recognizer:
-            async def transcribe(self, audio: bytes, *, sample_rate: int, channels: int) -> str:
-                assert audio == b"pcm"
+            async def stream_transcribe(
+                self,
+                audio: AsyncIterator[bytes],
+                *,
+                sample_rate: int,
+                channels: int = 1,
+            ) -> AsyncIterator[TranscriptEvent]:
                 assert sample_rate == 16000
                 assert channels == 1
-                return "hello"
+                chunks = [chunk async for chunk in audio]
+                assert b"".join(chunks) == b"pcm"
+                yield TranscriptEvent(
+                    text="hello",
+                    is_final=True,
+                    speech_final=True,
+                )
 
         metrics = MetricRegistry()
         context = PipelineContext(session_id="call-stt-metrics", agent_id="agent-stt")

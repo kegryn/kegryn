@@ -4,12 +4,20 @@ This document defines the evidence required to consider the Kegryn runtime
 complete. Structural organization, end-to-end behavior, and operational
 reliability are separate milestones.
 
+## Architectural direction
+
+Kegryn Runtime has one execution model: real-time agent conversations bound to
+live sessions. The generic composable STT → LLM → TTS processor pipeline is
+being removed. Provider capabilities may be coordinated internally by an
+agent implementation, but they are not independently composable runtime
+stages.
+
 ## Status
 
 | Milestone | Status | Required evidence |
 | --- | --- | --- |
-| Structural | In progress | Clear package ownership, explicit contracts and lifecycle boundaries, and architecture checks |
-| Functional | Incomplete | A real audio input traverses the composed runtime, produces a response, and reaches session audio output |
+| Structural | In progress | Real-time agent execution contract, clear package ownership, explicit lifecycle boundaries, and removal of generic pipeline/processor composition |
+| Functional | Incomplete | A live audio session reaches an agent conversation, produces a response, and delivers audio output |
 | Operational | Incomplete | Deterministic concurrency, interruption, failure, reconnect, cleanup, and load validation |
 
 A merged refactor or passing unit-test suite does not, by itself, complete a
@@ -18,42 +26,39 @@ milestone.
 ## Structural
 
 - [ ] Every package has a documented ownership boundary.
-- [ ] Processor and provider contracts are explicit and provider-neutral.
-- [ ] Runtime, agent, session, worker, pipeline, and processor lifecycle
+- [ ] Each live session owns one isolated agent conversation.
+- [ ] Agent execution contracts are provider-neutral and streaming-aware.
+- [ ] Generic pipeline composition and standalone STT/LLM/TTS processor stages
+      are removed.
+- [ ] Provider-specific types do not leak into agent execution or runtime frames.
+- [ ] Runtime, agent, conversation, session, worker, and adapter lifecycle
       ownership is consistent.
-- [ ] Provider-specific types do not leak into orchestration.
 - [ ] Dependencies are passed through explicit construction boundaries.
 - [ ] Import, formatting, and architecture conventions are checked in CI.
 
 ## Functional
 
-Canonical execution must be proven as one composed path:
+The target execution path is:
 
-`Audio Input -> Ingress -> Session -> Worker -> Voice Pipeline -> Audio Output`
+`Audio Input -> Audio Ingress -> Session / Worker -> Agent Conversation -> Audio Output`
 
-The voice-processing path must preserve the intended sequence:
-
-`Turn Handling -> STT -> Privacy (when configured) -> Language Generation -> Tools -> TTS -> Output`
-
-- [ ] A session can be created for a registered agent and bound to audio input
-      and output.
-- [ ] Ingress emits correctly sequenced frames for the intended session.
-- [x] Turn-end controls are dispatched after the audio frame that triggered
-      them; regression coverage was added.
-- [ ] STT, privacy, language generation, authorized tools, and TTS are exercised
-      together in the composed runtime.
-- [x] The canonical audio ingress, runtime session, worker, voice pipeline,
-      STT, language generation, TTS, and output path has an integration test.
+- [ ] A session can be created for a registered real-time agent.
+- [ ] Ingress emits correctly sequenced audio and control events.
+- [ ] Agent execution supports streaming input, streaming output, and cancellation.
+- [ ] Provider events are mapped to runtime frames without leaking SDK types.
+- [ ] Privacy enforcement is applied at the appropriate agent/provider boundary.
+- [ ] Tool calls are authorized before gateway execution.
+- [ ] Generated audio reaches the session audio output.
+- [ ] Native real-time provider integration is covered by an opt-in acceptance test.
 - [ ] Service readiness reflects real runtime and media-bridge configuration.
 
 ## Operational
 
 - [ ] Per-session frame sequence allocation is atomic across audio and control
       producers.
-- [x] AudioIngress is the sole normalization and VAD owner in the canonical
-      runtime composition; the downstream voice pipeline consumes normalized
-      frames and turn controls without a second VAD pass.
-- [ ] Barge-in cancels obsolete generation and synthesis work.
+- [ ] AudioIngress is the sole normalization and VAD owner for the current
+      normalized-audio ingress path.
+- [ ] Barge-in cancels obsolete agent and provider activity.
 - [ ] Worker failure cancels and awaits active lanes and operations, then
       settles queued and pending work.
 - [ ] Provider operations have bounded timeouts and defined cancellation.
@@ -66,24 +71,20 @@ The voice-processing path must preserve the intended sequence:
       shutdown.
 - [ ] Load and soak tests establish supported resource and latency bounds.
 
-## Open implementation findings
+## Migration constraints
 
-These findings must be closed with code changes and regression evidence; this
-document does not imply they are already fixed.
-
-1. **Worker failure cleanup:** active session lanes and operation tasks must be
-   cancelled and awaited, not only queued work.
-2. **Sequence allocation:** concurrent audio and control producers must reserve
-   unique sequence numbers atomically.
-3. **Ingress diagnostics:** discarded processing failures need session-scoped
-   structured diagnostics and metrics.
+The refactor must preserve audio ingress/egress, atomic session sequencing,
+turn-end ordering, immediate interruption, worker cleanup, privacy enforcement,
+tool authorization, metrics, and tracing. Obsolete pipeline tests may be
+removed only when equivalent agent-level behavioral coverage exists.
 
 ## Delivery order
 
-1. Complete structural ownership and contract checks.
-2. Prove the canonical audio-in to audio-out execution path.
-3. Resolve concurrency and lifecycle findings, then validate representative
-   workloads.
+1. Establish the agent execution contract and move session dispatch to it.
+2. Migrate provider and tool behavior behind agent conversations.
+3. Remove generic pipeline and processor code and rewrite obsolete tests.
+4. Prove the complete audio-in to audio-out agent path.
+5. Validate concurrency, lifecycle, and representative workloads.
 
 A milestone is complete only when its acceptance criteria are checked off and
 the corresponding tests or operational evidence are linked in the pull request.

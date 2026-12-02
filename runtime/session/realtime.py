@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
@@ -58,48 +59,82 @@ class RealtimeSession:
         self._accepting = True
 
     async def process(self, frame: Frame) -> tuple[Frame, ...]:
-        """Admit a frame and await its ordered processing."""
+        """Admit an explicitly sequenced frame in per-session order."""
         if frame.session_id != self.session_id:
             raise ValueError("frame belongs to a different session")
         if frame.sequence < 0:
             raise ValueError("frame sequence must not be negative")
 
+        return await self._process_ordered(frame, reserve_sequence=False)
+
+    async def process_next(
+        self,
+        build_frame: Callable[[int], Frame],
+    ) -> tuple[Frame, ...]:
+        """Reserve the next sequence and admit its frame atomically."""
+        async with self._sequence_lock:
+            sequence = self._last_sequence + 1
+            frame = build_frame(sequence)
+            if frame.session_id != self.session_id or frame.sequence != sequence:
+                raise ValueError("frame builder returned an invalid session or sequence")
+            return await self._process_ordered_locked(frame)
+
+    async def _process_ordered(
+        self,
+        frame: Frame,
+        *,
+        reserve_sequence: bool,
+    ) -> tuple[Frame, ...]:
+        async with self._sequence_lock:
+            if frame.sequence <= self._last_sequence:
+                raise ValueError("frame sequence must increase monotonically")
+            return await self._process_ordered_locked(
+                frame,
+                reserve_sequence=reserve_sequence,
+            )
+
+    async def _process_ordered_locked(
+        self,
+        frame: Frame,
+        *,
+        reserve_sequence: bool = True,
+    ) -> tuple[Frame, ...]:
         task = asyncio.current_task()
         if task is None:
             raise RuntimeError("session processing requires an asyncio task")
+
         async with self._admission_lock:
             if not self._accepting or self.state is not SessionState.ACTIVE:
                 raise RuntimeError(f"session is not active: {self.state.value}")
             self._process_tasks.add(task)
 
-        try:
-            async with self._sequence_lock:
-                if not self._accepting or self.state is not SessionState.ACTIVE:
-                    raise RuntimeError(f"session is not active: {self.state.value}")
-                if frame.sequence <= self._last_sequence:
-                    raise ValueError("frame sequence must increase monotonically")
-                self._last_sequence = frame.sequence
+        output: list[tuple[Frame, ...]] = []
 
-            output: list[tuple[Frame, ...]] = []
+        async def execute() -> None:
+            output.append(await self._pipeline.process(frame, self.context))
 
-            async def execute() -> None:
-                output.append(await self._pipeline.process(frame, self.context))
-
-            interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
-            await self._workers.submit(
+        interrupt = isinstance(frame, ControlFrame) and frame.action == "user_turn_started"
+        admitted = asyncio.Event()
+        submit_task = asyncio.create_task(
+            self._workers.submit(
                 self.session_id,
                 execute,
                 interrupt=interrupt,
+                admitted=admitted,
             )
-            return output[0]
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
-            self._lifecycle.fail(error)
+        )
+        try:
+            await admitted.wait()
+            self._last_sequence = frame.sequence
+        except BaseException:
+            submit_task.cancel()
+            await asyncio.gather(submit_task, return_exceptions=True)
             raise
         finally:
             async with self._admission_lock:
                 self._process_tasks.discard(task)
+
+        return await submit_task
 
     async def close(self) -> None:
         """Stop admission, cancel active work, and release session resources."""

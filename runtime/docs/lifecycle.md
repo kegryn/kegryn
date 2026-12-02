@@ -11,12 +11,12 @@ components own narrower resources and state.
 | Agent | Agent definition and configuration used to create sessions |
 | Session | Conversation state, bound I/O, and session-scoped resources |
 | Worker | Serialized execution and admission for assigned session work |
-| Pipeline | Processing of frames for one execution path |
+| Pipeline | Processing of frames for the single composable execution path |
 | Processor | Stage-local state and provider operations it owns |
 | Adapter | Provider client resources and provider-specific lifecycle |
 
 The implementation is authoritative for exact construction and teardown order.
-This document describes the ownership boundaries; it does not introduce a new
+This document describes ownership boundaries; it does not introduce a new
 lifecycle abstraction.
 
 ## Session execution
@@ -25,6 +25,11 @@ A session is associated with an agent and assigned to a worker. Incoming audio
 and control frames are admitted to the session's execution lane so operations
 for that session can be ordered. Different sessions may execute concurrently,
 subject to worker and provider capacity.
+
+The `RealtimeSession` class name refers to a live call session with ordered
+frame processing and interruption support. It does **not** represent a
+Realtime speech-to-speech provider or execution mode. The session runs the
+same Kegryn-owned composable STT → LLM → TTS pipeline as every other call.
 
 Session-scoped state must not leak between sessions. Sequence allocation,
 interruption, output flushing, and cleanup must all be scoped to the correct

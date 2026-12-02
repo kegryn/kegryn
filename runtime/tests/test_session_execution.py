@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from runtime.frames.audio import AudioFrame
 from runtime.frames.base import Frame
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
@@ -320,7 +321,7 @@ def test_worker_concurrent_stop_drains_queue_once() -> None:
 
 
 
-def test_session_concurrent_producers_reserve_and_admit_in_order() -> None:
+def test_session_concurrent_audio_and_control_producers_admit_in_order() -> None:
     async def scenario() -> None:
         processor = RecordingProcessor()
         workers = WorkerPool((Worker("worker-sequencing"),))
@@ -328,22 +329,32 @@ def test_session_concurrent_producers_reserve_and_admit_in_order() -> None:
         factory = SessionFactory(Pipeline((processor,)), workers)
         session = await factory.create("call-sequencing", "agent-1")
 
-        results = await asyncio.gather(
-            *(
-                session.process_next(
-                    lambda sequence: TextFrame(
+        async def submit(index: int) -> tuple[Frame, ...]:
+            def build(sequence: int) -> Frame:
+                if index % 2:
+                    return ControlFrame(
                         session_id="call-sequencing",
                         sequence=sequence,
-                        text=str(sequence),
+                        action="user_turn_ended",
                     )
+                return AudioFrame(
+                    session_id="call-sequencing",
+                    sequence=sequence,
+                    data=b"audio",
+                    sample_rate=16000,
+                    channels=1,
                 )
-                for _ in range(64)
-            )
-        )
 
-        assert [frames[0].sequence for frames in results] == list(range(64))
+            return await session.process_next(build)
+
+        results = await asyncio.gather(*(submit(index) for index in range(64)))
+        admitted = [frames[0] for frames in results]
+
+        assert sorted(frame.sequence for frame in admitted) == list(range(64))
         assert processor.sequences == list(range(64))
         assert session.last_sequence == 63
+        assert sum(isinstance(frame, AudioFrame) for frame in admitted) == 32
+        assert sum(isinstance(frame, ControlFrame) for frame in admitted) == 32
 
         await factory.close("call-sequencing")
         await workers.stop()

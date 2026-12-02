@@ -1,9 +1,4 @@
-"""Contracts for real-time agent execution.
-
-The runtime creates one conversation instance per live session. Provider-specific
-streaming and tool orchestration live behind this boundary; the runtime does not
-compose independent STT, language-model, and TTS processors.
-"""
+"""Contracts for session-scoped real-time agent execution."""
 
 from __future__ import annotations
 
@@ -12,20 +7,24 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..frames.base import Frame
+from ..privacy.service import TranscriptPrivacy
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.tracing import Tracer
+from ..tools.execution import ToolExecutor
 from .config import AgentConfig
 
 
 @dataclass(frozen=True, slots=True)
 class AgentSessionContext:
-    """Immutable runtime dependencies and identity for one agent conversation."""
+    """Dependencies and identity bound to one agent conversation."""
 
     session_id: str
     config: AgentConfig
     metrics: MetricRegistry
     tracer: Tracer
-    metadata: Mapping[str, object]
+    metadata: dict[str, object]
+    privacy: TranscriptPrivacy | None = None
+    tools: ToolExecutor | None = None
 
     @property
     def agent_id(self) -> str:
@@ -37,7 +36,7 @@ class AgentConversation(Protocol):
     """One live, stateful real-time conversation owned by a runtime session."""
 
     async def handle(self, frame: Frame) -> tuple[Frame, ...]:
-        """Consume a runtime event and emit zero or more runtime events."""
+        """Consume one ordered runtime event and emit runtime events."""
 
     async def close(self) -> None:
         """Cancel provider activity and release conversation-scoped resources."""

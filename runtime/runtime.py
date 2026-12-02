@@ -15,7 +15,7 @@ from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session.factory import SessionFactory
-from .session.realtime import RealtimeSession
+from .session.session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
 from .turns.coordinator import TurnCoordinator
@@ -45,7 +45,7 @@ class Runtime:
         self.metrics = metrics or MetricRegistry()
         self.tracer = tracer or Tracer()
         self._agents: dict[str, _AgentRuntime] = {}
-        self._sessions: dict[str, RealtimeSession] = {}
+        self._sessions: dict[str, RuntimeSession] = {}
         self._session_owners: dict[str, _AgentRuntime] = {}
         self._lock = asyncio.Lock()
         self._started = False
@@ -130,7 +130,7 @@ class Runtime:
                 self._audio_tasks.add(task)
                 task.add_done_callback(self._audio_tasks.discard)
 
-    async def create_session(self, session_id: str, agent_id: str) -> RealtimeSession:
+    async def create_session(self, session_id: str, agent_id: str) -> RuntimeSession:
         """Create a session while holding the runtime admission lock."""
         async with self._lock:
             if not self.started:

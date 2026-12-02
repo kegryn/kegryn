@@ -2,68 +2,79 @@
 
 ## Purpose
 
-The runtime coordinates real-time voice execution. It connects session state,
-audio transport primitives, per-session work scheduling, processing pipelines,
-provider integrations, and output delivery.
+Kegryn Runtime executes real-time conversational agents over live sessions.
+It owns session and media lifecycle, event ordering, turn coordination,
+interruption, worker scheduling, and the infrastructure required to connect
+agents to providers and authorized tools.
 
-The runtime is divided by ownership. A package should own a capability or
-lifecycle boundary; it should not duplicate another package's responsibility.
+There is one runtime execution model: a session-bound agent conversation.
+Independent STT, language-model, and TTS processors are not composable runtime
+stages.
 
 ## Package responsibilities
 
 | Package | Owns | Does not own |
 | --- | --- | --- |
-| `adapters/` | Provider-specific implementations and translation to runtime contracts | Runtime orchestration |
-| `agents/` | Agent definitions and agent-scoped configuration | Session scheduling |
-| `audio/` | Audio representation, decoding, normalization, ingress and output primitives | Speech recognition or language generation |
-| `bridge/` | Runtime/control-plane communication | Provider implementation details |
-| `frames/` | Typed frame and control-message definitions | Pipeline execution |
-| `pipeline/` | Pipeline construction and stage ordering | Provider-specific clients |
-| `privacy/` | Transcript privacy policy and processing | General speech processing |
-| `processors/` | Reusable speech, language, and tool stages | Audio transport and session ownership |
-| `session/` | Session state and lifecycle | Provider lifecycle policy |
+| `adapters/` | Provider-specific clients and protocol translation | Session scheduling or agent lifecycle |
+| `agents/` | Agent configuration, execution contracts, and agent lifecycle | Audio transport or worker scheduling |
+| `audio/` | Audio formats, decoding, normalization, ingress, and output | Conversation policy |
+| `bridge/` | Runtime/control-plane communication and authorization transport | Provider-specific conversation logic |
+| `frames/` | Typed runtime events and control messages | Agent orchestration |
+| `privacy/` | Privacy policy and transcript/content sanitization | Provider orchestration |
+| `session/` | Session identity, sequencing, admission, and lifecycle | Agent reasoning |
 | `telemetry/` | Metrics and tracing | Business decisions |
-| `turns/` | Turn state, detection coordination, and turn controls | Provider-specific VAD implementation |
+| `turns/` | Turn state, detection coordination, and interruption controls | Provider-specific conversation policy |
 | `utils/` | Small cross-cutting helpers | Domain workflows |
-| `worker/` | Per-session work admission and execution | Pipeline composition |
+| `worker/` | Per-session work admission, ordering, and cancellation | Conversation orchestration |
 
-## Audio infrastructure versus speech processors
+The existing `pipeline/` and `processors/` packages are legacy execution
+infrastructure. They are being removed as responsibilities migrate into the
+agent conversation boundary. They are not part of the target architecture.
 
-These packages are related but have different roles:
+## Execution ownership
 
-- `audio/` handles audio as data: formats, decoding, resampling,
-  normalization, ingress, and output.
-- `processors/speech/` handles speech-oriented pipeline stages such as STT,
-  TTS, and speech output.
-- `pipeline/` composes processors into an execution graph.
-- `turns/` coordinates turn boundaries and interruption controls.
+A registered agent exposes an `AgentExecution` factory. Each live session
+opens its own `AgentConversation`. The conversation receives ordered runtime
+frames and emits runtime frames. It owns provider interaction and the
+conversation-level coordination needed to produce assistant responses.
 
-There is an ownership decision still to make explicit in the canonical
-composition: audio ingress currently performs preprocessing and VAD-related
-work, while the voice pipeline also exposes a VAD processor. The same stream
-must not be normalized or passed through stateful VAD twice. Keep this as an
-explicit integration issue until the canonical path and its tests establish a
-single owner; do not resolve it by adding another package.
+The runtime remains responsible for:
+
+- Decoding, normalizing, and admitting incoming audio.
+- Reserving a single monotonic sequence across audio and control events.
+- Detecting turns and delivering interruption controls promptly.
+- Serializing session work and cancelling obsolete work on interruption.
+- Enforcing privacy and tool authorization boundaries.
+- Delivering generated audio to the session output.
+- Closing conversations and provider resources deterministically.
+
+A conversation is isolated per session. Provider clients may be shared at the
+agent level only when their implementation explicitly supports concurrent
+sessions and provides safe session isolation.
+
+## Provider boundary
+
+Provider adapters remain vendor-specific. A real-time agent implementation
+may use a native real-time audio API or coordinate provider capabilities
+internally. These are implementation choices behind `AgentExecution`; the
+runtime does not expose an STT → LLM → TTS composition API.
 
 ## Dependency direction
 
-Prefer this direction:
+The target dependency direction is:
 
-`Service / Runtime -> Session and Worker -> Pipeline -> Processor Contracts`
+`Service / Runtime -> Session and Worker -> Agent Conversation -> Provider Adapters`
 
-Provider adapters implement provider-neutral contracts and are injected at
-composition boundaries. The orchestration layer should not depend on vendor
-SDK types.
-
-Audio and frame contracts are shared at the boundaries between ingress,
-workers, processors, and output. Privacy remains in `privacy/` and is inserted
-into the pipeline when configured.
+Audio, frames, telemetry, privacy, and tool authorization are infrastructure
+boundaries used by the runtime and agent conversation. Vendor SDK types must
+not escape provider adapters.
 
 ## Design rules
 
 - Keep package-relative imports within runtime implementation modules.
-- Keep public contracts provider-neutral.
-- Construct and inject dependencies explicitly.
+- Keep agent execution contracts provider-neutral.
+- Create one conversation instance per live session.
+- Preserve session identity and frame ordering across every boundary.
+- Propagate cancellation and make conversation cleanup idempotent.
 - Keep process-wide event-loop configuration in the service entrypoint.
-- Avoid parallel packages or duplicate lifecycle owners.
-- Add architecture tests only for stable boundaries that must not regress.
+- Do not introduce generic processor composition or duplicate lifecycle owners.

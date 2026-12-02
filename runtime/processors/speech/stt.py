@@ -1,8 +1,9 @@
-"""Speech-to-text processor for completed user turns."""
+"""Live streaming speech-to-text processor for user turns."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
@@ -13,62 +14,92 @@ from ...frames.control import ControlFrame
 from ...frames.text import TextFrame
 from ...pipeline.context import PipelineContext
 from ..base import Processor
-from ..contracts import AsyncCloseable, SpeechRecognizer
+from ..contracts import (
+    AsyncCloseable,
+    StreamingSpeechRecognizer,
+    TranscriptEvent,
+)
 
 
 @dataclass(slots=True)
 class _Utterance:
-    chunks: list[bytes] = field(default_factory=list)
+    audio: asyncio.Queue[bytes | None]
+    events: list[TranscriptEvent] = field(default_factory=list)
+    task: asyncio.Task[None] | None = None
     sample_rate: int | None = None
     channels: int | None = None
     size: int = 0
 
 
 class STTProcessor(Processor):
-    """Buffer normalized audio until a turn ends, then invoke the STT provider."""
+    """Forward audio chunks to a live STT stream while the user is speaking.
+
+    The provider stream runs concurrently with audio ingress. Transcript events
+    are collected until the ordered user-turn-end control arrives; only then is
+    the finalized transcript passed downstream to privacy and LLM stages.
+    """
 
     def __init__(
         self,
-        recognizer: SpeechRecognizer,
+        recognizer: StreamingSpeechRecognizer,
         *,
         max_utterance_bytes: int = 8_000_000,
+        max_pending_chunks: int = 64,
     ) -> None:
         if max_utterance_bytes <= 0:
             raise ValueError("max_utterance_bytes must be positive")
+        if max_pending_chunks <= 0:
+            raise ValueError("max_pending_chunks must be positive")
         self._recognizer = recognizer
         self._max_utterance_bytes = max_utterance_bytes
+        self._max_pending_chunks = max_pending_chunks
         self._utterances: dict[str, _Utterance] = {}
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        session_id = context.session_id
         if isinstance(frame, AudioFrame):
-            utterance = self._utterances.setdefault(context.session_id, _Utterance())
-            if utterance.sample_rate not in (None, frame.sample_rate):
+            utterance = self._utterances.get(session_id)
+            if utterance is None:
+                utterance = _Utterance(
+                    audio=asyncio.Queue(maxsize=self._max_pending_chunks),
+                    sample_rate=frame.sample_rate,
+                    channels=frame.channels,
+                )
+                utterance.task = asyncio.create_task(
+                    self._consume_stream(session_id, utterance),
+                    name=f"stt-stream:{session_id}",
+                )
+                self._utterances[session_id] = utterance
+
+            if utterance.sample_rate != frame.sample_rate:
                 raise ValueError("sample rate changed during a user utterance")
-            if utterance.channels not in (None, frame.channels):
+            if utterance.channels != frame.channels:
                 raise ValueError("channel count changed during a user utterance")
-            utterance.sample_rate = frame.sample_rate
-            utterance.channels = frame.channels
             utterance.size += len(frame.data)
             if utterance.size > self._max_utterance_bytes:
-                self._utterances.pop(context.session_id, None)
+                await self._discard_utterance(session_id)
                 raise ValueError("user utterance exceeds configured size limit")
-            utterance.chunks.append(frame.data)
+            if frame.data:
+                await utterance.audio.put(frame.data)
             return ()
 
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_ended":
-            utterance = self._utterances.pop(context.session_id, None)
-            if utterance is None or not utterance.chunks:
+            utterance = self._utterances.pop(session_id, None)
+            if utterance is None:
                 return (frame,)
+
             started_at = monotonic()
             outcome = "success"
             try:
-                transcript = await self._recognizer.transcribe(
-                    b"".join(utterance.chunks),
-                    sample_rate=utterance.sample_rate or 16000,
-                    channels=utterance.channels or 1,
-                )
+                await utterance.audio.put(None)
+                if utterance.task is not None:
+                    await utterance.task
+                transcript = self._final_transcript(utterance.events)
             except asyncio.CancelledError:
                 outcome = "cancelled"
+                if utterance.task is not None and not utterance.task.done():
+                    utterance.task.cancel()
+                    await asyncio.gather(utterance.task, return_exceptions=True)
                 raise
             except Exception:
                 outcome = "error"
@@ -80,15 +111,16 @@ class STTProcessor(Processor):
                         "runtime_provider_requests_total",
                         {**labels, "outcome": outcome},
                     ).increment()
-                    context.metrics.histogram("runtime_provider_request_seconds", labels).observe(
-                        monotonic() - started_at
-                    )
-            if not transcript.strip():
+                    context.metrics.histogram(
+                        "runtime_provider_request_seconds", labels
+                    ).observe(monotonic() - started_at)
+
+            if not transcript:
                 return (frame,)
             text = TextFrame(
                 session_id=frame.session_id,
                 sequence=frame.sequence,
-                text=transcript.strip(),
+                text=transcript,
                 is_final=True,
                 role="user",
             )
@@ -96,11 +128,73 @@ class STTProcessor(Processor):
 
         return (frame,)
 
+    async def _consume_stream(self, session_id: str, utterance: _Utterance) -> None:
+        async def audio_chunks() -> AsyncIterator[bytes]:
+            while True:
+                chunk = await utterance.audio.get()
+                if chunk is None:
+                    return
+                yield chunk
+
+        stream = self._recognizer.stream_transcribe(
+            audio_chunks(),
+            sample_rate=utterance.sample_rate or 16000,
+            channels=utterance.channels or 1,
+        )
+        async for event in stream:
+            utterance.events.append(event)
+
+    @staticmethod
+    def _final_transcript(events: list[TranscriptEvent]) -> str:
+        """Normalize provider segment events into one final user transcript."""
+        finalized: list[str] = []
+        latest_interim = ""
+        for event in events:
+            value = event.text.strip()
+            if not value:
+                continue
+            if event.is_final:
+                finalized.append(value)
+                latest_interim = ""
+            elif not event.speech_final:
+                latest_interim = value
+            if event.speech_final:
+                if not event.is_final:
+                    finalized.append(value)
+                break
+
+        if finalized:
+            # Some providers return a cumulative final turn; others return
+            # successive finalized segments. Avoid duplicating cumulative text.
+            transcript = finalized[0]
+            for segment in finalized[1:]:
+                if segment == transcript or transcript.endswith(segment):
+                    continue
+                if segment.startswith(transcript):
+                    transcript = segment
+                else:
+                    transcript = f"{transcript} {segment}"
+            return transcript.strip()
+        return latest_interim.strip()
+
+    async def _discard_utterance(self, session_id: str) -> None:
+        utterance = self._utterances.pop(session_id, None)
+        if utterance is None or utterance.task is None:
+            return
+        if not utterance.task.done():
+            utterance.task.cancel()
+        await asyncio.gather(utterance.task, return_exceptions=True)
+
     async def on_session_end(self, session_id: str) -> None:
-        self._utterances.pop(session_id, None)
+        await self._discard_utterance(session_id)
+        if hasattr(self._recognizer, "close_session"):
+            await self._recognizer.close_session(session_id)  # type: ignore[attr-defined]
 
     async def close(self) -> None:
-        """Clear buffered utterances and close an owned provider client."""
-        self._utterances.clear()
+        sessions = tuple(self._utterances)
+        await asyncio.gather(
+            *(self._discard_utterance(session_id) for session_id in sessions),
+            return_exceptions=True,
+        )
         if hasattr(self._recognizer, "close"):
             await cast(AsyncCloseable, self._recognizer).close()

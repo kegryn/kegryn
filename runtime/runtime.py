@@ -188,15 +188,12 @@ class Runtime:
                 action="user_turn_started",
                 reason=reason,
             ),
-            frame_type=ControlFrame,
         )
 
     async def process_next(
         self,
         session_id: str,
         build_frame: Callable[[int], Frame],
-        *,
-        frame_type: type[Frame],
     ) -> tuple[Frame, ...]:
         """Reserve and admit the next session frame through its shared allocator."""
         async with self._lock:
@@ -212,28 +209,36 @@ class Runtime:
             self._process_idle.clear()
 
         started_at = monotonic()
+        frame_type_name = "Frame"
+
+        def build_sequenced_frame(sequence: int) -> Frame:
+            nonlocal frame_type_name
+            frame = build_frame(sequence)
+            frame_type_name = type(frame).__name__
+            return frame
+
         try:
             with self.tracer.start_span(
-                "runtime.session.process", {"frame_type": frame_type.__name__}
+                "runtime.session.process", {"frame_type": "Frame"}
             ):
-                result = await session.process_next(build_frame)
+                result = await session.process_next(build_sequenced_frame)
             if self._closing or self._closed:
                 raise RuntimeError("runtime is shutting down")
             self.metrics.counter(
                 "runtime_frames_processed_total",
-                {"frame_type": frame_type.__name__},
+                {"frame_type": frame_type_name},
             ).increment()
             return result
         except asyncio.CancelledError:
             self.metrics.counter(
                 "runtime_frames_cancelled_total",
-                {"frame_type": frame_type.__name__},
+                {"frame_type": frame_type_name},
             ).increment()
             raise
         except Exception:
             self.metrics.counter(
                 "runtime_frames_failed_total",
-                {"frame_type": frame_type.__name__},
+                {"frame_type": frame_type_name},
             ).increment()
             raise
         finally:

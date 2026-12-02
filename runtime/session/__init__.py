@@ -1,12 +1,12 @@
-"""Realtime session lifecycle and registry."""
+"""Runtime session lifecycle and registry."""
 
 from .factory import SessionFactory
 from .lifecycle import SessionLifecycle, SessionState
-from .realtime import RealtimeSession
+from .session import RuntimeSession
 from .registry import SessionRegistry
 
 __all__ = [
-    "RealtimeSession",
+    "RuntimeSession",
     "SessionFactory",
     "SessionLifecycle",
     "SessionRegistry",

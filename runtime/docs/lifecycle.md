@@ -2,40 +2,40 @@
 
 ## Ownership model
 
-The runtime coordinates application-level execution, while individual
-components own narrower resources and state.
+The runtime coordinates application-level execution, while each component owns
+a narrower resource or lifecycle boundary.
 
 | Scope | Responsibility |
 | --- | --- |
 | Runtime | Process-level startup, composition, admission, and shutdown |
-| Agent | Agent definition and configuration used to create sessions |
-| Session | Conversation state, bound I/O, and session-scoped resources |
+| Agent | Agent definition, configuration, and agent-scoped provider resources |
+| Agent conversation | One live session's conversation state and provider activity |
+| Session | Session identity, sequencing, admission, and session lifecycle |
 | Worker | Serialized execution and admission for assigned session work |
-| Pipeline | Processing of frames for one execution path |
-| Processor | Stage-local state and provider operations it owns |
 | Adapter | Provider client resources and provider-specific lifecycle |
 
-The implementation is authoritative for exact construction and teardown order.
-This document describes the ownership boundaries; it does not introduce a new
-lifecycle abstraction.
+The runtime opens one agent conversation for each live session. Conversations
+must not share mutable turn or conversation state across sessions. Agent-scoped
+provider clients may be shared only when the adapter explicitly supports
+concurrent isolated sessions.
 
 ## Session execution
 
 A session is associated with an agent and assigned to a worker. Incoming audio
 and control frames are admitted to the session's execution lane so operations
-for that session can be ordered. Different sessions may execute concurrently,
-subject to worker and provider capacity.
+for that session remain ordered. The worker delivers events to the session's
+agent conversation. Different sessions may execute concurrently, subject to
+worker and provider capacity.
 
-Session-scoped state must not leak between sessions. Sequence allocation,
-interruption, output flushing, and cleanup must all be scoped to the correct
-session.
+Sequence allocation, interruption, output flushing, and cleanup must all be
+scoped to the correct session.
 
 ## Cancellation and interruption
 
-Barge-in invalidates obsolete assistant generation or synthesis work for the
-affected session. Cancellation must propagate through worker operations,
-processors, and provider adapters. A cancelled operation must not emit stale
-audio after a newer turn has taken ownership of the output.
+Barge-in invalidates obsolete assistant activity for the affected session.
+Cancellation must propagate through worker operations, agent conversation
+tasks, and provider adapters. A cancelled operation must not emit stale audio
+after a newer turn has taken ownership of the output.
 
 Cancellation is not complete merely because a task was marked cancelled:
 owned tasks and provider resources must be awaited or otherwise deterministically
@@ -44,15 +44,14 @@ settled.
 ## Failure and shutdown
 
 Worker failure handling must settle both queued work and active work. Active
-session lanes and operation tasks must be cancelled and awaited before the
-worker is considered fully stopped.
+session lanes, agent conversation tasks, and provider operations must be
+cancelled and awaited before the worker is considered fully stopped.
 
-Shutdown should stop new admission, then drain or cancel in-flight work
-according to an explicit policy, and finally close session, processor, adapter,
-and transport resources in ownership order.
+Shutdown should stop new admission, close sessions and their conversations,
+then close agent-scoped provider resources and transport resources in ownership
+order. Cleanup should be idempotent where repeated teardown is possible.
 
-Reconnect must not revive stale tasks or reuse invalid session state. Resource
-cleanup should be idempotent where repeated teardown is possible.
+Reconnect must not revive stale tasks or reuse invalid session state.
 
 ## Validation
 

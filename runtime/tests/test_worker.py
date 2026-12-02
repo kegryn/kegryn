@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+
 from runtime.worker.lifecycle import WorkerState
 from runtime.worker.worker import Worker
 

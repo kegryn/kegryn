@@ -1,4 +1,4 @@
-""""Tests for the composed downstream voice pipeline."""
+"""Tests for the composed downstream voice pipeline."""
 
 import asyncio
 from collections.abc import AsyncIterator

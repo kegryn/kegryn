@@ -1,6 +1,7 @@
 """Integration tests for audio ingress and turn-control ordering."""
 
 import asyncio
+from collections.abc import Callable
 
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk
@@ -38,16 +39,13 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         sequence = 0
         metrics = MetricRegistry()
 
-        async def next_sequence(session_id: str) -> int:
-            nonlocal sequence
-            current = sequence
-            sequence += 1
-            return current
-
-        async def process_frame(
+        async def process_next_frame(
             session_id: str,
-            frame: AudioFrame | ControlFrame,
+            build_frame: Callable[[int], AudioFrame | ControlFrame],
         ) -> None:
+            nonlocal sequence
+            frame = build_frame(sequence)
+            sequence += 1
             if isinstance(frame, AudioFrame):
                 events.append("audio")
             else:
@@ -61,8 +59,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
 
         coordinator = TurnCoordinator(
             metrics,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             interrupt_session=interrupt_session,
         )
         audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
@@ -70,8 +67,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
             audio_input,
             metrics,
             session_active=session_active,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             turn_coordinator=coordinator,
         )
 

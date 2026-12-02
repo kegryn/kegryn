@@ -34,7 +34,12 @@ def test_worker_shutdown_drains_active_and_pending_work() -> None:
         await asyncio.wait_for(worker._queue.join(), timeout=1.0)
 
         closing = asyncio.create_task(worker.stop())
-        await asyncio.sleep(0)
+
+        async def wait_for_stopping() -> None:
+            while worker.state is WorkerState.RUNNING:
+                await asyncio.sleep(0)
+
+        await asyncio.wait_for(wait_for_stopping(), timeout=1.0)
 
         assert worker.state is WorkerState.STOPPING
         assert not closing.done()

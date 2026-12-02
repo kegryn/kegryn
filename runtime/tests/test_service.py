@@ -15,6 +15,12 @@ from runtime import service
 async def assert_runtime_status_is_available() -> None:
     server = grpc.aio.server()
     runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
+    health_servicer = service.health.aio.HealthServicer()
+    health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
+    await health_servicer.set(
+        service.SERVICE_NAME,
+        health_pb2.HealthCheckResponse.NOT_SERVING,
+    )
     port = server.add_insecure_port("127.0.0.1:0")
     assert port > 0
 

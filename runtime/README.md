@@ -1,21 +1,103 @@
 # Kegryn Runtime
 
-The runtime is the Python execution layer for voice sessions. It provides one
-execution model: a Kegryn-orchestrated, streaming **STT → LLM → TTS** pipeline.
+The runtime is Kegryn's Python execution layer for voice sessions. It has one
+execution model: a Kegryn-owned, composable **STT → privacy → LLM → authorized
+tools → TTS** pipeline.
 
-Realtime speech-to-speech (S2S) execution is not supported. Providers integrate
-through discrete speech-to-text, language-model, and text-to-speech contracts;
-Kegryn retains control of the session and execution loop.
+There is no Realtime speech-to-speech (S2S) mode, provider-owned conversation
+loop, or S2S fallback. Streaming STT and streaming TTS are supported as
+individual provider operations; neither changes the execution model.
 
 ## Runtime status
 
-The runtime contains reusable execution components and a canonical voice
-pipeline. The service entrypoint is not yet a complete call-execution service:
-provider composition, the RTPengine media bridge, and session lifecycle RPC
-integration remain incomplete. See [Completion](COMPLETION.md) for acceptance
-criteria and outstanding work.
+The repository contains the core runtime, audio processing, session and worker
+lifecycle, provider adapters, and canonical voice-pipeline components. The
+service is not yet a complete call-execution deployment.
 
-## Quick start
+In particular, production provider composition, RTPengine media-bridge
+integration, and session lifecycle RPC wiring are not complete. Until those
+components are configured, the gRPC health service reports `NOT_SERVING` and
+runtime status reports both runtime and media bridge as unconfigured. Do not
+treat a running gRPC process as a ready voice runtime.
+
+See [Runtime Completion](COMPLETION.md) for the acceptance criteria and
+remaining implementation work.
+
+## Execution model
+
+```text
+Audio Input
+  → AudioIngress
+      → decode / normalize / resample / VAD / turn coordination
+  → RuntimeSession / Worker
+  → Streaming STT
+  → Transcript Privacy (when required by policy)
+  → Streaming LLM
+  → Authorized Tool Execution (when configured)
+  → Streaming TTS
+  → Audio Output
+```
+
+Kegryn owns sequencing, interruption, session state, provider orchestration,
+tool authorization, and output delivery. Provider adapters implement discrete
+STT, LLM, and TTS contracts; they do not own the call loop.
+
+The OpenAI transcription adapter currently accepts a completed recording.
+Its HTTP response can stream transcript events, but the audio upload itself is
+buffered. It therefore implements the buffered recognizer contract and is not
+accepted by the canonical streaming voice-pipeline builder. Use a provider
+adapter implementing `StreamingSpeechRecognizer` for live audio ingress.
+
+## Audio and inference dependencies
+
+| Dependency | Runtime responsibility |
+| --- | --- |
+| `asyncio` | Tasks, queues, cancellation, synchronization, and asynchronous I/O |
+| `uvloop` | Optional high-performance asyncio event loop on supported POSIX systems |
+| `PyAV` | Audio container and codec decoding |
+| `NumPy` | PCM sample arrays and audio transformations |
+| `soxr` | Stateful, streaming sample-rate conversion |
+| `Silero VAD` | Voice activity detection |
+| `ONNX Runtime` | Local Silero model inference |
+| `Presidio` | Transcript PII analysis and anonymization |
+
+The Silero ONNX model is provisioned by the deployment. Runtime startup does
+not download model artifacts.
+
+## Package map
+
+| Package | Responsibility |
+| --- | --- |
+| `adapters/` | Discrete provider integrations for STT, LLM, and TTS |
+| `agents/` | Agent identity, configuration, and lifecycle |
+| `audio/` | Audio formats, decoding, resampling, VAD, ingress, and output |
+| `bridge/` | Runtime/control-plane authorization and transport contracts |
+| `frames/` | Typed audio, control, text, and tool frames |
+| `pipeline/` | Ordered processing pipeline and canonical voice composition |
+| `privacy/` | Transcript PII analysis and anonymization |
+| `processors/` | Speech, language, and authorized tool execution stages |
+| `session/` | Per-call state, sequencing, and lifecycle |
+| `telemetry/` | Metrics and tracing |
+| `turns/` | Speech-turn detection and coordination |
+| `worker/` | Per-session work scheduling and execution |
+| `tests/` | Unit, integration, provider-contract, and opt-in acceptance tests |
+
+## Security and lifecycle invariants
+
+- Audio ingress is the sole owner of decoding, normalization, resampling, and
+  VAD for the canonical path.
+- Privacy processing runs after STT and before LLM when required by the
+  configured security policy. A privacy-processing failure withholds the
+  original transcript.
+- Every tool invocation must be authorized against current call/session state
+  and use a task-scoped, single-use ephemeral token.
+- Session sequencing, turn coordination, interruption, worker lifecycle,
+  cancellation, and audio output remain runtime responsibilities.
+- Provider-specific SDK types stay inside adapter packages.
+- Application code uses asyncio APIs. Event-loop selection belongs to the
+  service entrypoint, where uvloop may be selected on supported platforms.
+
+## Development
 
 Build the runtime container from the repository root:
 
@@ -27,62 +109,17 @@ Run the runtime test suite:
 
 ```sh
 cd runtime
-uv run pytest
+uv run --locked pytest
 ```
 
-## Package map
+Run lint and formatting checks from the repository root:
 
-| Package | Responsibility |
-| --- | --- |
-| `adapters/` | Discrete provider integrations for STT, LLM, and TTS |
-| `agents/` | Agent definitions and agent-scoped configuration |
-| `audio/` | Audio formats, decoding, normalization, ingress, and output |
-| `bridge/` | Runtime/control-plane communication |
-| `frames/` | Typed messages exchanged by runtime stages |
-| `pipeline/` | Fixed composable voice execution and stage wiring |
-| `privacy/` | Transcript privacy processing |
-| `processors/` | Speech, language, and authorized tool stages |
-| `session/` | Session state and lifecycle |
-| `telemetry/` | Runtime metrics and tracing |
-| `turns/` | Turn detection and coordination |
-| `utils/` | Small shared runtime utilities |
-| `worker/` | Per-session work scheduling and execution |
-| `tests/` | Runtime unit and integration tests |
-
-## Execution and security invariants
-
-- Kegryn owns the execution loop and the order STT → privacy → LLM → tools →
-  TTS.
-- Provider adapters implement discrete provider-neutral contracts; they do
-  not own session orchestration.
-- Every tool invocation is authorized against current session/call state and
-  uses a task-scoped, single-use ephemeral token.
-- Audio ingress is the sole owner of decoding, normalization, and VAD for the
-  canonical path.
-- Session sequencing, turn coordination, interruption, worker lifecycle, and
-  output delivery remain runtime responsibilities.
-- No Realtime S2S adapter, session mode, or fallback execution path is part of
-  the runtime contract.
+```sh
+uv run --locked --project runtime ruff check runtime
+uv run --locked --project runtime ruff format --check runtime
+```
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — package responsibilities and
-  dependency boundaries.
-- [Pipeline](docs/pipeline.md) — the canonical execution path.
-- [Providers](docs/providers.md) — discrete provider contracts and adapters.
-- [Lifecycle](docs/lifecycle.md) — runtime, agent, session, and worker ownership.
-- [Operations](docs/operations.md) — configuration, deployment, health, and
-  troubleshooting.
-- [Completion](COMPLETION.md) — structural, functional, and operational
-  acceptance criteria.
-
-## Development conventions
-
-- Keep runtime implementation imports package-relative.
-- Keep provider-specific types inside adapters.
-- Inject dependencies at construction/composition boundaries.
-- Keep privacy processing in `runtime/privacy/`; do not duplicate it under
-  `processors/`.
-- Keep event-loop configuration in the service entrypoint. The service may
-  select uvloop while application code continues to use asyncio APIs.
-- Do not introduce parallel packages or duplicate lifecycle owners.
+- [Runtime Completion](COMPLETION.md) — structural, functional, and
+  operational acceptance criteria.

@@ -32,7 +32,6 @@ class FakeAudioProcessor:
     async def close(self) -> None:
         return None
 
-
 def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
     async def scenario() -> None:
         events: list[str] = []
@@ -84,8 +83,6 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         await ingress.close()
 
     asyncio.run(scenario())
-
-
 
 def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
     async def scenario() -> None:

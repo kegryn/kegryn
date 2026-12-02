@@ -3,9 +3,7 @@ package outbox
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -64,5 +62,3 @@ func validHeaderValue(value string) bool {
 	return true
 }
 
-var _ = errors.Is
-var _ = http.CanonicalHeaderKey

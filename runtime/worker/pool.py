@@ -57,12 +57,18 @@ class WorkerPool:
         operation: Work,
         *,
         interrupt: bool = False,
+        admitted: asyncio.Event | None = None,
     ) -> None:
         async with self._lock:
             if not self._started:
                 raise RuntimeError("worker pool is not started")
             worker = self.worker_for_session(session_id)
-        await worker.submit(session_id, operation, interrupt=interrupt)
+        await worker.submit(
+            session_id,
+            operation,
+            interrupt=interrupt,
+            admitted=admitted,
+        )
 
     async def cancel_session(self, session_id: str) -> None:
         """Cancel work for a session without affecting its worker neighbours."""

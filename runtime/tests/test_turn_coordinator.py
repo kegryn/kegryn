@@ -1,6 +1,7 @@
 """Tests for runtime turn coordination side effects."""
 
 import asyncio
+from collections.abc import Callable
 
 from runtime.audio.vad import VADResult
 from runtime.telemetry.metrics import MetricRegistry
@@ -14,22 +15,20 @@ def test_turn_coordinator_interrupts_once_and_dispatches_turn_end() -> None:
         frames = []
         sequence = 0
 
-        async def next_sequence(session_id: str) -> int:
+        async def process_next_frame(
+            session_id: str,
+            build_frame: Callable[[int], object],
+        ) -> None:
             nonlocal sequence
-            current = sequence
+            frames.append(build_frame(sequence))
             sequence += 1
-            return current
-
-        async def process_frame(session_id: str, frame: object) -> None:
-            frames.append(frame)
 
         async def interrupt_session(session_id: str) -> None:
             interruptions.append(session_id)
 
         coordinator = TurnCoordinator(
             metrics,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             interrupt_session=interrupt_session,
         )
 
@@ -65,19 +64,18 @@ def test_upstream_speech_start_does_not_duplicate_vad_interruption() -> None:
         metrics = MetricRegistry()
         interruptions: list[str] = []
 
-        async def next_sequence(session_id: str) -> int:
-            return 0
-
-        async def process_frame(session_id: str, frame: object) -> None:
-            return None
+        async def process_next_frame(
+            session_id: str,
+            build_frame: Callable[[int], object],
+        ) -> None:
+            build_frame(0)
 
         async def interrupt_session(session_id: str) -> None:
             interruptions.append(session_id)
 
         coordinator = TurnCoordinator(
             metrics,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             interrupt_session=interrupt_session,
         )
 
@@ -100,13 +98,13 @@ def test_turn_end_can_be_deferred_until_audio_frame_is_dispatched() -> None:
         dispatched: list[str] = []
         sequence = 0
 
-        async def next_sequence(session_id: str) -> int:
+        async def process_next_frame(
+            session_id: str,
+            build_frame: Callable[[int], object],
+        ) -> None:
             nonlocal sequence
-            current = sequence
+            frame = build_frame(sequence)
             sequence += 1
-            return current
-
-        async def process_frame(session_id: str, frame: object) -> None:
             dispatched.append(getattr(frame, "action", "audio"))
 
         async def interrupt_session(session_id: str) -> None:
@@ -114,8 +112,7 @@ def test_turn_end_can_be_deferred_until_audio_frame_is_dispatched() -> None:
 
         coordinator = TurnCoordinator(
             metrics,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             interrupt_session=interrupt_session,
         )
 

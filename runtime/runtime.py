@@ -75,16 +75,14 @@ class Runtime:
             raise ValueError("audio ingress is already attached")
         turn_coordinator = TurnCoordinator(
             self.metrics,
-            next_sequence=self._next_audio_sequence,
-            process_frame=self.process,
+            process_next_frame=self.process_next,
             interrupt_session=self.interrupt_session,
         )
         self._audio_ingress = AudioIngress(
             audio_input,
             self.metrics,
             session_active=self._audio_session_active,
-            next_sequence=self._next_audio_sequence,
-            process_frame=self.process,
+            process_next_frame=self.process_next,
             turn_coordinator=turn_coordinator,
         )
 
@@ -182,20 +180,73 @@ class Runtime:
         reason: str = "user_speech",
     ) -> tuple[Frame, ...]:
         """Interrupt current work and flush assistant output for a session."""
-        async with self._lock:
-            session = self._sessions.get(session_id)
-            if not self.started or session is None:
-                raise RuntimeError("runtime session is not accepting interruptions")
-            sequence = session.last_sequence + 1
-        return await self.process(
+        return await self.process_next(
             session_id,
-            ControlFrame(
+            lambda sequence: ControlFrame(
                 session_id=session_id,
                 sequence=sequence,
                 action="user_turn_started",
                 reason=reason,
             ),
         )
+
+    async def process_next(
+        self,
+        session_id: str,
+        build_frame: Callable[[int], Frame],
+    ) -> tuple[Frame, ...]:
+        """Reserve and admit the next session frame through its shared allocator."""
+        async with self._lock:
+            if not self.started:
+                raise RuntimeError("runtime is not accepting work")
+            session = self._sessions.get(session_id)
+            if session is None:
+                raise KeyError(f"unknown session {session_id!r}")
+            task = asyncio.current_task()
+            if task is None:
+                raise RuntimeError("runtime processing requires an asyncio task")
+            self._inflight_processes.add(task)
+            self._process_idle.clear()
+
+        started_at = monotonic()
+        frame_type_name = "Frame"
+
+        def build_sequenced_frame(sequence: int) -> Frame:
+            nonlocal frame_type_name
+            frame = build_frame(sequence)
+            frame_type_name = type(frame).__name__
+            return frame
+
+        try:
+            with self.tracer.start_span("runtime.session.process", {"frame_type": "Frame"}):
+                result = await session.process_next(build_sequenced_frame)
+            if self._closing or self._closed:
+                raise RuntimeError("runtime is shutting down")
+            self.metrics.counter(
+                "runtime_frames_processed_total",
+                {"frame_type": frame_type_name},
+            ).increment()
+            return result
+        except asyncio.CancelledError:
+            self.metrics.counter(
+                "runtime_frames_cancelled_total",
+                {"frame_type": frame_type_name},
+            ).increment()
+            raise
+        except Exception:
+            self.metrics.counter(
+                "runtime_frames_failed_total",
+                {"frame_type": frame_type_name},
+            ).increment()
+            raise
+        finally:
+            self._process_duration.observe(monotonic() - started_at)
+            async with self._lock:
+                task = asyncio.current_task()
+                if task is not None:
+                    self._inflight_processes.discard(task)
+                if not self._inflight_processes:
+                    self._process_idle.set()
 
     async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
         """Admit work only while running and record processing telemetry."""
@@ -266,14 +317,6 @@ class Runtime:
         """Check audio admission under the runtime lifecycle lock."""
         async with self._lock:
             return self.started and session_id in self._sessions
-
-    async def _next_audio_sequence(self, session_id: str) -> int | None:
-        """Get the next sequence while the session remains admitted."""
-        async with self._lock:
-            session = self._sessions.get(session_id)
-            if not self.started or session is None:
-                return None
-            return session.last_sequence + 1
 
     async def close(self) -> None:
         """Start one shielded shutdown operation shared by all close callers."""

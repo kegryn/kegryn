@@ -69,6 +69,7 @@ class Worker:
         operation: Work,
         *,
         interrupt: bool = False,
+        admitted: asyncio.Event | None = None,
     ) -> None:
         """Queue work without holding the lifecycle lock during backpressure."""
         if not session_id:
@@ -99,6 +100,9 @@ class Worker:
                 completion.result()
             completion.cancel()
             raise
+        else:
+            if admitted is not None:
+                admitted.set()
         finally:
             async with self._lock:
                 tasks = self._admission_tasks.get(session_id)

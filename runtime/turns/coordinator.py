@@ -11,8 +11,7 @@ from ..telemetry.metrics import MetricRegistry
 from .detection import TurnEventType
 from .manager import TurnManager
 
-NextSequence = Callable[[str], Awaitable[int | None]]
-ProcessFrame = Callable[[str, ControlFrame], Awaitable[object]]
+ProcessNextFrame = Callable[[str, Callable[[int], ControlFrame]], Awaitable[object]]
 InterruptSession = Callable[[str], Awaitable[object]]
 
 
@@ -23,12 +22,10 @@ class TurnCoordinator:
         self,
         metrics: MetricRegistry,
         *,
-        next_sequence: NextSequence,
-        process_frame: ProcessFrame,
+        process_next_frame: ProcessNextFrame,
         interrupt_session: InterruptSession,
     ) -> None:
-        self._next_sequence = next_sequence
-        self._process_frame = process_frame
+        self._process_next_frame = process_next_frame
         self._interrupt_session = interrupt_session
         self._managers: dict[str, TurnManager] = {}
         self._timestamps: dict[str, float] = {}
@@ -101,12 +98,9 @@ class TurnCoordinator:
             await self._dispatch_turn_end(session_id)
 
     async def _dispatch_turn_end(self, session_id: str) -> None:
-        sequence = await self._next_sequence(session_id)
-        if sequence is None:
-            return
-        await self._process_frame(
+        await self._process_next_frame(
             session_id,
-            ControlFrame(
+            lambda sequence: ControlFrame(
                 session_id=session_id,
                 sequence=sequence,
                 action="user_turn_ended",

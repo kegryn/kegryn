@@ -1,6 +1,7 @@
 """Integration tests for audio ingress and turn-control ordering."""
 
 import asyncio
+from collections.abc import Callable
 
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk
@@ -38,16 +39,13 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         sequence = 0
         metrics = MetricRegistry()
 
-        async def next_sequence(session_id: str) -> int:
-            nonlocal sequence
-            current = sequence
-            sequence += 1
-            return current
-
-        async def process_frame(
+        async def process_next_frame(
             session_id: str,
-            frame: AudioFrame | ControlFrame,
+            build_frame: Callable[[int], AudioFrame | ControlFrame],
         ) -> None:
+            nonlocal sequence
+            frame = build_frame(sequence)
+            sequence += 1
             if isinstance(frame, AudioFrame):
                 events.append("audio")
             else:
@@ -61,8 +59,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
 
         coordinator = TurnCoordinator(
             metrics,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             interrupt_session=interrupt_session,
         )
         audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
@@ -70,8 +67,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
             audio_input,
             metrics,
             session_active=session_active,
-            next_sequence=next_sequence,
-            process_frame=process_frame,
+            process_next_frame=process_next_frame,
             turn_coordinator=coordinator,
         )
 
@@ -84,6 +80,63 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
             "audio",
             "user_turn_ended",
         ]
+
+        await ingress.close()
+
+    asyncio.run(scenario())
+
+
+def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
+    async def scenario() -> None:
+        frames: list[AudioFrame | ControlFrame] = []
+        sequence = 0
+        metrics = MetricRegistry()
+
+        async def process_next_frame(
+            session_id: str,
+            build_frame: Callable[[int], AudioFrame | ControlFrame],
+        ) -> None:
+            nonlocal sequence
+            frame = build_frame(sequence)
+            sequence += 1
+            frames.append(frame)
+
+        async def interrupt_session(session_id: str) -> None:
+            await process_next_frame(
+                session_id,
+                lambda value: ControlFrame(
+                    session_id=session_id,
+                    sequence=value,
+                    action="user_turn_started",
+                    reason="user_speech",
+                ),
+            )
+
+        async def session_active(session_id: str) -> bool:
+            return True
+
+        coordinator = TurnCoordinator(
+            metrics,
+            process_next_frame=process_next_frame,
+            interrupt_session=interrupt_session,
+        )
+        ingress = AudioIngress(
+            AudioInput(FakeAudioProcessor()),  # type: ignore[arg-type]
+            metrics,
+            session_active=session_active,
+            process_next_frame=process_next_frame,
+            turn_coordinator=coordinator,
+        )
+
+        await ingress._process_chunk(
+            AudioInputChunk("call-interrupt", b"speech", speech_started=True)
+        )
+
+        assert [frame.sequence for frame in frames] == [0, 1]
+        assert isinstance(frames[0], ControlFrame)
+        assert frames[0].action == "user_turn_started"
+        assert isinstance(frames[1], AudioFrame)
+        assert frames[1].data == b"speech"
 
         await ingress.close()
 

@@ -1,6 +1,8 @@
 """Integration tests for audio ingress and turn-control ordering."""
 
 import asyncio
+
+import pytest
 from collections.abc import Callable
 
 from runtime.audio.ingress import AudioIngress
@@ -144,7 +146,7 @@ def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
 
 
 def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
-    caplog,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     async def scenario() -> None:
         class BrokenAudioProcessor(FakeAudioProcessor):
@@ -190,8 +192,8 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
             record for record in caplog.records
             if record.message == "audio ingress discarded a chunk after processing failure"
         )
-        assert record.session_id == "call-diagnostic"
-        assert record.error_type == "ValueError"
+        assert getattr(record, "session_id") == "call-diagnostic"
+        assert getattr(record, "error_type") == "ValueError"
         assert "private-audio-payload" not in caplog.text
         assert "sensitive transcript" not in caplog.text
         assert metrics.counter("runtime_audio_ingress_failures_total").value == 1

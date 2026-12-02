@@ -81,6 +81,7 @@ class STTProcessor(Processor):
                 raise ValueError("channel count changed during a user utterance")
             if utterance.task is not None and utterance.task.done():
                 await utterance.task
+                raise RuntimeError("STT provider stream ended before the user turn ended")
             utterance.size += len(frame.data)
             if utterance.size > self._max_utterance_bytes:
                 await self._discard_utterance(session_id)

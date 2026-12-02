@@ -1,6 +1,5 @@
-"""Canonical streaming voice pipeline composition."""
+"Canonical streaming voice pipeline composition."
 
-from ..audio.streaming import StreamingAudioProcessor
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..processors.base import Processor
 from ..processors.contracts import AudioOutput, LanguageModel, SpeechRecognizer, SpeechSynthesizer
@@ -8,13 +7,11 @@ from ..processors.language.generation import LLMGenerationProcessor
 from ..processors.speech.output import AudioOutputProcessor
 from ..processors.speech.stt import STTProcessor
 from ..processors.speech.tts import TTSProcessor
-from ..processors.speech.vad import VADProcessor
 from ..processors.tools.execution import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
 from .pipeline import Pipeline
 
 
 def build_voice_pipeline(
-    audio: StreamingAudioProcessor,
     recognizer: SpeechRecognizer,
     model: LanguageModel,
     synthesizer: SpeechSynthesizer,
@@ -24,7 +21,11 @@ def build_voice_pipeline(
     tool_authorizer: ToolAuthorizer | None = None,
     tool_gateway: ToolGateway | None = None,
 ) -> Pipeline:
-    """Compose the voice stages with optional transcript anonymization.
+    """Compose downstream voice stages for normalized audio and turn events.
+
+    Audio decoding, normalization, VAD, and turn coordination belong to
+    AudioIngress. This pipeline consumes its normalized AudioFrame and
+    ControlFrame events; it must not run a second audio processor or VAD pass.
 
     When configured, transcript privacy runs after STT and before LLM
     generation so downstream model and tool execution receive sanitized text.
@@ -34,10 +35,7 @@ def build_voice_pipeline(
     if (tool_authorizer is None) != (tool_gateway is None):
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
-    processors: list[Processor] = [
-        VADProcessor(audio),
-        STTProcessor(recognizer),
-    ]
+    processors: list[Processor] = [STTProcessor(recognizer)]
     if privacy_processor is not None:
         processors.append(privacy_processor)
     processors.append(LLMGenerationProcessor(model))

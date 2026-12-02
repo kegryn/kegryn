@@ -42,15 +42,17 @@ The voice-processing path must preserve the intended sequence:
       them; regression coverage was added.
 - [ ] STT, privacy, language generation, authorized tools, and TTS are exercised
       together in the composed runtime.
-- [ ] The actual runtime, worker, pipeline, and input/output composition is
-      covered by an end-to-end integration test.
+- [x] The canonical audio ingress, runtime session, worker, voice pipeline,
+      STT, language generation, TTS, and output path has an integration test.
 - [ ] Service readiness reflects real runtime and media-bridge configuration.
 
 ## Operational
 
 - [ ] Per-session frame sequence allocation is atomic across audio and control
       producers.
-- [ ] VAD and normalization each have one clear owner in the canonical path.
+- [x] AudioIngress is the sole normalization and VAD owner in the canonical
+      runtime composition; the downstream voice pipeline consumes normalized
+      frames and turn controls without a second VAD pass.
 - [ ] Barge-in cancels obsolete generation and synthesis work.
 - [ ] Worker failure cancels and awaits active lanes and operations, then
       settles queued and pending work.
@@ -69,13 +71,11 @@ The voice-processing path must preserve the intended sequence:
 These findings must be closed with code changes and regression evidence; this
 document does not imply they are already fixed.
 
-1. **VAD and normalization ownership:** ingress preprocessing and the pipeline
-   VAD stage must not independently process the same stream.
-2. **Worker failure cleanup:** active session lanes and operation tasks must be
+1. **Worker failure cleanup:** active session lanes and operation tasks must be
    cancelled and awaited, not only queued work.
-3. **Sequence allocation:** concurrent audio and control producers must reserve
+2. **Sequence allocation:** concurrent audio and control producers must reserve
    unique sequence numbers atomically.
-4. **Ingress diagnostics:** discarded processing failures need session-scoped
+3. **Ingress diagnostics:** discarded processing failures need session-scoped
    structured diagnostics and metrics.
 
 ## Delivery order

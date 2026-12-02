@@ -16,6 +16,7 @@ from ...pipeline.context import PipelineContext
 from ..base import Processor
 from ..contracts import (
     AsyncCloseable,
+    SessionCloseable,
     StreamingSpeechRecognizer,
     TranscriptEvent,
 )
@@ -66,7 +67,7 @@ class STTProcessor(Processor):
                     channels=frame.channels,
                 )
                 utterance.task = asyncio.create_task(
-                    self._consume_stream(session_id, utterance),
+                    self._consume_stream(utterance),
                     name=f"stt-stream:{session_id}",
                 )
                 self._utterances[session_id] = utterance
@@ -128,7 +129,7 @@ class STTProcessor(Processor):
 
         return (frame,)
 
-    async def _consume_stream(self, session_id: str, utterance: _Utterance) -> None:
+    async def _consume_stream(self, utterance: _Utterance) -> None:
         async def audio_chunks() -> AsyncIterator[bytes]:
             while True:
                 chunk = await utterance.audio.get()
@@ -175,7 +176,7 @@ class STTProcessor(Processor):
                 else:
                     transcript = f"{transcript} {segment}"
             return transcript.strip()
-        return latest_interim.strip()
+        return ""
 
     async def _discard_utterance(self, session_id: str) -> None:
         utterance = self._utterances.pop(session_id, None)
@@ -188,7 +189,7 @@ class STTProcessor(Processor):
     async def on_session_end(self, session_id: str) -> None:
         await self._discard_utterance(session_id)
         if hasattr(self._recognizer, "close_session"):
-            await self._recognizer.close_session(session_id)  # type: ignore[attr-defined]
+            await cast(SessionCloseable, self._recognizer).close_session(session_id)
 
     async def close(self) -> None:
         sessions = tuple(self._utterances)

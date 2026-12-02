@@ -197,7 +197,7 @@ def test_pipeline_forwards_streamed_llm_text_to_streaming_tts() -> None:
     asyncio.run(scenario())
 
 
-def test_openai_speech_recognizer_streams_transcript_events() -> None:
+def test_openai_speech_recognizer_transcribes_a_completed_recording() -> None:
     async def scenario() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             assert request.url.path == "/v1/audio/transcriptions"
@@ -226,6 +226,7 @@ def test_openai_speech_recognizer_streams_transcript_events() -> None:
         )
 
         assert transcript == "Good morning"
+        assert not hasattr(recognizer, "stream_transcribe")
         await recognizer.close()
         await client.aclose()
 

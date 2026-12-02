@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from runtime.adapters.openai.llm import OpenAILanguageModel
-from runtime.adapters.openai.stt import OpenAISpeechRecognizer
+from runtime.adapters.deepgram.client import DeepgramConfig
+from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
@@ -28,13 +29,14 @@ from runtime.worker.worker import Worker
         os.getenv(name)
         for name in (
             "OPENAI_API_KEY",
+            "DEEPGRAM_API_KEY",
             "KEGRYN_ACCEPTANCE_WAV",
             "KEGRYN_SILERO_MODEL",
             "KEGRYN_OPENAI_LLM_MODEL",
             "KEGRYN_OPENAI_TTS_MODEL",
         )
     ),
-    reason="live acceptance requires provider credentials, a speech WAV, and Silero model",
+    reason="live acceptance requires Deepgram/OpenAI credentials, a speech WAV, and Silero model",
 )
 def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
     wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
@@ -54,7 +56,7 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             raise AssertionError("acceptance WAV must end with at least 0.5 seconds of silence")
 
         api_key = os.environ["OPENAI_API_KEY"]
-        recognizer = OpenAISpeechRecognizer(api_key)
+        recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key=os.environ["DEEPGRAM_API_KEY"]))
         model = OpenAILanguageModel(api_key, model=os.environ["KEGRYN_OPENAI_LLM_MODEL"])
         synthesizer = OpenAISpeechSynthesizer(
             api_key,

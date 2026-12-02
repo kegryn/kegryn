@@ -114,8 +114,14 @@ class RealtimeSession:
                 admitted=admitted,
             )
         )
+        admitted_waiter = asyncio.create_task(admitted.wait())
         try:
-            await admitted.wait()
+            done, _ = await asyncio.wait(
+                (submit_task, admitted_waiter),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if submit_task in done and not admitted.is_set():
+                await submit_task
             self._last_sequence = frame.sequence
         except BaseException:
             submit_task.cancel()
@@ -123,6 +129,9 @@ class RealtimeSession:
             async with self._admission_lock:
                 self._process_tasks.discard(owner)
             raise
+        finally:
+            admitted_waiter.cancel()
+            await asyncio.gather(admitted_waiter, return_exceptions=True)
         return submit_task, output, owner
 
     async def _await_submission(

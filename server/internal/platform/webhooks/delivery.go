@@ -1,6 +1,7 @@
 package webhooks
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -37,8 +37,7 @@ type DeliverySender interface {
 }
 
 type HTTPSender struct {
-	client  *http.Client
-	timeout time.Duration
+	client *http.Client
 }
 
 func NewHTTPSender(timeout time.Duration) (*HTTPSender, error) {
@@ -47,7 +46,7 @@ func NewHTTPSender(timeout time.Duration) (*HTTPSender, error) {
 	}
 	transport := &http.Transport{
 		Proxy:                 nil,
-		DialContext:           publicHTTPSDialer().DialContext,
+		DialContext:           safeDialContext,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout:   5 * time.Second,
 		ResponseHeaderTimeout: timeout,
@@ -63,7 +62,7 @@ func NewHTTPSender(timeout time.Duration) (*HTTPSender, error) {
 			return http.ErrUseLastResponse
 		},
 	}
-	return &HTTPSender{client: client, timeout: timeout}, nil
+	return &HTTPSender{client: client}, nil
 }
 
 func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (DeliveryResult, error) {
@@ -82,7 +81,7 @@ func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (Delive
 	}
 
 	timestamp := time.Now().UTC()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, delivery.URL, strings.NewReader(string(delivery.Payload)))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, delivery.URL, bytes.NewReader(delivery.Payload))
 	if err != nil {
 		return DeliveryResult{}, fmt.Errorf("webhooks: create delivery request: %w", err)
 	}
@@ -119,13 +118,9 @@ func (s *HTTPSender) CloseIdleConnections() {
 	}
 }
 
-func publicHTTPSDialer() *net.Dialer {
-	return &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
-}
-
 // safeDialContext resolves the hostname for every new connection and dials the
-// resolved public IP directly. This prevents a DNS change between validation
-// and connect from redirecting the request into a private network.
+// resolved public IP directly. This prevents DNS rebinding from reaching
+// loopback, private, link-local, or other non-public address ranges.
 func safeDialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -136,31 +131,29 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if !isPublicIP(ip) {
-			return nil, fmt.Errorf("webhooks: destination IP is not publicly routable")
+			return nil, errors.New("webhooks: destination IP is not publicly routable")
 		}
-		return publicHTTPSDialer().DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		return (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).
+			DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
 	}
 
-	resolver := net.DefaultResolver
-	addresses, err := resolver.LookupIPAddr(ctx, host)
+	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil {
 		return nil, fmt.Errorf("webhooks: resolve endpoint host: %w", err)
 	}
 	if len(addresses) == 0 {
-		return nil, fmt.Errorf("webhooks: endpoint host has no addresses")
+		return nil, errors.New("webhooks: endpoint host has no addresses")
 	}
 	for _, candidate := range addresses {
 		if !isPublicIP(candidate.IP) {
-			return nil, fmt.Errorf("webhooks: endpoint host resolves to a non-public address")
+			return nil, errors.New("webhooks: endpoint host resolves to a non-public address")
 		}
 	}
+
 	var lastErr error
 	for _, candidate := range addresses {
-		connection, dialErr := publicHTTPSDialer().DialContext(
-			ctx,
-			network,
-			net.JoinHostPort(candidate.IP.String(), port),
-		)
+		connection, dialErr := (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).
+			DialContext(ctx, network, net.JoinHostPort(candidate.IP.String(), port))
 		if dialErr == nil {
 			return connection, nil
 		}
@@ -169,11 +162,4 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	return nil, fmt.Errorf("webhooks: connect to endpoint: %w", lastErr)
 }
 
-func (s *HTTPSender) validateClient() error {
-	if s == nil || s.client == nil || s.timeout <= 0 {
-		return ErrInvalidDeliveryConfig
-	}
-	return nil
-}
-
-var _ = url.URL{}
+var _ DeliverySender = (*HTTPSender)(nil)

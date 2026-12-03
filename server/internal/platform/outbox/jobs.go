@@ -3,10 +3,9 @@ package outbox
 import (
 	"context"
 	"errors"
-	"fmt"
+		"fmt"
 	"math"
-	"strings"
-	"time"
+		"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,54 +14,29 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-var ErrInvalidWorkerConfig = errors.New("outbox: invalid worker configuration")
-
-type WorkerConfig struct {
-	WorkerID      string
-	BatchSize     int32
-	PollInterval  time.Duration
-	LeaseDuration time.Duration
-	MaxAttempts   int32
-	RetryBase     time.Duration
-	RetryMax      time.Duration
-}
+const (
+	batchSize     int32         = 50
+	pollInterval                = time.Second
+	leaseDuration               = 30 * time.Second
+	maxAttempts   int32         = 12
+	retryBase                   = time.Second
+	retryMax                    = 5 * time.Minute
+)
 
 type Worker struct {
 	queries   *sqlc.Queries
 	jetstream jetstream.JetStream
-	config    WorkerConfig
 }
 
-func NewWorker(queries *sqlc.Queries, js jetstream.JetStream, config WorkerConfig) (*Worker, error) {
+func NewWorker(queries *sqlc.Queries, js jetstream.JetStream) (*Worker, error) {
 	if queries == nil || js == nil {
-		return nil, fmt.Errorf("%w: sqlc queries and JetStream are required", ErrInvalidWorkerConfig)
+		return nil, fmt.Errorf("%w: sqlc queries and JetStream are required", ErrUnavailable)
 	}
-	if strings.TrimSpace(config.WorkerID) == "" {
-		return nil, fmt.Errorf("%w: worker ID is required", ErrInvalidWorkerConfig)
-	}
-	if config.BatchSize == 0 {
-		config.BatchSize = 50
-	}
-	if config.PollInterval == 0 {
-		config.PollInterval = time.Second
-	}
-	if config.LeaseDuration == 0 {
-		config.LeaseDuration = 30 * time.Second
-	}
-	if config.MaxAttempts == 0 {
-		config.MaxAttempts = 12
-	}
-	if config.RetryBase == 0 {
-		config.RetryBase = time.Second
-	}
-	if config.RetryMax == 0 {
-		config.RetryMax = 5 * time.Minute
-	}
-	if config.BatchSize < 1 || config.PollInterval <= 0 || config.LeaseDuration <= 0 ||
-		config.MaxAttempts < 1 || config.RetryBase <= 0 || config.RetryMax < config.RetryBase {
-		return nil, fmt.Errorf("%w: limits and durations must be positive and consistent", ErrInvalidWorkerConfig)
-	}
-	return &Worker{queries: queries, jetstream: js, config: config}, nil
+
+	return &Worker{
+		queries:   queries,
+		jetstream: js,
+	}, nil
 }
 
 // Run polls immediately, then waits between batches. A database or lease
@@ -72,9 +46,9 @@ func (w *Worker) Run(ctx context.Context) error {
 		return ErrUnavailable
 	}
 	if ctx == nil {
-		return fmt.Errorf("%w: context is required", ErrInvalidWorkerConfig)
+		return errors.New("outbox: context is required")
 	}
-	ticker := time.NewTicker(w.config.PollInterval)
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
 	for {
@@ -101,11 +75,11 @@ func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
 	if ctx == nil {
 		return 0, fmt.Errorf("%w: context is required", ErrInvalidWorkerConfig)
 	}
-	claimID := w.config.WorkerID + ":" + uuid.NewString()
+	claimID := uuid.NewString()
 	events, err := w.queries.ClaimOutboxEvents(ctx, sqlc.ClaimOutboxEventsParams{
-		LockedUntil: pgtype.Timestamptz{Time: time.Now().UTC().Add(w.config.LeaseDuration), Valid: true},
+		LockedUntil: pgtype.Timestamptz{Time: time.Now().UTC().Add(leaseDuration), Valid: true},
 		WorkerID:    &claimID,
-		BatchSize:   w.config.BatchSize,
+		BatchSize:   batchSize,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("outbox: claim events: %w", err)
@@ -130,7 +104,8 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer cancel()
 			_, releaseErr := w.queries.ReleaseOutboxEvent(releaseCtx, sqlc.ReleaseOutboxEventParams{
-				ID: event.ID, WorkerID: &claimID,
+				ID:       event.ID,
+			WorkerID: &claimID,
 			})
 			if releaseErr != nil {
 				return fmt.Errorf("outbox: release cancelled event %s: %w", event.ID, releaseErr)
@@ -139,7 +114,7 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 		}
 
 		lastError := err.Error()
-		if event.Attempts >= w.config.MaxAttempts {
+		if event.Attempts >= maxAttempts {
 			rows, updateErr := w.queries.FailOutboxEvent(ctx, sqlc.FailOutboxEventParams{
 				LastError: &lastError, ID: event.ID, WorkerID: &claimID,
 			})
@@ -153,7 +128,7 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 		}
 
 		availableAt := pgtype.Timestamptz{
-			Time: time.Now().UTC().Add(retryDelay(event.Attempts, w.config.RetryBase, w.config.RetryMax)),
+			Time: time.Now().UTC().Add(retryDelay(event.Attempts, retryBase, retryMax)),
 			Valid: true,
 		}
 		rows, updateErr := w.queries.RetryOutboxEvent(ctx, sqlc.RetryOutboxEventParams{

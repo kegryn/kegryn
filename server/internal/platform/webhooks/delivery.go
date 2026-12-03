@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrInvalidDeliveryConfig = errors.New("webhooks: invalid delivery configuration")
+var ErrInvalidDeliveryRequest = errors.New("webhooks: invalid delivery request")
 
 type DeliveryRequest struct {
 	DeliveryID uuid.UUID
@@ -36,33 +36,38 @@ type DeliverySender interface {
 	Send(context.Context, DeliveryRequest) (DeliveryResult, error)
 }
 
+const (
+	deliveryTimeout       = 10 * time.Second
+	tlsHandshakeTimeout   = 5 * time.Second
+	dialTimeout           = 5 * time.Second
+	idleConnectionTimeout = 30 * time.Second
+)
+
 type HTTPSender struct {
 	client *http.Client
 }
 
-func NewHTTPSender(timeout time.Duration) (*HTTPSender, error) {
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
+func NewHTTPSender() *HTTPSender {
 	transport := &http.Transport{
 		Proxy:                 nil,
 		DialContext:           safeDialContext,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
-		TLSHandshakeTimeout:   5 * time.Second,
-		ResponseHeaderTimeout: timeout,
-		IdleConnTimeout:       30 * time.Second,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		ResponseHeaderTimeout: deliveryTimeout,
+		IdleConnTimeout:       idleConnectionTimeout,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   10,
 		ForceAttemptHTTP2:     true,
 	}
 	client := &http.Client{
 		Transport: transport,
-		Timeout:   timeout,
+		Timeout:   deliveryTimeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return &HTTPSender{client: client}, nil
+
+	return &HTTPSender{client: client}
 }
 
 func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (DeliveryResult, error) {
@@ -70,7 +75,7 @@ func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (Delive
 		return DeliveryResult{}, ErrUnavailable
 	}
 	if ctx == nil || ctx.Err() != nil {
-		return DeliveryResult{}, fmt.Errorf("%w: active context is required", ErrInvalidDeliveryConfig)
+		return DeliveryResult{}, fmt.Errorf("%w: active context is required", ErrInvalidDeliveryRequest)
 	}
 	if delivery.DeliveryID == uuid.Nil || delivery.EventID == uuid.Nil ||
 		len(delivery.Payload) == 0 || len(delivery.Secret) < 32 {
@@ -108,7 +113,8 @@ func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (Delive
 	return DeliveryResult{
 		StatusCode: response.StatusCode,
 		Body:       string(body),
-		Successful: response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices,
+		Successful: response.StatusCode >= http.StatusOK &&
+			response.StatusCode < http.StatusMultipleChoices,
 	}, nil
 }
 
@@ -133,8 +139,12 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 		if !isPublicIP(ip) {
 			return nil, errors.New("webhooks: destination IP is not publicly routable")
 		}
-		return (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).
-			DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		return (&net.Dialer{Timeout: dialTimeout, KeepAlive: idleConnectionTimeout}).
+			DialContext(
+			ctx,
+			network,
+			net.JoinHostPort(ip.String(), port),
+		)
 	}
 
 	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
@@ -153,7 +163,11 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	var lastErr error
 	for _, candidate := range addresses {
 		connection, dialErr := (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).
-			DialContext(ctx, network, net.JoinHostPort(candidate.IP.String(), port))
+			DialContext(
+			ctx,
+			network,
+			net.JoinHostPort(candidate.IP.String(), port),
+		)
 		if dialErr == nil {
 			return connection, nil
 		}

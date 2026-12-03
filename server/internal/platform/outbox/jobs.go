@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -28,13 +29,13 @@ type WorkerConfig struct {
 
 type Worker struct {
 	queries   *sqlc.Queries
-	publisher MessagePublisher
+	jetstream jetstream.JetStream
 	config    WorkerConfig
 }
 
-func NewWorker(queries *sqlc.Queries, publisher MessagePublisher, config WorkerConfig) (*Worker, error) {
-	if queries == nil || publisher == nil {
-		return nil, fmt.Errorf("%w: sqlc queries and publisher are required", ErrInvalidWorkerConfig)
+func NewWorker(queries *sqlc.Queries, js jetstream.JetStream, config WorkerConfig) (*Worker, error) {
+	if queries == nil || js == nil {
+		return nil, fmt.Errorf("%w: sqlc queries and JetStream are required", ErrInvalidWorkerConfig)
 	}
 	if strings.TrimSpace(config.WorkerID) == "" {
 		return nil, fmt.Errorf("%w: worker ID is required", ErrInvalidWorkerConfig)
@@ -61,13 +62,13 @@ func NewWorker(queries *sqlc.Queries, publisher MessagePublisher, config WorkerC
 		config.MaxAttempts < 1 || config.RetryBase <= 0 || config.RetryMax < config.RetryBase {
 		return nil, fmt.Errorf("%w: limits and durations must be positive and consistent", ErrInvalidWorkerConfig)
 	}
-	return &Worker{queries: queries, publisher: publisher, config: config}, nil
+	return &Worker{queries: queries, jetstream: js, config: config}, nil
 }
 
 // Run polls immediately, then waits between batches. A database or lease
 // persistence error stops the worker so supervision can restart it.
 func (w *Worker) Run(ctx context.Context) error {
-	if w == nil || w.queries == nil || w.publisher == nil {
+	if w == nil || w.queries == nil || w.jetstream == nil {
 		return ErrUnavailable
 	}
 	if ctx == nil {
@@ -92,10 +93,9 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 // ProcessBatch claims a bounded batch and publishes each event. A unique claim
-// token is used for each batch so an expired worker cannot mutate a later
-// worker's claim, even when both share the same configured worker ID.
+// token prevents an expired worker from mutating a later worker's claim.
 func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
-	if w == nil || w.queries == nil || w.publisher == nil {
+	if w == nil || w.queries == nil || w.jetstream == nil {
 		return 0, ErrUnavailable
 	}
 	if ctx == nil {
@@ -125,13 +125,45 @@ func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
 }
 
 func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.OutboxEvent) error {
-	err := publishEvent(ctx, w.publisher, event.Payload, event.Headers, event.Subject, event.ID.String())
-	if err == nil {
-		rows, updateErr := w.queries.MarkOutboxEventPublished(ctx, sqlc.MarkOutboxEventPublishedParams{
-			ID: event.ID, WorkerID: &claimID,
+	if err := publishEvent(ctx, w.jetstream, event.Payload, event.Headers, event.Subject, event.ID.String()); err != nil {
+		if ctx.Err() != nil {
+			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			_, releaseErr := w.queries.ReleaseOutboxEvent(releaseCtx, sqlc.ReleaseOutboxEventParams{
+				ID: event.ID, WorkerID: &claimID,
+			})
+			if releaseErr != nil {
+				return fmt.Errorf("outbox: release cancelled event %s: %w", event.ID, releaseErr)
+			}
+			return ctx.Err()
+		}
+
+		lastError := err.Error()
+		if event.Attempts >= w.config.MaxAttempts {
+			rows, updateErr := w.queries.FailOutboxEvent(ctx, sqlc.FailOutboxEventParams{
+				LastError: &lastError, ID: event.ID, WorkerID: &claimID,
+			})
+			if updateErr != nil {
+				return fmt.Errorf("outbox: fail event %s: %w", event.ID, updateErr)
+			}
+			if rows != 1 {
+				return ErrLeaseLost
+			}
+			return nil
+		}
+
+		availableAt := pgtype.Timestamptz{
+			Time: time.Now().UTC().Add(retryDelay(event.Attempts, w.config.RetryBase, w.config.RetryMax)),
+			Valid: true,
+		}
+		rows, updateErr := w.queries.RetryOutboxEvent(ctx, sqlc.RetryOutboxEventParams{
+			AvailableAt: availableAt,
+			LastError:   &lastError,
+			ID:          event.ID,
+			WorkerID:    &claimID,
 		})
 		if updateErr != nil {
-			return fmt.Errorf("outbox: mark event %s published: %w", event.ID, updateErr)
+			return fmt.Errorf("outbox: schedule retry for event %s: %w", event.ID, updateErr)
 		}
 		if rows != 1 {
 			return ErrLeaseLost
@@ -139,41 +171,11 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 		return nil
 	}
 
-	if ctx.Err() != nil {
-		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		_, releaseErr := w.queries.ReleaseOutboxEvent(releaseCtx, sqlc.ReleaseOutboxEventParams{
-			ID: event.ID, WorkerID: &claimID,
-		})
-		if releaseErr != nil {
-			return fmt.Errorf("outbox: release cancelled event %s: %w", event.ID, releaseErr)
-		}
-		return ctx.Err()
-	}
-
-	lastError := err.Error()
-	if event.Attempts >= w.config.MaxAttempts {
-		rows, updateErr := w.queries.FailOutboxEvent(ctx, sqlc.FailOutboxEventParams{
-			LastError: &lastError, ID: event.ID, WorkerID: &claimID,
-		})
-		if updateErr != nil {
-			return fmt.Errorf("outbox: fail event %s: %w", event.ID, updateErr)
-		}
-		if rows != 1 {
-			return ErrLeaseLost
-		}
-		return nil
-	}
-
-	availableAt := pgtype.Timestamptz{Time: time.Now().UTC().Add(retryDelay(event.Attempts, w.config.RetryBase, w.config.RetryMax)), Valid: true}
-	rows, updateErr := w.queries.RetryOutboxEvent(ctx, sqlc.RetryOutboxEventParams{
-		AvailableAt: availableAt,
-		LastError:   &lastError,
-		ID:          event.ID,
-		WorkerID:    &claimID,
+	rows, err := w.queries.MarkOutboxEventPublished(ctx, sqlc.MarkOutboxEventPublishedParams{
+		ID: event.ID, WorkerID: &claimID,
 	})
-	if updateErr != nil {
-		return fmt.Errorf("outbox: schedule retry for event %s: %w", event.ID, updateErr)
+	if err != nil {
+		return fmt.Errorf("outbox: mark event %s published: %w", event.ID, err)
 	}
 	if rows != 1 {
 		return ErrLeaseLost

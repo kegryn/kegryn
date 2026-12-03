@@ -7,24 +7,27 @@ import (
 
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-
-	natsclient "github.com/kegryn/kegryn/server/internal/integrations/nats"
 )
 
-// MessagePublisher is implemented by the NATS JetStream publisher.
-type MessagePublisher interface {
-	Publish(context.Context, string, []byte, natsgo.Header, string) (*jetstream.PubAck, error)
-}
-
-func publishEvent(ctx context.Context, publisher MessagePublisher, eventPayload []byte, headersJSON []byte, subject, messageID string) error {
-	if publisher == nil {
-		return natsclient.ErrClientClosed
-	}
+func publishEvent(
+	ctx context.Context,
+	js jetstream.JetStream,
+	payload []byte,
+	headersJSON []byte,
+	subject string,
+	messageID string,
+) error {
 	headers, err := decodeHeaders(headersJSON)
 	if err != nil {
 		return err
 	}
-	if _, err := publisher.Publish(ctx, subject, eventPayload, headers, messageID); err != nil {
+
+	message := &natsgo.Msg{
+		Subject: subject,
+		Header:  headers,
+		Data:    payload,
+	}
+	if _, err := js.PublishMsg(ctx, message, jetstream.WithMsgID(messageID)); err != nil {
 		return fmt.Errorf("outbox: publish event %s: %w", messageID, err)
 	}
 	return nil
@@ -35,6 +38,7 @@ func decodeHeaders(raw []byte) (natsgo.Header, error) {
 	if len(raw) == 0 {
 		return headers, nil
 	}
+
 	var values map[string][]string
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, fmt.Errorf("%w: invalid persisted headers: %v", ErrInvalidEvent, err)

@@ -3,38 +3,22 @@ package invitations
 import (
 	"net/mail"
 	"strings"
+
+	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
-func ValidateCreate(input CreateInput) error {
-	if input.Email == "" {
-		return ErrInvalidEmail
+func validateCreate(req CreateRequest) (CreateRequest, error) {
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	address, err := mail.ParseAddress(req.Email)
+	if err != nil || address.Address != req.Email {
+		return req, apperror.NewBadRequest("invalid email")
 	}
-
-	address, err := mail.ParseAddress(input.Email)
-	if err != nil || address.Address != input.Email {
-		return ErrInvalidEmail
+	req.Role = strings.TrimSpace(req.Role)
+	if req.Role == "" {
+		req.Role = "member"
 	}
-
-	switch input.Role {
-	case RoleMember, RoleAdmin:
-		return nil
-	default:
-		return ErrInvalidRole
+	if req.Role != "member" && req.Role != "admin" {
+		return req, apperror.NewBadRequest("role must be member or admin")
 	}
-}
-
-func NormalizeCreate(input CreateInput) CreateInput {
-	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
-	input.Role = Role(strings.ToLower(strings.TrimSpace(string(input.Role))))
-	if input.Role == "" {
-		input.Role = RoleMember
-	}
-	return input
-}
-
-func ValidateAccept(input AcceptInput) error {
-	if strings.TrimSpace(input.Token) == "" {
-		return ErrInvalidInput
-	}
-	return nil
+	return req, nil
 }

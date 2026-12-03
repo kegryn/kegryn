@@ -2,24 +2,27 @@ package webhooks
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
-	"strconv"
+	"fmt"
 	"time"
 )
 
-// SignPayload returns a versioned HMAC-SHA256 signature over timestamp and body.
-// The timestamp is included in the signed input to make replay windows enforceable.
-func SignPayload(secret, payload []byte, timestamp time.Time) string {
+const signatureHeader = "X-Leamout-Signature"
+
+func newSigningSecret() ([]byte, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return nil, fmt.Errorf("generate signing secret: %w", err)
+	}
+	return b, nil
+}
+func sign(secret, body []byte, timestamp time.Time) string {
+	payload := fmt.Sprintf("%d.%s", timestamp.Unix(), body)
 	mac := hmac.New(sha256.New, secret)
-	_, _ = mac.Write([]byte(strconv.FormatInt(timestamp.Unix(), 10)))
-	_, _ = mac.Write([]byte("."))
-	_, _ = mac.Write(payload)
+	_, _ = mac.Write([]byte(payload))
 	return "v1=" + hex.EncodeToString(mac.Sum(nil))
 }
-
-// VerifyPayload compares signatures in constant time.
-func VerifyPayload(secret, payload []byte, timestamp time.Time, signature string) bool {
-	expected := SignPayload(secret, payload, timestamp)
-	return hmac.Equal([]byte(expected), []byte(signature))
-}
+func encodeSecret(secret []byte) string { return base64.RawURLEncoding.EncodeToString(secret) }

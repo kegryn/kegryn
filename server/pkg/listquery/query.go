@@ -1,65 +1,110 @@
+// Package listquery parses optional organization list query parameters.
 package listquery
 
 import (
-	"errors"
 	"net/url"
-	"strconv"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
-const (
-	DefaultLimit = 20
-	MaxLimit     = 100
-)
-
-var ErrInvalidQuery = errors.New("listquery: invalid list query")
-
-type Order string
-
-const (
-	OrderAscending  Order = "asc"
-	OrderDescending Order = "desc"
-)
-
-// Query contains transport-level pagination and ordering parameters.
-// Sort is an application-defined field name and must be allow-listed by its consumer.
-type Query struct {
-	Limit  int
-	Offset int
-	Sort   string
-	Order  Order
+// Parser records the first invalid parameter while parsing a typed request.
+type Parser struct {
+	Values url.Values
+	Err    error
 }
 
-func Parse(values url.Values) (Query, error) {
-	query := Query{
-		Limit: DefaultLimit,
-		Order: OrderAscending,
+func (p *Parser) invalid(key, reason string) {
+	if p.Err == nil {
+		p.Err = apperror.NewBadRequest(key + " " + reason)
 	}
+}
 
-	if raw := values.Get("limit"); raw != "" {
-		limit, err := strconv.Atoi(raw)
-		if err != nil || limit < 1 || limit > MaxLimit {
-			return Query{}, ErrInvalidQuery
+func (p *Parser) Text(key string) *string {
+	values, ok := p.Values[key]
+	if !ok {
+		return nil
+	}
+	if len(values) != 1 {
+		p.invalid(key, "must be supplied once")
+		return nil
+	}
+	value := strings.TrimSpace(values[0])
+	if value == "" {
+		p.invalid(key, "must not be empty")
+		return nil
+	}
+	return &value
+}
+
+func (p *Parser) UUID(key string) *uuid.UUID {
+	value := p.Text(key)
+	if value == nil {
+		return nil
+	}
+	id, err := uuid.Parse(*value)
+	if err != nil || id == uuid.Nil {
+		p.invalid(key, "must be a non-zero UUID")
+		return nil
+	}
+	return &id
+}
+
+func (p *Parser) Bool(key string) *bool {
+	value := p.Text(key)
+	if value == nil {
+		return nil
+	}
+	if *value != "true" && *value != "false" {
+		p.invalid(key, "must be true or false")
+		return nil
+	}
+	result := *value == "true"
+	return &result
+}
+
+func (p *Parser) Time(key string) *time.Time {
+	value := p.Text(key)
+	if value == nil {
+		return nil
+	}
+	result, err := time.Parse(time.RFC3339Nano, *value)
+	if err != nil || result.IsZero() {
+		p.invalid(key, "must be an RFC3339 timestamp")
+		return nil
+	}
+	result = result.UTC()
+	return &result
+}
+
+func Enum(key string, value *string, allowed ...string) error {
+	if value == nil {
+		return nil
+	}
+	for _, candidate := range allowed {
+		if *value == candidate {
+			return nil
 		}
-		query.Limit = limit
 	}
+	return apperror.NewBadRequest("invalid " + key)
+}
 
-	if raw := values.Get("offset"); raw != "" {
-		offset, err := strconv.Atoi(raw)
-		if err != nil || offset < 0 {
-			return Query{}, ErrInvalidQuery
-		}
-		query.Offset = offset
+func ID(key string, value *uuid.UUID) error {
+	if value != nil && *value == uuid.Nil {
+		return apperror.NewBadRequest("invalid " + key)
 	}
+	return nil
+}
 
-	query.Sort = strings.TrimSpace(values.Get("sort"))
-	if raw := values.Get("order"); raw != "" {
-		order := Order(strings.ToLower(strings.TrimSpace(raw)))
-		if order != OrderAscending && order != OrderDescending {
-			return Query{}, ErrInvalidQuery
-		}
-		query.Order = order
+// Range validates a half-open interval [from, before).
+func Range(from, before *time.Time) error {
+	if from != nil && from.IsZero() || before != nil && before.IsZero() {
+		return apperror.NewBadRequest("date bounds must not be zero")
 	}
-
-	return query, nil
+	if from != nil && before != nil && !from.Before(*before) {
+		return apperror.NewBadRequest("date range start must precede end")
+	}
+	return nil
 }

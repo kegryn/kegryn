@@ -1,244 +1,142 @@
 package webhooks
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"reflect"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
 )
 
-var ErrSnapshotConflict = errors.New("webhooks: source event ID was reused with a different snapshot")
-
-type Actor struct {
-	TenantID        uuid.UUID
-	IdentityIssuer  string
-	IdentitySubject string
-}
-
-func (a Actor) validate() error {
-	if a.TenantID == uuid.Nil || a.IdentityIssuer == "" || a.IdentitySubject == "" {
-		return fmt.Errorf("%w: tenant and authenticated identity are required", ErrInvalidEndpoint)
-	}
-	return nil
-}
-
-// Repository is the persistence boundary. Every database operation delegates
-// to sqlc-generated methods; transactional ingestion uses the caller's tx.
 type Repository struct {
 	queries *sqlc.Queries
 }
 
 func NewRepository(queries *sqlc.Queries) *Repository {
-	if queries == nil {
-		return nil
-	}
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) CreateEndpoint(
-	ctx context.Context,
-	actor Actor,
-	input EndpointInput,
-	ciphertext []byte,
-	keyVersion int32,
-) (sqlc.WebhookEndpoint, error) {
-	if r == nil || r.queries == nil {
-		return sqlc.WebhookEndpoint{}, ErrUnavailable
-	}
-	if err := actor.validate(); err != nil {
-		return sqlc.WebhookEndpoint{}, err
-	}
-	if err := input.Validate(); err != nil {
-		return sqlc.WebhookEndpoint{}, err
-	}
-	if len(ciphertext) == 0 || keyVersion < 1 {
-		return sqlc.WebhookEndpoint{}, fmt.Errorf("%w: encrypted signing secret is required", ErrInvalidEndpoint)
-	}
-	endpoint, err := r.queries.CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
-		TenantID:         actor.TenantID,
-		Name:             input.Name,
-		Url:              input.URL,
-		SecretCiphertext: ciphertext,
-		SecretKeyVersion: keyVersion,
-		SubscribedEvents: input.SubscribedEvents,
-		IdentityIssuer:   actor.IdentityIssuer,
-		IdentitySubject:  actor.IdentitySubject,
-	})
-	if err != nil {
-		return sqlc.WebhookEndpoint{}, fmt.Errorf("webhooks: create endpoint: %w", err)
-	}
-	return endpoint, nil
+func (r *Repository) WithTx(tx pgx.Tx) *Repository {
+	return NewRepository(r.queries.WithTx(tx))
+}
+func (r *Repository) Create(c context.Context, org uuid.UUID, req CreateRequest, secret []byte) (sqlc.WebhookEndpoint, error) {
+	return r.queries.CreateWebhookEndpoint(c, sqlc.CreateWebhookEndpointParams{OrganizationID: org, Url: req.URL, SigningSecret: secret, SubscribedEvents: req.SubscribedEvents, Enabled: req.Enabled})
+}
+func (r *Repository) List(c context.Context, org uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
+	return r.queries.ListWebhookEndpointsByOrganizationID(c, org)
+}
+func (r *Repository) Get(c context.Context, org, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
+	return r.queries.GetWebhookEndpointByID(c, sqlc.GetWebhookEndpointByIDParams{ID: id, OrganizationID: org})
+}
+func (r *Repository) Update(c context.Context, org, id uuid.UUID, req UpdateRequest) (sqlc.WebhookEndpoint, error) {
+	return r.queries.UpdateWebhookEndpoint(c, sqlc.UpdateWebhookEndpointParams{ID: id, OrganizationID: org, Url: req.URL, SubscribedEvents: optionalSubscribedEvents(req.SubscribedEvents), Enabled: req.Enabled})
+}
+func (r *Repository) Disable(c context.Context, org, id uuid.UUID) error {
+	return r.queries.DisableWebhookEndpoint(c, sqlc.DisableWebhookEndpointParams{ID: id, OrganizationID: org})
+}
+func (r *Repository) RotateSecret(c context.Context, org, id uuid.UUID, secret []byte) (sqlc.WebhookEndpoint, error) {
+	return r.queries.RotateWebhookEndpointSecret(c, sqlc.RotateWebhookEndpointSecretParams{ID: id, OrganizationID: org, SigningSecret: secret})
+}
+func (r *Repository) ListDeliveries(c context.Context, org, id uuid.UUID, limit, offset int32) ([]sqlc.WebhookDelivery, error) {
+	return r.queries.ListWebhookDeliveriesForEndpoint(c, sqlc.ListWebhookDeliveriesForEndpointParams{OrganizationID: org, EndpointID: id, LimitCount: limit, OffsetCount: offset})
+}
+func (r *Repository) GetDelivery(c context.Context, org, id uuid.UUID) (sqlc.WebhookDelivery, error) {
+	return r.queries.GetWebhookDelivery(c, sqlc.GetWebhookDeliveryParams{ID: id, OrganizationID: org})
+}
+func (r *Repository) Retry(c context.Context, org, id uuid.UUID) (sqlc.WebhookDelivery, error) {
+	return r.queries.RetryWebhookDelivery(c, sqlc.RetryWebhookDeliveryParams{ID: id, OrganizationID: org})
+}
+func (r *Repository) Cancel(c context.Context, org, id uuid.UUID) error {
+	_, err := r.queries.CancelWebhookDeliveriesForEndpoint(c, sqlc.CancelWebhookDeliveriesForEndpointParams{EndpointID: id, OrganizationID: org})
+	return err
+}
+func (r *Repository) CreateTestDelivery(c context.Context, org, id uuid.UUID, eventID uuid.UUID, at time.Time) (sqlc.WebhookDelivery, error) {
+	return r.queries.CreateWebhookDelivery(c, sqlc.CreateWebhookDeliveryParams{EndpointID: id, EventID: eventID, NextAttemptAt: pgtype.Timestamptz{Time: at, Valid: true}})
 }
 
-func (r *Repository) GetEndpoint(
-	ctx context.Context,
-	actor Actor,
-	endpointID uuid.UUID,
-) (sqlc.WebhookEndpoint, error) {
-	if r == nil || r.queries == nil {
-		return sqlc.WebhookEndpoint{}, ErrUnavailable
-	}
-	if err := actor.validate(); err != nil {
-		return sqlc.WebhookEndpoint{}, err
-	}
-	endpoint, err := r.queries.GetWebhookEndpoint(ctx, sqlc.GetWebhookEndpointParams{
-		ID:             endpointID,
-		TenantID:        actor.TenantID,
-		IdentityIssuer:  actor.IdentityIssuer,
-		IdentitySubject: actor.IdentitySubject,
+func (r *Repository) CreateEvent(c context.Context, event InboundEvent) (sqlc.WebhookEvent, error) {
+	return r.queries.CreateWebhookEvent(c, sqlc.CreateWebhookEventParams{
+		ID:             event.ID,
+		OrganizationID: event.OrganizationID,
+		EventType:      event.EventType,
+		ObjectType:     event.ObjectType,
+		ObjectID:       event.ObjectID,
+		Payload:        event.Payload,
+		OccurredAt:     pgtype.Timestamptz{Time: event.OccurredAt, Valid: true},
 	})
-	if err != nil {
-		return sqlc.WebhookEndpoint{}, fmt.Errorf("webhooks: get endpoint: %w", err)
-	}
-	return endpoint, nil
 }
 
-func (r *Repository) ListEndpoints(
-	ctx context.Context,
-	actor Actor,
-) ([]sqlc.WebhookEndpoint, error) {
-	if r == nil || r.queries == nil {
-		return nil, ErrUnavailable
-	}
-	if err := actor.validate(); err != nil {
-		return nil, err
-	}
-	endpoints, err := r.queries.ListWebhookEndpoints(ctx, sqlc.ListWebhookEndpointsParams{
-		TenantID:        actor.TenantID,
-		IdentityIssuer:  actor.IdentityIssuer,
-		IdentitySubject: actor.IdentitySubject,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: list endpoints: %w", err)
-	}
-	return endpoints, nil
+func (r *Repository) GetEvent(c context.Context, org, id uuid.UUID) (sqlc.WebhookEvent, error) {
+	return r.queries.GetWebhookEvent(c, sqlc.GetWebhookEventParams{ID: id, OrganizationID: org})
 }
 
-func (r *Repository) SetEndpointEnabled(
-	ctx context.Context,
-	actor Actor,
-	endpointID uuid.UUID,
-	enabled bool,
-	reason *string,
-) (sqlc.WebhookEndpoint, error) {
-	if r == nil || r.queries == nil {
-		return sqlc.WebhookEndpoint{}, ErrUnavailable
-	}
-	if err := actor.validate(); err != nil {
-		return sqlc.WebhookEndpoint{}, err
-	}
-	endpoint, err := r.queries.SetWebhookEndpointEnabled(ctx, sqlc.SetWebhookEndpointEnabledParams{
-		Enabled:        enabled,
-		DisabledReason: reason,
-		ID:             endpointID,
-		TenantID:        actor.TenantID,
-		IdentityIssuer:  actor.IdentityIssuer,
-		IdentitySubject: actor.IdentitySubject,
+func (r *Repository) CreateDeliveriesForEvent(c context.Context, id uuid.UUID, at time.Time) (int64, error) {
+	return r.queries.CreateWebhookDeliveriesForEvent(c, sqlc.CreateWebhookDeliveriesForEventParams{
+		EventID:       id,
+		NextAttemptAt: pgtype.Timestamptz{Time: at, Valid: true},
 	})
-	if err != nil {
-		return sqlc.WebhookEndpoint{}, fmt.Errorf("webhooks: change endpoint state: %w", err)
-	}
-	return endpoint, nil
 }
 
-func (r *Repository) DeleteEndpoint(
-	ctx context.Context,
-	actor Actor,
-	endpointID uuid.UUID,
-) error {
-	if r == nil || r.queries == nil {
-		return ErrUnavailable
-	}
-	if err := actor.validate(); err != nil {
-		return err
-	}
-	rows, err := r.queries.DeleteWebhookEndpoint(ctx, sqlc.DeleteWebhookEndpointParams{
-		ID:              endpointID,
-		TenantID:         actor.TenantID,
-		IdentityIssuer:   actor.IdentityIssuer,
-		IdentitySubject:  actor.IdentitySubject,
+func (r *Repository) ClaimDeliveries(c context.Context, workerID string, staleBefore time.Time, limit int32) ([]sqlc.ClaimWebhookDeliveriesRow, error) {
+	return r.queries.ClaimWebhookDeliveries(c, sqlc.ClaimWebhookDeliveriesParams{
+		WorkerID:    &workerID,
+		StaleBefore: pgtype.Timestamptz{Time: staleBefore, Valid: true},
+		LimitCount:  limit,
 	})
-	if err != nil {
-		return fmt.Errorf("webhooks: delete endpoint: %w", err)
-	}
-	if rows != 1 {
-		return pgx.ErrNoRows
-	}
-	return nil
 }
 
-// IngestEvent stores the immutable event snapshot and its delivery fan-out in
-// the same transaction. Repeated source IDs are idempotent only for an exact
-// snapshot match; a changed payload or metadata is an integrity conflict.
-func (r *Repository) IngestEvent(
-	ctx context.Context,
-	tx pgx.Tx,
-	event EventSnapshot,
-) (uuid.UUID, error) {
-	if r == nil || r.queries == nil {
-		return uuid.Nil, ErrUnavailable
-	}
-	if tx == nil {
-		return uuid.Nil, fmt.Errorf("%w: transaction is required", ErrInvalidEvent)
-	}
-	if err := event.Validate(); err != nil {
-		return uuid.Nil, err
-	}
-
-	queries := r.queries.WithTx(tx)
-	occurredAt := pgtype.Timestamptz{Time: event.OccurredAt.UTC(), Valid: true}
-	stored, err := queries.CreateWebhookEvent(ctx, sqlc.CreateWebhookEventParams{
-		SourceEventID: event.SourceEventID,
-		TenantID:      event.TenantID,
-		EventType:     event.EventType,
-		ObjectType:    event.ObjectType,
-		ObjectID:      event.ObjectID,
-		Payload:       []byte(event.Payload),
-		OccurredAt:    occurredAt,
+func (r *Repository) MarkDeliverySucceeded(c context.Context, workerID string, id uuid.UUID, attempt DeliveryAttempt) error {
+	_, err := r.queries.MarkWebhookDeliverySucceeded(c, sqlc.MarkWebhookDeliverySucceededParams{
+		ResponseStatus: attempt.StatusCode,
+		ResponseBody:   attempt.Body,
+		ID:             id,
+		WorkerID:       &workerID,
 	})
-	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, fmt.Errorf("webhooks: store event snapshot: %w", err)
-		}
-		stored, err = queries.GetWebhookEventBySourceID(ctx, sqlc.GetWebhookEventBySourceIDParams{
-			SourceEventID: event.SourceEventID,
-		})
-		if err != nil {
-			return uuid.Nil, fmt.Errorf("webhooks: load duplicate event snapshot: %w", err)
-		}
-		if !sameSnapshot(stored, event) {
-			return uuid.Nil, ErrSnapshotConflict
-		}
-	}
-
-	if _, err := queries.CreateWebhookDeliveries(ctx, sqlc.CreateWebhookDeliveriesParams{
-		EventID:   stored.ID,
-		TenantID:  event.TenantID,
-		EventType: event.EventType,
-	}); err != nil {
-		return uuid.Nil, fmt.Errorf("webhooks: fan out event deliveries: %w", err)
-	}
-	return stored.ID, nil
+	return err
 }
 
-func sameSnapshot(stored sqlc.WebhookEvent, event EventSnapshot) bool {
-	if stored.SourceEventID != event.SourceEventID || stored.TenantID != event.TenantID ||
-		stored.EventType != event.EventType || stored.ObjectType != event.ObjectType ||
-		stored.ObjectID != event.ObjectID || !stored.OccurredAt.Time.Equal(event.OccurredAt) {
-		return false
+func (r *Repository) ScheduleDeliveryRetry(c context.Context, workerID string, id uuid.UUID, at time.Time, attempt DeliveryAttempt) error {
+	message := attemptError(attempt)
+	_, err := r.queries.ScheduleWebhookDeliveryRetry(c, sqlc.ScheduleWebhookDeliveryRetryParams{
+		NextAttemptAt:  pgtype.Timestamptz{Time: at, Valid: true},
+		ResponseStatus: attempt.StatusCode,
+		ResponseBody:   attempt.Body,
+		LastError:      &message,
+		ID:             id,
+		WorkerID:       &workerID,
+	})
+	return err
+}
+
+func (r *Repository) MarkDeliveryFailed(c context.Context, workerID string, id uuid.UUID, attempt DeliveryAttempt, autoDisableAfter int32) error {
+	message := attemptError(attempt)
+	_, err := r.queries.MarkWebhookDeliveryFailed(c, sqlc.MarkWebhookDeliveryFailedParams{
+		ResponseStatus:   attempt.StatusCode,
+		ResponseBody:     attempt.Body,
+		LastError:        &message,
+		ID:               id,
+		WorkerID:         &workerID,
+		AutoDisableAfter: autoDisableAfter,
+	})
+	return err
+}
+
+func optionalSubscribedEvents(events *[]string) []string {
+	if events == nil {
+		return nil
 	}
-	var storedPayload, incomingPayload any
-	if json.Unmarshal(stored.Payload, &storedPayload) != nil ||
-		json.Unmarshal(event.Payload, &incomingPayload) != nil {
-		return bytes.Equal(stored.Payload, event.Payload)
+	return *events
+}
+
+func attemptError(attempt DeliveryAttempt) string {
+	if attempt.Err != nil {
+		return attempt.Err.Error()
 	}
-	return reflect.DeepEqual(storedPayload, incomingPayload)
+	if attempt.StatusCode != nil {
+		return fmt.Sprintf("webhook endpoint returned HTTP %d", *attempt.StatusCode)
+	}
+	return "webhook delivery failed"
 }

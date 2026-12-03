@@ -6,48 +6,33 @@ import (
 	"strings"
 )
 
-// Call executes an OpenSIPS MI command using JSON-RPC 2.0.
-// params may be a positional array, a named object, or nil, depending on the command.
-// If result is non-nil, the command result is decoded into it.
-func (c *Client) Call(ctx context.Context, method string, params any, result any) error {
-	if c == nil || c.httpClient == nil {
-		return ErrClientUnavailable
-	}
-	if ctx == nil {
-		return fmt.Errorf("%w: context is required", ErrInvalidRequest)
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if method == "" || strings.TrimSpace(method) != method {
-		return fmt.Errorf("%w: method is required and must not contain surrounding whitespace", ErrInvalidRequest)
-	}
+const (
+	CommandPing      = "ping"
+	CommandReload    = "reload"
+	CommandSetFlag   = "set_flag"
+	CommandResetFlag = "reset_flag"
+)
 
-	requestID := c.requestID.Add(1)
-	payload, err := marshalRequest(method, params, requestID)
-	if err != nil {
-		return fmt.Errorf("%w: encode request: %w", ErrInvalidRequest, err)
-	}
+func (c *Client) Ping(ctx context.Context) (Response, error) {
+	return c.Command(ctx, Command{Name: CommandPing})
+}
 
-	requestCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
+func (c *Client) Reload(ctx context.Context) (Response, error) {
+	return c.Command(ctx, Command{Name: CommandReload})
+}
 
-	body, err := c.post(requestCtx, payload)
-	if err != nil {
-		return fmt.Errorf("opensips: execute MI command %q: %w", method, err)
-	}
+func (c *Client) SetFlag(ctx context.Context, name string) (Response, error) {
+	return c.flagCommand(ctx, CommandSetFlag, name)
+}
 
-	response, err := decodeResponse(body, requestID)
-	if err != nil {
-		return err
+func (c *Client) ResetFlag(ctx context.Context, name string) (Response, error) {
+	return c.flagCommand(ctx, CommandResetFlag, name)
+}
+
+func (c *Client) flagCommand(ctx context.Context, command, name string) (Response, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Response{}, fmt.Errorf("OpenSIPS flag name is required")
 	}
-	if response.Error != nil {
-		return response.Error
-	}
-	if result != nil {
-		if err := unmarshalResult(response.Result, result); err != nil {
-			return fmt.Errorf("%w: decode result for %q: %w", ErrInvalidResponse, method, err)
-		}
-	}
-	return nil
+	return c.Command(ctx, Command{Name: command, Params: map[string]any{"name": name}})
 }

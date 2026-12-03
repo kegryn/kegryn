@@ -2,98 +2,113 @@ package webhooks
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/leamout/leamout/server/internal/database/pgconv"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
 )
 
-var (
-	ErrUnavailable      = errors.New("webhooks: service is unavailable")
-	ErrInvalidEndpoint  = errors.New("webhooks: invalid endpoint")
-	ErrInvalidEvent     = errors.New("webhooks: invalid event")
-	ErrLeaseLost        = errors.New("webhooks: delivery lease is no longer owned")
-	ErrDeliveryStatus   = errors.New("webhooks: endpoint returned an unsuccessful status")
-	ErrSecretDecryption = errors.New("webhooks: signing secret could not be decrypted")
-)
-
-const (
-	MaxResponseBodyBytes = 16 * 1024
-	SignatureHeader      = "X-Kegryn-Signature"
-	EventIDHeader        = "X-Kegryn-Event-ID"
-	DeliveryIDHeader     = "X-Kegryn-Delivery-ID"
-	TimestampHeader      = "X-Kegryn-Timestamp"
-)
-
-type EndpointInput struct {
-	TenantID         uuid.UUID
-	Name             string
-	URL              string
-	SigningSecret    []byte
-	SubscribedEvents []string
+type CreateRequest struct {
+	URL              string   `json:"url"`
+	SubscribedEvents []string `json:"subscribed_events"`
+	Enabled          *bool    `json:"enabled,omitempty"`
+}
+type UpdateRequest struct {
+	URL              *string   `json:"url,omitempty"`
+	SubscribedEvents *[]string `json:"subscribed_events,omitempty"`
+	Enabled          *bool     `json:"enabled,omitempty"`
 }
 
-func (e EndpointInput) Validate() error {
-	if e.TenantID == uuid.Nil {
-		return fmt.Errorf("%w: tenant ID is required", ErrInvalidEndpoint)
-	}
-	if strings.TrimSpace(e.Name) == "" {
-		return fmt.Errorf("%w: name is required", ErrInvalidEndpoint)
-	}
-	if err := ValidateEndpointURL(e.URL); err != nil {
-		return err
-	}
-	if len(e.SigningSecret) < 32 {
-		return fmt.Errorf("%w: signing secret must contain at least 32 bytes", ErrInvalidEndpoint)
-	}
-	if err := validateSubscriptions(e.SubscribedEvents); err != nil {
-		return err
-	}
-	return nil
+type InboundEvent struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	EventType      string
+	ObjectType     string
+	ObjectID       *uuid.UUID
+	Payload        json.RawMessage
+	OccurredAt     time.Time
 }
 
-type EventSnapshot struct {
-	SourceEventID uuid.UUID
-	TenantID      uuid.UUID
-	EventType     string
-	ObjectType    string
-	ObjectID      uuid.UUID
-	Payload       json.RawMessage
-	OccurredAt    time.Time
+type DeliveryEnvelope struct {
+	ID         uuid.UUID       `json:"id"`
+	Type       string          `json:"type"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Data       json.RawMessage `json:"data"`
 }
 
-func (e EventSnapshot) Validate() error {
-	if e.SourceEventID == uuid.Nil || e.TenantID == uuid.Nil || e.ObjectID == uuid.Nil {
-		return fmt.Errorf("%w: source event, tenant, and object IDs are required", ErrInvalidEvent)
-	}
-	if !validEventName(e.EventType) || !validEventName(e.ObjectType) {
-		return fmt.Errorf("%w: event and object types must be lowercase dotted identifiers", ErrInvalidEvent)
-	}
-	var object map[string]json.RawMessage
-	if len(e.Payload) == 0 || json.Unmarshal(e.Payload, &object) != nil || object == nil {
-		return fmt.Errorf("%w: payload must be a JSON object", ErrInvalidEvent)
-	}
-	if e.OccurredAt.IsZero() {
-		return fmt.Errorf("%w: occurrence time is required", ErrInvalidEvent)
-	}
-	return nil
+type DeliveryAttempt struct {
+	StatusCode *int32
+	Body       *string
+	Err        error
 }
 
-func validateSubscriptions(events []string) error {
-	if len(events) == 0 {
-		return fmt.Errorf("%w: at least one subscribed event is required", ErrInvalidEndpoint)
+type EndpointResponse struct {
+	ID                  uuid.UUID  `json:"id"`
+	OrganizationID      uuid.UUID  `json:"organization_id"`
+	URL                 string     `json:"url"`
+	Enabled             bool       `json:"enabled"`
+	SubscribedEvents    []string   `json:"subscribed_events"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+	DisabledAt          *time.Time `json:"disabled_at,omitempty"`
+	ConsecutiveFailures int32      `json:"consecutive_failures"`
+	LastFailureAt       *time.Time `json:"last_failure_at,omitempty"`
+	DisabledReason      *string    `json:"disabled_reason,omitempty"`
+}
+type SecretResponse struct {
+	SigningSecret string `json:"signing_secret"`
+}
+type DeliveryResponse struct {
+	ID             uuid.UUID  `json:"id"`
+	EventID        uuid.UUID  `json:"event_id"`
+	EndpointID     uuid.UUID  `json:"endpoint_id"`
+	Status         string     `json:"status"`
+	AttemptCount   int32      `json:"attempt_count"`
+	ReplayCount    int32      `json:"replay_count"`
+	NextAttemptAt  time.Time  `json:"next_attempt_at"`
+	LastAttemptAt  *time.Time `json:"last_attempt_at,omitempty"`
+	LastReplayedAt *time.Time `json:"last_replayed_at,omitempty"`
+	ResponseStatus *int32     `json:"response_status,omitempty"`
+	ResponseBody   *string    `json:"response_body,omitempty"`
+	LastError      *string    `json:"last_error,omitempty"`
+	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+func endpointResponse(webhook sqlc.WebhookEndpoint) EndpointResponse {
+	return EndpointResponse{
+		ID:                  webhook.ID,
+		OrganizationID:      webhook.OrganizationID,
+		URL:                 webhook.Url,
+		Enabled:             webhook.Enabled,
+		SubscribedEvents:    webhook.SubscribedEvents,
+		CreatedAt:           pgconv.TimestamptzToTime(webhook.CreatedAt),
+		UpdatedAt:           pgconv.TimestamptzToTime(webhook.UpdatedAt),
+		DisabledAt:          pgconv.TimestamptzToTimePtr(webhook.DisabledAt),
+		ConsecutiveFailures: webhook.ConsecutiveFailures,
+		LastFailureAt:       pgconv.TimestamptzToTimePtr(webhook.LastFailureAt),
+		DisabledReason:      webhook.DisabledReason,
 	}
-	seen := make(map[string]struct{}, len(events))
-	for _, event := range events {
-		if !validEventName(event) {
-			return fmt.Errorf("%w: invalid subscribed event %q", ErrInvalidEndpoint, event)
-		}
-		if _, exists := seen[event]; exists {
-			return fmt.Errorf("%w: duplicate subscribed event %q", ErrInvalidEndpoint, event)
-		}
-		seen[event] = struct{}{}
+}
+
+func deliveryResponse(delivery sqlc.WebhookDelivery) DeliveryResponse {
+	return DeliveryResponse{
+		ID:             delivery.ID,
+		EventID:        delivery.EventID,
+		EndpointID:     delivery.EndpointID,
+		Status:         delivery.Status,
+		AttemptCount:   delivery.AttemptCount,
+		ReplayCount:    delivery.ReplayCount,
+		NextAttemptAt:  pgconv.TimestamptzToTime(delivery.NextAttemptAt),
+		LastAttemptAt:  pgconv.TimestamptzToTimePtr(delivery.LastAttemptAt),
+		LastReplayedAt: pgconv.TimestamptzToTimePtr(delivery.LastReplayedAt),
+		ResponseStatus: delivery.ResponseStatus,
+		ResponseBody:   delivery.ResponseBody,
+		LastError:      delivery.LastError,
+		DeliveredAt:    pgconv.TimestamptzToTimePtr(delivery.DeliveredAt),
+		CreatedAt:      pgconv.TimestamptzToTime(delivery.CreatedAt),
+		UpdatedAt:      pgconv.TimestamptzToTime(delivery.UpdatedAt),
 	}
-	return nil
 }

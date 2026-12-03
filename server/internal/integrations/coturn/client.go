@@ -1,24 +1,56 @@
 package coturn
 
-import "time"
+import (
+	"crypto/rand"
+	"fmt"
+	"io"
+	"strings"
+	"time"
 
-// Client generates TURN REST API credentials for a Coturn server configured
-// with use-auth-secret. It does not make network requests to Coturn.
+	"github.com/google/uuid"
+)
+
+// Client is a local TURN REST credential issuer. It does not open an HTTP
+// connection to the Coturn daemon.
 type Client struct {
-	sharedSecret []byte
-	now          func() time.Time
+	authSecret string
+	urls       []string
 }
 
-// NewClient creates a credential client using the Coturn shared secret.
-// The secret is copied so callers may safely reuse or clear their input buffer.
-func NewClient(sharedSecret []byte) (*Client, error) {
-	if len(sharedSecret) == 0 {
-		return nil, ErrMissingSharedSecret
+// New validates the configuration and copies the ICE URLs so callers cannot
+// mutate the response configuration after initialization.
+func New(config Config) (*Client, error) {
+	config.AuthSecret = strings.TrimSpace(config.AuthSecret)
+	urls := make([]string, len(config.URLs))
+	for i, rawURL := range config.URLs {
+		urls[i] = strings.TrimSpace(rawURL)
 	}
-
-	secret := append([]byte(nil), sharedSecret...)
+	config.URLs = urls
+	if err := config.validate(); err != nil {
+		return nil, err
+	}
 	return &Client{
-		sharedSecret: secret,
-		now:          time.Now,
+		authSecret: config.AuthSecret,
+		urls:       append([]string(nil), config.URLs...),
 	}, nil
+}
+
+// URLs returns an independent copy of the configured public ICE endpoints.
+func (c *Client) URLs() []string {
+	return append([]string(nil), c.urls...)
+}
+
+// Issue creates a short-lived TURN REST credential. Tests may pass an explicit
+// clock and nonce source; nil nonceSource uses the system CSPRNG.
+func (c *Client) Issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {
+	if c == nil {
+		return Credential{}, fmt.Errorf("coturn client is required")
+	}
+	if organizationID == uuid.Nil {
+		return Credential{}, fmt.Errorf("organization id is required")
+	}
+	if nonceSource == nil {
+		nonceSource = rand.Reader
+	}
+	return c.issue(organizationID, now, nonceSource)
 }

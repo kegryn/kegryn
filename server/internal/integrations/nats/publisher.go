@@ -2,78 +2,58 @@ package nats
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	natsgo "github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
+	natsjs "github.com/nats-io/nats.go/jetstream"
 )
 
-var ErrInvalidMessage = errors.New("nats: invalid publish message")
+const MaxMessageSize = 64 * 1024
 
-// Publisher publishes acknowledged messages to JetStream.
-type Publisher struct {
-	js             jetstream.JetStream
-	maxPayloadSize int
+func (c *Client) Publish(ctx context.Context, subject string, payload []byte) error {
+	return c.PublishWithOptions(ctx, subject, payload, nil, "")
 }
 
-// NewPublisher creates a publisher backed by the client's JetStream context.
-func (c *Client) NewPublisher() (*Publisher, error) {
-	js, err := c.JetStream()
-	if err != nil {
-		return nil, err
+func (c *Client) PublishWithOptions(ctx context.Context, subject string, payload []byte, headers map[string]string, messageID string) error {
+	if err := c.validatePublish(ctx, subject, payload); err != nil {
+		return err
 	}
-	return &Publisher{
-		js:             js,
-		maxPayloadSize: c.maxPayloadSize,
-	}, nil
+
+	msg := natsgo.NewMsg(subject)
+	msg.Data = payload
+	for key, value := range headers {
+		key = strings.TrimSpace(key)
+		if key != "" {
+			msg.Header.Set(key, value)
+		}
+	}
+
+	var opts []natsjs.PublishOpt
+	if messageID = strings.TrimSpace(messageID); messageID != "" {
+		opts = append(opts, natsjs.WithMsgID(messageID))
+	}
+
+	if _, err := c.jetStream.PublishMsg(ctx, msg, opts...); err != nil {
+		return fmt.Errorf("publish NATS message to %q: %w", subject, err)
+	}
+
+	return nil
 }
 
-// Publish publishes a message and waits for its JetStream acknowledgement.
-// messageID is optional; when provided, JetStream uses it for deduplication
-// within the stream's configured duplicate window.
-func (p *Publisher) Publish(
-	ctx context.Context,
-	subject string,
-	payload []byte,
-	headers natsgo.Header,
-	messageID string,
-) (*jetstream.PubAck, error) {
-	if p == nil || p.js == nil {
-		return nil, ErrClientClosed
+func (c *Client) validatePublish(ctx context.Context, subject string, payload []byte) error {
+	if err := c.validate(); err != nil {
+		return err
 	}
-	if ctx == nil || ctx.Err() != nil {
-		return nil, fmt.Errorf("%w: valid context is required", ErrInvalidMessage)
+	if ctx == nil {
+		return fmt.Errorf("NATS context is required")
 	}
-	if strings.TrimSpace(subject) == "" {
-		return nil, fmt.Errorf("%w: subject is required", ErrInvalidMessage)
+	if subject = strings.TrimSpace(subject); subject == "" {
+		return fmt.Errorf("NATS subject is required")
 	}
-	if err := ValidateSubject(subject); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidMessage, err)
-	}
-	if p.maxPayloadSize > 0 && len(payload) > p.maxPayloadSize {
-		return nil, fmt.Errorf(
-			"%w: payload size %d exceeds configured maximum %d",
-			ErrInvalidMessage,
-			len(payload),
-			p.maxPayloadSize,
-		)
+	if len(payload) > MaxMessageSize {
+		return fmt.Errorf("NATS message payload is %d bytes; maximum is %d", len(payload), MaxMessageSize)
 	}
 
-	message := &natsgo.Msg{
-		Subject: subject,
-		Header:  headers,
-		Data:    payload,
-	}
-	options := make([]jetstream.PublishOpt, 0, 1)
-	if messageID != "" {
-		options = append(options, jetstream.WithMsgID(messageID))
-	}
-
-	ack, err := p.js.PublishMsg(ctx, message, options...)
-	if err != nil {
-		return nil, fmt.Errorf("nats: publish to %q: %w", subject, err)
-	}
-	return ack, nil
+	return nil
 }

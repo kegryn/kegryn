@@ -1,18 +1,23 @@
 package members
 
 import (
+	"net/http"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/kegryn/kegryn/server/internal/identity/auth"
 )
 
-func RegisterRoutes(router chi.Router, service *Service, authService *auth.Service) {
-	handler := NewHandler(service)
+func RegisterRoutes(
+	router chi.Router,
+	handler *Handler,
+	authMiddleware func(http.Handler) http.Handler,
+) {
+	router.Route("/organizations/{organization_id}/members", func(r chi.Router) {
+		r.Use(authMiddleware)
 
-	router.Route("/tenants/{tenant_id}/members", func(r chi.Router) {
-		r.Use(auth.RequireSession(authService))
+		r.Post("/", handler.Add)
 		r.Get("/", handler.List)
 		r.Get("/{user_id}", handler.Get)
-		r.Patch("/{user_id}", handler.UpdateRole)
-		r.Delete("/{user_id}", handler.Remove)
+		r.Patch("/{user_id}", handler.Update)
+		r.Delete("/{user_id}", handler.Delete)
 	})
 }

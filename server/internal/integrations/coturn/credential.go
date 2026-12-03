@@ -2,62 +2,36 @@ package coturn
 
 import (
 	"crypto/hmac"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- Coturn TURN REST authentication requires HMAC-SHA1.
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
-	"strings"
+	"io"
 	"time"
-	"unicode"
+
+	"github.com/google/uuid"
 )
 
-// GenerateCredential creates a Coturn TURN REST API credential.
-//
-// Coturn expects the username format "<unix-expiry>:<user-id>" and a
-// base64-encoded HMAC-SHA1 password calculated over that complete username
-// using the configured shared secret.
-func (c *Client) GenerateCredential(request CredentialRequest) (Credential, error) {
-	if c == nil || len(c.sharedSecret) == 0 {
-		return Credential{}, ErrMissingSharedSecret
-	}
-	if err := validateUserID(request.UserID); err != nil {
-		return Credential{}, err
-	}
-	if request.TTL <= 0 {
-		return Credential{}, ErrInvalidTTL
-	}
-
-	now := c.now().UTC()
-	expiry := now.Add(request.TTL)
-	expiryUnix := expiry.Unix()
-	// Coturn interprets the username timestamp at whole-second precision.
-	// Round up so the credential never expires earlier than the requested TTL.
-	if expiry.Nanosecond() > 0 {
-		expiryUnix++
-	}
-	expiresAt := time.Unix(expiryUnix, 0).UTC()
-	if !expiresAt.After(now) {
-		return Credential{}, fmt.Errorf("%w: expiration is not in the future", ErrInvalidTTL)
-	}
-
-	username := fmt.Sprintf("%d:%s", expiryUnix, request.UserID)
-	mac := hmac.New(sha1.New, c.sharedSecret)
-	_, _ = mac.Write([]byte(username))
-
-	return Credential{
-		Username:  username,
-		Password:  base64.StdEncoding.EncodeToString(mac.Sum(nil)),
-		ExpiresAt: expiresAt,
-	}, nil
+// Credential is compatible with Coturn's use-auth-secret mechanism.
+type Credential struct {
+	Username  string
+	Password  string
+	ExpiresAt time.Time
 }
 
-func validateUserID(userID string) error {
-	if userID == "" || strings.TrimSpace(userID) != userID || strings.Contains(userID, ":") {
-		return ErrInvalidUserID
+func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {
+	nonce := make([]byte, 16)
+	if _, err := io.ReadFull(nonceSource, nonce); err != nil {
+		return Credential{}, fmt.Errorf("generate TURN credential nonce: %w", err)
 	}
-	for _, r := range userID {
-		if unicode.IsControl(r) {
-			return ErrInvalidUserID
-		}
-	}
-	return nil
+
+	expiresAt := now.UTC().Add(10 * time.Minute)
+	username := fmt.Sprintf("%d:%s:%s", expiresAt.Unix(), organizationID, hex.EncodeToString(nonce))
+	digest := hmac.New(sha1.New, []byte(c.authSecret))
+	_, _ = digest.Write([]byte(username))
+	return Credential{
+		Username:  username,
+		Password:  base64.StdEncoding.EncodeToString(digest.Sum(nil)),
+		ExpiresAt: expiresAt,
+	}, nil
 }

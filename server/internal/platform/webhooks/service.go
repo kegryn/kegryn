@@ -2,148 +2,189 @@ package webhooks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
+	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
-// SecretCipher is implemented by the server's versioned encryption provider.
-// Plaintext signing secrets are never persisted or returned by this service.
-type SecretCipher interface {
-	Encrypt(context.Context, []byte) ([]byte, int32, error)
-	Decrypt(context.Context, []byte, int32) ([]byte, error)
-}
-
-type Endpoint struct {
-	ID                  uuid.UUID
-	TenantID            uuid.UUID
-	Name                string
-	URL                 string
-	SubscribedEvents    []string
-	Enabled             bool
-	ConsecutiveFailures int32
-	CreatedAt           time.Time
-}
-
 type Service struct {
-	repository *Repository
-	secrets    SecretCipher
+	repo *Repository
+	db   *pgxpool.Pool
 }
 
-func NewService(repository *Repository, secrets SecretCipher) *Service {
-	if repository == nil || secrets == nil {
-		return nil
+func NewService(repository *Repository, db ...*pgxpool.Pool) *Service {
+	service := &Service{repo: repository}
+	if len(db) > 0 {
+		service.db = db[0]
 	}
-	return &Service{repository: repository, secrets: secrets}
+	return service
 }
 
-func (s *Service) CreateEndpoint(ctx context.Context, actor Actor, input EndpointInput) (Endpoint, error) {
-	if s == nil || s.repository == nil || s.secrets == nil {
-		return Endpoint{}, ErrUnavailable
+func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req CreateRequest) (sqlc.WebhookEndpoint, []byte, error) {
+	if err := validOrg(organizationID); err != nil {
+		return sqlc.WebhookEndpoint{}, nil, err
 	}
-	if err := actor.validate(); err != nil {
-		return Endpoint{}, err
+	if err := normalizeCreate(&req); err != nil {
+		return sqlc.WebhookEndpoint{}, nil, err
 	}
-	input.TenantID = actor.TenantID
-	if err := input.Validate(); err != nil {
-		return Endpoint{}, err
-	}
-	ciphertext, keyVersion, err := s.secrets.Encrypt(ctx, input.SigningSecret)
+	secret, err := newSigningSecret()
 	if err != nil {
-		return Endpoint{}, fmt.Errorf("webhooks: encrypt signing secret: %w", err)
+		return sqlc.WebhookEndpoint{}, nil, apperror.NewInternal("generate webhook secret", err)
 	}
-	stored, err := s.repository.CreateEndpoint(ctx, actor, input, ciphertext, keyVersion)
-	if err != nil {
-		return Endpoint{}, err
-	}
-	return endpointFromSQLC(stored), nil
+	v, err := s.repo.Create(ctx, organizationID, req, secret)
+	return v, secret, readErr(err, "create webhook")
 }
 
-func (s *Service) GetEndpoint(ctx context.Context, actor Actor, endpointID uuid.UUID) (Endpoint, error) {
-	if s == nil || s.repository == nil {
-		return Endpoint{}, ErrUnavailable
-	}
-	stored, err := s.repository.GetEndpoint(ctx, actor, endpointID)
-	if err != nil {
-		return Endpoint{}, err
-	}
-	return endpointFromSQLC(stored), nil
-}
-
-func (s *Service) ListEndpoints(ctx context.Context, actor Actor) ([]Endpoint, error) {
-	if s == nil || s.repository == nil {
-		return nil, ErrUnavailable
-	}
-	stored, err := s.repository.ListEndpoints(ctx, actor)
-	if err != nil {
+func (s *Service) List(ctx context.Context, organizationID uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
+	if err := validOrg(organizationID); err != nil {
 		return nil, err
 	}
-	endpoints := make([]Endpoint, 0, len(stored))
-	for _, endpoint := range stored {
-		endpoints = append(endpoints, endpointFromSQLC(endpoint))
-	}
-	return endpoints, nil
+	return s.repo.List(ctx, organizationID)
 }
 
-func (s *Service) SetEndpointEnabled(ctx context.Context, actor Actor, endpointID uuid.UUID, enabled bool) (Endpoint, error) {
-	if s == nil || s.repository == nil {
-		return Endpoint{}, ErrUnavailable
+func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
+	if err := validIDs(organizationID, id); err != nil {
+		return sqlc.WebhookEndpoint{}, err
 	}
-	var reason *string
-	if !enabled {
-		manual := "manual"
-		reason = &manual
+	v, err := s.repo.Get(ctx, organizationID, id)
+	return v, readErr(err, "webhook not found")
+}
+
+func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, req UpdateRequest) (sqlc.WebhookEndpoint, error) {
+	if err := validIDs(organizationID, id); err != nil {
+		return sqlc.WebhookEndpoint{}, err
 	}
-	stored, err := s.repository.SetEndpointEnabled(ctx, actor, endpointID, enabled, reason)
+	if err := normalizeUpdate(&req); err != nil {
+		return sqlc.WebhookEndpoint{}, err
+	}
+	v, err := s.repo.Update(ctx, organizationID, id, req)
+	return v, readErr(err, "webhook not found")
+}
+
+func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
+	if err := validIDs(organizationID, id); err != nil {
+		return err
+	}
+	if _, err := s.Get(ctx, organizationID, id); err != nil {
+		return err
+	}
+	if err := s.repo.Disable(ctx, organizationID, id); err != nil {
+		return readErr(err, "disable webhook")
+	}
+	return readErr(s.repo.Cancel(ctx, organizationID, id), "cancel webhook deliveries")
+}
+
+func (s *Service) RotateSecret(ctx context.Context, organizationID, id uuid.UUID) (sqlc.WebhookEndpoint, []byte, error) {
+	if err := validIDs(organizationID, id); err != nil {
+		return sqlc.WebhookEndpoint{}, nil, err
+	}
+	secret, err := newSigningSecret()
 	if err != nil {
-		return Endpoint{}, err
+		return sqlc.WebhookEndpoint{}, nil, apperror.NewInternal("generate webhook secret", err)
 	}
-	return endpointFromSQLC(stored), nil
+	v, err := s.repo.RotateSecret(ctx, organizationID, id, secret)
+	return v, secret, readErr(err, "webhook not found")
 }
 
-func (s *Service) DeleteEndpoint(ctx context.Context, actor Actor, endpointID uuid.UUID) error {
-	if s == nil || s.repository == nil {
-		return ErrUnavailable
+func (s *Service) ListDeliveries(ctx context.Context, organizationID, id uuid.UUID, limit, offset int32) ([]sqlc.WebhookDelivery, error) {
+	if err := validIDs(organizationID, id); err != nil {
+		return nil, err
 	}
-	return s.repository.DeleteEndpoint(ctx, actor, endpointID)
+	if limit < 1 || limit > 100 {
+		return nil, apperror.NewBadRequest("limit must be between 1 and 100")
+	}
+	if offset < 0 {
+		return nil, apperror.NewBadRequest("offset must not be negative")
+	}
+	return s.repo.ListDeliveries(ctx, organizationID, id, limit, offset)
 }
 
-// IngestEvent must be called with the transaction used by the durable
-// JetStream consumer. Snapshot persistence and fan-out commit atomically.
-func (s *Service) IngestEvent(ctx context.Context, tx pgx.Tx, event EventSnapshot) (uuid.UUID, error) {
-	if s == nil || s.repository == nil {
-		return uuid.Nil, ErrUnavailable
+func (s *Service) GetDelivery(ctx context.Context, organizationID, endpoint, id uuid.UUID) (sqlc.WebhookDelivery, error) {
+	if err := validIDs(organizationID, endpoint); err != nil {
+		return sqlc.WebhookDelivery{}, err
 	}
-	return s.repository.IngestEvent(ctx, tx, event)
+	v, err := s.repo.GetDelivery(ctx, organizationID, id)
+	if err = readErr(err, "webhook delivery not found"); err != nil {
+		return sqlc.WebhookDelivery{}, err
+	}
+	if v.EndpointID != endpoint {
+		return sqlc.WebhookDelivery{}, apperror.NewNotFound("webhook delivery not found")
+	}
+	return v, nil
 }
 
-func (s *Service) decryptSigningSecret(ctx context.Context, ciphertext []byte, keyVersion int32) ([]byte, error) {
-	if s == nil || s.secrets == nil {
-		return nil, ErrUnavailable
+func (s *Service) Retry(ctx context.Context, organizationID, endpoint, id uuid.UUID) (sqlc.WebhookDelivery, error) {
+	if _, err := s.GetDelivery(ctx, organizationID, endpoint, id); err != nil {
+		return sqlc.WebhookDelivery{}, err
 	}
-	secret, err := s.secrets.Decrypt(ctx, ciphertext, keyVersion)
+	v, err := s.repo.Retry(ctx, organizationID, id)
+	return v, readErr(err, "webhook delivery is not retryable")
+}
+
+func (s *Service) Ingest(ctx context.Context, event InboundEvent) error {
+	if err := validateInboundEvent(event); err != nil {
+		return err
+	}
+	if s.db == nil {
+		return fmt.Errorf("webhook database is required for event ingestion")
+	}
+
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSecretDecryption, err)
+		return fmt.Errorf("begin webhook event transaction: %w", err)
 	}
-	if len(secret) < 32 {
-		return nil, ErrSecretDecryption
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	repo := s.repo.WithTx(tx)
+	if _, err := repo.CreateEvent(ctx, event); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("create webhook event: %w", err)
+		}
+		existing, getErr := repo.GetEvent(ctx, event.OrganizationID, event.ID)
+		if getErr != nil {
+			return fmt.Errorf("get existing webhook event: %w", getErr)
+		}
+		if existing.EventType != event.EventType || existing.ObjectType != event.ObjectType {
+			return fmt.Errorf("webhook event %s conflicts with existing event metadata", event.ID)
+		}
 	}
-	return secret, nil
+
+	if _, err := repo.CreateDeliveriesForEvent(ctx, event.ID, time.Now().UTC()); err != nil {
+		return fmt.Errorf("create webhook deliveries: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit webhook event transaction: %w", err)
+	}
+	return nil
 }
 
-func endpointFromSQLC(stored sqlc.WebhookEndpoint) Endpoint {
-	return Endpoint{
-		ID:                  stored.ID,
-		TenantID:            stored.TenantID,
-		Name:                stored.Name,
-		URL:                 stored.Url,
-		SubscribedEvents:    append([]string(nil), stored.SubscribedEvents...),
-		Enabled:             stored.Enabled,
-		ConsecutiveFailures: stored.ConsecutiveFailures,
-		CreatedAt:           stored.CreatedAt.Time.UTC(),
+func readErr(err error, msg string) error {
+	if err == nil {
+		return nil
 	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apperror.NewNotFound(msg)
+	}
+	return apperror.NewInternal(msg, err)
+}
+
+func (s *Service) Test(ctx context.Context, organizationID, id uuid.UUID) (int, error) {
+	v, err := s.Get(ctx, organizationID, id)
+	if err != nil {
+		return 0, err
+	}
+	if !v.Enabled {
+		return 0, apperror.NewBadRequest("webhook is disabled")
+	}
+	status, err := sendTest(ctx, v)
+	if err != nil {
+		return 0, apperror.NewInternal("send webhook test", err)
+	}
+	return status, nil
 }

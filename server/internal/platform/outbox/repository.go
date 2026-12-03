@@ -2,74 +2,70 @@ package outbox
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
 )
 
-var ErrLeaseLost = errors.New("outbox: event lease is no longer owned by this worker")
-
-// Repository persists events through sqlc-generated queries only.
 type Repository struct {
 	queries *sqlc.Queries
 }
 
 func NewRepository(queries *sqlc.Queries) *Repository {
-	if queries == nil {
-		return nil
-	}
 	return &Repository{queries: queries}
 }
 
-// Create appends an event using the caller's transaction. The caller owns
-// commit and rollback so the event remains atomic with its domain mutation.
-func (r *Repository) Create(ctx context.Context, tx pgx.Tx, event Event) (uuid.UUID, error) {
-	if r == nil || r.queries == nil {
-		return uuid.Nil, ErrUnavailable
-	}
-	if tx == nil {
-		return uuid.Nil, fmt.Errorf("%w: transaction is required", ErrInvalidEvent)
-	}
-	if err := event.Validate(); err != nil {
-		return uuid.Nil, err
+func (r *Repository) WithTx(tx pgx.Tx) *Repository {
+	return NewRepository(r.queries.WithTx(tx))
+}
+
+func (r *Repository) Insert(ctx context.Context, event Event) (sqlc.OutboxEvent, error) {
+	payload, err := json.Marshal(event.Payload)
+	if err != nil {
+		return sqlc.OutboxEvent{}, fmt.Errorf("marshal outbox payload: %w", err)
 	}
 
-	headers := event.Headers
-	if len(headers) == 0 {
-		headers = []byte("{}")
+	headers, err := json.Marshal(event.Headers)
+	if err != nil {
+		return sqlc.OutboxEvent{}, fmt.Errorf("marshal outbox headers: %w", err)
 	}
-	created, err := r.queries.WithTx(tx).CreateOutboxEvent(ctx, sqlc.CreateOutboxEventParams{
+
+	return r.queries.InsertOutboxEvent(ctx, sqlc.InsertOutboxEventParams{
 		Subject:       event.Subject,
 		AggregateType: event.AggregateType,
 		AggregateID:   event.AggregateID,
-		Payload:       []byte(event.Payload),
+		Payload:       payload,
 		Headers:       headers,
+		AvailableAt:   event.AvailableAt,
 	})
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("outbox: create event: %w", err)
-	}
-	return created.ID, nil
 }
 
-// MarkProcessed records a consumer's successful handling. inserted is false
-// when the same consumer has already processed the event.
-func (r *Repository) MarkProcessed(ctx context.Context, consumer string, eventID uuid.UUID) (bool, error) {
-	if r == nil || r.queries == nil {
-		return false, ErrUnavailable
-	}
-	if consumer == "" || eventID == uuid.Nil {
-		return false, fmt.Errorf("%w: consumer and event ID are required", ErrInvalidEvent)
-	}
-	rows, err := r.queries.MarkEventProcessed(ctx, sqlc.MarkEventProcessedParams{
-		ConsumerName: consumer,
-		EventID:      eventID,
+func (r *Repository) ClaimPending(ctx context.Context, workerID string, batchSize int32) ([]sqlc.OutboxEvent, error) {
+	return r.queries.ClaimPendingEvents(ctx, sqlc.ClaimPendingEventsParams{
+		LockedBy:  &workerID,
+		BatchSize: batchSize,
 	})
-	if err != nil {
-		return false, fmt.Errorf("outbox: mark event processed: %w", err)
+}
+
+func (r *Repository) MarkPublished(ctx context.Context, id uuid.UUID) error {
+	return r.queries.MarkEventPublished(ctx, id)
+}
+
+func (r *Repository) MarkFailed(ctx context.Context, id uuid.UUID, cause error, retryDelaySeconds int32) error {
+	message := ""
+	if cause != nil {
+		message = cause.Error()
 	}
-	return rows == 1, nil
+	return r.queries.MarkEventFailed(ctx, sqlc.MarkEventFailedParams{
+		LastError:         &message,
+		RetryDelaySeconds: retryDelaySeconds,
+		ID:                id,
+	})
+}
+
+func (r *Repository) ReleaseStaleLocks(ctx context.Context, lockTimeoutSeconds int32) error {
+	return r.queries.ReleaseStaleLocks(ctx, lockTimeoutSeconds)
 }

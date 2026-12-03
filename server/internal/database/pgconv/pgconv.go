@@ -2,7 +2,6 @@ package pgconv
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,6 +38,7 @@ func UUIDToString(id pgtype.UUID) string {
 }
 
 // TextFromString converts a string to PostgreSQL text.
+// An empty string is treated as NULL.
 func TextFromString(value string) pgtype.Text {
 	return pgtype.Text{
 		String: value,
@@ -54,25 +54,6 @@ func NullableText(value *string) pgtype.Text {
 
 	return pgtype.Text{
 		String: *value,
-		Valid:  true,
-	}
-}
-
-// FullNameText joins non-empty name segments into a nullable pgtype.Text.
-// Returns an invalid pgtype.Text (SQL NULL) when all segments are blank.
-func FullNameText(parts ...string) pgtype.Text {
-	var nonEmpty []string
-	for _, p := range parts {
-		trimmed := strings.TrimSpace(p)
-		if trimmed != "" {
-			nonEmpty = append(nonEmpty, trimmed)
-		}
-	}
-	if len(nonEmpty) == 0 {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{
-		String: strings.Join(nonEmpty, " "),
 		Valid:  true,
 	}
 }

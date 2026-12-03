@@ -72,7 +72,7 @@ func (s *rateLimitStore) Reset(ctx context.Context, key string, rate limiter.Rat
 	if err := s.client.compat.Del(ctx, s.key(key)).Err(); err != nil {
 		return limiter.Context{}, fmt.Errorf("reset Valkey rate limit: %w", err)
 	}
-	return s.context(0, rate.Period), nil
+	return s.context(0, rate.Period, rate), nil
 }
 
 func (s *rateLimitStore) validate(ctx context.Context, key string, rate limiter.Rate) error {
@@ -105,18 +105,21 @@ func (s *rateLimitStore) contextFromResult(result []interface{}, rate limiter.Ra
 	if ttl > 0 {
 		expiration = time.Duration(ttl) * time.Millisecond
 	}
-	return s.context(count, expiration), nil
+	return s.context(count, expiration, rate), nil
 }
 
-func (s *rateLimitStore) context(count int64, expiration time.Duration) limiter.Context {
-	remaining := int64(0)
+func (s *rateLimitStore) context(count int64, expiration time.Duration, rate limiter.Rate) limiter.Context {
 	if count < 0 {
 		count = 0
 	}
+	remaining := rate.Limit - count
+	if remaining < 0 {
+		remaining = 0
+	}
 	return limiter.Context{
-		Limit:     0,
+		Limit:     rate.Limit,
 		Remaining: remaining,
 		Reset:     time.Now().Add(expiration).Unix(),
-		Reached:   false,
+		Reached:   count > rate.Limit,
 	}
 }

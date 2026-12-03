@@ -3,9 +3,9 @@ package outbox
 import (
 	"context"
 	"errors"
-		"fmt"
+	"fmt"
 	"math"
-		"time"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -101,8 +101,19 @@ func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
 	return processed, nil
 }
 
-func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.OutboxEvent) error {
-	if err := publishEvent(ctx, w.jetstream, event.Payload, event.Headers, event.Subject, event.ID.String()); err != nil {
+func (w *Worker) processEvent(
+	ctx context.Context,
+	claimID string,
+	event sqlc.OutboxEvent,
+) error {
+	if err := publishEvent(
+		ctx,
+		w.jetstream,
+		event.Payload,
+		event.Headers,
+		event.Subject,
+		event.ID.String(),
+	); err != nil {
 		if ctx.Err() != nil {
 			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer cancel()

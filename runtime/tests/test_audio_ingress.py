@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-
 from runtime.audio.ingress import AudioIngress
 from runtime.audio.input import AudioInput, AudioInputChunk
 from runtime.audio.streaming import AudioChunkResult
@@ -189,7 +188,8 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
             await ingress.close()
 
         record = next(
-            record for record in caplog.records
+            record
+            for record in caplog.records
             if record.message == "audio ingress discarded a chunk after processing failure"
         )
         assert getattr(record, "session_id") == "call-diagnostic"

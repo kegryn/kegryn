@@ -858,22 +858,22 @@ SET
     last_failure_at = NOW(),
     last_failure_reason = $1,
     enabled = CASE
-        WHEN consecutive_failures + 1 >= $2::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN FALSE
         ELSE enabled
     END,
     disabled_at = CASE
-        WHEN consecutive_failures + 1 >= $2::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN NOW()
         ELSE disabled_at
     END,
     disabled_reason = CASE
-        WHEN consecutive_failures + 1 >= $2::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN 'failure_threshold'
         ELSE disabled_reason
     END,
     updated_at = NOW()
-WHERE id = $3
+WHERE id = $2
   AND enabled = TRUE
   AND deleted_at IS NULL
 RETURNING id, tenant_id, name, url, secret_ciphertext, secret_key_version, subscribed_events, enabled, disabled_at, disabled_reason, consecutive_failures, last_failure_at, last_failure_reason, deleted_at, created_at, updated_at
@@ -881,12 +881,11 @@ RETURNING id, tenant_id, name, url, secret_ciphertext, secret_key_version, subsc
 
 type RecordWebhookEndpointFailureParams struct {
 	LastFailureReason *string   `db:"last_failure_reason" json:"last_failure_reason"`
-	FailureThreshold  int32     `db:"failure_threshold" json:"failure_threshold"`
 	ID                uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) RecordWebhookEndpointFailure(ctx context.Context, arg RecordWebhookEndpointFailureParams) (WebhookEndpoint, error) {
-	row := q.db.QueryRow(ctx, recordWebhookEndpointFailure, arg.LastFailureReason, arg.FailureThreshold, arg.ID)
+	row := q.db.QueryRow(ctx, recordWebhookEndpointFailure, arg.LastFailureReason, arg.ID)
 	var i WebhookEndpoint
 	err := row.Scan(
 		&i.ID,

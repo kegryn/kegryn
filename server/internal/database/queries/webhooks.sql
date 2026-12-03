@@ -193,17 +193,17 @@ SET
     last_failure_at = NOW(),
     last_failure_reason = sqlc.arg(last_failure_reason),
     enabled = CASE
-        WHEN consecutive_failures + 1 >= sqlc.arg(failure_threshold)::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN FALSE
         ELSE enabled
     END,
     disabled_at = CASE
-        WHEN consecutive_failures + 1 >= sqlc.arg(failure_threshold)::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN NOW()
         ELSE disabled_at
     END,
     disabled_reason = CASE
-        WHEN consecutive_failures + 1 >= sqlc.arg(failure_threshold)::integer
+        WHEN consecutive_failures + 1 >= 10
             THEN 'failure_threshold'
         ELSE disabled_reason
     END,

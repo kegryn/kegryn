@@ -32,7 +32,6 @@ type EndpointInput struct {
 	Name             string
 	URL              string
 	SigningSecret    []byte
-	SecretKeyVersion int32
 	SubscribedEvents []string
 }
 
@@ -48,9 +47,6 @@ func (e EndpointInput) Validate() error {
 	}
 	if len(e.SigningSecret) < 32 {
 		return fmt.Errorf("%w: signing secret must contain at least 32 bytes", ErrInvalidEndpoint)
-	}
-	if e.SecretKeyVersion < 1 {
-		return fmt.Errorf("%w: secret key version must be positive", ErrInvalidEndpoint)
 	}
 	if err := validateSubscriptions(e.SubscribedEvents); err != nil {
 		return err

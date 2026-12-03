@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
-	redisv9 "github.com/redis/go-redis/v9"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
+	valkeycompat "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 type ChannelStore struct {
-	client *redisintegration.Client
+	client *valkeyintegration.Client
 }
 
-func NewChannelStore(client *redisintegration.Client) *ChannelStore {
+func NewChannelStore(client *valkeyintegration.Client) *ChannelStore {
 	if client == nil {
-		panic("calling: Redis client is required")
+		panic("calling: Valkey client is required")
 	}
 	return &ChannelStore{
 		client: client,
@@ -47,7 +47,7 @@ func (s *ChannelStore) Get(ctx context.Context, callID uuid.UUID) (string, error
 	}
 
 	channelID, err := s.client.Get(ctx, channelKey(callID))
-	if errors.Is(err, redisv9.Nil) {
+	if errors.Is(err, valkeycompat.Nil) {
 		return "", ErrChannelUnavailable
 	}
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *ChannelStore) GetCallID(ctx context.Context, channelID string) (uuid.UU
 	}
 
 	value, err := s.client.Get(ctx, channelCallKey(channelID))
-	if errors.Is(err, redisv9.Nil) {
+	if errors.Is(err, valkeycompat.Nil) {
 		return uuid.Nil, ErrChannelUnavailable
 	}
 	if err != nil {
@@ -88,7 +88,7 @@ func (s *ChannelStore) Delete(ctx context.Context, callID uuid.UUID) error {
 	}
 
 	channelID, err := s.client.Get(ctx, channelKey(callID))
-	if err != nil && !errors.Is(err, redisv9.Nil) {
+	if err != nil && !errors.Is(err, valkeycompat.Nil) {
 		return err
 	}
 

@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
-
-	 "github.com/valkey-io/valkey-go/valkeycompat"
+	"github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 // Get returns the value stored at key. A missing key returns Valkey.Nil.
@@ -90,9 +89,9 @@ func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, 
 	}
 
 	const script = `
-local current = Valkey.call('INCR', KEYS[1])
+local current = redis.call('INCR', KEYS[1])
 if current == 1 then
-  Valkey.call('PEXPIRE', KEYS[1], ARGV[1])
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
 end
 if current <= tonumber(ARGV[2]) then
   return 1
@@ -117,19 +116,19 @@ func (c *Client) AcquireCallLease(ctx context.Context, prefix, leaseID string, m
 		return false, "", fmt.Errorf("valid call lease context, id, limits, and TTL are required")
 	}
 	const script = `
-Valkey.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[1])
-local existing = Valkey.call('ZSCORE', KEYS[2], ARGV[5])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[1])
+local existing = redis.call('ZSCORE', KEYS[2], ARGV[5])
 if existing then
-  Valkey.call('ZADD', KEYS[2], ARGV[4], ARGV[5])
-  Valkey.call('PEXPIRE', KEYS[2], ARGV[6])
+  redis.call('ZADD', KEYS[2], ARGV[4], ARGV[5])
+  redis.call('PEXPIRE', KEYS[2], ARGV[6])
   return 'ok'
 end
-local cps = Valkey.call('INCR', KEYS[1])
-if cps == 1 then Valkey.call('PEXPIRE', KEYS[1], 1000) end
+local cps = redis.call('INCR', KEYS[1])
+if cps == 1 then redis.call('PEXPIRE', KEYS[1], 1000) end
 if cps > tonumber(ARGV[2]) then return 'cps' end
-if Valkey.call('ZCARD', KEYS[2]) >= tonumber(ARGV[3]) then return 'concurrent' end
-Valkey.call('ZADD', KEYS[2], ARGV[4], ARGV[5])
-Valkey.call('PEXPIRE', KEYS[2], ARGV[6])
+if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[3]) then return 'concurrent' end
+redis.call('ZADD', KEYS[2], ARGV[4], ARGV[5])
+redis.call('PEXPIRE', KEYS[2], ARGV[6])
 return 'ok'
 `
 	now := time.Now().UnixMilli()
@@ -157,16 +156,16 @@ func (c *Client) AcquireConcurrentLease(
 	}
 
 	const script = `
-Valkey.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
-local existing = Valkey.call('ZSCORE', KEYS[1], ARGV[4])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+local existing = redis.call('ZSCORE', KEYS[1], ARGV[4])
 if existing then
-  Valkey.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
-  Valkey.call('PEXPIRE', KEYS[1], ARGV[5])
+  redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+  redis.call('PEXPIRE', KEYS[1], ARGV[5])
   return 1
 end
-if Valkey.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
-Valkey.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
-Valkey.call('PEXPIRE', KEYS[1], ARGV[5])
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
 return 1
 `
 	now := time.Now().UnixMilli()
@@ -194,10 +193,10 @@ func (c *Client) BindCallLease(ctx context.Context, prefix, leaseID, callID stri
 		return fmt.Errorf("call lease context, lease id, and call id are required")
 	}
 	const script = `
-local score = Valkey.call('ZSCORE', KEYS[1], ARGV[1])
+local score = redis.call('ZSCORE', KEYS[1], ARGV[1])
 if not score then return 0 end
-Valkey.call('ZREM', KEYS[1], ARGV[1])
-Valkey.call('ZADD', KEYS[1], score, ARGV[2])
+redis.call('ZREM', KEYS[1], ARGV[1])
+redis.call('ZADD', KEYS[1], score, ARGV[2])
 return 1
 `
 	bound, err := c.compat.Eval(ctx, script, []string{prefix + ":leases"}, leaseID, callID).Bool()
@@ -250,10 +249,10 @@ func (c *Client) IncrementMetric(ctx context.Context, field string, maxSeries in
 		return fmt.Errorf("metric context, field, and series limit are required")
 	}
 	const script = `
-if Valkey.call('HEXISTS', KEYS[1], ARGV[1]) == 0 and Valkey.call('HLEN', KEYS[1]) >= tonumber(ARGV[2]) then
+if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[2]) then
   return 0
 end
-Valkey.call('HINCRBY', KEYS[1], ARGV[1], 1)
+redis.call('HINCRBY', KEYS[1], ARGV[1], 1)
 return 1
 `
 	if _, err := c.compat.Eval(ctx, script, []string{"telecom:metrics:counters"}, field, maxSeries).Result(); err != nil {
@@ -267,10 +266,10 @@ func (c *Client) SetMetricGauge(ctx context.Context, field string, value float64
 		return fmt.Errorf("metric context, field, and series limit are required")
 	}
 	const script = `
-if Valkey.call('HEXISTS', KEYS[1], ARGV[1]) == 0 and Valkey.call('HLEN', KEYS[1]) >= tonumber(ARGV[3]) then
+if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[3]) then
   return 0
 end
-Valkey.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
 return 1
 `
 	if _, err := c.compat.Eval(ctx, script, []string{"telecom:metrics:gauges"}, field, value, maxSeries).Result(); err != nil {

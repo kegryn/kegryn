@@ -79,14 +79,19 @@ func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (Delive
 	}
 	if delivery.DeliveryID == uuid.Nil || delivery.EventID == uuid.Nil ||
 		len(delivery.Payload) == 0 || len(delivery.Secret) < 32 {
-		return DeliveryResult{}, fmt.Errorf("%w: delivery IDs, payload, and signing secret are required", ErrInvalidDeliveryConfig)
+		return DeliveryResult{}, fmt.Errorf("%w: delivery IDs, payload, and signing secret are required", ErrInvalidDeliveryRequest)
 	}
 	if err := ValidateEndpointURL(delivery.URL); err != nil {
 		return DeliveryResult{}, err
 	}
 
 	timestamp := time.Now().UTC()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, delivery.URL, bytes.NewReader(delivery.Payload))
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		delivery.URL,
+		bytes.NewReader(delivery.Payload),
+	)
 	if err != nil {
 		return DeliveryResult{}, fmt.Errorf("webhooks: create delivery request: %w", err)
 	}
@@ -105,7 +110,9 @@ func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (Delive
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, MaxResponseBodyBytes+1))
 	if err != nil {
-		return DeliveryResult{StatusCode: response.StatusCode}, fmt.Errorf("webhooks: read delivery response: %w", err)
+		return DeliveryResult{
+			StatusCode: response.StatusCode,
+		}, fmt.Errorf("webhooks: read delivery response: %w", err)
 	}
 	if len(body) > MaxResponseBodyBytes {
 		body = body[:MaxResponseBodyBytes]
@@ -139,8 +146,10 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 		if !isPublicIP(ip) {
 			return nil, errors.New("webhooks: destination IP is not publicly routable")
 		}
-		return (&net.Dialer{Timeout: dialTimeout, KeepAlive: idleConnectionTimeout}).
-			DialContext(
+		return (&net.Dialer{
+			Timeout:   dialTimeout,
+			KeepAlive: idleConnectionTimeout,
+		}).DialContext(
 			ctx,
 			network,
 			net.JoinHostPort(ip.String(), port),
@@ -162,8 +171,10 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 
 	var lastErr error
 	for _, candidate := range addresses {
-		connection, dialErr := (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).
-			DialContext(
+		connection, dialErr := (&net.Dialer{
+			Timeout:   dialTimeout,
+			KeepAlive: idleConnectionTimeout,
+		}).DialContext(
 			ctx,
 			network,
 			net.JoinHostPort(candidate.IP.String(), port),

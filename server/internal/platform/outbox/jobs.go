@@ -73,11 +73,14 @@ func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
 		return 0, ErrUnavailable
 	}
 	if ctx == nil {
-		return 0, fmt.Errorf("%w: context is required", ErrInvalidWorkerConfig)
+		return 0, errors.New("outbox: context is required")
 	}
 	claimID := uuid.NewString()
 	events, err := w.queries.ClaimOutboxEvents(ctx, sqlc.ClaimOutboxEventsParams{
-		LockedUntil: pgtype.Timestamptz{Time: time.Now().UTC().Add(leaseDuration), Valid: true},
+		LockedUntil: pgtype.Timestamptz{
+			Time:  time.Now().UTC().Add(leaseDuration),
+			Valid: true,
+		},
 		WorkerID:    &claimID,
 		BatchSize:   batchSize,
 	})
@@ -105,7 +108,7 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 			defer cancel()
 			_, releaseErr := w.queries.ReleaseOutboxEvent(releaseCtx, sqlc.ReleaseOutboxEventParams{
 				ID:       event.ID,
-			WorkerID: &claimID,
+				WorkerID: &claimID,
 			})
 			if releaseErr != nil {
 				return fmt.Errorf("outbox: release cancelled event %s: %w", event.ID, releaseErr)
@@ -116,7 +119,9 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 		lastError := err.Error()
 		if event.Attempts >= maxAttempts {
 			rows, updateErr := w.queries.FailOutboxEvent(ctx, sqlc.FailOutboxEventParams{
-				LastError: &lastError, ID: event.ID, WorkerID: &claimID,
+				LastError: &lastError,
+				ID:        event.ID,
+				WorkerID:  &claimID,
 			})
 			if updateErr != nil {
 				return fmt.Errorf("outbox: fail event %s: %w", event.ID, updateErr)
@@ -147,7 +152,8 @@ func (w *Worker) processEvent(ctx context.Context, claimID string, event sqlc.Ou
 	}
 
 	rows, err := w.queries.MarkOutboxEventPublished(ctx, sqlc.MarkOutboxEventPublishedParams{
-		ID: event.ID, WorkerID: &claimID,
+		ID:       event.ID,
+		WorkerID: &claimID,
 	})
 	if err != nil {
 		return fmt.Errorf("outbox: mark event %s published: %w", event.ID, err)

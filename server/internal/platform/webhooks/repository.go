@@ -80,10 +80,10 @@ func (r *Repository) GetEndpoint(ctx context.Context, actor Actor, endpointID uu
 		return sqlc.WebhookEndpoint{}, err
 	}
 	endpoint, err := r.queries.GetWebhookEndpoint(ctx, sqlc.GetWebhookEndpointParams{
-		ID:              endpointID,
-		TenantID:         actor.TenantID,
-		IdentityIssuer:   actor.IdentityIssuer,
-		IdentitySubject:  actor.IdentitySubject,
+		ID:             endpointID,
+		TenantID:        actor.TenantID,
+		IdentityIssuer:  actor.IdentityIssuer,
+		IdentitySubject: actor.IdentitySubject,
 	})
 	if err != nil {
 		return sqlc.WebhookEndpoint{}, fmt.Errorf("webhooks: get endpoint: %w", err)
@@ -117,10 +117,12 @@ func (r *Repository) SetEndpointEnabled(ctx context.Context, actor Actor, endpoi
 		return sqlc.WebhookEndpoint{}, err
 	}
 	endpoint, err := r.queries.SetWebhookEndpointEnabled(ctx, sqlc.SetWebhookEndpointEnabledParams{
-		Enabled: enabled, DisabledReason: reason, ID:              endpointID,
-		TenantID:         actor.TenantID,
-		IdentityIssuer:   actor.IdentityIssuer,
-		IdentitySubject:  actor.IdentitySubject,
+		Enabled:        enabled,
+		DisabledReason: reason,
+		ID:             endpointID,
+		TenantID:        actor.TenantID,
+		IdentityIssuer:  actor.IdentityIssuer,
+		IdentitySubject: actor.IdentitySubject,
 	})
 	if err != nil {
 		return sqlc.WebhookEndpoint{}, fmt.Errorf("webhooks: change endpoint state: %w", err)
@@ -136,9 +138,10 @@ func (r *Repository) DeleteEndpoint(ctx context.Context, actor Actor, endpointID
 		return err
 	}
 	rows, err := r.queries.DeleteWebhookEndpoint(ctx, sqlc.DeleteWebhookEndpointParams{
-		ID:       endpointID,
-		TenantID:  actor.TenantID,
-		IdentityIssuer: actor.IdentityIssuer, IdentitySubject: actor.IdentitySubject,
+		ID:              endpointID,
+		TenantID:         actor.TenantID,
+		IdentityIssuer:   actor.IdentityIssuer,
+		IdentitySubject:  actor.IdentitySubject,
 	})
 	if err != nil {
 		return fmt.Errorf("webhooks: delete endpoint: %w", err)
@@ -190,7 +193,9 @@ func (r *Repository) IngestEvent(ctx context.Context, tx pgx.Tx, event EventSnap
 	}
 
 	if _, err := queries.CreateWebhookDeliveries(ctx, sqlc.CreateWebhookDeliveriesParams{
-		EventID: stored.ID, TenantID: event.TenantID, EventType: event.EventType,
+		EventID:   stored.ID,
+		TenantID:  event.TenantID,
+		EventType: event.EventType,
 	}); err != nil {
 		return uuid.Nil, fmt.Errorf("webhooks: fan out event deliveries: %w", err)
 	}

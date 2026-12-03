@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/media/session"
 	"github.com/leamout/leamout/server/internal/observability/logging"
 	"github.com/leamout/leamout/server/internal/runtime/medianodes"
@@ -14,7 +14,7 @@ import (
 const mediaNodeHeartbeatInterval = 5 * time.Second
 
 type nodeRegistration struct {
-	redis    *redisintegration.Client
+	redis    *valkeyintegration.Client
 	registry *medianodes.Registry
 	cancel   context.CancelFunc
 	done     chan struct{}
@@ -28,13 +28,13 @@ func startNodeRegistration(
 	manager *session.Manager,
 	logger *logging.Logger,
 ) (*nodeRegistration, error) {
-	if cfg.RedisURL == "" {
+	if cfg.ValkeyAddress == "" {
 		return nil, nil
 	}
 
-	client, err := redisintegration.New(
+	client, err := valkeyintegration.New(
 		ctx,
-		redisintegration.DefaultConfig(cfg.RedisURL),
+		valkeyintegration.DefaultConfig(cfg.ValkeyAddress),
 	)
 	if err != nil {
 		return nil, err

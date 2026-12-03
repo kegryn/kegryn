@@ -11,7 +11,7 @@ import (
 )
 
 type Config struct {
-	RedisURL         string        `env:"REDIS_URL"`
+	ValkeyAddress string `env:"VALKEY_ADDRESS" envDefault:"valkey:6379"`
 	NodeID           string        `env:"MEDIA_NODE_ID"`
 	ControlURL       string        `env:"MEDIA_CONTROL_URL"`
 	ListenAddress    string        `env:"MEDIA_LISTEN_ADDRESS" envDefault:":8090"`
@@ -31,7 +31,7 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("parse media environment: %w", err)
 	}
-	cfg.RedisURL = strings.TrimSpace(cfg.RedisURL)
+	cfg.ValkeyAddress = strings.TrimSpace(cfg.ValkeyAddress)
 	cfg.NodeID = strings.TrimSpace(cfg.NodeID)
 	cfg.ControlURL = strings.TrimRight(strings.TrimSpace(cfg.ControlURL), "/")
 	cfg.ListenAddress = strings.TrimSpace(cfg.ListenAddress)
@@ -64,13 +64,13 @@ func (c Config) Validate() error {
 	if err != nil || (parsed.Scheme != "ws" && parsed.Scheme != "wss") || parsed.Host == "" {
 		return fmt.Errorf("media public WebSocket URL must be an absolute ws or wss URL")
 	}
-	if c.RedisURL != "" {
+	if c.ValkeyAddress != "" {
 		control, controlErr := url.Parse(c.ControlURL)
 		if controlErr != nil || (control.Scheme != "http" && control.Scheme != "https") || control.Host == "" {
 			return fmt.Errorf("media control URL must be an absolute http or https URL")
 		}
 		if strings.TrimSpace(c.NodeID) == "" {
-			return fmt.Errorf("media node id is required when Redis registration is enabled")
+			return fmt.Errorf("media node id is required when Valkey registration is enabled")
 		}
 	}
 	if len(c.TokenSecret) < 32 {

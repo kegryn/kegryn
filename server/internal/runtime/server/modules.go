@@ -17,7 +17,7 @@ import (
 	"github.com/leamout/leamout/server/internal/integrations/kinde"
 	"github.com/leamout/leamout/server/internal/integrations/payments/polar"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/observability/logging"
 	"github.com/leamout/leamout/server/internal/observability/metrics"
 	"github.com/leamout/leamout/server/internal/platform"
@@ -36,7 +36,7 @@ import (
 
 type modules struct {
 	postgres             *postgres.Client
-	redis                *redisintegration.Client
+	redis                *valkeyintegration.Client
 	freeSwitch           *freeswitch.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
@@ -58,10 +58,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	redisClient, err := redisintegration.New(ctx, redisintegration.DefaultConfig(cfg.RedisURL))
+	redisClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
 	if err != nil {
 		postgresClient.Close()
-		return nil, fmt.Errorf("initialize Redis: %w", err)
+		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
 	freeSwitch, err := freeswitch.New(

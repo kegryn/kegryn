@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
-	redisv9 "github.com/redis/go-redis/v9"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
+	valkeycompat "github.com/valkey-io/valkey-go/valkeycompat"
 )
 
 const (
@@ -34,12 +34,12 @@ type Node struct {
 }
 
 type Registry struct {
-	redis *redisintegration.Client
+	redis *valkeyintegration.Client
 }
 
-func NewRegistry(redis *redisintegration.Client) *Registry {
+func NewRegistry(redis *valkeyintegration.Client) *Registry {
 	if redis == nil {
-		panic("medianodes: Redis client is required")
+		panic("medianodes: Valkey client is required")
 	}
 	return &Registry{redis: redis}
 }
@@ -123,7 +123,7 @@ func (r *Registry) Owner(ctx context.Context, sessionID uuid.UUID) (Node, error)
 		return Node{}, fmt.Errorf("media session id is required")
 	}
 	nodeID, err := r.redis.Get(ctx, ownerKey(sessionID))
-	if errors.Is(err, redisv9.Nil) {
+	if errors.Is(err, valkeycompat.Nil) {
 		return Node{}, fmt.Errorf("media session ownership not found")
 	}
 	if err != nil {
@@ -131,7 +131,7 @@ func (r *Registry) Owner(ctx context.Context, sessionID uuid.UUID) (Node, error)
 	}
 	var node Node
 	if err := r.redis.GetJSON(ctx, nodeKey(nodeID), &node); err != nil {
-		if errors.Is(err, redisv9.Nil) {
+		if errors.Is(err, valkeycompat.Nil) {
 			return Node{}, fmt.Errorf("media session owner node is unavailable")
 		}
 		return Node{}, err
@@ -144,7 +144,7 @@ func (r *Registry) Release(ctx context.Context, sessionID uuid.UUID) error {
 		return fmt.Errorf("media session id is required")
 	}
 	nodeID, err := r.redis.Get(ctx, ownerKey(sessionID))
-	if errors.Is(err, redisv9.Nil) {
+	if errors.Is(err, valkeycompat.Nil) {
 		return nil
 	}
 	if err != nil {
@@ -180,7 +180,7 @@ func (r *Registry) Nodes(ctx context.Context) ([]Node, error) {
 	for _, key := range keys {
 		var node Node
 		if err := r.redis.GetJSON(ctx, key, &node); err != nil {
-			if errors.Is(err, redisv9.Nil) {
+			if errors.Is(err, valkeycompat.Nil) {
 				continue
 			}
 			return nil, err

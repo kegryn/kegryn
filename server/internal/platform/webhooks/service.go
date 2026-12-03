@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,7 +26,7 @@ type Endpoint struct {
 	SubscribedEvents    []string
 	Enabled             bool
 	ConsecutiveFailures int32
-	CreatedAt           string
+	CreatedAt           time.Time
 }
 
 type Service struct {
@@ -43,6 +44,9 @@ func NewService(repository *Repository, secrets SecretCipher) *Service {
 func (s *Service) CreateEndpoint(ctx context.Context, actor Actor, input EndpointInput) (Endpoint, error) {
 	if s == nil || s.repository == nil || s.secrets == nil {
 		return Endpoint{}, ErrUnavailable
+	}
+	if err := actor.validate(); err != nil {
+		return Endpoint{}, err
 	}
 	input.TenantID = actor.TenantID
 	if err := input.Validate(); err != nil {
@@ -140,6 +144,6 @@ func endpointFromSQLC(stored sqlc.WebhookEndpoint) Endpoint {
 		SubscribedEvents:    append([]string(nil), stored.SubscribedEvents...),
 		Enabled:             stored.Enabled,
 		ConsecutiveFailures: stored.ConsecutiveFailures,
-		CreatedAt:           stored.CreatedAt.Time.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"),
+		CreatedAt:           stored.CreatedAt.Time.UTC(),
 	}
 }

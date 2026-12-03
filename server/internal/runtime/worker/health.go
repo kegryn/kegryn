@@ -18,7 +18,7 @@ func (m *modules) ready(ctx context.Context) error {
 		return fmt.Errorf("postgres: %w", err)
 	}
 	if err := m.redis.Ping(ctx); err != nil {
-		return fmt.Errorf("redis: %w", err)
+		return fmt.Errorf("valkey: %w", err)
 	}
 	if err := m.nats.Ping(ctx); err != nil {
 		return fmt.Errorf("nats: %w", err)

@@ -2,7 +2,6 @@ package valkey
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 	"github.com/valkey-io/valkey-go/valkeycompat"
@@ -291,34 +290,6 @@ func (c *Client) TelecomMetrics(ctx context.Context) (map[string]string, map[str
 		return nil, nil, fmt.Errorf("read shared telecom gauges: %w", err)
 	}
 	return counters, gauges, nil
-}
-
-// GetJSON retrieves a JSON value into dst.
-func (c *Client) GetJSON(ctx context.Context, key string, dst any) error {
-	if dst == nil {
-		return fmt.Errorf("Valkey destination is nil")
-	}
-
-	value, err := c.Get(ctx, key)
-	if err != nil {
-		return err
-	}
-
-	if err := json.Unmarshal([]byte(value), dst); err != nil {
-		return fmt.Errorf("decode Valkey value: %w", err)
-	}
-
-	return nil
-}
-
-// SetJSON JSON-encodes value and stores it at key.
-func (c *Client) SetJSON(ctx context.Context, key string, value any, ttl time.Duration) error {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("encode Valkey value: %w", err)
-	}
-
-	return c.Set(ctx, key, encoded, ttl)
 }
 
 func (c *Client) validateKey(key string) error {

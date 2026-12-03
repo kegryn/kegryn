@@ -14,7 +14,7 @@ import (
 	"github.com/leamout/leamout/server/internal/integrations/freeswitch"
 	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/integrations/ses"
 	"github.com/leamout/leamout/server/internal/observability/logging"
 	"github.com/leamout/leamout/server/internal/observability/metrics"
@@ -40,7 +40,7 @@ type modules struct {
 	billingWebhooks             *billing.WebhookJob
 	emailDelivery               *email.Worker
 	postgres                    *postgres.Client
-	redis                       *redisintegration.Client
+	redis                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
 	freeSwitch                  *freeswitch.Client
 	callsService                *calls.Service
@@ -67,10 +67,10 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	redisClient, err := redisintegration.New(ctx, redisintegration.DefaultConfig(cfg.RedisURL))
+	redisClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
 	if err != nil {
 		postgresClient.Close()
-		return nil, fmt.Errorf("initialize Redis: %w", err)
+		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
 	natsClient, err := natsintegration.New(ctx, natsintegration.DefaultConfig(cfg.NATSURL))

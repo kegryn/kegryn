@@ -8,10 +8,10 @@ import (
 
 func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 	cfg := Config{
-		DatabaseURL:           "postgres://db",
+		DatabaseURL:   "postgres://db",
 		ValkeyAddress: "valkey:6379",
-				EncryptionKey:         "encryption-key",
-		TURNAuthSecret:        "turn-secret",
+		EncryptionKey: "encryption-key",
+		TURNAuthSecret: "turn-secret",
 		Kinde: kinde.Config{
 			ClientSecret: "oidc-secret",
 		},
@@ -29,11 +29,11 @@ func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 
 func TestValidateForWorkerNeedsOnlyJobDependencies(t *testing.T) {
 	cfg := Config{
-		DatabaseURL:           "postgres://db",
-		ValkeyAddress: "valkey:6379",
-		NATSURL:               "nats://events",
-				MediaControlToken:     "media-token",
-		EncryptionKey:         "encryption-key",
+		DatabaseURL:       "postgres://db",
+		ValkeyAddress:     "valkey:6379",
+		NATSURL:           "nats://events",
+		MediaControlToken: "media-token",
+		EncryptionKey:     "encryption-key",
 	}
 
 	if err := cfg.ValidateForWorker(); err != nil {
@@ -45,5 +45,3 @@ func TestValidateForWorkerNeedsOnlyJobDependencies(t *testing.T) {
 		t.Fatal("worker must reject missing NATS URL")
 	}
 }
-
-

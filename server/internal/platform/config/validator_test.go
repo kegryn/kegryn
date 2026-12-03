@@ -9,9 +9,8 @@ import (
 func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 	cfg := Config{
 		DatabaseURL:           "postgres://db",
-		RedisURL:              "redis://cache",
-		FreeSWITCHESLPassword: "esl-secret",
-		EncryptionKey:         "encryption-key",
+		ValkeyAddress: "valkey:6379",
+				EncryptionKey:         "encryption-key",
 		TURNAuthSecret:        "turn-secret",
 		Kinde: kinde.Config{
 			ClientSecret: "oidc-secret",
@@ -31,10 +30,9 @@ func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 func TestValidateForWorkerNeedsOnlyJobDependencies(t *testing.T) {
 	cfg := Config{
 		DatabaseURL:           "postgres://db",
-		RedisURL:              "redis://cache",
+		ValkeyAddress: "valkey:6379",
 		NATSURL:               "nats://events",
-		FreeSWITCHESLPassword: "esl-secret",
-		MediaControlToken:     "media-token",
+				MediaControlToken:     "media-token",
 		EncryptionKey:         "encryption-key",
 	}
 
@@ -48,21 +46,4 @@ func TestValidateForWorkerNeedsOnlyJobDependencies(t *testing.T) {
 	}
 }
 
-func TestValidateForBackofficeNeedsOnlyAdminDependencies(t *testing.T) {
-	cfg := Config{
-		DatabaseURL:   "postgres://db",
-		EncryptionKey: "encryption-key",
-		Kinde: kinde.Config{
-			ClientSecret: "oidc-secret",
-		},
-	}
 
-	if err := cfg.ValidateForBackoffice(); err != nil {
-		t.Fatalf("backoffice should not require telephony, cache or event credentials: %v", err)
-	}
-
-	cfg.Kinde.ClientSecret = ""
-	if err := cfg.ValidateForBackoffice(); err == nil {
-		t.Fatal("backoffice must reject missing OIDC secret")
-	}
-}

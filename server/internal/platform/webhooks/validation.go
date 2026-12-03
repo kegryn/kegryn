@@ -8,7 +8,33 @@ import (
 	"strings"
 )
 
-var eventNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*$`)
+var (
+	eventNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*$`)
+	nonPublicNetworks = parseCIDRs(
+		"0.0.0.0/8",
+		"100.64.0.0/10",
+		"192.0.0.0/24",
+		"192.0.2.0/24",
+		"192.88.99.0/24",
+		"198.18.0.0/15",
+		"198.51.100.0/24",
+		"203.0.113.0/24",
+		"240.0.0.0/4",
+		"2001:db8::/32",
+		"2001:10::/28",
+	)
+)
+
+func parseCIDRs(values ...string) []*net.IPNet {
+	networks := make([]*net.IPNet, 0, len(values))
+	for _, value := range values {
+		_, network, err := net.ParseCIDR(value)
+		if err == nil {
+			networks = append(networks, network)
+		}
+	}
+	return networks
+}
 
 func validEventName(value string) bool {
 	return value == strings.TrimSpace(value) && eventNamePattern.MatchString(value)
@@ -41,13 +67,15 @@ func ValidateEndpointURL(raw string) error {
 }
 
 func isPublicIP(ip net.IP) bool {
-	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() ||
+		ip.IsMulticast() {
 		return false
 	}
-	if v4 := ip.To4(); v4 != nil {
-		return !v4.IsLoopback() && !v4.IsPrivate() && !v4.IsLinkLocalUnicast() &&
-			!v4.IsUnspecified() && !v4.IsMulticast()
+	for _, network := range nonPublicNetworks {
+		if network.Contains(ip) {
+			return false
+		}
 	}
 	return true
 }

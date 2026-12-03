@@ -6,19 +6,19 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/telephony/routing"
 )
 
 const callAdmissionLeaseTTL = 26 * time.Hour
 
 type AdmissionLimiter struct {
-	client *redisintegration.Client
+	client *valkeyintegration.Client
 }
 
-func NewAdmissionLimiter(client *redisintegration.Client) *AdmissionLimiter {
+func NewAdmissionLimiter(client *valkeyintegration.Client) *AdmissionLimiter {
 	if client == nil {
-		panic("calling: Redis admission store is required")
+		panic("calling: Valkey admission store is required")
 	}
 	return &AdmissionLimiter{
 		client: client,

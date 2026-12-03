@@ -43,7 +43,13 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) CreateEndpoint(ctx context.Context, actor Actor, input EndpointInput, ciphertext []byte, keyVersion int32) (sqlc.WebhookEndpoint, error) {
+func (r *Repository) CreateEndpoint(
+	ctx context.Context,
+	actor Actor,
+	input EndpointInput,
+	ciphertext []byte,
+	keyVersion int32,
+) (sqlc.WebhookEndpoint, error) {
 	if r == nil || r.queries == nil {
 		return sqlc.WebhookEndpoint{}, ErrUnavailable
 	}
@@ -72,7 +78,11 @@ func (r *Repository) CreateEndpoint(ctx context.Context, actor Actor, input Endp
 	return endpoint, nil
 }
 
-func (r *Repository) GetEndpoint(ctx context.Context, actor Actor, endpointID uuid.UUID) (sqlc.WebhookEndpoint, error) {
+func (r *Repository) GetEndpoint(
+	ctx context.Context,
+	actor Actor,
+	endpointID uuid.UUID,
+) (sqlc.WebhookEndpoint, error) {
 	if r == nil || r.queries == nil {
 		return sqlc.WebhookEndpoint{}, ErrUnavailable
 	}
@@ -91,7 +101,10 @@ func (r *Repository) GetEndpoint(ctx context.Context, actor Actor, endpointID uu
 	return endpoint, nil
 }
 
-func (r *Repository) ListEndpoints(ctx context.Context, actor Actor) ([]sqlc.WebhookEndpoint, error) {
+func (r *Repository) ListEndpoints(
+	ctx context.Context,
+	actor Actor,
+) ([]sqlc.WebhookEndpoint, error) {
 	if r == nil || r.queries == nil {
 		return nil, ErrUnavailable
 	}
@@ -109,7 +122,13 @@ func (r *Repository) ListEndpoints(ctx context.Context, actor Actor) ([]sqlc.Web
 	return endpoints, nil
 }
 
-func (r *Repository) SetEndpointEnabled(ctx context.Context, actor Actor, endpointID uuid.UUID, enabled bool, reason *string) (sqlc.WebhookEndpoint, error) {
+func (r *Repository) SetEndpointEnabled(
+	ctx context.Context,
+	actor Actor,
+	endpointID uuid.UUID,
+	enabled bool,
+	reason *string,
+) (sqlc.WebhookEndpoint, error) {
 	if r == nil || r.queries == nil {
 		return sqlc.WebhookEndpoint{}, ErrUnavailable
 	}
@@ -130,7 +149,11 @@ func (r *Repository) SetEndpointEnabled(ctx context.Context, actor Actor, endpoi
 	return endpoint, nil
 }
 
-func (r *Repository) DeleteEndpoint(ctx context.Context, actor Actor, endpointID uuid.UUID) error {
+func (r *Repository) DeleteEndpoint(
+	ctx context.Context,
+	actor Actor,
+	endpointID uuid.UUID,
+) error {
 	if r == nil || r.queries == nil {
 		return ErrUnavailable
 	}
@@ -155,7 +178,11 @@ func (r *Repository) DeleteEndpoint(ctx context.Context, actor Actor, endpointID
 // IngestEvent stores the immutable event snapshot and its delivery fan-out in
 // the same transaction. Repeated source IDs are idempotent only for an exact
 // snapshot match; a changed payload or metadata is an integrity conflict.
-func (r *Repository) IngestEvent(ctx context.Context, tx pgx.Tx, event EventSnapshot) (uuid.UUID, error) {
+func (r *Repository) IngestEvent(
+	ctx context.Context,
+	tx pgx.Tx,
+	event EventSnapshot,
+) (uuid.UUID, error) {
 	if r == nil || r.queries == nil {
 		return uuid.Nil, ErrUnavailable
 	}

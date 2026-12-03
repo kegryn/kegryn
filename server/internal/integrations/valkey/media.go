@@ -48,32 +48,32 @@ func (c *Client) AcquireMediaLease(
 	}
 
 	const script = `
-if Valkey.call('EXISTS', KEYS[1]) == 0 then
+if redis.call('EXISTS', KEYS[1]) == 0 then
   return 'missing'
 end
-if Valkey.call('EXISTS', KEYS[2]) == 1 then
+if redis.call('EXISTS', KEYS[2]) == 1 then
   return 'draining'
 end
 
-local owner = Valkey.call('GET', KEYS[4])
+local owner = redis.call('GET', KEYS[4])
 if owner then
   if owner ~= ARGV[1] then
     return 'owned'
   end
-  Valkey.call('ZADD', KEYS[3], ARGV[3], ARGV[2])
-  Valkey.call('PEXPIRE', KEYS[3], ARGV[4])
-  Valkey.call('PEXPIRE', KEYS[4], ARGV[4])
+  redis.call('ZADD', KEYS[3], ARGV[3], ARGV[2])
+  redis.call('PEXPIRE', KEYS[3], ARGV[4])
+  redis.call('PEXPIRE', KEYS[4], ARGV[4])
   return 'ok'
 end
 
-Valkey.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', ARGV[5])
-if Valkey.call('ZCARD', KEYS[3]) >= tonumber(ARGV[6]) then
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', ARGV[5])
+if redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[6]) then
   return 'capacity'
 end
 
-Valkey.call('ZADD', KEYS[3], ARGV[3], ARGV[2])
-Valkey.call('PEXPIRE', KEYS[3], ARGV[4])
-Valkey.call('SET', KEYS[4], ARGV[1], 'PX', ARGV[4])
+redis.call('ZADD', KEYS[3], ARGV[3], ARGV[2])
+redis.call('PEXPIRE', KEYS[3], ARGV[4])
+redis.call('SET', KEYS[4], ARGV[1], 'PX', ARGV[4])
 return 'ok'
 `
 
@@ -110,16 +110,16 @@ func (c *Client) RefreshMediaLease(
 	}
 
 	const script = `
-if Valkey.call('EXISTS', KEYS[1]) == 0 then
+if redis.call('EXISTS', KEYS[1]) == 0 then
   return 0
 end
-local owner = Valkey.call('GET', KEYS[3])
+local owner = redis.call('GET', KEYS[3])
 if not owner or owner ~= ARGV[1] then
   return 0
 end
-Valkey.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
-Valkey.call('PEXPIRE', KEYS[2], ARGV[4])
-Valkey.call('PEXPIRE', KEYS[3], ARGV[4])
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[2])
+redis.call('PEXPIRE', KEYS[2], ARGV[4])
+redis.call('PEXPIRE', KEYS[3], ARGV[4])
 return 1
 `
 	ok, err := c.compat.Eval(
@@ -152,10 +152,10 @@ func (c *Client) ReleaseMediaLease(
 	}
 
 	const script = `
-Valkey.call('ZREM', KEYS[1], ARGV[2])
-local owner = Valkey.call('GET', KEYS[2])
+redis.call('ZREM', KEYS[1], ARGV[2])
+local owner = redis.call('GET', KEYS[2])
 if owner and owner == ARGV[1] then
-  Valkey.call('DEL', KEYS[2])
+  redis.call('DEL', KEYS[2])
 end
 return 1
 `

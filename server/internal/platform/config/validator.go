@@ -9,26 +9,28 @@ import (
 )
 
 func (c Config) Validate() error {
+	if err := c.Polar.Validate(); err != nil {
+		return err
+	}
 	_, err := c.SIPEgressPolicy()
 	return err
 }
 
-// ValidateForServer requires only the secrets and connections used by the API.
 func (c Config) ValidateForServer() error {
 	return requireSettings(map[string]string{
 		"DATABASE_URL":            c.DatabaseURL,
-		"VALKEY_ADDRESS": c.ValkeyAddress,
+		"VALKEY_ADDRESS":          c.ValkeyAddress,
+		"FREESWITCH_ESL_PASSWORD": c.FreeSWITCHESLPassword,
 		"ENCRYPTION_KEY":          c.EncryptionKey,
 		"TURN_AUTH_SECRET":        c.TURNAuthSecret,
 		"KINDE_CLIENT_SECRET":     c.Kinde.ClientSecret,
 	})
 }
 
-// ValidateForWorker excludes Kinde and TURN secrets not used by background jobs.
 func (c Config) ValidateForWorker() error {
 	return requireSettings(map[string]string{
 		"DATABASE_URL":            c.DatabaseURL,
-		"REDIS_URL":               c.RedisURL,
+		"VALKEY_ADDRESS":          c.ValkeyAddress,
 		"NATS_URL":                c.NATSURL,
 		"FREESWITCH_ESL_PASSWORD": c.FreeSWITCHESLPassword,
 		"MEDIA_CONTROL_TOKEN":     c.MediaControlToken,
@@ -41,6 +43,7 @@ func requireSettings(values map[string]string) error {
 		"DATABASE_URL",
 		"VALKEY_ADDRESS",
 		"NATS_URL",
+		"FREESWITCH_ESL_PASSWORD",
 		"MEDIA_CONTROL_TOKEN",
 		"ENCRYPTION_KEY",
 		"TURN_AUTH_SECRET",

@@ -34,7 +34,7 @@ func registerHealthRoutes(router chi.Router, modules *modules) {
 			return
 		}
 		if err := modules.redis.Ping(ctx); err != nil {
-			http.Error(w, "redis unavailable", http.StatusServiceUnavailable)
+			http.Error(w, "Valkey unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

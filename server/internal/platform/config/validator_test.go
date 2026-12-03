@@ -10,6 +10,7 @@ func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 	cfg := Config{
 		DatabaseURL:   "postgres://db",
 		ValkeyAddress: "valkey:6379",
+		FreeSWITCHESLPassword: "esl-secret",
 		EncryptionKey: "encryption-key",
 		TURNAuthSecret: "turn-secret",
 		Kinde: kinde.Config{
@@ -30,7 +31,8 @@ func TestValidateForServerNeedsOnlyAPIDependencies(t *testing.T) {
 func TestValidateForWorkerNeedsOnlyJobDependencies(t *testing.T) {
 	cfg := Config{
 		DatabaseURL:       "postgres://db",
-		ValkeyAddress:     "valkey:6379",
+		ValkeyAddress:         "valkey:6379",
+		FreeSWITCHESLPassword: "esl-secret",
 		NATSURL:           "nats://events",
 		MediaControlToken: "media-token",
 		EncryptionKey:     "encryption-key",

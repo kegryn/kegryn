@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	eventNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*$`)
+	eventNamePattern  = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*$`)
 	nonPublicNetworks = parseCIDRs(
 		"0.0.0.0/8",
 		"100.64.0.0/10",

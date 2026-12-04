@@ -36,7 +36,7 @@ import (
 
 type modules struct {
 	postgres             *postgres.Client
-	redis                *valkeyintegration.Client
+	valkey                *valkeyintegration.Client
 	freeSwitch           *freeswitch.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
@@ -58,7 +58,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	redisClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
@@ -68,7 +68,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		freeswitch.DefaultConfig(cfg.FreeSWITCHESLAddress, cfg.FreeSWITCHESLPassword),
 	)
 	if err != nil {
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize FreeSWITCH: %w", err)
 	}
@@ -79,7 +79,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	closeDependencies := func() {
 		_ = freeSwitch.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 	}
 
@@ -97,7 +97,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize Coturn integration: %w", err)
 	}
-	turnService, err := webrtc.NewService(coturnClient, redisClient)
+	turnService, err := webrtc.NewService(coturnClient, valkeyClient)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize TURN credentials: %w", err)
@@ -140,13 +140,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	recordingStorage := platformstorage.NewObjectStorage(platformModule.Storage.Service)
 
-	metricsRegistry := metrics.New(redisClient)
+	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
 		DB:                postgresClient.Pool(),
 		Queries:           queries,
 		CallsController:   calling.NewController(freeSwitch),
-		CallsChannelStore: calling.NewChannelStore(redisClient),
-		CallsAdmission:    calling.NewAdmissionLimiter(redisClient),
+		CallsChannelStore: calling.NewChannelStore(valkeyClient),
+		CallsAdmission:    calling.NewAdmissionLimiter(valkeyClient),
 		CredentialCipher:  credentialCipher,
 		WebRTCService:     turnService,
 		RecordingStorage:  recordingStorage,
@@ -203,7 +203,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 
-	rateLimitStore, err := redisClient.NewRateLimitStore()
+	rateLimitStore, err := valkeyClient.NewRateLimitStore()
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit store: %w", err)
@@ -216,7 +216,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	return &modules{
 		postgres:             postgresClient,
-		redis:                redisClient,
+		valkey:                valkeyClient,
 		freeSwitch:           freeSwitch,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
@@ -242,9 +242,9 @@ func (m *modules) close(logger *logging.Logger) {
 			logger.Warn(context.Background(), "close FreeSWITCH", "error", err)
 		}
 	}
-	if m.redis != nil {
-		if err := m.redis.Close(); err != nil {
-			logger.Warn(context.Background(), "close Redis", "error", err)
+	if m.valkey != nil {
+		if err := m.valkey.Close(); err != nil {
+			logger.Warn(context.Background(), "close Valkey", "error", err)
 		}
 	}
 	if m.postgres != nil {

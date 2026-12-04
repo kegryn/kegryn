@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -42,6 +43,7 @@ type modules struct {
 	metrics              *metrics.Registry
 	queries              *sqlc.Queries
 	credentialCipher     *encryption.Cipher
+	opensipsEvents       *opensipsintegration.EventListener
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
@@ -151,6 +153,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize telephony: %w", err)
 	}
 
+	opensipsEvents, err := opensipsClient.ListenEvents("0.0.0.0:5069", telephonyModule.Calls.Consumer.HandleOpenSIPSEvent)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize OpenSIPS event listener: %w", err)
+	}
+
 	sipPolicy, err := cfg.SIPEgressPolicy()
 	if err != nil {
 		closeDependencies()
@@ -196,6 +204,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		metrics:              metricsRegistry,
 		queries:              queries,
 		credentialCipher:     credentialCipher,
+		opensipsEvents:       opensipsEvents,
 	}, nil
 }
 
@@ -216,4 +225,22 @@ func (m *modules) close(logger *logging.Logger) {
 	if m.postgres != nil {
 		m.postgres.Close()
 	}
+}
+
+func (m *modules) startOpenSIPSEvents(ctx context.Context, logger *logging.Logger) error {
+	if m == nil || m.opensips == nil || m.opensipsEvents == nil {
+		return fmt.Errorf("OpenSIPS event integration is not initialized")
+	}
+	const socket = "udp:server:5069"
+	for _, name := range []string{"E_KEGRYN_SIP_REPLY", "E_KEGRYN_DIALOG"} {
+		if err := m.opensips.SubscribeEvent(ctx, name, socket, 24*time.Hour); err != nil {
+			return fmt.Errorf("subscribe to OpenSIPS event %s: %w", name, err)
+		}
+	}
+	go func() {
+		if err := m.opensipsEvents.Serve(ctx); err != nil {
+			logger.Warn(context.Background(), "OpenSIPS event listener stopped", "error", err)
+		}
+	}()
+	return nil
 }

@@ -227,13 +227,12 @@ func (q *Queries) ListRecordings(ctx context.Context, arg ListRecordingsParams) 
 	WHERE organization_id = $1 AND status <> 'deleted'
 	AND ($2::text IS NULL OR status = $2)
 	AND ($3::uuid IS NULL OR call_id = $3)
-	AND (NOT $4::boolean OR created_at >= $5)
-	AND (NOT $6::boolean OR created_at < $7)
-	ORDER BY created_at DESC, id DESC LIMIT $8 OFFSET $9`
+	AND ($4::timestamptz IS NULL OR created_at >= $4)
+	AND ($5::timestamptz IS NULL OR created_at < $5)
+	ORDER BY created_at DESC, id DESC LIMIT $6 OFFSET $7`
 	rows, err := q.db.Query(ctx, query,
 		arg.OrganizationID, arg.Status, arg.CallID,
-		arg.CreatedFrom.Valid, arg.CreatedFrom,
-		arg.CreatedBefore.Valid, arg.CreatedBefore,
+		arg.CreatedFrom, arg.CreatedBefore,
 		arg.PageLimit, arg.PageOffset,
 	)
 	if err != nil {

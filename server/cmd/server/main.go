@@ -6,8 +6,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
-	runtimeserver "github.com/leamout/leamout/server/internal/runtime/server"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	runtimeserver "github.com/kegryn/kegryn/server/internal/runtime/server"
 )
 
 func main() {

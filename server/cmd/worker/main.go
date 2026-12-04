@@ -6,8 +6,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
-	runtimeworker "github.com/leamout/leamout/server/internal/runtime/worker"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	runtimeworker "github.com/kegryn/kegryn/server/internal/runtime/worker"
 )
 
 func main() {

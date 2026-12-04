@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -28,6 +29,7 @@ import (
 
 type modules struct {
 	postgres             *postgres.Client
+	opensips             *opensipsintegration.Client
 	valkey                *valkeyintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
@@ -54,9 +56,18 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
+	var opensipsClient *opensipsintegration.Client
 	closeDependencies := func() {
+		if opensipsClient != nil {
+			_ = opensipsClient.Close()
+		}
 		_ = valkeyClient.Close()
 		postgresClient.Close()
+	}
+	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize OpenSIPS MI: %w", err)
 	}
 
 	credentialCipher, err := encryption.New(cfg.EncryptionKey)
@@ -170,6 +181,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	return &modules{
 		postgres:             postgresClient,
+		opensips:             opensipsClient,
 		valkey:                valkeyClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
@@ -189,6 +201,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.opensips != nil {
+		if err := m.opensips.Close(); err != nil {
+			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
+		}
 	}
 	if m.valkey != nil {
 		if err := m.valkey.Close(); err != nil {

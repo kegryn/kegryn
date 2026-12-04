@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"strconv"
-	"strings"
+		"strings"
 	"time"
 )
 
@@ -29,8 +28,8 @@ func (c *Client) SubscribeEvent(ctx context.Context, name, socket string, expire
 		return fmt.Errorf("valid OpenSIPS event name, listener socket, and expiry are required")
 	}
 	_, err := c.Command(ctx, Command{
-		Name: "event_subscribe",
-		Params: []any{name, socket, strconv.FormatInt(int64(expires/time.Second), 10)},
+		Name: "evi:subscribe",
+		Params: []any{name, socket, int64(expires / time.Second)},
 	})
 	if err != nil {
 		return fmt.Errorf("subscribe to OpenSIPS event %q: %w", name, err)

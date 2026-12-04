@@ -1,89 +1,110 @@
+// Package valkey provides Kegryn's Valkey client integration.
 package valkey
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"strings"
 	"time"
 
 	valkeygo "github.com/valkey-io/valkey-go"
 )
 
-var ErrCacheMiss = errors.New("valkey: cache key not found")
+var (
+	ErrInvalidConfig = errors.New("valkey: invalid client configuration")
+	ErrClientClosed  = errors.New("valkey: client is closed")
+)
 
-// Get retrieves a string value from Valkey.
-func (c *Client) Get(ctx context.Context, key string) (string, error) {
-	if err := c.validateCacheRequest(ctx, key); err != nil {
-		return "", err
+const (
+	defaultAddress     = "valkey:6379"
+	defaultDialTimeout = 5 * time.Second
+)
+
+// Config defines connection settings for the private Valkey deployment.
+type Config struct {
+	Address     string
+	Username    string
+	Password    string
+	Database    int
+	ClientName  string
+	DialTimeout time.Duration
+}
+
+// DefaultConfig returns the default settings for the Compose Valkey service.
+func DefaultConfig() Config {
+	return Config{
+		Address:     defaultAddress,
+		DialTimeout: defaultDialTimeout,
+	}
+}
+
+// Client owns the connection to Valkey.
+type Client struct {
+	client valkeygo.Client
+}
+
+// NewClient creates a client for a standalone Valkey instance.
+func NewClient(config Config) (*Client, error) {
+	address := strings.TrimSpace(config.Address)
+	if address == "" {
+		return nil, fmt.Errorf("%w: address is required", ErrInvalidConfig)
+	}
+	if config.Database < 0 {
+		return nil, fmt.Errorf("%w: database index cannot be negative", ErrInvalidConfig)
+	}
+	if config.DialTimeout < 0 {
+		return nil, fmt.Errorf("%w: dial timeout cannot be negative", ErrInvalidConfig)
+	}
+	if config.DialTimeout == 0 {
+		config.DialTimeout = defaultDialTimeout
 	}
 
-	value, err := c.client.Do(ctx, c.client.B().Get().Key(key).Build()).ToString()
-	if valkeygo.IsValkeyNil(err) {
-		return "", ErrCacheMiss
-	}
+	client, err := valkeygo.NewClient(valkeygo.ClientOption{
+		InitAddress:       []string{address},
+		Username:          config.Username,
+		Password:          config.Password,
+		SelectDB:          config.Database,
+		ClientName:        config.ClientName,
+		Dialer:            net.Dialer{Timeout: config.DialTimeout},
+		ForceSingleClient: true,
+		DisableCache:      true,
+	})
 	if err != nil {
-		return "", fmt.Errorf("valkey: get key %q: %w", key, err)
+		return nil, fmt.Errorf("valkey: create client: %w", err)
 	}
-	return value, nil
+
+	return &Client{client: client}, nil
 }
 
-// Set stores a string value. A non-positive TTL stores the value without an
-// expiration; a positive TTL is rounded up to Valkey's millisecond precision.
-func (c *Client) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	if err := c.validateCacheRequest(ctx, key); err != nil {
-		return err
+// Native returns the underlying valkey-go client for commands not covered by
+// the integration's small cache API.
+func (c *Client) Native() valkeygo.Client {
+	if c == nil {
+		return nil
 	}
-	if ttl < 0 {
-		return fmt.Errorf("%w: cache TTL cannot be negative", ErrInvalidConfig)
-	}
-
-	command := c.client.B().Set().Key(key).Value(value).Build()
-	if ttl > 0 {
-		milliseconds := ttl / time.Millisecond
-		if ttl%time.Millisecond != 0 {
-			milliseconds++
-		}
-		command = c.client.B().Set().Key(key).Value(value).PxMilliseconds(int64(milliseconds)).Build()
-	}
-	if err := c.client.Do(ctx, command).Error(); err != nil {
-		return fmt.Errorf("valkey: set key %q: %w", key, err)
-	}
-	return nil
+	return c.client
 }
 
-// Delete removes a key from Valkey.
-func (c *Client) Delete(ctx context.Context, key string) error {
-	if err := c.validateCacheRequest(ctx, key); err != nil {
-		return err
-	}
-	if err := c.client.Do(ctx, c.client.B().Del().Key(key).Build()).Error(); err != nil {
-		return fmt.Errorf("valkey: delete key %q: %w", key, err)
-	}
-	return nil
-}
-
-// Exists reports whether a key exists in Valkey.
-func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
-	if err := c.validateCacheRequest(ctx, key); err != nil {
-		return false, err
-	}
-
-	count, err := c.client.Do(ctx, c.client.B().Exists().Key(key).Build()).AsInt64()
-	if err != nil {
-		return false, fmt.Errorf("valkey: check key %q: %w", key, err)
-	}
-	return count > 0, nil
-}
-
-func (c *Client) validateCacheRequest(ctx context.Context, key string) error {
+// Ping verifies that Valkey is reachable.
+func (c *Client) Ping(ctx context.Context) error {
 	if c == nil || c.client == nil {
 		return ErrClientClosed
 	}
 	if ctx == nil {
 		return fmt.Errorf("%w: context is required", ErrInvalidConfig)
 	}
-	if key == "" {
-		return fmt.Errorf("%w: cache key is required", ErrInvalidConfig)
+	if err := c.client.Do(ctx, c.client.B().Ping().Build()).Error(); err != nil {
+		return fmt.Errorf("valkey: ping: %w", err)
 	}
 	return nil
+}
+
+// Close closes the Valkey client and releases its resources.
+func (c *Client) Close() {
+	if c == nil || c.client == nil {
+		return
+	}
+	c.client.Close()
 }

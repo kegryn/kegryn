@@ -32,25 +32,25 @@ import (
 )
 
 type modules struct {
-	emailDelivery           *email.Worker
-	postgres                *postgres.Client
-	valkey                  *valkeyintegration.Client
-	nats                    *natsintegration.Client
-	freeSwitch              *freeswitch.Client
-	callsService            *calls.Service
-	callConsumer            *calls.Consumer
-	callReconciliation      *calls.ReconciliationJob
-	sessionReconciliation   *sessionReconciliationJob
+	emailDelivery               *email.Worker
+	postgres                    *postgres.Client
+	valkey                       *valkeyintegration.Client
+	nats                        *natsintegration.Client
+	freeSwitch                  *freeswitch.Client
+	callsService                *calls.Service
+	callConsumer                *calls.Consumer
+	callReconciliation          *calls.ReconciliationJob
+	sessionReconciliation       *sessionReconciliationJob
 	toolExecutionReconciliation *toolExecutionReconciliationJob
-	outbox                  *outbox.PublisherJob
-	webhookConsumer         *webhooks.Consumer
-	webhookDelivery         *webhooks.DeliveryJob
-	recordingConsumer       *recordings.Consumer
-	recordingReconciliation *recordings.ReconciliationJob
-	recordingIngestion      *recordings.IngestionJob
-	idempotencyCleanup      *idempotency.CleanupJob
-	retentionCleanup        *retention.CleanupJob
-	trunkHealth             *trunks.HealthCheckJob
+	outbox                      *outbox.PublisherJob
+	webhookConsumer             *webhooks.Consumer
+	webhookDelivery             *webhooks.DeliveryJob
+	recordingConsumer           *recordings.Consumer
+	recordingReconciliation     *recordings.ReconciliationJob
+	recordingIngestion          *recordings.IngestionJob
+	idempotencyCleanup          *idempotency.CleanupJob
+	retentionCleanup            *retention.CleanupJob
+	trunkHealth                 *trunks.HealthCheckJob
 }
 
 func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) (*modules, error) {
@@ -132,9 +132,9 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	callsService.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
 	aiModule := ai.New(queries, ai.Dependencies{
 		CredentialCipher: credentialCipher,
-		Calls: callsService,
-		Database: postgresClient.Pool(),
-		PlanAgentLimit: planLimits.MaxVoiceAgents,
+		Calls:            callsService,
+		Database:         postgresClient.Pool(),
+		PlanAgentLimit:   planLimits.MaxVoiceAgents,
 	})
 	aiModule.Orchestration.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
 
@@ -235,10 +235,10 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 
 	sender, err := ses.New(ctx, ses.Config{
-		Region: cfg.AWS.Region,
-		From: cfg.AWS.FromEmail,
-		AccessKey: cfg.AWS.AccessKey,
-		SecretKey: cfg.AWS.SecretKey,
+		Region:           cfg.AWS.Region,
+		From:             cfg.AWS.FromEmail,
+		AccessKey:        cfg.AWS.AccessKey,
+		SecretKey:        cfg.AWS.SecretKey,
 		ConfigurationSet: cfg.AWS.ConfigurationSet,
 	})
 	if err != nil {
@@ -247,25 +247,25 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 	emailDelivery := email.NewWorker(email.NewRepository(postgresClient.Pool()), sender, credentialCipher)
 	return &modules{
-		emailDelivery: emailDelivery,
-		postgres: postgresClient,
-		valkey: valkeyClient,
-		nats: natsClient,
-		freeSwitch: freeSwitch,
-		callsService: callsService,
-		callConsumer: callConsumer,
-		callReconciliation: callReconciliation,
-		sessionReconciliation: sessionReconciliation,
+		emailDelivery:               emailDelivery,
+		postgres:                    postgresClient,
+		valkey:                       valkeyClient,
+		nats:                        natsClient,
+		freeSwitch:                  freeSwitch,
+		callsService:                callsService,
+		callConsumer:                callConsumer,
+		callReconciliation:          callReconciliation,
+		sessionReconciliation:       sessionReconciliation,
 		toolExecutionReconciliation: &toolExecutionReconciliationJob{queries: queries},
-		outbox: outboxJob,
-		webhookConsumer: webhooks.NewConsumer(natsClient, webhookService),
-		webhookDelivery: webhookDeliveryJob,
-		recordingConsumer: recordings.NewConsumer(recordingsService),
-		recordingReconciliation: recordingReconciliation,
-		recordingIngestion: recordingIngestion,
-		idempotencyCleanup: idempotencyCleanup,
-		retentionCleanup: retentionCleanup,
-		trunkHealth: trunkHealth,
+		outbox:                      outboxJob,
+		webhookConsumer:             webhooks.NewConsumer(natsClient, webhookService),
+		webhookDelivery:             webhookDeliveryJob,
+		recordingConsumer:           recordings.NewConsumer(recordingsService),
+		recordingReconciliation:     recordingReconciliation,
+		recordingIngestion:          recordingIngestion,
+		idempotencyCleanup:          idempotencyCleanup,
+		retentionCleanup:            retentionCleanup,
+		trunkHealth:                 trunkHealth,
 	}, nil
 }
 

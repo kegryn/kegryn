@@ -7,6 +7,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type Message struct {
+	Subject string
+	HTML    string
+}
+
 type Data struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 	Organization string    `json:"organization,omitempty"`

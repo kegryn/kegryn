@@ -35,6 +35,13 @@ services:
                 condition: service_healthy
             nats:
                 condition: service_healthy
+            rustfs:
+                condition: service_healthy
+        environment:
+            RUSTFS_ENDPOINT: http://rustfs:9000
+            RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+            RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+            RUSTFS_BUCKET: ${RUSTFS_BUCKET:-kegryn-recordings}
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
@@ -68,6 +75,26 @@ services:
         networks:
             - runtime_control
             - egress
+
+    # Private S3-compatible object storage. No host-published ports.
+    rustfs:
+        image: rustfs/rustfs:latest
+        restart: unless-stopped
+        environment:
+            RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+            RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+            RUSTFS_VOLUMES: /data
+            RUSTFS_ADDRESS: :9000
+            RUSTFS_CONSOLE_ENABLE: "false"
+        volumes:
+            - rustfsdata:/data
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+        networks:
+            - object_storage
 
     # Private data stores. No host-published ports.
     postgres:
@@ -178,6 +205,7 @@ volumes:
     pgdata:
     valkeydata:
     natsdata:
+    rustfsdata:
     caddy_data:
     caddy_config:
 
@@ -219,6 +247,15 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.3.0/24
+
+    # API/worker <-> RustFS only. No host ports or external egress.
+    object_storage:
+        name: kegryn_object_storage
+        driver: bridge
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.9.0/24
 
     # API <-> NATS only. No host ports or external egress.
     events:

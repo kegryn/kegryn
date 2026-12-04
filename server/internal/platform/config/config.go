@@ -21,6 +21,10 @@ type Config struct {
 	DatabaseURL           string   `env:"DATABASE_URL"`
 	ValkeyAddress         string   `env:"VALKEY_ADDRESS" envDefault:"valkey:6379"`
 	NATSURL               string   `env:"NATS_URL"`
+	RustFSEndpoint         string   `env:"RUSTFS_ENDPOINT" envDefault:"http://rustfs:9000"`
+	RustFSAccessKey        string   `env:"RUSTFS_ACCESS_KEY"`
+	RustFSSecretKey        string   `env:"RUSTFS_SECRET_KEY"`
+	RustFSBucket           string   `env:"RUSTFS_BUCKET" envDefault:"kegryn-recordings"`
 	MediaControlURL       string   `env:"MEDIA_CONTROL_URL" envDefault:"http://127.0.0.1:8090"`
 	MediaControlToken     string   `env:"MEDIA_CONTROL_TOKEN"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
@@ -58,6 +62,10 @@ func (c *Config) normalize() {
 	c.DatabaseURL = strings.TrimSpace(c.DatabaseURL)
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
+	c.RustFSEndpoint = strings.TrimRight(strings.TrimSpace(c.RustFSEndpoint), "/")
+	c.RustFSAccessKey = strings.TrimSpace(c.RustFSAccessKey)
+	c.RustFSSecretKey = strings.TrimSpace(c.RustFSSecretKey)
+	c.RustFSBucket = strings.TrimSpace(c.RustFSBucket)
 	c.MediaControlURL = strings.TrimRight(strings.TrimSpace(c.MediaControlURL), "/")
 	c.MediaControlToken = strings.TrimSpace(c.MediaControlToken)
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)

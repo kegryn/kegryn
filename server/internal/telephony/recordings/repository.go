@@ -3,7 +3,6 @@ package recordings
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -117,24 +116,15 @@ func (r *Repository) RetryUpload(
 func (r *Repository) PinUpload(
 	ctx context.Context,
 	recording sqlc.Recording,
-	storageIntegrationID *uuid.UUID,
 	key string,
-	provider string,
-	bucket string,
 ) (sqlc.Recording, error) {
-	if storageIntegrationID == nil || *storageIntegrationID == uuid.Nil ||
-		strings.TrimSpace(key) == "" ||
-		provider != "s3" ||
-		strings.TrimSpace(bucket) == "" {
-		return sqlc.Recording{}, fmt.Errorf("a valid customer BYOS destination is required")
+	if err := validateRecordingObjectKey(recording.OrganizationID, key); err != nil {
+		return sqlc.Recording{}, err
 	}
 	return r.queries.PinRecordingUpload(ctx, sqlc.PinRecordingUploadParams{
-		StorageIntegrationID: storageIntegrationID,
-		StorageKey:           &key,
-		StorageProvider:      &provider,
-		StorageBucket:        &bucket,
-		OrganizationID:       recording.OrganizationID,
-		ID:                   recording.ID,
+		StorageKey:     &key,
+		OrganizationID: recording.OrganizationID,
+		ID:             recording.ID,
 	})
 }
 

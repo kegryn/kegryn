@@ -9,7 +9,6 @@ import (
 	"github.com/leamout/leamout/server/internal/platform/audit"
 	"github.com/leamout/leamout/server/internal/platform/networking"
 	"github.com/leamout/leamout/server/internal/platform/retention"
-	"github.com/leamout/leamout/server/internal/platform/storage"
 	"github.com/leamout/leamout/server/internal/platform/webhooks"
 )
 
@@ -26,12 +25,6 @@ func RegisterRoutes(
 	)
 
 	audit.RegisterRoutes(router, module.Audit.Handler, organizationAccess("audit"))
-
-	storage.RegisterRoutes(
-		router,
-		module.Storage.Handler,
-		organizationAccess("storage"),
-	)
 
 	networking.RegisterRoutes(
 		router,

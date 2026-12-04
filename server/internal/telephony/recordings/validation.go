@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
 	"github.com/leamout/leamout/server/pkg/apperror"
 	"github.com/leamout/leamout/server/pkg/listquery"
 )
@@ -58,18 +57,3 @@ func validateRecordingObjectKey(organizationID uuid.UUID, key string) error {
 	return nil
 }
 
-func recordingStorageDestination(recording sqlc.Recording) (uuid.UUID, string, string, error) {
-	if recording.StorageIntegrationID == nil ||
-		*recording.StorageIntegrationID == uuid.Nil ||
-		recording.StorageProvider == nil ||
-		*recording.StorageProvider != "s3" ||
-		recording.StorageBucket == nil ||
-		*recording.StorageBucket == "" ||
-		recording.StorageKey == nil {
-		return uuid.Nil, "", "", fmt.Errorf("recording does not have a pinned customer S3 destination")
-	}
-	if err := validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey); err != nil {
-		return uuid.Nil, "", "", err
-	}
-	return *recording.StorageIntegrationID, *recording.StorageBucket, *recording.StorageKey, nil
-}

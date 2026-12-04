@@ -131,24 +131,10 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 	if s.storage == nil {
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
-	integrationID, bucket, key, err := recordingStorageDestination(recording)
-	if err != nil {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("invalid recording storage destination", err)
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	url, expiresAt, err := s.storage.PlaybackURL(
-		ctx,
-		recording.OrganizationID,
-		integrationID,
-		bucket,
-		key,
-	)
-	if err != nil {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("create recording playback URL", err)
-	}
-	if url == "" || expiresAt.IsZero() {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage returned an invalid playback URL", nil)
-	}
-	return PlaybackResponse{URL: url, ExpiresAt: expiresAt.UTC()}, nil
+	return PlaybackResponse{URL: "/api/v1/recordings/" + recording.ID.String() + "/playback/content"}, nil
 }
 
 func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
@@ -172,11 +158,10 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if s.storage == nil {
 		return apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
-	integrationID, bucket, key, err := recordingStorageDestination(recording)
-	if err != nil {
-		return apperror.NewServiceUnavailable("invalid recording storage destination", err)
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	if err := s.storage.Delete(ctx, recording.OrganizationID, integrationID, bucket, key); err != nil {
+	if err := s.storage.DeleteObject(ctx, *recording.StorageKey); err != nil {
 		return apperror.NewServiceUnavailable("delete recording object", err)
 	}
 

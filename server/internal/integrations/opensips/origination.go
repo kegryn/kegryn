@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -128,10 +127,3 @@ func outboundURI(value, host string) (string, error) {
 	return "sip:" + value + "@" + host, nil
 }
 
-func endpointURI(ip net.IP, port uint16, transport string) string {
-	scheme := "sip"
-	if transport == "tls" {
-		scheme = "sips"
-	}
-	return scheme + ":" + net.JoinHostPort(ip.String(), strconv.Itoa(int(port))) + ";transport=" + transport
-}

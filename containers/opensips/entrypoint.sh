@@ -8,7 +8,7 @@ config=${OPENSIPS_CONFIG:-/etc/opensips/opensips.cfg}
 # into the image. Routing queries and digest authentication use the same
 # deployment database.
 #
-# auth_db reads the Leamout-owned opensips_inbound_trunk_credentials view rather
+# auth_db reads the Kegryn-owned opensips_inbound_trunk_credentials view rather
 # than an OpenSIPS-managed subscriber table, so there is no OpenSIPS `version`
 # metadata row to check for it.
 auth_db_has_skip=0

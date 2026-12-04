@@ -37,7 +37,6 @@ func (r *Repository) Create(
 	return r.mutate(ctx, "call.initiated", func(queries *sqlc.Queries) (sqlc.Call, error) {
 		return queries.CreateCall(ctx, sqlc.CreateCallParams{
 			OrganizationID: organizationID,
-			VoiceAgentID:   req.VoiceAgentID,
 			Direction:      string(req.Direction),
 			State:          nil,
 			FromUri:        req.FromURI,
@@ -52,12 +51,10 @@ func (r *Repository) CreateInbound(
 	req InboundAdmissionRequest,
 ) (sqlc.Call, error) {
 	state := string(StateRinging)
-	voiceAgentID := req.VoiceAgentID
 	sipCallID := req.SIPCallID
 	return r.mutate(ctx, "call.ringing", func(queries *sqlc.Queries) (sqlc.Call, error) {
 		return queries.CreateCall(ctx, sqlc.CreateCallParams{
 			OrganizationID: req.OrganizationID,
-			VoiceAgentID:   &voiceAgentID,
 			Direction:      string(DirectionInbound),
 			State:          &state,
 			FromUri:        req.FromURI,
@@ -133,7 +130,6 @@ func (r *Repository) List(
 		State:          req.State,
 		Direction:      req.Direction,
 		TrunkID:        req.TrunkID,
-		VoiceAgentID:   req.VoiceAgentID,
 		CreatedFrom:    pgconv.NullableTimestamptz(req.CreatedFrom),
 		CreatedBefore:  pgconv.NullableTimestamptz(req.CreatedBefore),
 		PageOffset:     req.Offset,

@@ -255,7 +255,6 @@ func parseFilters(r *http.Request) (ListRequest, error) {
 	req := ListRequest{
 		Direction:     p.Text("direction"),
 		TrunkID:       p.UUID("trunk_id"),
-		VoiceAgentID:  p.UUID("voice_agent_id"),
 		CreatedFrom:   p.Time("created_from"),
 		CreatedBefore: p.Time("created_before"),
 	}

@@ -21,20 +21,6 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 	if err != nil {
 		return sqlc.Call{}, err
 	}
-	if req.VoiceAgentID != nil {
-		if err := s.requireRuntimeAllowance(ctx, organizationID); err != nil {
-			return sqlc.Call{}, err
-		}
-	}
-	if req.VoiceAgentID != nil {
-		if err := s.requireVoiceAgentReady(
-			ctx,
-			organizationID,
-			*req.VoiceAgentID,
-		); err != nil {
-			return sqlc.Call{}, err
-		}
-	}
 
 	call, err := s.repo.Create(ctx, organizationID, req)
 	if err != nil {

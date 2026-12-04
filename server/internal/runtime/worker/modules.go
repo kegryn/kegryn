@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/leamout/leamout/server/internal/commercial"
-	"github.com/leamout/leamout/server/internal/commercial/billing"
-	"github.com/leamout/leamout/server/internal/integrations/payments/polar"
 
 	"github.com/leamout/leamout/server/internal/ai"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
@@ -36,8 +34,6 @@ import (
 )
 
 type modules struct {
-	billingReconciliation       *billing.ReconciliationJob
-	billingWebhooks             *billing.WebhookJob
 	emailDelivery               *email.Worker
 	postgres                    *postgres.Client
 	valkey                       *valkeyintegration.Client
@@ -130,45 +126,11 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		admissionLimiter,
 		metrics.New(valkeyClient),
 	)
-	var billingJob *billing.ReconciliationJob
-	var billingWebhookJob *billing.WebhookJob
 	cloudCommercial := commercial.New(queries, commercial.Dependencies{
 		Database: postgresClient.Pool(),
-		Polar:    polar.New(cfg.Polar.AccessToken, cfg.Polar.WebhookSecret, cfg.Polar.Environment),
-		PolarProducts: map[string]string{
-			"developer": cfg.Polar.DeveloperProductID,
-			"pro":       cfg.Polar.ProProductID,
-			"scale":     cfg.Polar.ScaleProductID,
-		},
 		FrontendURL: cfg.FrontendURL,
 	})
 	planLimits := cloudCommercial.Limits.Service
-	if cfg.Polar.AccessToken != "" && cfg.Polar.WebhookSecret != "" {
-		billingRepository := billing.NewRepository(queries, postgresClient.Pool())
-		billingJob, err = billing.NewReconciliationJob(
-			billingRepository,
-			cloudCommercial.Billing.Service,
-			15*time.Minute,
-			func(ctx context.Context, err error) {
-				logger.Warn(ctx, "billing reconciliation failed", "error", err)
-			},
-		)
-		if err != nil {
-			closeDependencies()
-			return nil, err
-		}
-		billingWebhookJob, err = billing.NewWebhookJob(
-			billingRepository,
-			cloudCommercial.Billing.Service,
-			func(ctx context.Context, err error) {
-				logger.Warn(ctx, "billing webhook processing failed", "error", err)
-			},
-		)
-		if err != nil {
-			closeDependencies()
-			return nil, err
-		}
-	}
 
 	callsService.SetPlanConcurrencyResolver(planLimits.MaxConcurrentCalls)
 	callsService.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
@@ -307,8 +269,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 	emailDelivery := email.NewWorker(email.NewRepository(postgresClient.Pool()), sender, credentialCipher)
 	return &modules{
-		billingReconciliation:       billingJob,
-		billingWebhooks:             billingWebhookJob,
 		emailDelivery:               emailDelivery,
 		postgres:                    postgresClient,
 		valkey:                       valkeyClient,

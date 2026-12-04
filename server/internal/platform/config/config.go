@@ -30,8 +30,6 @@ type Config struct {
 	DatabaseURL           string   `env:"DATABASE_URL"`
 	ValkeyAddress         string   `env:"VALKEY_ADDRESS" envDefault:"valkey:6379"`
 	NATSURL               string   `env:"NATS_URL"`
-	FreeSWITCHESLAddress  string   `env:"FREESWITCH_ESL_ADDRESS" envDefault:"127.0.0.1:8021"`
-	FreeSWITCHESLPassword string   `env:"FREESWITCH_ESL_PASSWORD"`
 	MediaControlURL       string   `env:"MEDIA_CONTROL_URL" envDefault:"http://127.0.0.1:8090"`
 	MediaControlToken     string   `env:"MEDIA_CONTROL_TOKEN"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
@@ -72,8 +70,6 @@ func (c *Config) normalize() {
 	c.DatabaseURL = strings.TrimSpace(c.DatabaseURL)
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
-	c.FreeSWITCHESLAddress = strings.TrimSpace(c.FreeSWITCHESLAddress)
-	c.FreeSWITCHESLPassword = strings.TrimSpace(c.FreeSWITCHESLPassword)
 	c.MediaControlURL = strings.TrimRight(strings.TrimSpace(c.MediaControlURL), "/")
 	c.MediaControlToken = strings.TrimSpace(c.MediaControlToken)
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)

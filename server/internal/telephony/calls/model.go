@@ -127,7 +127,6 @@ type RouteAttribution struct {
 type CallResponse struct {
 	ID              uuid.UUID  `json:"id"`
 	OrganizationID  uuid.UUID  `json:"organization_id"`
-	VoiceAgentID    *uuid.UUID `json:"voice_agent_id,omitempty"`
 	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
 	TrunkEndpointID *uuid.UUID `json:"trunk_endpoint_id,omitempty"`
 	Direction       string     `json:"direction"`

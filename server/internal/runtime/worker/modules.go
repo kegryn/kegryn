@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -30,6 +31,7 @@ import (
 
 type modules struct {
 	postgres                    *postgres.Client
+	opensips                    *opensipsintegration.Client
 	valkey                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
 	callsService                *calls.Service
@@ -72,10 +74,19 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("provision NATS streams: %w", err)
 	}
 
+	var opensipsClient *opensipsintegration.Client
 	closeDependencies := func() {
+		if opensipsClient != nil {
+			_ = opensipsClient.Close()
+		}
 		_ = natsClient.Close()
 		_ = valkeyClient.Close()
 		postgresClient.Close()
+	}
+	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize OpenSIPS MI: %w", err)
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
@@ -221,6 +232,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 
 	return &modules{
 		postgres:                    postgresClient,
+		opensips:                    opensipsClient,
 		valkey:                       valkeyClient,
 		nats:                        natsClient,
 		callsService:                callsService,
@@ -242,6 +254,11 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.opensips != nil {
+		if err := m.opensips.Close(); err != nil {
+			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
+		}
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {

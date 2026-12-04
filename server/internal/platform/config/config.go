@@ -27,6 +27,7 @@ type Config struct {
 	RustFSBucket           string   `env:"RUSTFS_BUCKET" envDefault:"kegryn-recordings"`
 	MediaControlURL       string   `env:"MEDIA_CONTROL_URL" envDefault:"http://127.0.0.1:8090"`
 	MediaControlToken     string   `env:"MEDIA_CONTROL_TOKEN"`
+	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
 	TURNPublicURLs        []string `env:"TURN_PUBLIC_URLS" envSeparator:"," envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"`
@@ -68,6 +69,7 @@ func (c *Config) normalize() {
 	c.RustFSBucket = strings.TrimSpace(c.RustFSBucket)
 	c.MediaControlURL = strings.TrimRight(strings.TrimSpace(c.MediaControlURL), "/")
 	c.MediaControlToken = strings.TrimSpace(c.MediaControlToken)
+	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)
 	c.TURNPublicURLs = normalizeStrings(c.TURNPublicURLs)

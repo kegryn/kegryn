@@ -40,7 +40,7 @@ type modules struct {
 	billingWebhooks             *billing.WebhookJob
 	emailDelivery               *email.Worker
 	postgres                    *postgres.Client
-	redis                       *valkeyintegration.Client
+	valkey                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
 	freeSwitch                  *freeswitch.Client
 	callsService                *calls.Service
@@ -67,7 +67,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	redisClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
@@ -75,13 +75,13 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 
 	natsClient, err := natsintegration.New(ctx, natsintegration.DefaultConfig(cfg.NATSURL))
 	if err != nil {
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize NATS: %w", err)
 	}
 	if err := natsClient.Provision(ctx, natsintegration.DefaultStreamLimits()); err != nil {
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("provision NATS streams: %w", err)
 	}
@@ -91,14 +91,14 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	)
 	if err != nil {
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize FreeSWITCH: %w", err)
 	}
 	if err := freeSwitch.Connect(ctx); err != nil {
 		_ = freeSwitch.Close()
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("connect FreeSWITCH: %w", err)
 	}
@@ -106,7 +106,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	closeDependencies := func() {
 		_ = freeSwitch.Close()
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 	}
 
@@ -121,14 +121,14 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	routingService := routing.NewService(routingRepository, nil)
 	callsRepository := calls.NewRepository(queries, postgresClient.Pool())
 	callController := calling.NewController(freeSwitch)
-	admissionLimiter := calling.NewAdmissionLimiter(redisClient)
+	admissionLimiter := calling.NewAdmissionLimiter(valkeyClient)
 	callsService := calls.NewService(
 		callsRepository,
 		routingService,
 		callController,
-		calling.NewChannelStore(redisClient),
+		calling.NewChannelStore(valkeyClient),
 		admissionLimiter,
-		metrics.New(redisClient),
+		metrics.New(valkeyClient),
 	)
 	var billingJob *billing.ReconciliationJob
 	var billingWebhookJob *billing.WebhookJob
@@ -178,7 +178,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		Database:         postgresClient.Pool(),
 		PlanAgentLimit:   planLimits.MaxVoiceAgents,
 	})
-	mediaNodes := medianodes.NewRegistry(redisClient)
+	mediaNodes := medianodes.NewRegistry(valkeyClient)
 	aiModule.Orchestration.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
 	agentRuntime, err := agent.NewWithMediaNodes(
 		aiModule.Orchestration,
@@ -311,7 +311,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		billingWebhooks:             billingWebhookJob,
 		emailDelivery:               emailDelivery,
 		postgres:                    postgresClient,
-		redis:                       redisClient,
+		valkey:                       valkeyClient,
 		nats:                        natsClient,
 		freeSwitch:                  freeSwitch,
 		callsService:                callsService,
@@ -347,9 +347,9 @@ func (m *modules) close(logger *logging.Logger) {
 			logger.Warn(context.Background(), "close NATS", "error", err)
 		}
 	}
-	if m.redis != nil {
-		if err := m.redis.Close(); err != nil {
-			logger.Warn(context.Background(), "close Redis", "error", err)
+	if m.valkey != nil {
+		if err := m.valkey.Close(); err != nil {
+			logger.Warn(context.Background(), "close Valkey", "error", err)
 		}
 	}
 	if m.postgres != nil {

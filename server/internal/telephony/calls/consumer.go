@@ -2,12 +2,11 @@ package calls
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
 	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
-	"fmt"
-
 	"github.com/leamout/leamout/server/internal/runtime/calling"
 )
 
@@ -22,19 +21,16 @@ func NewConsumer(service *Service) *Consumer {
 	return &Consumer{service: service}
 }
 
-func (c *Consumer) HandleInbound(
-	ctx context.Context,
-	event calling.InboundEvent,
-) error {
+func (c *Consumer) HandleInbound(ctx context.Context, event calling.InboundEvent) error {
 	_, err := c.service.AdmitInbound(ctx, InboundAdmissionRequest{
-		ChannelID:           event.ChannelID,
-		SIPCallID:           event.SIPCallID,
-		OrganizationID:      event.OrganizationID,
-		PhoneNumberID:       event.PhoneNumberID,
-		TrunkID:             event.TrunkID,
-		FromURI:             event.FromURI,
-		ToURI:               event.ToURI,
-		OccurredAt:          event.OccurredAt,
+		ChannelID:      event.ChannelID,
+		SIPCallID:      event.SIPCallID,
+		OrganizationID: event.OrganizationID,
+		PhoneNumberID:  event.PhoneNumberID,
+		TrunkID:        event.TrunkID,
+		FromURI:        event.FromURI,
+		ToURI:          event.ToURI,
+		OccurredAt:     event.OccurredAt,
 	})
 	if err != nil {
 		return fmt.Errorf("admit inbound call: %w", err)
@@ -42,10 +38,7 @@ func (c *Consumer) HandleInbound(
 	return nil
 }
 
-func (c *Consumer) HandleLifecycle(
-	ctx context.Context,
-	event calling.LifecycleEvent,
-) error {
+func (c *Consumer) HandleLifecycle(ctx context.Context, event calling.LifecycleEvent) error {
 	if err := c.service.ObserveLifecycle(ctx, LifecycleEvent{
 		CallID:       event.CallID,
 		ChannelID:    event.ChannelID,

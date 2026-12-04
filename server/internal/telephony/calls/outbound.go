@@ -109,11 +109,7 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 			Privacy: req.Privacy, DTMFMode: req.DTMFMode, MediaEncryption: req.MediaEncryption,
 		})
 		if originateErr != nil {
-			var classified *calling.OriginateError
-			if !errors.As(originateErr, &classified) ||
-				classified.Class != calling.OriginateFailureUncertain {
-				_ = s.admission.Release(attemptCtx, route.TrunkID, call.ID.String())
-			}
+			_ = s.admission.Release(attemptCtx, route.TrunkID, call.ID.String())
 		}
 		return result, originateErr
 	}, func(attemptCtx context.Context, attempt routeAttemptOutcome) {
@@ -137,7 +133,6 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 		}
 	})
 	if err != nil {
-		var originateErr *calling.OriginateError
 		reason := "originate_failed"
 		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
 		_ = s.admission.ReleaseOrganization(ctx, organizationID, call.ID.String())

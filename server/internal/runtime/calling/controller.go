@@ -3,8 +3,7 @@ package calling
 import (
 	"context"
 	"errors"
-
-	)
+)
 
 var ErrCallControlUnavailable = errors.New("SIP call control is not configured")
 
@@ -53,5 +52,3 @@ func (*Controller) Record(context.Context, string, RecordRequest) error {
 func (*Controller) SendDTMF(context.Context, string, string) error {
 	return ErrCallControlUnavailable
 }
-
-

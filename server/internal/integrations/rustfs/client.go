@@ -1,165 +1,16 @@
 package rustfs
 
 import (
-	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"strings"
-	"time"
+    "context"
+    "crypto/hmac"
+    "crypto/sha256"
+    "encoding/hex"
+    "fmt"
+    "io"
+    "net/http"
+    "net/url"
+    "strings"
 )
-
-const region = "us-east-1"
-
-type Config struct {
-	Endpoint  string
-	AccessKey string
-	SecretKey string
-	Bucket    string
-}
-
-type Client struct {
-	endpoint *url.URL
-	access   string
-	secret   string
-	bucket   string
-	http     *http.Client
-	now      func() time.Time
-}
-
-func New(config Config) (*Client, error) {
-	endpoint, err := url.Parse(strings.TrimRight(strings.TrimSpace(config.Endpoint), "/"))
-	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
-		return nil, fmt.Errorf("RustFS endpoint must be an absolute HTTP(S) URL")
-	}
-	if strings.TrimSpace(config.AccessKey) == "" || strings.TrimSpace(config.SecretKey) == "" {
-		return nil, fmt.Errorf("RustFS access and secret keys are required")
-	}
-	if strings.TrimSpace(config.Bucket) == "" {
-		return nil, fmt.Errorf("RustFS bucket is required")
-	}
-
-	return &Client{
-		endpoint: endpoint,
-		access:   strings.TrimSpace(config.AccessKey),
-		secret:   strings.TrimSpace(config.SecretKey),
-		bucket:   strings.TrimSpace(config.Bucket),
-		http:     &http.Client{},
-		now:      time.Now,
-	}, nil
-}
-
-func (c *Client) EnsureBucket(ctx context.Context) error {
-	request, err := c.newRequest(ctx, http.MethodHead, "", nil, emptySHA256, "")
-	if err != nil {
-		return err
-	}
-	response, err := c.http.Do(request)
-	if err != nil {
-		return fmt.Errorf("check RustFS bucket: %w", err)
-	}
-	_ = response.Body.Close()
-	if response.StatusCode == http.StatusOK {
-		return nil
-	}
-	if response.StatusCode != http.StatusNotFound {
-		return fmt.Errorf("check RustFS bucket returned %s", response.Status)
-	}
-
-	request, err = c.newRequest(ctx, http.MethodPut, "", nil, emptySHA256, "")
-	if err != nil {
-		return err
-	}
-	response, err = c.http.Do(request)
-	if err != nil {
-		return fmt.Errorf("create RustFS bucket: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode == http.StatusOK || response.StatusCode == http.StatusCreated ||
-		response.StatusCode == http.StatusConflict {
-		return nil
-	}
-	return responseError("create RustFS bucket", response)
-}
-
-func (c *Client) PutObject(
-	ctx context.Context,
-	key string,
-	contentType string,
-	body io.ReadSeeker,
-	size int64,
-) error {
-	if err := validateKey(key); err != nil {
-		return err
-	}
-	if body == nil || size <= 0 {
-		return fmt.Errorf("RustFS object body and positive size are required")
-	}
-
-	hash := sha256.New()
-	if _, err := io.Copy(hash, body); err != nil {
-		return fmt.Errorf("hash RustFS object: %w", err)
-	}
-	if _, err := body.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("rewind RustFS object: %w", err)
-	}
-
-	payloadHash := hex.EncodeToString(hash.Sum(nil))
-	request, err := c.newRequest(ctx, http.MethodPut, key, body, payloadHash, contentType)
-	if err != nil {
-		return err
-	}
-	request.ContentLength = size
-	return c.do(request)
-}
-
-func (c *Client) DeleteObject(ctx context.Context, key string) error {
-	if err := validateKey(key); err != nil {
-		return err
-	}
-	request, err := c.newRequest(
-		ctx,
-		http.MethodDelete,
-		key,
-		nil,
-		emptySHA256,
-		"",
-	)
-	if err != nil {
-		return err
-	}
-	return c.do(request)
-}
-
-func (c *Client) GetObject(ctx context.Context, key string) (*http.Response, error) {
-	if err := validateKey(key); err != nil {
-		return nil, err
-	}
-	request, err := c.newRequest(
-		ctx,
-		http.MethodGet,
-		key,
-		nil,
-		emptySHA256,
-		"",
-	)
-	if err != nil {
-		return nil, err
-	}
-	response, err := c.http.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("get RustFS object: %w", err)
-	}
-	if response.StatusCode != http.StatusOK {
-		defer response.Body.Close()
-		return nil, responseError("get RustFS object", response)
-	}
-	return response, nil
-}
 
 func (c *Client) newRequest(
 	ctx context.Context,
@@ -288,4 +139,3 @@ func validateKey(key string) error {
 	return nil
 }
 
-var emptySHA256 = hashHex(nil)

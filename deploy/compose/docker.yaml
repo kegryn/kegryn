@@ -125,7 +125,7 @@ services:
         volumes:
             - rustfsdata:/data
         healthcheck:
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
+            test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
             interval: 5s
             timeout: 5s
             retries: 10

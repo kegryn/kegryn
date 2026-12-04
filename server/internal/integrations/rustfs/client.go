@@ -1,7 +1,6 @@
 package rustfs
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -10,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 )
@@ -35,7 +33,7 @@ type Client struct {
 
 func New(config Config) (*Client, error) {
 	endpoint, err := url.Parse(strings.TrimRight(strings.TrimSpace(config.Endpoint), "/"))
-	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
 		return nil, fmt.Errorf("RustFS endpoint must be an absolute HTTP(S) URL")
 	}
 	if strings.TrimSpace(config.AccessKey) == "" || strings.TrimSpace(config.SecretKey) == "" {
@@ -50,7 +48,7 @@ func New(config Config) (*Client, error) {
 		access:   strings.TrimSpace(config.AccessKey),
 		secret:   strings.TrimSpace(config.SecretKey),
 		bucket:   strings.TrimSpace(config.Bucket),
-		http:     &http.Client{Timeout: 2 * time.Minute},
+		http:     &http.Client{},
 		now:      time.Now,
 	}, nil
 }
@@ -172,8 +170,11 @@ func (c *Client) newRequest(
 	contentType string,
 ) (*http.Request, error) {
 	objectURL := *c.endpoint
-	objectURL.Path = strings.TrimRight(objectURL.Path, "/") + "/" +
-		escapePath(c.bucket) + "/" + escapePath(key)
+	objectPath := c.bucket
+	if key != "" {
+		objectPath += "/" + key
+	}
+	objectURL.Path = strings.TrimRight(objectURL.Path, "/") + "/" + objectPath
 	objectURL.RawPath = ""
 	request, err := http.NewRequestWithContext(ctx, method, objectURL.String(), body)
 	if err != nil {
@@ -190,11 +191,12 @@ func (c *Client) newRequest(
 	}
 
 	signedHeaders := "host;x-amz-content-sha256;x-amz-date"
-	canonicalHeaders := "host:" + request.URL.Host + "\n"
+	canonicalHeaders := ""
 	if contentType != "" {
 		signedHeaders = "content-type;" + signedHeaders
 		canonicalHeaders += "content-type:" + contentType + "\n"
 	}
+	canonicalHeaders += "host:" + request.URL.Host + "\n"
 	canonicalHeaders += "x-amz-content-sha256:" + payloadHash + "\n"
 	canonicalHeaders += "x-amz-date:" + timestamp + "\n"
 
@@ -286,19 +288,4 @@ func validateKey(key string) error {
 	return nil
 }
 
-var emptySHA256 = hashHex(bytes.TrimSpace(nil))
-
-func sortedQuery(values url.Values) string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, key := range keys {
-		for _, value := range values[key] {
-			parts = append(parts, url.QueryEscape(key)+"="+url.QueryEscape(value))
-		}
-	}
-	return strings.Join(parts, "&")
-}
+var emptySHA256 = hashHex(nil)

@@ -33,6 +33,7 @@ RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, me
 
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
+	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
 	ToUri          string      `db:"to_uri" json:"to_uri"`
@@ -392,12 +393,12 @@ WHERE (
   AND ($2::text = '' OR c.state = $2::text)
   AND ($3::text = '' OR c.direction = $3::text)
   AND ($4::uuid IS NULL OR c.organization_id = $4::uuid)
-  AND ($6::timestamptz IS NULL OR c.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR c.created_at < $7::timestamptz)
+  AND ($5::timestamptz IS NULL OR c.created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR c.created_at < $6::timestamptz)
 ORDER BY c.created_at DESC,
     c.id DESC
-LIMIT $9::int
-OFFSET $8::int
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListBackofficeCallsParams struct {
@@ -470,11 +471,11 @@ WHERE organization_id = $1
   AND ($2::text IS NULL OR state = $2::text)
   AND ($3::text IS NULL OR direction = $3::text)
   AND ($4::uuid IS NULL OR trunk_id = $4::uuid)
-  AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz)
+  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz)
 ORDER BY created_at DESC, id DESC
-LIMIT $9
-OFFSET $8
+LIMIT $8
+OFFSET $7
 `
 
 type ListCallsParams struct {

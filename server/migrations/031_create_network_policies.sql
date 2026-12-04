@@ -11,8 +11,7 @@ CREATE TABLE IF NOT EXISTS network_policies (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT uq_network_policies_name UNIQUE (organization_id, name),
-    CONSTRAINT uq_network_policies_rule
-        UNIQUE (organization_id, action, source_cidr),
+    CONSTRAINT uq_network_policies_cidr UNIQUE (organization_id, source_cidr),
     CONSTRAINT chk_network_policies_name
         CHECK (length(btrim(name)) BETWEEN 1 AND 128),
     CONSTRAINT chk_network_policies_action
@@ -26,6 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_network_policies_organization
 
 CREATE INDEX IF NOT EXISTS idx_network_policies_active_lookup
     ON network_policies (organization_id, source_cidr)
+    INCLUDE (action)
     WHERE status = 'active';
 
 CREATE TRIGGER set_network_policies_updated_at

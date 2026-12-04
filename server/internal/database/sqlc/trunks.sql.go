@@ -1143,7 +1143,7 @@ SELECT
     updated.id,
     updated.organization_id,
     'inbound',
-    $6
+    $3
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
@@ -1222,7 +1222,7 @@ SELECT
     updated.id,
     updated.organization_id,
     'outbound',
-    $6
+    $3
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET

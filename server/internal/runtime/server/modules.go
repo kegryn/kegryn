@@ -137,6 +137,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	telephonyModule, err := telephony.New(telephony.Dependencies{
 		DB:                postgresClient.Pool(),
 		Queries:           queries,
+		OpenSIPS:          opensipsClient,
 		CallsController:   calling.NewController(),
 		CallsChannelStore: calling.NewChannelStore(valkeyClient),
 		CallsAdmission:    calling.NewAdmissionLimiter(valkeyClient),

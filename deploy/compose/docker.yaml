@@ -42,6 +42,7 @@ services:
             RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
             RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
             RUSTFS_BUCKET: ${RUSTFS_BUCKET:-kegryn-recordings}
+            OPENSIPS_MI_URL: http://opensips:8888/mi
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
@@ -80,6 +81,7 @@ services:
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
             MEDIA_CONTROL_URL: http://runtime:8090
             MEDIA_CONTROL_TOKEN: ${MEDIA_CONTROL_TOKEN:?MEDIA_CONTROL_TOKEN is required}
+            OPENSIPS_MI_URL: http://opensips:8888/mi
             RUSTFS_ENDPOINT: http://rustfs:9000
             RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
             RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
@@ -88,6 +90,7 @@ services:
             - data
             - events
             - runtime_control
+            - opensips_control
             - object_storage
             - egress
 

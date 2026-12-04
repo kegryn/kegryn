@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS voice_agent_provider_bindings (
     CONSTRAINT uq_voice_agent_provider_bindings_role
         UNIQUE (organization_id, voice_agent_id, role),
     CONSTRAINT chk_voice_agent_provider_bindings_role
-        CHECK (role IN ('realtime', 'stt', 'llm', 'tts')),
+        CHECK (role IN ('stt', 'llm', 'tts')),
     CONSTRAINT chk_voice_agent_provider_bindings_provider
         CHECK (length(btrim(provider)) BETWEEN 1 AND 64),
     CONSTRAINT chk_voice_agent_provider_bindings_config

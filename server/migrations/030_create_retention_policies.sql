@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS retention_policies (
 
     PRIMARY KEY (organization_id, resource),
     CONSTRAINT chk_retention_policies_resource
-        CHECK (resource IN ('recordings', 'conversations', 'audit_events')),
+        CHECK (resource IN ('recordings', 'audit_events')),
     CONSTRAINT chk_retention_policies_days
         CHECK (retention_days BETWEEN 1 AND 3650)
 );

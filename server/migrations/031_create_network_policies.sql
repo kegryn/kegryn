@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS network_policies (
 CREATE INDEX IF NOT EXISTS idx_network_policies_organization
     ON network_policies (organization_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_network_policies_active_lookup
+    ON network_policies (organization_id, source_cidr)
+    WHERE status = 'active';
+
 CREATE TRIGGER set_network_policies_updated_at
 BEFORE UPDATE ON network_policies
 FOR EACH ROW

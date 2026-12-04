@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS retention_policies (
         CHECK (retention_days BETWEEN 1 AND 3650)
 );
 
-CREATE INDEX IF NOT EXISTS idx_retention_policies_enabled
-    ON retention_policies (organization_id, resource)
+CREATE INDEX IF NOT EXISTS idx_retention_policies_sweeper
+    ON retention_policies (resource, organization_id)
     WHERE enabled;
 
 CREATE TRIGGER set_retention_policies_updated_at

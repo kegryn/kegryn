@@ -43,6 +43,7 @@ type CallsModule struct {
 	Repository *calls.Repository
 	Service    *calls.Service
 	Handler    *calls.Handler
+	Consumer   *calls.Consumer
 }
 
 type NumbersModule struct {
@@ -109,6 +110,7 @@ func New(deps Dependencies) (*Module, error) {
 			Repository: callsRepository,
 			Service:    callsService,
 			Handler:    calls.NewHandler(callsService),
+			Consumer:   calls.NewConsumer(callsService),
 		},
 		Numbers: NumbersModule{
 			Repository: numbersRepository,

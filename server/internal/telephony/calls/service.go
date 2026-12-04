@@ -24,7 +24,6 @@ type Service struct {
 	admission           *calling.AdmissionLimiter
 	metrics             routeAttemptMetrics
 	planConcurrency     func(context.Context, uuid.UUID) (int64, bool, error)
-	runtimeAllowance    func(context.Context, uuid.UUID) error
 	recordingStorage    func(context.Context, uuid.UUID) error
 	egressPolicy        egress.Policy
 }
@@ -87,10 +86,6 @@ func (s *Service) SetPlanConcurrencyResolver(
 	resolve func(context.Context, uuid.UUID) (int64, bool, error),
 ) {
 	s.planConcurrency = resolve
-}
-
-func (s *Service) SetRuntimeAllowanceCheck(check func(context.Context, uuid.UUID) error) {
-	s.runtimeAllowance = check
 }
 
 // SetRecordingStorageCheck configures the BYOS admission gate for new

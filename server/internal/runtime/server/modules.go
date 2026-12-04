@@ -59,7 +59,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
-
 	closeDependencies := func() {
 		_ = valkeyClient.Close()
 		postgresClient.Close()
@@ -141,9 +140,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
 	telephonyModule.Calls.Service.SetPlanConcurrencyResolver(
 		commercialModule.Limits.Service.MaxConcurrentCalls,
-	)
-	telephonyModule.Calls.Service.SetRuntimeAllowanceCheck(
-		commercialModule.Limits.Service.RequireRuntimeAllowance,
 	)
 	telephonyModule.Calls.Service.SetRecordingStorageCheck(
 		func(ctx context.Context, organizationID uuid.UUID) error {

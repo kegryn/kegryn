@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/kegryn/kegryn/server/internal/ai"
 	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
@@ -39,7 +38,6 @@ type modules struct {
 	tenancy              *tenancy.Module
 	platform             *platform.Module
 	commercial           *commercial.Module
-	ai                   *ai.Module
 	telephony            *telephony.Module
 	authn                *middleware.AuthnMiddleware
 	organizationsContext *middleware.OrganizationMiddleware
@@ -60,7 +58,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
-
 
 	closeDependencies := func() {
 		_ = valkeyClient.Close()
@@ -135,26 +132,14 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize telephony: %w", err)
 	}
 
-	aiModule := ai.New(queries, ai.Dependencies{
-		CredentialCipher: credentialCipher,
-		Calls:            telephonyModule.Calls.Service,
-		Database:         postgresClient.Pool(),
-		PlanAgentLimit:   commercialModule.Limits.Service.MaxVoiceAgents,
-	})
 	sipPolicy, err := cfg.SIPEgressPolicy()
 	if err != nil {
 		closeDependencies()
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	telephonyModule.Calls.Service.SetVoiceAgentReadinessCheck(
-		aiModule.Agents.Service.RequireReady,
-	)
 	telephonyModule.Calls.Service.SetPlanConcurrencyResolver(
 		commercialModule.Limits.Service.MaxConcurrentCalls,
-	)
-	telephonyModule.Calls.Service.SetRuntimeAllowanceCheck(
-		commercialModule.Limits.Service.RequireRuntimeAllowance,
 	)
 	telephonyModule.Calls.Service.SetRecordingStorageCheck(
 		func(ctx context.Context, organizationID uuid.UUID) error {
@@ -172,9 +157,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	)
 	telephonyModule.Trunks.Service.SetPlanTrunkLimit(
 		commercialModule.Limits.Service.MaxSIPTrunks,
-	)
-	aiModule.Orchestration.SetRuntimeAllowanceCheck(
-		commercialModule.Limits.Service.RequireRuntimeAllowance,
 	)
 
 	resolver := authn.NewResolver(identityModule.Session.Service, tenancyModule.Credentials.Service)

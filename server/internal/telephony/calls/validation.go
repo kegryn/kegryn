@@ -43,9 +43,6 @@ func normalizeCreateRequest(req CreateRequest) (CreateRequest, error) {
 	if req.ToURI == "" {
 		return CreateRequest{}, apperror.NewBadRequest("to_uri is required")
 	}
-	if req.VoiceAgentID != nil && *req.VoiceAgentID == uuid.Nil {
-		return CreateRequest{}, apperror.NewBadRequest("voice_agent_id is invalid")
-	}
 	if req.TrunkID != nil && *req.TrunkID == uuid.Nil {
 		return CreateRequest{}, apperror.NewBadRequest("trunk_id is invalid")
 	}
@@ -154,14 +151,8 @@ func validateInboundAdmission(req InboundAdmissionRequest) error {
 	if req.OrganizationID == uuid.Nil {
 		return apperror.NewBadRequest("organization_id is required")
 	}
-	if req.VoiceAgentID == uuid.Nil {
-		return apperror.NewBadRequest("voice_agent_id is required")
-	}
 	if req.PhoneNumberID == uuid.Nil {
 		return apperror.NewBadRequest("phone_number_id is required")
-	}
-	if req.VoiceAgentBindingID == uuid.Nil {
-		return apperror.NewBadRequest("voice_agent_binding_id is required")
 	}
 	if req.TrunkID == uuid.Nil {
 		return apperror.NewBadRequest("trunk_id is required")
@@ -182,17 +173,12 @@ func validateFilters(req ListRequest) error {
 	if err := listquery.ID("trunk_id", req.TrunkID); err != nil {
 		return err
 	}
-	if err := listquery.ID("voice_agent_id", req.VoiceAgentID); err != nil {
-		return err
-	}
 	return listquery.Range(req.CreatedFrom, req.CreatedBefore)
 }
 
 func validateExistingInbound(call sqlc.Call, req InboundAdmissionRequest) error {
 	if call.Direction != string(DirectionInbound) ||
 		call.OrganizationID != req.OrganizationID ||
-		call.VoiceAgentID == nil ||
-		*call.VoiceAgentID != req.VoiceAgentID ||
 		call.ToUri != req.ToURI {
 		return apperror.NewConflict("SIP Call-ID is already associated with a different call")
 	}

@@ -61,9 +61,7 @@ type InboundAdmissionRequest struct {
 	ChannelID           string
 	SIPCallID           string
 	OrganizationID      uuid.UUID
-	VoiceAgentID        uuid.UUID
 	PhoneNumberID       uuid.UUID
-	VoiceAgentBindingID uuid.UUID
 	TrunkID             uuid.UUID
 	FromURI             string
 	ToURI               string
@@ -71,7 +69,6 @@ type InboundAdmissionRequest struct {
 }
 
 type CreateRequest struct {
-	VoiceAgentID    *uuid.UUID `json:"voice_agent_id,omitempty"`
 	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
 	FromURI         string     `json:"from_uri"`
 	ToURI           string     `json:"to_uri"`
@@ -115,7 +112,6 @@ type ListRequest struct {
 	State         *string
 	Direction     *string
 	TrunkID       *uuid.UUID
-	VoiceAgentID  *uuid.UUID
 	CreatedFrom   *time.Time
 	CreatedBefore *time.Time
 
@@ -131,7 +127,6 @@ type RouteAttribution struct {
 type CallResponse struct {
 	ID              uuid.UUID  `json:"id"`
 	OrganizationID  uuid.UUID  `json:"organization_id"`
-	VoiceAgentID    *uuid.UUID `json:"voice_agent_id,omitempty"`
 	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
 	TrunkEndpointID *uuid.UUID `json:"trunk_endpoint_id,omitempty"`
 	Direction       string     `json:"direction"`
@@ -152,7 +147,6 @@ func callResponse(call sqlc.Call) CallResponse {
 	return CallResponse{
 		ID:              call.ID,
 		OrganizationID:  call.OrganizationID,
-		VoiceAgentID:    call.VoiceAgentID,
 		TrunkID:         call.TrunkID,
 		TrunkEndpointID: call.TrunkEndpointID,
 		Direction:       call.Direction,

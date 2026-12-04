@@ -44,9 +44,7 @@ func (s *Service) ResolveInbound(
 
 	return InboundDecision{
 		OrganizationID:      req.OrganizationID,
-		VoiceAgentID:        req.VoiceAgentID,
 		PhoneNumberID:       req.PhoneNumberID,
-		VoiceAgentBindingID: req.VoiceAgentBindingID,
 		TrunkID:             req.TrunkID,
 		CalledNumber:        req.CalledNumber,
 		Limits:              inbound.Limits,

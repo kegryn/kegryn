@@ -15,7 +15,6 @@ import (
 const createCall = `-- name: CreateCall :one
 INSERT INTO calls (
     organization_id,
-    voice_agent_id,
     direction,
     state,
     from_uri,
@@ -24,18 +23,17 @@ INSERT INTO calls (
 ) VALUES (
     $1,
     $2,
-    $3,
-    COALESCE($4, 'initiating'),
+    COALESCE($3, 'initiating'),
+    $4,
     $5,
-    $6,
-    $7
+    $6
 )
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   *uuid.UUID  `db:"voice_agent_id" json:"voice_agent_id"`
+	Direction      string      `db:"direction" json:"direction"`
 	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
@@ -46,7 +44,6 @@ type CreateCallParams struct {
 func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, error) {
 	row := q.db.QueryRow(ctx, createCall,
 		arg.OrganizationID,
-		arg.VoiceAgentID,
 		arg.Direction,
 		arg.State,
 		arg.FromUri,
@@ -57,7 +54,6 @@ func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, e
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -82,8 +78,7 @@ SELECT
     c.organization_id,
     o.name AS organization_name,
     CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::text AS organization_status,
-    c.voice_agent_id, COALESCE(va.name, '')::text AS agent_name,
-    c.direction,
+        c.direction,
     c.state,
     c.from_uri,
     c.to_uri,
@@ -99,7 +94,6 @@ SELECT
     c.trunk_endpoint_id
 FROM calls AS c
 JOIN organizations AS o ON o.id = c.organization_id
-LEFT JOIN voice_agents AS va ON va.id = c.voice_agent_id AND va.organization_id = c.organization_id
 WHERE c.id = $1
 `
 
@@ -108,8 +102,6 @@ type GetBackofficeCallRow struct {
 	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
 	OrganizationName   string             `db:"organization_name" json:"organization_name"`
 	OrganizationStatus string             `db:"organization_status" json:"organization_status"`
-	VoiceAgentID       *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
-	AgentName          string             `db:"agent_name" json:"agent_name"`
 	Direction          string             `db:"direction" json:"direction"`
 	State              string             `db:"state" json:"state"`
 	FromUri            string             `db:"from_uri" json:"from_uri"`
@@ -134,8 +126,6 @@ func (q *Queries) GetBackofficeCall(ctx context.Context, id uuid.UUID) (GetBacko
 		&i.OrganizationID,
 		&i.OrganizationName,
 		&i.OrganizationStatus,
-		&i.VoiceAgentID,
-		&i.AgentName,
 		&i.Direction,
 		&i.State,
 		&i.FromUri,
@@ -155,7 +145,7 @@ func (q *Queries) GetBackofficeCall(ctx context.Context, id uuid.UUID) (GetBacko
 }
 
 const getCall = `-- name: GetCall :one
-SELECT id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE organization_id = $1
   AND id = $2
@@ -173,7 +163,6 @@ func (q *Queries) GetCall(ctx context.Context, arg GetCallParams) (Call, error) 
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -193,7 +182,7 @@ func (q *Queries) GetCall(ctx context.Context, arg GetCallParams) (Call, error) 
 }
 
 const getCallBySIPCallID = `-- name: GetCallBySIPCallID :one
-SELECT id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE organization_id = $1
   AND sip_call_id = $2
@@ -211,7 +200,6 @@ func (q *Queries) GetCallBySIPCallID(ctx context.Context, arg GetCallBySIPCallID
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -231,7 +219,7 @@ func (q *Queries) GetCallBySIPCallID(ctx context.Context, arg GetCallBySIPCallID
 }
 
 const getCallBySIPCallIDGlobal = `-- name: GetCallBySIPCallIDGlobal :one
-SELECT id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE sip_call_id = $1
 LIMIT 1
@@ -243,7 +231,6 @@ func (q *Queries) GetCallBySIPCallIDGlobal(ctx context.Context, sipCallID *strin
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -305,12 +292,7 @@ SELECT
 FROM phone_numbers AS pn
 JOIN trunks AS t
   ON t.id = pn.trunk_id
-JOIN voice_agent_bindings AS binding
-  ON binding.phone_number_id = pn.id
- AND binding.organization_id = pn.organization_id
-JOIN voice_agents AS agent
-  ON agent.id = binding.voice_agent_id
- AND agent.organization_id = binding.organization_id
+ AND t.organization_id = pn.organization_id
 JOIN organizations AS o
   ON o.id = pn.organization_id
 WHERE pn.id = $1
@@ -321,22 +303,16 @@ WHERE pn.id = $1
   AND pn.voice_enabled = true
   AND t.status = 'active'
   AND t.inbound_enabled = true
-  AND t.organization_id = pn.organization_id
-  AND binding.id = $5
-  AND agent.id = $6
-  AND agent.status = 'active'
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 LIMIT 1
 `
 
 type GetInboundCallContextParams struct {
-	PhoneNumberID       uuid.UUID  `db:"phone_number_id" json:"phone_number_id"`
-	OrganizationID      uuid.UUID  `db:"organization_id" json:"organization_id"`
-	CalledNumber        string     `db:"called_number" json:"called_number"`
-	TrunkID             *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	VoiceAgentBindingID uuid.UUID  `db:"voice_agent_binding_id" json:"voice_agent_binding_id"`
-	VoiceAgentID        uuid.UUID  `db:"voice_agent_id" json:"voice_agent_id"`
+	PhoneNumberID  uuid.UUID  `db:"phone_number_id" json:"phone_number_id"`
+	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
+	CalledNumber   string     `db:"called_number" json:"called_number"`
+	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
 }
 
 type GetInboundCallContextRow struct {
@@ -352,8 +328,6 @@ func (q *Queries) GetInboundCallContext(ctx context.Context, arg GetInboundCallC
 		arg.OrganizationID,
 		arg.CalledNumber,
 		arg.TrunkID,
-		arg.VoiceAgentBindingID,
-		arg.VoiceAgentID,
 	)
 	var i GetInboundCallContextRow
 	err := row.Scan(&i.MaxCps, &i.MaxConcurrentCalls)
@@ -403,7 +377,6 @@ SELECT
     c.organization_id,
     o.name AS organization_name,
     CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::text AS organization_status,
-    c.voice_agent_id, COALESCE(va.name, '')::text AS agent_name,
     c.direction,
     c.state,
     c.from_uri,
@@ -411,7 +384,6 @@ SELECT
     c.created_at
 FROM calls AS c
 JOIN organizations AS o ON o.id = c.organization_id
-LEFT JOIN voice_agents AS va ON va.id = c.voice_agent_id AND va.organization_id = c.organization_id
 WHERE (
     $1::text = ''
     OR c.id::text = $1::text
@@ -422,13 +394,12 @@ WHERE (
   AND ($2::text = '' OR c.state = $2::text)
   AND ($3::text = '' OR c.direction = $3::text)
   AND ($4::uuid IS NULL OR c.organization_id = $4::uuid)
-  AND ($5::uuid IS NULL OR c.voice_agent_id = $5::uuid)
-  AND ($6::timestamptz IS NULL OR c.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR c.created_at < $7::timestamptz)
+  AND ($5::timestamptz IS NULL OR c.created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR c.created_at < $6::timestamptz)
 ORDER BY c.created_at DESC,
     c.id DESC
-LIMIT $9::int
-OFFSET $8::int
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListBackofficeCallsParams struct {
@@ -436,7 +407,6 @@ type ListBackofficeCallsParams struct {
 	State          string             `db:"state" json:"state"`
 	Direction      string             `db:"direction" json:"direction"`
 	OrganizationID *uuid.UUID         `db:"organization_id" json:"organization_id"`
-	AgentID        *uuid.UUID         `db:"agent_id" json:"agent_id"`
 	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
 	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
@@ -448,8 +418,6 @@ type ListBackofficeCallsRow struct {
 	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
 	OrganizationName   string             `db:"organization_name" json:"organization_name"`
 	OrganizationStatus string             `db:"organization_status" json:"organization_status"`
-	VoiceAgentID       *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
-	AgentName          string             `db:"agent_name" json:"agent_name"`
 	Direction          string             `db:"direction" json:"direction"`
 	State              string             `db:"state" json:"state"`
 	FromUri            string             `db:"from_uri" json:"from_uri"`
@@ -464,7 +432,6 @@ func (q *Queries) ListBackofficeCalls(ctx context.Context, arg ListBackofficeCal
 		arg.State,
 		arg.Direction,
 		arg.OrganizationID,
-		arg.AgentID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
 		arg.PageOffset,
@@ -482,9 +449,7 @@ func (q *Queries) ListBackofficeCalls(ctx context.Context, arg ListBackofficeCal
 			&i.OrganizationID,
 			&i.OrganizationName,
 			&i.OrganizationStatus,
-			&i.VoiceAgentID,
-			&i.AgentName,
-			&i.Direction,
+				&i.Direction,
 			&i.State,
 			&i.FromUri,
 			&i.ToUri,
@@ -501,18 +466,17 @@ func (q *Queries) ListBackofficeCalls(ctx context.Context, arg ListBackofficeCal
 }
 
 const listCalls = `-- name: ListCalls :many
-SELECT id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE organization_id = $1
   AND ($2::text IS NULL OR state = $2::text)
   AND ($3::text IS NULL OR direction = $3::text)
   AND ($4::uuid IS NULL OR trunk_id = $4::uuid)
-  AND ($5::uuid IS NULL OR voice_agent_id = $5::uuid)
-  AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz)
+  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz)
 ORDER BY created_at DESC, id DESC
-LIMIT $9
-OFFSET $8
+LIMIT $8
+OFFSET $7
 `
 
 type ListCallsParams struct {
@@ -520,7 +484,6 @@ type ListCallsParams struct {
 	State          *string            `db:"state" json:"state"`
 	Direction      *string            `db:"direction" json:"direction"`
 	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
-	VoiceAgentID   *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
 	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
 	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
@@ -533,8 +496,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 		arg.State,
 		arg.Direction,
 		arg.TrunkID,
-		arg.VoiceAgentID,
-		arg.CreatedFrom,
+				arg.CreatedFrom,
 		arg.CreatedBefore,
 		arg.PageOffset,
 		arg.PageLimit,
@@ -549,8 +511,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
-			&i.VoiceAgentID,
-			&i.TrunkID,
+				&i.TrunkID,
 			&i.TrunkEndpointID,
 			&i.Direction,
 			&i.State,
@@ -576,7 +537,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 }
 
 const listCallsForReconciliation = `-- name: ListCallsForReconciliation :many
-SELECT id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE state IN ('initiating', 'ringing', 'answered', 'active')
   AND sip_call_id IS NOT NULL
@@ -602,8 +563,7 @@ func (q *Queries) ListCallsForReconciliation(ctx context.Context, arg ListCallsF
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
-			&i.VoiceAgentID,
-			&i.TrunkID,
+				&i.TrunkID,
 			&i.TrunkEndpointID,
 			&i.Direction,
 			&i.State,
@@ -634,7 +594,7 @@ SET state = 'active', updated_at = NOW()
 WHERE organization_id = $1
   AND id = $2
   AND state IN ('answered', 'ringing')
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallActiveParams struct {
@@ -648,7 +608,6 @@ func (q *Queries) MarkCallActive(ctx context.Context, arg MarkCallActiveParams) 
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -676,7 +635,7 @@ SET
 WHERE organization_id = $1
   AND id = $2
   AND state IN ('initiating', 'ringing')
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallAnsweredParams struct {
@@ -690,7 +649,6 @@ func (q *Queries) MarkCallAnswered(ctx context.Context, arg MarkCallAnsweredPara
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -719,7 +677,7 @@ SET
 WHERE organization_id = $2
   AND id = $3
   AND state IN ('initiating', 'ringing')
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallCancelledParams struct {
@@ -734,7 +692,6 @@ func (q *Queries) MarkCallCancelled(ctx context.Context, arg MarkCallCancelledPa
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -763,7 +720,7 @@ SET
 WHERE organization_id = $2
   AND id = $3
   AND state NOT IN ('completed', 'failed', 'cancelled')
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallCompletedParams struct {
@@ -778,7 +735,6 @@ func (q *Queries) MarkCallCompleted(ctx context.Context, arg MarkCallCompletedPa
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -807,7 +763,7 @@ SET
 WHERE organization_id = $2
   AND id = $3
   AND state NOT IN ('completed', 'failed', 'cancelled')
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallFailedParams struct {
@@ -822,7 +778,6 @@ func (q *Queries) MarkCallFailed(ctx context.Context, arg MarkCallFailedParams) 
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -850,7 +805,7 @@ WHERE organization_id = $1
   AND id = $2
   AND state IN ('answered', 'active')
   AND media_state = 'active'
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallHeldParams struct {
@@ -864,7 +819,6 @@ func (q *Queries) MarkCallHeld(ctx context.Context, arg MarkCallHeldParams) (Cal
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -892,7 +846,7 @@ WHERE organization_id = $1
   AND id = $2
   AND state IN ('answered', 'active')
   AND media_state = 'held'
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallResumedParams struct {
@@ -906,7 +860,6 @@ func (q *Queries) MarkCallResumed(ctx context.Context, arg MarkCallResumedParams
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -931,7 +884,7 @@ SET state = 'ringing', updated_at = NOW()
 WHERE organization_id = $1
   AND id = $2
   AND state = 'initiating'
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type MarkCallRingingParams struct {
@@ -945,7 +898,6 @@ func (q *Queries) MarkCallRinging(ctx context.Context, arg MarkCallRingingParams
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -972,7 +924,7 @@ SET
     updated_at = NOW()
 WHERE organization_id = $3
   AND id = $4
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type SetCallRouteAttributionParams struct {
@@ -993,7 +945,6 @@ func (q *Queries) SetCallRouteAttribution(ctx context.Context, arg SetCallRouteA
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -1047,7 +998,7 @@ SET
     updated_at = NOW()
 WHERE organization_id = $2
   AND id = $3
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type UpdateCallStateParams struct {
@@ -1062,7 +1013,6 @@ func (q *Queries) UpdateCallState(ctx context.Context, arg UpdateCallStateParams
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,

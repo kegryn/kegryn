@@ -59,7 +59,6 @@ type BillingWebhookEvent struct {
 type Call struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID    *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
 	TrunkID         *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
 	TrunkEndpointID *uuid.UUID         `db:"trunk_endpoint_id" json:"trunk_endpoint_id"`
 	Direction       string             `db:"direction" json:"direction"`
@@ -344,23 +343,6 @@ type Session struct {
 	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
-type StorageIntegration struct {
-	ID                        uuid.UUID          `db:"id" json:"id"`
-	OrganizationID            uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Name                      string             `db:"name" json:"name"`
-	Provider                  string             `db:"provider" json:"provider"`
-	Purpose                   string             `db:"purpose" json:"purpose"`
-	EndpointUrl               string             `db:"endpoint_url" json:"endpoint_url"`
-	Region                    string             `db:"region" json:"region"`
-	Bucket                    string             `db:"bucket" json:"bucket"`
-	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
-	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
-	UsePathStyle              bool               `db:"use_path_style" json:"use_path_style"`
-	Status                    string             `db:"status" json:"status"`
-	CreatedAt                 pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt                 pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
 type Subscription struct {
 	ID                     uuid.UUID          `db:"id" json:"id"`
 	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -457,127 +439,6 @@ type User struct {
 	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type VoiceAgent struct {
-	ID                    uuid.UUID          `db:"id" json:"id"`
-	OrganizationID        uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Name                  string             `db:"name" json:"name"`
-	Engine                string             `db:"engine" json:"engine"`
-	Instructions          string             `db:"instructions" json:"instructions"`
-	Voice                 *string            `db:"voice" json:"voice"`
-	Language              string             `db:"language" json:"language"`
-	EngineConfig          []byte             `db:"engine_config" json:"engine_config"`
-	InterruptionPolicy    string             `db:"interruption_policy" json:"interruption_policy"`
-	RecordingPolicy       string             `db:"recording_policy" json:"recording_policy"`
-	ConfigurationRevision int32              `db:"configuration_revision" json:"configuration_revision"`
-	Status                string             `db:"status" json:"status"`
-	CreatedAt             pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type VoiceAgentBinding struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	PhoneNumberID  uuid.UUID          `db:"phone_number_id" json:"phone_number_id"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-type VoiceAgentProviderBinding struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	Role           string             `db:"role" json:"role"`
-	Provider       string             `db:"provider" json:"provider"`
-	CredentialID   uuid.UUID          `db:"credential_id" json:"credential_id"`
-	Config         []byte             `db:"config" json:"config"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type VoiceAgentSession struct {
-	ID                     uuid.UUID          `db:"id" json:"id"`
-	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID                 uuid.UUID          `db:"call_id" json:"call_id"`
-	VoiceAgentID           uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	ConfigurationRevision  int32              `db:"configuration_revision" json:"configuration_revision"`
-	ConfigurationSnapshot  []byte             `db:"configuration_snapshot" json:"configuration_snapshot"`
-	State                  string             `db:"state" json:"state"`
-	TurnCount              int32              `db:"turn_count" json:"turn_count"`
-	InterruptionCount      int32              `db:"interruption_count" json:"interruption_count"`
-	FirstResponseLatencyMs *int32             `db:"first_response_latency_ms" json:"first_response_latency_ms"`
-	AvgTurnLatencyMs       *int32             `db:"avg_turn_latency_ms" json:"avg_turn_latency_ms"`
-	StartedAt              pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	EndedAt                pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
-	CreatedAt              pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	MediaStartedAt         pgtype.Timestamptz `db:"media_started_at" json:"media_started_at"`
-	MediaEndedAt           pgtype.Timestamptz `db:"media_ended_at" json:"media_ended_at"`
-}
-
-type VoiceAgentTool struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	Type           string             `db:"type" json:"type"`
-	Name           string             `db:"name" json:"name"`
-	Description    string             `db:"description" json:"description"`
-	Parameters     []byte             `db:"parameters" json:"parameters"`
-	EndpointUrl    *string            `db:"endpoint_url" json:"endpoint_url"`
-	TimeoutMs      int32              `db:"timeout_ms" json:"timeout_ms"`
-	Enabled        bool               `db:"enabled" json:"enabled"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type VoiceAgentToolExecution struct {
-	ID                  uuid.UUID          `db:"id" json:"id"`
-	OrganizationID      uuid.UUID          `db:"organization_id" json:"organization_id"`
-	SessionID           uuid.UUID          `db:"session_id" json:"session_id"`
-	VoiceAgentID        uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	ToolID              uuid.UUID          `db:"tool_id" json:"tool_id"`
-	CallID              uuid.UUID          `db:"call_id" json:"call_id"`
-	ToolCallID          string             `db:"tool_call_id" json:"tool_call_id"`
-	State               string             `db:"state" json:"state"`
-	Arguments           []byte             `db:"arguments" json:"arguments"`
-	ResponseStatus      *int32             `db:"response_status" json:"response_status"`
-	ResponseContentType *string            `db:"response_content_type" json:"response_content_type"`
-	ResponseBody        []byte             `db:"response_body" json:"response_body"`
-	ErrorMessage        *string            `db:"error_message" json:"error_message"`
-	StartedAt           pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	CompletedAt         pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type VoiceAgentToolSecret struct {
-	ToolID           uuid.UUID          `db:"tool_id" json:"tool_id"`
-	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID     uuid.UUID          `db:"voice_agent_id" json:"voice_agent_id"`
-	SecretCiphertext string             `db:"secret_ciphertext" json:"secret_ciphertext"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	RotatedAt        pgtype.Timestamptz `db:"rotated_at" json:"rotated_at"`
-}
-
-type VoiceAgentTurn struct {
-	ID              uuid.UUID          `db:"id" json:"id"`
-	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
-	SessionID       uuid.UUID          `db:"session_id" json:"session_id"`
-	Sequence        int32              `db:"sequence" json:"sequence"`
-	Role            string             `db:"role" json:"role"`
-	Content         string             `db:"content" json:"content"`
-	ProviderID      *string            `db:"provider_id" json:"provider_id"`
-	ToolName        *string            `db:"tool_name" json:"tool_name"`
-	ToolCallID      *string            `db:"tool_call_id" json:"tool_call_id"`
-	Metadata        []byte             `db:"metadata" json:"metadata"`
-	SpeechStartedAt pgtype.Timestamptz `db:"speech_started_at" json:"speech_started_at"`
-	SpeechEndedAt   pgtype.Timestamptz `db:"speech_ended_at" json:"speech_ended_at"`
-	SttLatencyMs    *int32             `db:"stt_latency_ms" json:"stt_latency_ms"`
-	LlmTtftMs       *int32             `db:"llm_ttft_ms" json:"llm_ttft_ms"`
-	TtsTtfbMs       *int32             `db:"tts_ttfb_ms" json:"tts_ttfb_ms"`
-	TurnLatencyMs   *int32             `db:"turn_latency_ms" json:"turn_latency_ms"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type WebhookDelivery struct {

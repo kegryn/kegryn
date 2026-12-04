@@ -2,12 +2,8 @@ CREATE TABLE IF NOT EXISTS recordings (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     call_id UUID NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
-    storage_integration_id UUID,
     status TEXT NOT NULL DEFAULT 'recording',
     storage_key TEXT,
-    storage_provider TEXT,
-    storage_bucket TEXT,
-    storage_url TEXT,
     source_path TEXT,
     stopped_at TIMESTAMPTZ,
     upload_attempts INTEGER NOT NULL DEFAULT 0,
@@ -21,38 +17,8 @@ CREATE TABLE IF NOT EXISTS recordings (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    CONSTRAINT fk_recordings_storage_integration_scope
-        FOREIGN KEY (storage_integration_id, organization_id)
-        REFERENCES storage_integrations(id, organization_id)
-        ON DELETE RESTRICT,
     CONSTRAINT chk_recordings_status CHECK (
         status IN ('recording', 'uploading', 'completed', 'failed', 'deleted')
-    ),
-    -- All permanent object fields must be absent before a destination is
-    -- pinned, or present together for a tenant-owned S3-compatible bucket.
-    CONSTRAINT chk_recordings_byos_destination CHECK (
-        (
-            storage_integration_id IS NULL
-            AND storage_key IS NULL
-            AND storage_provider IS NULL
-            AND storage_bucket IS NULL
-        )
-        OR
-        (
-            storage_integration_id IS NOT NULL
-            AND storage_key IS NOT NULL
-            AND length(btrim(storage_key)) > 0
-            AND storage_provider = 's3'
-            AND storage_bucket IS NOT NULL
-            AND length(btrim(storage_bucket)) > 0
-        )
-    ),
-    CONSTRAINT chk_recordings_completed_byos CHECK (
-        status <> 'completed' OR storage_integration_id IS NOT NULL
-    ),
-    -- Playback URLs are signed on demand; never persist a reusable URL.
-    CONSTRAINT chk_recordings_no_storage_url CHECK (
-        storage_url IS NULL
     ),
     CONSTRAINT chk_recordings_upload_attempts CHECK (
         upload_attempts >= 0
@@ -76,10 +42,6 @@ CREATE INDEX IF NOT EXISTS idx_recordings_organization_created
 
 CREATE INDEX IF NOT EXISTS idx_recordings_call_created
     ON recordings (call_id, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_recordings_storage_integration
-    ON recordings (organization_id, storage_integration_id)
-    WHERE storage_integration_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_recordings_status
     ON recordings (organization_id, status, created_at DESC);

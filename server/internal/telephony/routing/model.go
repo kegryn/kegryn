@@ -4,9 +4,7 @@ import "github.com/google/uuid"
 
 type InboundRequest struct {
 	OrganizationID      uuid.UUID
-	VoiceAgentID        uuid.UUID
 	PhoneNumberID       uuid.UUID
-	VoiceAgentBindingID uuid.UUID
 	TrunkID             uuid.UUID
 	CalledNumber        string
 }

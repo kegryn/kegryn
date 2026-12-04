@@ -206,17 +206,12 @@ SELECT
     COALESCE(pn.trunk_id::text, '')::text AS trunk_id,
     COALESCE(t.name, '')::text AS trunk_name,
     COALESCE(t.status, '')::text AS trunk_status,
-    COALESCE(b.voice_agent_id::text, '')::text AS agent_id,
-    COALESCE(a.name, '')::text AS agent_name,
-    COALESCE(a.status, '')::text AS agent_status,
     pn.voice_enabled,
     pn.status,
     to_char(pn.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')::text AS created_at
 FROM phone_numbers AS pn
 JOIN organizations AS o ON o.id = pn.organization_id
 LEFT JOIN trunks AS t ON t.id = pn.trunk_id AND t.organization_id = pn.organization_id
-LEFT JOIN voice_agent_bindings AS b ON b.phone_number_id = pn.id AND b.organization_id = pn.organization_id
-LEFT JOIN voice_agents AS a ON a.id = b.voice_agent_id AND a.organization_id = pn.organization_id
 WHERE (
     $1::text = ''
     OR pn.id::text = $1::text
@@ -254,9 +249,6 @@ type ListBackofficePhoneNumbersRow struct {
 	TrunkID            string `db:"trunk_id" json:"trunk_id"`
 	TrunkName          string `db:"trunk_name" json:"trunk_name"`
 	TrunkStatus        string `db:"trunk_status" json:"trunk_status"`
-	AgentID            string `db:"agent_id" json:"agent_id"`
-	AgentName          string `db:"agent_name" json:"agent_name"`
-	AgentStatus        string `db:"agent_status" json:"agent_status"`
 	VoiceEnabled       bool   `db:"voice_enabled" json:"voice_enabled"`
 	Status             string `db:"status" json:"status"`
 	CreatedAt          string `db:"created_at" json:"created_at"`
@@ -291,9 +283,6 @@ func (q *Queries) ListBackofficePhoneNumbers(ctx context.Context, arg ListBackof
 			&i.TrunkID,
 			&i.TrunkName,
 			&i.TrunkStatus,
-			&i.AgentID,
-			&i.AgentName,
-			&i.AgentStatus,
 			&i.VoiceEnabled,
 			&i.Status,
 			&i.CreatedAt,

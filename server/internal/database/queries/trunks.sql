@@ -51,16 +51,12 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     t.id,
     t.organization_id,
     sqlc.arg(direction)::TEXT,
-    sqlc.arg(username)::TEXT,
-    sqlc.arg(realm)::TEXT,
     sqlc.arg(ha1_md5)::TEXT
 FROM trunks AS t
 WHERE t.id = sqlc.arg(trunk_id)
@@ -124,22 +120,16 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     updated.id,
     updated.organization_id,
     'outbound',
-    sqlc.narg(auth_username),
-    sqlc.narg(auth_realm),
     sqlc.narg(auth_ha1_md5)
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
-    username = EXCLUDED.username,
-    realm = EXCLUDED.realm,
     ha1_md5 = EXCLUDED.ha1_md5,
     updated_at = NOW();
 
@@ -176,22 +166,16 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     updated.id,
     updated.organization_id,
     'inbound',
-    sqlc.narg(inbound_username),
-    sqlc.narg(inbound_realm),
     sqlc.narg(inbound_ha1_md5)
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
-    username = EXCLUDED.username,
-    realm = EXCLUDED.realm,
     ha1_md5 = EXCLUDED.ha1_md5,
     updated_at = NOW();
 

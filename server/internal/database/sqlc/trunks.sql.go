@@ -549,26 +549,20 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     t.id,
     t.organization_id,
     $1::TEXT,
-    $2::TEXT,
-    $3::TEXT,
-    $4::TEXT
+    $2::TEXT
 FROM trunks AS t
-WHERE t.id = $5
-  AND t.organization_id = $6
+WHERE t.id = $3
+  AND t.organization_id = $4
 `
 
 type InsertTrunkDigestCredentialParams struct {
 	Direction      string    `db:"direction" json:"direction"`
-	Username       string    `db:"username" json:"username"`
-	Realm          string    `db:"realm" json:"realm"`
 	Ha1Md5         string    `db:"ha1_md5" json:"ha1_md5"`
 	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
@@ -577,8 +571,6 @@ type InsertTrunkDigestCredentialParams struct {
 func (q *Queries) InsertTrunkDigestCredential(ctx context.Context, arg InsertTrunkDigestCredentialParams) error {
 	_, err := q.db.Exec(ctx, insertTrunkDigestCredential,
 		arg.Direction,
-		arg.Username,
-		arg.Realm,
 		arg.Ha1Md5,
 		arg.TrunkID,
 		arg.OrganizationID,
@@ -1145,22 +1137,16 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     updated.id,
     updated.organization_id,
     'inbound',
-    $1,
-    $2,
     $3
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
-    username = EXCLUDED.username,
-    realm = EXCLUDED.realm,
     ha1_md5 = EXCLUDED.ha1_md5,
     updated_at = NOW()
 `
@@ -1230,22 +1216,16 @@ INSERT INTO trunk_digest_credentials (
     trunk_id,
     organization_id,
     direction,
-    username,
-    realm,
     ha1_md5
 )
 SELECT
     updated.id,
     updated.organization_id,
     'outbound',
-    $1,
-    $2,
     $3
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
-    username = EXCLUDED.username,
-    realm = EXCLUDED.realm,
     ha1_md5 = EXCLUDED.ha1_md5,
     updated_at = NOW()
 `

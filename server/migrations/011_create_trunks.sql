@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS trunks (
     CONSTRAINT chk_trunks_concurrent CHECK (max_concurrent_calls > 0)
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_inbound_trunk_digest_identity
+    ON trunks (inbound_username, inbound_realm)
+    WHERE inbound_auth_method = 'digest';
+
 CREATE INDEX IF NOT EXISTS idx_trunks_organization_status
     ON trunks (organization_id, status);
 

@@ -35,7 +35,7 @@ func (r *Repository) Create(
 func (r *Repository) InsertDigest(
 	ctx context.Context,
 	organizationID, trunkID uuid.UUID,
-	direction, username, realm, ha1 string,
+	direction, ha1 string,
 ) error {
 	return r.queries.InsertTrunkDigestCredential(
 		ctx,
@@ -43,8 +43,6 @@ func (r *Repository) InsertDigest(
 			TrunkID:        trunkID,
 			OrganizationID: organizationID,
 			Direction:      direction,
-			Username:       username,
-			Realm:          realm,
 			Ha1Md5:         ha1,
 		},
 	)

@@ -181,8 +181,6 @@ func (s *Service) Create(
 			organizationID,
 			id,
 			"outbound",
-			*outboundUsername,
-			*outboundRealm,
 			*outboundHA1,
 		); err != nil {
 			return sqlc.Trunk{}, writeError(
@@ -197,8 +195,6 @@ func (s *Service) Create(
 			organizationID,
 			id,
 			"inbound",
-			*inboundUsername,
-			*inboundRealm,
 			*inboundHA1,
 		); err != nil {
 			return sqlc.Trunk{}, writeError(

@@ -402,15 +402,18 @@ func (s *Service) Answer(ctx context.Context, org, id uuid.UUID) error {
 }
 
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
+	call, err := s.Get(ctx, org, id)
 	if err != nil {
 		return err
 	}
 	if isTerminalState(call.State) {
 		return nil
 	}
-	if err := s.controller.Hangup(ctx, channelID); err != nil {
-		return apperror.NewInternal("hangup call", err)
+	if call.SipCallId == nil {
+		return apperror.NewConflict("call has no SIP dialog identity")
+	}
+	if err := s.opensips.Hangup(ctx, *call.SipCallId); err != nil {
+		return apperror.NewInternal("hangup OpenSIPS dialog", err)
 	}
 	return nil
 }

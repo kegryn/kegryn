@@ -207,6 +207,7 @@ services:
             sip_control:
             opensips_control:
                 ipv4_address: 172.30.8.10
+            data:
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:

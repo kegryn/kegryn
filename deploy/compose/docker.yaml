@@ -54,6 +54,43 @@ services:
             - events
             - runtime_control
             - opensips_control
+            - object_storage
+            - object_storage
+
+    # Background jobs, including recording ingestion into private RustFS.
+    worker:
+        build:
+            context: ../..
+            dockerfile: server/Dockerfile
+        command: ["/leamout/worker"]
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+            valkey:
+                condition: service_healthy
+            nats:
+                condition: service_healthy
+            rustfs:
+                condition: service_healthy
+        environment:
+            APP_ENV: ${APP_ENV:-production}
+            DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
+            VALKEY_ADDRESS: valkey:6379
+            NATS_URL: nats://nats:4222
+            ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+            MEDIA_CONTROL_URL: http://runtime:8090
+            MEDIA_CONTROL_TOKEN: ${MEDIA_CONTROL_TOKEN:?MEDIA_CONTROL_TOKEN is required}
+            RUSTFS_ENDPOINT: http://rustfs:9000
+            RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+            RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+            RUSTFS_BUCKET: ${RUSTFS_BUCKET:-kegryn-recordings}
+        networks:
+            - data
+            - events
+            - runtime_control
+            - object_storage
+            - egress
 
     # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
     runtime:

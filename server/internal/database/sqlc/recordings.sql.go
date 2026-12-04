@@ -132,7 +132,7 @@ func (q *Queries) ListRecordingsForUpload(ctx context.Context, arg ListRecording
 	)
 	UPDATE recordings AS r SET next_upload_at = $3, updated_at = NOW()
 	FROM due WHERE r.id = due.id
-	RETURNING r.` + recordingColumns
+	RETURNING r.*
 	rows, err := q.db.Query(ctx, query, arg.ClaimedAt, arg.BatchSize, arg.UploadLeaseUntil)
 	if err != nil {
 		return nil, err
@@ -257,7 +257,7 @@ type ListRecordingsForReconciliationParams struct {
 }
 
 func (q *Queries) ListRecordingsForReconciliation(ctx context.Context, arg ListRecordingsForReconciliationParams) ([]Recording, error) {
-	query := `SELECT r.` + recordingColumns + ` FROM recordings r
+	query := `SELECT r.* FROM recordings r
 	JOIN calls c ON c.id = r.call_id
 	WHERE r.status = 'recording'
 	AND c.state IN ('completed', 'failed', 'cancelled')

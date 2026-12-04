@@ -3,19 +3,20 @@ package recordings
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
 type Service struct {
 	repo    *Repository
-	storage *platformstorage.ObjectStorage
+	storage *rustfs.Client
 }
 
 func NewService(repo *Repository, storage *platformstorage.ObjectStorage) *Service {
@@ -135,6 +136,30 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
 	return PlaybackResponse{URL: "/recordings/" + recording.ID.String() + "/playback/content"}, nil
+}
+
+func (s *Service) OpenPlayback(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (*http.Response, error) {
+	recording, err := s.Get(ctx, organizationID, id)
+	if err != nil {
+		return nil, err
+	}
+	if recording.Status != string(StatusCompleted) {
+		return nil, apperror.NewConflict("recording is not available for playback")
+	}
+	if s.storage == nil {
+		return nil, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
+	}
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return nil, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
+	}
+	object, err := s.storage.GetObject(ctx, *recording.StorageKey)
+	if err != nil {
+		return nil, apperror.NewServiceUnavailable("open recording object", err)
+	}
+	return object, nil
 }
 
 func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {

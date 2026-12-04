@@ -17,6 +17,7 @@ func RegisterRoutes(
 		r.Get("/", handler.List)
 		r.Get("/{id}", handler.Get)
 		r.Get("/{id}/playback", handler.Playback)
+		r.Get("/{id}/playback/content", handler.PlaybackContent)
 		r.Delete("/{id}", handler.Delete)
 	})
 }

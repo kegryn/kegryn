@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	CommandListDialogs = "dlg_list"
-	CommandTerminateDialog = "dlg_end_dlg"
+	CommandListDialogs = "dialog:list"
+	CommandTerminateDialog = "dialog:end_dlg"
 )
 
 func (c *Client) ListDialogs(ctx context.Context) (Response, error) {
@@ -22,6 +22,6 @@ func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response
 	}
 	return c.Command(ctx, Command{
 		Name: CommandTerminateDialog,
-		Params: map[string]any{"dlg_id": dialogID},
+		Params: map[string]any{"dialog_id": dialogID},
 	})
 }

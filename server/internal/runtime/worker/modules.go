@@ -43,7 +43,6 @@ type modules struct {
 	outbox                      *outbox.PublisherJob
 	webhookConsumer             *webhooks.Consumer
 	webhookDelivery             *webhooks.DeliveryJob
-	recordingConsumer           *recordings.Consumer
 	recordingReconciliation     *recordings.ReconciliationJob
 	recordingIngestion          *recordings.IngestionJob
 	idempotencyCleanup          *idempotency.CleanupJob
@@ -239,7 +238,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		outbox:                      outboxJob,
 		webhookConsumer:             webhooks.NewConsumer(natsClient, webhookService),
 		webhookDelivery:             webhookDeliveryJob,
-		recordingConsumer:           recordings.NewConsumer(recordingsService),
 		recordingReconciliation:     recordingReconciliation,
 		recordingIngestion:          recordingIngestion,
 		idempotencyCleanup:          idempotencyCleanup,

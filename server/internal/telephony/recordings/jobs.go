@@ -92,8 +92,8 @@ func (j *ReconciliationJob) Reconcile(ctx context.Context) error {
 	return nil
 }
 
-// DefaultStagingPath is the shared FreeSWITCH/worker recording volume.
-const DefaultStagingPath = "/var/lib/freeswitch/recordings"
+// DefaultStagingPath is the worker's private recording staging directory.
+const DefaultStagingPath = "/var/lib/kegryn/recordings"
 
 func DefaultIngestionConfig(stagingPath string) IngestionConfig {
 	return IngestionConfig{

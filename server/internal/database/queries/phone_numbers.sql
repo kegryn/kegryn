@@ -102,29 +102,6 @@ WHERE id = sqlc.arg(id)
   AND status IN ('active', 'disabled')
 RETURNING *;
 
--- name: GetVoiceAgentBindingByNumber :one
-SELECT
-    binding.id AS binding_id,
-    binding.voice_agent_id,
-    pn.id AS phone_number_id,
-    pn.number,
-    pn.organization_id
-FROM phone_numbers AS pn
-JOIN voice_agent_bindings AS binding
-  ON binding.phone_number_id = pn.id
- AND binding.organization_id = pn.organization_id
-JOIN voice_agents AS agent
-  ON agent.id = binding.voice_agent_id
- AND agent.organization_id = binding.organization_id
-JOIN organizations AS o ON o.id = pn.organization_id
-WHERE pn.number = sqlc.arg(number)
-  AND pn.status = 'active'
-  AND pn.voice_enabled = true
-  AND agent.status = 'active'
-  AND o.status = 'active'
-  AND o.deleted_at IS NULL
-LIMIT 1;
-
 -- Operator projections include all number and organization lifecycle states.
 -- name: ListBackofficePhoneNumbers :many
 SELECT
@@ -137,17 +114,12 @@ SELECT
     COALESCE(pn.trunk_id::text, '')::text AS trunk_id,
     COALESCE(t.name, '')::text AS trunk_name,
     COALESCE(t.status, '')::text AS trunk_status,
-    COALESCE(b.voice_agent_id::text, '')::text AS agent_id,
-    COALESCE(a.name, '')::text AS agent_name,
-    COALESCE(a.status, '')::text AS agent_status,
     pn.voice_enabled,
     pn.status,
     to_char(pn.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')::text AS created_at
 FROM phone_numbers AS pn
 JOIN organizations AS o ON o.id = pn.organization_id
 LEFT JOIN trunks AS t ON t.id = pn.trunk_id AND t.organization_id = pn.organization_id
-LEFT JOIN voice_agent_bindings AS b ON b.phone_number_id = pn.id AND b.organization_id = pn.organization_id
-LEFT JOIN voice_agents AS a ON a.id = b.voice_agent_id AND a.organization_id = pn.organization_id
 WHERE (
     sqlc.arg(search)::text = ''
     OR pn.id::text = sqlc.arg(search)::text

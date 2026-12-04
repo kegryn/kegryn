@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 )
 
 func DefaultReconciliationJobConfig() ReconciliationJobConfig {
@@ -109,7 +109,7 @@ func DefaultIngestionConfig(stagingPath string) IngestionConfig {
 
 func NewIngestionJob(
 	repo *Repository,
-	storage *platformstorage.ObjectStorage,
+	storage *rustfs.Client,
 	config IngestionConfig,
 ) (*IngestionJob, error) {
 	if repo == nil || storage == nil {

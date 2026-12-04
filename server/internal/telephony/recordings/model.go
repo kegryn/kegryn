@@ -59,8 +59,7 @@ type RecordingResponse struct {
 }
 
 type PlaybackResponse struct {
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	URL string `json:"url"`
 }
 
 func recordingResponse(recording sqlc.Recording) RecordingResponse {

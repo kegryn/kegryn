@@ -134,7 +134,7 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	return PlaybackResponse{URL: "/api/v1/recordings/" + recording.ID.String() + "/playback/content"}, nil
+	return PlaybackResponse{URL: "/recordings/" + recording.ID.String() + "/playback/content"}, nil
 }
 
 func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {

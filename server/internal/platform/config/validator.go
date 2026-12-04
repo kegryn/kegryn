@@ -18,8 +18,14 @@ func (c Config) ValidateForServer() error {
 		"DATABASE_URL":            c.DatabaseURL,
 		"VALKEY_ADDRESS":          c.ValkeyAddress,
 		"ENCRYPTION_KEY":          c.EncryptionKey,
+		"RUSTFS_ACCESS_KEY":       c.RustFSAccessKey,
+		"RUSTFS_SECRET_KEY":       c.RustFSSecretKey,
+		"RUSTFS_BUCKET":           c.RustFSBucket,
 		"TURN_AUTH_SECRET":        c.TURNAuthSecret,
 		"KINDE_CLIENT_SECRET":     c.Kinde.ClientSecret,
+		"RUSTFS_ACCESS_KEY":       c.RustFSAccessKey,
+		"RUSTFS_SECRET_KEY":       c.RustFSSecretKey,
+		"RUSTFS_BUCKET":           c.RustFSBucket,
 	})
 }
 

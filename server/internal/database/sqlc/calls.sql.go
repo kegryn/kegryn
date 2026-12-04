@@ -15,7 +15,6 @@ import (
 const createCall = `-- name: CreateCall :one
 INSERT INTO calls (
     organization_id,
-    voice_agent_id,
     direction,
     state,
     from_uri,
@@ -24,19 +23,17 @@ INSERT INTO calls (
 ) VALUES (
     $1,
     $2,
-    $3,
-    COALESCE($4, 'initiating'),
+    COALESCE($3, 'initiating'),
+    $4,
     $5,
-    $6,
-    $7
+    $6
 )
-RETURNING id, organization_id, voice_agent_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
+RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 `
 
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   *uuid.UUID  `db:"voice_agent_id" json:"voice_agent_id"`
-	Direction      string      `db:"direction" json:"direction"`
+	VoiceAgentID   *uuid.UUID  	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
 	ToUri          string      `db:"to_uri" json:"to_uri"`
@@ -46,8 +43,7 @@ type CreateCallParams struct {
 func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, error) {
 	row := q.db.QueryRow(ctx, createCall,
 		arg.OrganizationID,
-		arg.VoiceAgentID,
-		arg.Direction,
+				arg.Direction,
 		arg.State,
 		arg.FromUri,
 		arg.ToUri,
@@ -57,7 +53,6 @@ func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, e
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
-		&i.VoiceAgentID,
 		&i.TrunkID,
 		&i.TrunkEndpointID,
 		&i.Direction,
@@ -82,8 +77,7 @@ SELECT
     c.organization_id,
     o.name AS organization_name,
     CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::text AS organization_status,
-    c.voice_agent_id, COALESCE(va.name, '')::text AS agent_name,
-    c.direction,
+        c.direction,
     c.state,
     c.from_uri,
     c.to_uri,
@@ -99,7 +93,6 @@ SELECT
     c.trunk_endpoint_id
 FROM calls AS c
 JOIN organizations AS o ON o.id = c.organization_id
-LEFT JOIN voice_agents AS va ON va.id = c.voice_agent_id AND va.organization_id = c.organization_id
 WHERE c.id = $1
 `
 
@@ -108,8 +101,6 @@ type GetBackofficeCallRow struct {
 	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
 	OrganizationName   string             `db:"organization_name" json:"organization_name"`
 	OrganizationStatus string             `db:"organization_status" json:"organization_status"`
-	VoiceAgentID       *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
-	AgentName          string             `db:"agent_name" json:"agent_name"`
 	Direction          string             `db:"direction" json:"direction"`
 	State              string             `db:"state" json:"state"`
 	FromUri            string             `db:"from_uri" json:"from_uri"`
@@ -135,7 +126,6 @@ func (q *Queries) GetBackofficeCall(ctx context.Context, id uuid.UUID) (GetBacko
 		&i.OrganizationName,
 		&i.OrganizationStatus,
 		&i.VoiceAgentID,
-		&i.AgentName,
 		&i.Direction,
 		&i.State,
 		&i.FromUri,
@@ -305,12 +295,7 @@ SELECT
 FROM phone_numbers AS pn
 JOIN trunks AS t
   ON t.id = pn.trunk_id
-JOIN voice_agent_bindings AS binding
-  ON binding.phone_number_id = pn.id
- AND binding.organization_id = pn.organization_id
-JOIN voice_agents AS agent
-  ON agent.id = binding.voice_agent_id
- AND agent.organization_id = binding.organization_id
+ AND t.organization_id = pn.organization_id
 JOIN organizations AS o
   ON o.id = pn.organization_id
 WHERE pn.id = $1
@@ -321,22 +306,16 @@ WHERE pn.id = $1
   AND pn.voice_enabled = true
   AND t.status = 'active'
   AND t.inbound_enabled = true
-  AND t.organization_id = pn.organization_id
-  AND binding.id = $5
-  AND agent.id = $6
-  AND agent.status = 'active'
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 LIMIT 1
 `
 
 type GetInboundCallContextParams struct {
-	PhoneNumberID       uuid.UUID  `db:"phone_number_id" json:"phone_number_id"`
-	OrganizationID      uuid.UUID  `db:"organization_id" json:"organization_id"`
-	CalledNumber        string     `db:"called_number" json:"called_number"`
-	TrunkID             *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	VoiceAgentBindingID uuid.UUID  `db:"voice_agent_binding_id" json:"voice_agent_binding_id"`
-	VoiceAgentID        uuid.UUID  `db:"voice_agent_id" json:"voice_agent_id"`
+	PhoneNumberID  uuid.UUID  `db:"phone_number_id" json:"phone_number_id"`
+	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
+	CalledNumber   string     `db:"called_number" json:"called_number"`
+	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
 }
 
 type GetInboundCallContextRow struct {
@@ -352,8 +331,6 @@ func (q *Queries) GetInboundCallContext(ctx context.Context, arg GetInboundCallC
 		arg.OrganizationID,
 		arg.CalledNumber,
 		arg.TrunkID,
-		arg.VoiceAgentBindingID,
-		arg.VoiceAgentID,
 	)
 	var i GetInboundCallContextRow
 	err := row.Scan(&i.MaxCps, &i.MaxConcurrentCalls)
@@ -422,7 +399,6 @@ WHERE (
   AND ($2::text = '' OR c.state = $2::text)
   AND ($3::text = '' OR c.direction = $3::text)
   AND ($4::uuid IS NULL OR c.organization_id = $4::uuid)
-  AND ($5::uuid IS NULL OR c.voice_agent_id = $5::uuid)
   AND ($6::timestamptz IS NULL OR c.created_at >= $6::timestamptz)
   AND ($7::timestamptz IS NULL OR c.created_at < $7::timestamptz)
 ORDER BY c.created_at DESC,
@@ -436,7 +412,6 @@ type ListBackofficeCallsParams struct {
 	State          string             `db:"state" json:"state"`
 	Direction      string             `db:"direction" json:"direction"`
 	OrganizationID *uuid.UUID         `db:"organization_id" json:"organization_id"`
-	AgentID        *uuid.UUID         `db:"agent_id" json:"agent_id"`
 	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
 	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
@@ -464,7 +439,6 @@ func (q *Queries) ListBackofficeCalls(ctx context.Context, arg ListBackofficeCal
 		arg.State,
 		arg.Direction,
 		arg.OrganizationID,
-		arg.AgentID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
 		arg.PageOffset,

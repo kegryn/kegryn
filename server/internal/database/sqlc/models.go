@@ -59,7 +59,6 @@ type BillingWebhookEvent struct {
 type Call struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
-	VoiceAgentID    *uuid.UUID         `db:"voice_agent_id" json:"voice_agent_id"`
 	TrunkID         *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
 	TrunkEndpointID *uuid.UUID         `db:"trunk_endpoint_id" json:"trunk_endpoint_id"`
 	Direction       string             `db:"direction" json:"direction"`

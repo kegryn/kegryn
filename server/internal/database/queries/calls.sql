@@ -228,7 +228,6 @@ SELECT
     c.organization_id,
     o.name AS organization_name,
     CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::text AS organization_status,
-    c.voice_agent_id, COALESCE(va.name, '')::text AS agent_name,
     c.direction,
     c.state,
     c.from_uri,
@@ -236,7 +235,6 @@ SELECT
     c.created_at
 FROM calls AS c
 JOIN organizations AS o ON o.id = c.organization_id
-LEFT JOIN voice_agents AS va ON va.id = c.voice_agent_id AND va.organization_id = c.organization_id
 WHERE (
     sqlc.arg(search)::text = ''
     OR c.id::text = sqlc.arg(search)::text
@@ -247,7 +245,6 @@ WHERE (
   AND (sqlc.arg(state)::text = '' OR c.state = sqlc.arg(state)::text)
   AND (sqlc.arg(direction)::text = '' OR c.direction = sqlc.arg(direction)::text)
   AND (sqlc.narg(organization_id)::uuid IS NULL OR c.organization_id = sqlc.narg(organization_id)::uuid)
-  AND (sqlc.narg(agent_id)::uuid IS NULL OR c.voice_agent_id = sqlc.narg(agent_id)::uuid)
   AND (sqlc.narg(created_from)::timestamptz IS NULL OR c.created_at >= sqlc.narg(created_from)::timestamptz)
   AND (sqlc.narg(created_before)::timestamptz IS NULL OR c.created_at < sqlc.narg(created_before)::timestamptz)
 ORDER BY c.created_at DESC,

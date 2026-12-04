@@ -7,19 +7,9 @@ import (
 	"strings"
 
 	"github.com/caarlos0/env/v11"
-	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 	"github.com/leamout/leamout/server/internal/integrations/kinde"
 )
-
-type PolarConfig struct {
-	Environment        string `env:"ENVIRONMENT" envDefault:"production"`
-	AccessToken        string `env:"ACCESS_TOKEN"`
-	WebhookSecret      string `env:"WEBHOOK_SECRET"`
-	DeveloperProductID string `env:"DEVELOPER_PRODUCT_ID" envDefault:"58ff657a-74d9-4342-89c4-2a3b784c6965"`
-	ProProductID       string `env:"PRO_PRODUCT_ID" envDefault:"da5b3818-e92e-4b09-afad-ae61895f05db"`
-	ScaleProductID     string `env:"SCALE_PRODUCT_ID" envDefault:"a3023020-9822-4835-9509-1635c7d35f63"`
-}
 
 type AWSConfig struct {
 	FromEmail        string `env:"FROM_EMAIL" envDefault:"noreply@leamout.com"`
@@ -32,7 +22,6 @@ type AWSConfig struct {
 type Config struct {
 	Kinde kinde.Config `envPrefix:"KINDE_"`
 	AWS   AWSConfig    `envPrefix:"AWS_"`
-	Polar PolarConfig  `envPrefix:"POLAR_"`
 
 	AppEnv                string   `env:"APP_ENV" envDefault:"development"`
 	FrontendURL           string   `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
@@ -76,12 +65,6 @@ func (c *Config) normalize() {
 	c.AWS.Region = strings.TrimSpace(c.AWS.Region)
 	c.AWS.FromEmail = strings.TrimSpace(c.AWS.FromEmail)
 	c.AWS.ConfigurationSet = strings.TrimSpace(c.AWS.ConfigurationSet)
-	c.Polar.Environment = strings.TrimSpace(c.Polar.Environment)
-	c.Polar.AccessToken = strings.TrimSpace(c.Polar.AccessToken)
-	c.Polar.WebhookSecret = strings.TrimSpace(c.Polar.WebhookSecret)
-	c.Polar.DeveloperProductID = strings.TrimSpace(c.Polar.DeveloperProductID)
-	c.Polar.ProProductID = strings.TrimSpace(c.Polar.ProProductID)
-	c.Polar.ScaleProductID = strings.TrimSpace(c.Polar.ScaleProductID)
 	c.AppEnv = strings.TrimSpace(c.AppEnv)
 	c.Domain = strings.TrimSpace(c.Domain)
 	c.FrontendURL = strings.TrimRight(strings.TrimSpace(c.FrontendURL), "/")
@@ -111,21 +94,3 @@ func normalizeStrings(values []string) []string {
 	return result
 }
 
-func (c PolarConfig) Validate() error {
-	if c.Environment != "production" && c.Environment != "sandbox" {
-		return fmt.Errorf("POLAR_ENVIRONMENT must be production or sandbox")
-	}
-	seen := make(map[uuid.UUID]bool)
-	for _, value := range []string{
-		c.DeveloperProductID,
-		c.ProProductID,
-		c.ScaleProductID,
-	} {
-		id, err := uuid.Parse(value)
-		if err != nil || id == uuid.Nil || seen[id] {
-			return fmt.Errorf("polar product IDs must be distinct nonempty UUIDs")
-		}
-		seen[id] = true
-	}
-	return nil
-}

@@ -104,6 +104,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	callsService := calls.NewService(
 		callsRepository,
 		routingService,
+		opensipsClient,
 		callController,
 		calling.NewChannelStore(valkeyClient),
 		admissionLimiter,

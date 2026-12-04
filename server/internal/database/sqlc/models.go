@@ -83,19 +83,6 @@ type CallAdmissionCleanup struct {
 }
 
 
-type CallParticipant struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
-	Role           string             `db:"role" json:"role"`
-	Address        *string            `db:"address" json:"address"`
-	Direction      *string            `db:"direction" json:"direction"`
-	State          string             `db:"state" json:"state"`
-	JoinedAt       pgtype.Timestamptz `db:"joined_at" json:"joined_at"`
-	LeftAt         pgtype.Timestamptz `db:"left_at" json:"left_at"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
 
 type EmailDelivery struct {
 	ID                uuid.UUID          `db:"id" json:"id"`

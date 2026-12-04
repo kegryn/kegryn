@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/leamout/leamout/server/internal/database/pgconv"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/integrations/ses"
 )
 
 type Repository struct {
@@ -49,11 +48,11 @@ func (r *Repository) Claim(ctx context.Context, lease uuid.UUID) (Delivery, erro
 	}, nil
 }
 
-func (r *Repository) Complete(ctx context.Context, id, lease uuid.UUID, result ses.Result) error {
+func (r *Repository) Complete(ctx context.Context, id, lease uuid.UUID, messageID string) error {
 	return r.queries.CompleteEmailDelivery(ctx, sqlc.CompleteEmailDeliveryParams{
 		ID:                id,
 		LockToken:         &lease,
-		ProviderMessageID: &result.MessageID,
+		ProviderMessageID: &messageID,
 	})
 }
 

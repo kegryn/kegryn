@@ -12,11 +12,9 @@ import (
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
-	"github.com/kegryn/kegryn/server/internal/integrations/ses"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
@@ -31,7 +29,6 @@ import (
 )
 
 type modules struct {
-	emailDelivery               *email.Worker
 	postgres                    *postgres.Client
 	valkey                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
@@ -213,20 +210,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("initialize webhook delivery worker: %w", err)
 	}
 
-	sender, err := ses.New(ctx, ses.Config{
-		Region:           cfg.AWS.Region,
-		From:             cfg.AWS.FromEmail,
-		AccessKey:        cfg.AWS.AccessKey,
-		SecretKey:        cfg.AWS.SecretKey,
-		ConfigurationSet: cfg.AWS.ConfigurationSet,
-	})
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize SES: %w", err)
-	}
-	emailDelivery := email.NewWorker(email.NewRepository(postgresClient.Pool()), sender, credentialCipher)
 	return &modules{
-		emailDelivery:               emailDelivery,
 		postgres:                    postgresClient,
 		valkey:                       valkeyClient,
 		nats:                        natsClient,

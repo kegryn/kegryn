@@ -11,17 +11,8 @@ import (
 	"github.com/leamout/leamout/server/internal/integrations/kinde"
 )
 
-type AWSConfig struct {
-	FromEmail        string `env:"FROM_EMAIL" envDefault:"noreply@leamout.com"`
-	Region           string `env:"REGION" envDefault:"us-east-1"`
-	AccessKey        string `env:"ACCESS_KEY_ID"`
-	SecretKey        string `env:"SECRET_ACCESS_KEY"`
-	ConfigurationSet string `env:"CONFIGURATION_SET" envDefault:"leamout-transactional"`
-}
-
 type Config struct {
 	Kinde kinde.Config `envPrefix:"KINDE_"`
-	AWS   AWSConfig    `envPrefix:"AWS_"`
 
 	AppEnv                string   `env:"APP_ENV" envDefault:"development"`
 	FrontendURL           string   `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
@@ -60,9 +51,6 @@ func (c Config) IsDevelopment() bool {
 }
 
 func (c *Config) normalize() {
-	c.AWS.Region = strings.TrimSpace(c.AWS.Region)
-	c.AWS.FromEmail = strings.TrimSpace(c.AWS.FromEmail)
-	c.AWS.ConfigurationSet = strings.TrimSpace(c.AWS.ConfigurationSet)
 	c.AppEnv = strings.TrimSpace(c.AppEnv)
 	c.Domain = strings.TrimSpace(c.Domain)
 	c.FrontendURL = strings.TrimRight(strings.TrimSpace(c.FrontendURL), "/")

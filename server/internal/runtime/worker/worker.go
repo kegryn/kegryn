@@ -30,9 +30,6 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("worker readiness: %w", err)
 	}
 
-	if err := modules.sessionRecovery.Reconcile(ctx); err != nil {
-		logger.Warn(ctx, "initial active Voice Agent recovery failed; periodic retries will continue", "error", err)
-	}
 	if err := runWorkloadsWithReadiness(ctx, logger, modules); err != nil {
 		return fmt.Errorf("worker runtime: %w", err)
 	}

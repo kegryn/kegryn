@@ -55,7 +55,6 @@ services:
             - runtime_control
             - opensips_control
             - object_storage
-            - object_storage
 
     # Background jobs, including recording ingestion into private RustFS.
     worker:

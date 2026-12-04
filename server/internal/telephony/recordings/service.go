@@ -19,7 +19,7 @@ type Service struct {
 	storage *rustfs.Client
 }
 
-func NewService(repo *Repository, storage *platformstorage.ObjectStorage) *Service {
+func NewService(repo *Repository, storage *rustfs.Client) *Service {
 	if repo == nil {
 		panic("recordings: repository is required")
 	}

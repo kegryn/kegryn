@@ -212,6 +212,11 @@ func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
 	}
+	if m.opensipsEvents != nil {
+		if err := m.opensipsEvents.Close(); err != nil {
+			logger.Warn(context.Background(), "close OpenSIPS event listener", "error", err)
+		}
+	}
 	if m.opensips != nil {
 		if err := m.opensips.Close(); err != nil {
 			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
@@ -232,11 +237,31 @@ func (m *modules) startOpenSIPSEvents(ctx context.Context, logger *logging.Logge
 		return fmt.Errorf("OpenSIPS event integration is not initialized")
 	}
 	const socket = "udp:server:5069"
-	for _, name := range []string{"E_KEGRYN_SIP_REPLY", "E_KEGRYN_DIALOG"} {
-		if err := m.opensips.SubscribeEvent(ctx, name, socket, 24*time.Hour); err != nil {
-			return fmt.Errorf("subscribe to OpenSIPS event %s: %w", name, err)
+	subscribe := func() error {
+		for _, name := range []string{"E_KEGRYN_SIP_REPLY", "E_KEGRYN_DIALOG"} {
+			if err := m.opensips.SubscribeEvent(ctx, name, socket, 24*time.Hour); err != nil {
+				return fmt.Errorf("subscribe to OpenSIPS event %s: %w", name, err)
+			}
 		}
+		return nil
 	}
+	if err := subscribe(); err != nil {
+		return err
+	}
+	go func() {
+		ticker := time.NewTicker(12 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := subscribe(); err != nil {
+					logger.Warn(ctx, "renew OpenSIPS event subscriptions", "error", err)
+				}
+			}
+		}
+	}()
 	go func() {
 		if err := m.opensipsEvents.Serve(ctx); err != nil {
 			logger.Warn(context.Background(), "OpenSIPS event listener stopped", "error", err)

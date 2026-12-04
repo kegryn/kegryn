@@ -258,7 +258,6 @@ SELECT
     c.organization_id,
     o.name AS organization_name,
     CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::text AS organization_status,
-    c.voice_agent_id, COALESCE(va.name, '')::text AS agent_name,
     c.direction,
     c.state,
     c.from_uri,
@@ -275,5 +274,4 @@ SELECT
     c.trunk_endpoint_id
 FROM calls AS c
 JOIN organizations AS o ON o.id = c.organization_id
-LEFT JOIN voice_agents AS va ON va.id = c.voice_agent_id AND va.organization_id = c.organization_id
 WHERE c.id = sqlc.arg(id);

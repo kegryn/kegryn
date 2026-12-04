@@ -33,7 +33,6 @@ RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, me
 
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
-	VoiceAgentID   *uuid.UUID  	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
 	ToUri          string      `db:"to_uri" json:"to_uri"`
@@ -43,7 +42,7 @@ type CreateCallParams struct {
 func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, error) {
 	row := q.db.QueryRow(ctx, createCall,
 		arg.OrganizationID,
-				arg.Direction,
+		arg.Direction,
 		arg.State,
 		arg.FromUri,
 		arg.ToUri,

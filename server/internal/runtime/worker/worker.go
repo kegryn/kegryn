@@ -29,9 +29,6 @@ func Run(ctx context.Context) error {
 	if err := modules.ready(ctx); err != nil {
 		return fmt.Errorf("worker readiness: %w", err)
 	}
-	if err := subscribeFreeSWITCH(ctx, logger, modules); err != nil {
-		return fmt.Errorf("subscribe FreeSWITCH events: %w", err)
-	}
 
 	if err := modules.sessionRecovery.Reconcile(ctx); err != nil {
 		logger.Warn(ctx, "initial active Voice Agent recovery failed; periodic retries will continue", "error", err)

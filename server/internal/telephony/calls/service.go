@@ -23,7 +23,6 @@ type Service struct {
 	channels            *calling.ChannelStore
 	admission           *calling.AdmissionLimiter
 	metrics             routeAttemptMetrics
-	voiceAgentReadiness func(context.Context, uuid.UUID, uuid.UUID) error
 	planConcurrency     func(context.Context, uuid.UUID) (int64, bool, error)
 	runtimeAllowance    func(context.Context, uuid.UUID) error
 	recordingStorage    func(context.Context, uuid.UUID) error
@@ -84,12 +83,6 @@ func (s *Service) SetEgressPolicy(policy egress.Policy) {
 	s.egressPolicy = policy
 }
 
-func (s *Service) SetVoiceAgentReadinessCheck(
-	check func(context.Context, uuid.UUID, uuid.UUID) error,
-) {
-	s.voiceAgentReadiness = check
-}
-
 func (s *Service) SetPlanConcurrencyResolver(
 	resolve func(context.Context, uuid.UUID) (int64, bool, error),
 ) {
@@ -114,13 +107,6 @@ func (s *Service) requireRecordingStorage(ctx context.Context, organizationID uu
 	return s.recordingStorage(ctx, organizationID)
 }
 
-func (s *Service) requireRuntimeAllowance(ctx context.Context, organizationID uuid.UUID) error {
-	if s.runtimeAllowance == nil {
-		return apperror.NewServiceUnavailable("runtime allowance service unavailable", nil)
-	}
-	return s.runtimeAllowance(ctx, organizationID)
-}
-
 func (s *Service) AdmitInbound(
 	ctx context.Context,
 	req InboundAdmissionRequest,
@@ -132,10 +118,6 @@ func (s *Service) AdmitInbound(
 	existing, err := s.repo.GetBySIPCallIDGlobal(ctx, req.SIPCallID)
 	if err == nil {
 		if err := validateExistingInbound(existing, req); err != nil {
-			return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-		}
-		existing, err = s.ensureInboundAttribution(ctx, existing, req)
-		if err != nil {
 			return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
 		}
 		if err := s.admission.RefreshOrganization(
@@ -173,9 +155,7 @@ func (s *Service) AdmitInbound(
 
 	decision, err := s.router.ResolveInbound(ctx, routing.InboundRequest{
 		OrganizationID:      req.OrganizationID,
-		VoiceAgentID:        req.VoiceAgentID,
 		PhoneNumberID:       req.PhoneNumberID,
-		VoiceAgentBindingID: req.VoiceAgentBindingID,
 		TrunkID:             req.TrunkID,
 		CalledNumber:        req.ToURI,
 	})
@@ -183,9 +163,6 @@ func (s *Service) AdmitInbound(
 		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
 	}
 
-	if err := s.requireRuntimeAllowance(ctx, req.OrganizationID); err != nil {
-		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-	}
 	if err := s.acquireOrganizationAdmission(
 		ctx,
 		req.OrganizationID,
@@ -216,10 +193,6 @@ func (s *Service) AdmitInbound(
 			}
 			if validateErr := validateExistingInbound(existing, req); validateErr != nil {
 				return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, validateErr)
-			}
-			existing, attributionErr := s.ensureInboundAttribution(ctx, existing, req)
-			if attributionErr != nil {
-				return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, attributionErr)
 			}
 			if refreshErr := s.admission.RefreshOrganization(
 				ctx,
@@ -348,34 +321,6 @@ func (s *Service) acquireOrganizationAdmission(
 	return nil
 }
 
-func (s *Service) requireVoiceAgentReady(
-	ctx context.Context,
-	organizationID uuid.UUID,
-	voiceAgentID uuid.UUID,
-) error {
-	if s.voiceAgentReadiness == nil {
-		return apperror.NewServiceUnavailable(
-			"voice agent readiness service is unavailable",
-			nil,
-		)
-	}
-	return s.voiceAgentReadiness(ctx, organizationID, voiceAgentID)
-}
-
-func (s *Service) requireCallVoiceAgentReady(
-	ctx context.Context,
-	call sqlc.Call,
-) error {
-	if call.VoiceAgentID == nil {
-		return nil
-	}
-	return s.requireVoiceAgentReady(
-		ctx,
-		call.OrganizationID,
-		*call.VoiceAgentID,
-	)
-}
-
 func (s *Service) ensureInboundAttribution(
 	ctx context.Context,
 	call sqlc.Call,
@@ -462,9 +407,6 @@ func (s *Service) Answer(ctx context.Context, org, id uuid.UUID) error {
 		return apperror.NewConflict(
 			"call control is not allowed in the current state",
 		)
-	}
-	if err := s.requireCallVoiceAgentReady(ctx, call); err != nil {
-		return err
 	}
 	if err := s.controller.Answer(ctx, channelID); err != nil {
 		return apperror.NewInternal("control call", err)

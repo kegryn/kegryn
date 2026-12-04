@@ -18,6 +18,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         "opensips=$package_version" \
         "opensips-auth-modules=$package_version" \
+        "opensips-modules-http=$package_version" \
+        "opensips-modules-contrib=$package_version" \
         "opensips-postgres-module=$package_version" \
         "opensips-tlsmgm-module=$package_version" \
         "opensips-tls-openssl-module=$package_version" \
@@ -29,8 +31,11 @@ RUN apt-get update \
         auth.so \
         auth_db.so \
         db_postgres.so \
+        event_datagram.so \
         gflags.so \
+        httpd.so \
         mi_fifo.so \
+        mi_http.so \
         pike.so \
         rtpengine.so \
         sqlops.so \
@@ -63,7 +68,7 @@ RUN chmod 0755 \
     && opensips -C -f /etc/opensips/opensips.cfg \
     && rm -rf /etc/opensips/tls
 
-EXPOSE 5060/udp 5060/tcp 5061/tcp 5062/tcp
+EXPOSE 5060/udp 5060/tcp 5061/tcp 5062/tcp 8888/tcp
 
 ENTRYPOINT ["/usr/local/bin/opensips-entrypoint"]
 CMD ["opensips", "-F", "-f", "/etc/opensips/opensips.cfg"]

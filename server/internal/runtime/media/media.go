@@ -12,7 +12,6 @@ import (
 	aicatalog "github.com/leamout/leamout/server/internal/ai/catalog"
 	"github.com/leamout/leamout/server/internal/media/engine/composable"
 	"github.com/leamout/leamout/server/internal/media/engine/echo"
-	"github.com/leamout/leamout/server/internal/media/engine/realtime"
 	"github.com/leamout/leamout/server/internal/media/session"
 	"github.com/leamout/leamout/server/internal/media/transport"
 	"github.com/leamout/leamout/server/internal/observability/logging"
@@ -114,10 +113,6 @@ func RunWithConfig(ctx context.Context, cfg Config) error {
 func mediaEngines(catalog *aicatalog.Catalog) map[session.Engine]session.Starter {
 	return map[session.Engine]session.Starter{
 		session.EngineEcho: echo.Engine{},
-		session.EngineRealtime: realtime.Engine{
-			Catalog:         catalog,
-			DefaultProvider: "openai",
-		},
 		session.EngineComposable: composable.Engine{
 			Catalog:            catalog,
 			DefaultSTTProvider: "deepgram",

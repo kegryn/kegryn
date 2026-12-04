@@ -4,9 +4,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/leamout/leamout/server/internal/database/pgconv"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
 )
 
 type Status string
@@ -59,8 +59,7 @@ type RecordingResponse struct {
 }
 
 type PlaybackResponse struct {
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	URL string `json:"url"`
 }
 
 func recordingResponse(recording sqlc.Recording) RecordingResponse {
@@ -112,7 +111,7 @@ type IngestionConfig struct {
 
 type IngestionJob struct {
 	repo    *Repository
-	storage *platformstorage.ObjectStorage
+	storage *rustfs.Client
 	config  IngestionConfig
 	now     func() time.Time
 }

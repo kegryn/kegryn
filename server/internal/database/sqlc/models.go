@@ -282,27 +282,23 @@ type ProcessedEvent struct {
 }
 
 type Recording struct {
-	ID                   uuid.UUID          `db:"id" json:"id"`
-	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID               uuid.UUID          `db:"call_id" json:"call_id"`
-	StorageIntegrationID *uuid.UUID         `db:"storage_integration_id" json:"storage_integration_id"`
-	Status               string             `db:"status" json:"status"`
-	StorageKey           *string            `db:"storage_key" json:"storage_key"`
-	StorageProvider      *string            `db:"storage_provider" json:"storage_provider"`
-	StorageBucket        *string            `db:"storage_bucket" json:"storage_bucket"`
-	StorageUrl           *string            `db:"storage_url" json:"storage_url"`
-	SourcePath           *string            `db:"source_path" json:"source_path"`
-	StoppedAt            pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
-	UploadAttempts       int32              `db:"upload_attempts" json:"upload_attempts"`
-	NextUploadAt         pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
-	UploadError          *string            `db:"upload_error" json:"upload_error"`
-	FileSizeBytes        *int64             `db:"file_size_bytes" json:"file_size_bytes"`
-	Format               *string            `db:"format" json:"format"`
-	DurationSeconds      *int32             `db:"duration_seconds" json:"duration_seconds"`
-	StartedAt            pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	CompletedAt          pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID              uuid.UUID          `db:"id" json:"id"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID          uuid.UUID          `db:"call_id" json:"call_id"`
+	Status          string             `db:"status" json:"status"`
+	StorageKey      *string            `db:"storage_key" json:"storage_key"`
+	SourcePath      *string            `db:"source_path" json:"source_path"`
+	StoppedAt       pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
+	UploadAttempts  int32              `db:"upload_attempts" json:"upload_attempts"`
+	NextUploadAt    pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
+	UploadError     *string            `db:"upload_error" json:"upload_error"`
+	FileSizeBytes   *int64             `db:"file_size_bytes" json:"file_size_bytes"`
+	Format          *string            `db:"format" json:"format"`
+	DurationSeconds *int32             `db:"duration_seconds" json:"duration_seconds"`
+	StartedAt       pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type RetentionPolicy struct {

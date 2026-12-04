@@ -4,9 +4,6 @@ INSERT INTO recordings (
     call_id,
     status,
     storage_key,
-    storage_provider,
-    storage_bucket,
-    storage_url,
     source_path,
     file_size_bytes,
     format,
@@ -16,9 +13,6 @@ INSERT INTO recordings (
     sqlc.arg(call_id),
     COALESCE(sqlc.narg(status), 'recording'),
     sqlc.narg(storage_key),
-    sqlc.narg(storage_provider),
-    sqlc.narg(storage_bucket),
-    sqlc.narg(storage_url),
     sqlc.narg(source_path),
     sqlc.narg(file_size_bytes),
     sqlc.narg(format),
@@ -109,22 +103,13 @@ RETURNING *;
 -- name: PinRecordingUpload :one
 UPDATE recordings
 SET
-    storage_integration_id = sqlc.narg(storage_integration_id),
     storage_key = sqlc.arg(storage_key),
-    storage_provider = sqlc.arg(storage_provider),
-    storage_bucket = sqlc.arg(storage_bucket),
     updated_at = NOW()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND status = 'uploading'
-  AND storage_integration_id IS NULL
   AND storage_key IS NULL
-  AND storage_provider IS NULL
-  AND storage_bucket IS NULL
-  AND sqlc.narg(storage_integration_id)::uuid IS NOT NULL
   AND length(btrim(sqlc.arg(storage_key)::text)) > 0
-  AND sqlc.arg(storage_provider)::text = 's3'
-  AND length(btrim(sqlc.arg(storage_bucket)::text)) > 0
 RETURNING *;
 
 -- name: CompleteRecording :one
@@ -141,10 +126,7 @@ SET
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND status = 'uploading'
-  AND storage_integration_id IS NOT NULL
   AND storage_key IS NOT NULL
-  AND storage_provider = 's3'
-  AND storage_bucket IS NOT NULL
 RETURNING *;
 
 -- name: FailRecording :one
@@ -175,7 +157,6 @@ OFFSET sqlc.arg(page_offset);
 UPDATE recordings
 SET
     status = 'deleted',
-    storage_url = NULL,
     updated_at = NOW()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
@@ -193,9 +174,7 @@ ORDER BY r.created_at DESC LIMIT 100;
 
 -- name: GetBackofficeRecording :one
 SELECT r.id::TEXT AS id, r.organization_id::TEXT AS organization_id, o.name AS organization_name,
-       r.call_id::TEXT AS call_id, r.status, COALESCE(r.storage_provider,'—') AS storage_provider,
-       COALESCE(r.storage_bucket,'—') AS storage_bucket, COALESCE(r.storage_key,'—') AS storage_key,
-       COALESCE(r.storage_url,'—') AS storage_url, COALESCE(r.format,'—') AS format,
+       r.call_id::TEXT AS call_id, r.status, COALESCE(r.format,'—') AS format,
        CAST(COALESCE(r.duration_seconds::TEXT,'—') AS TEXT) AS duration_seconds,
        CAST(COALESCE(r.file_size_bytes::TEXT,'—') AS TEXT) AS file_size_bytes,
        CAST(COALESCE(to_char(r.started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI'),'—') AS TEXT) AS started_at,

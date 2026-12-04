@@ -11,16 +11,13 @@ import (
 	"github.com/leamout/leamout/server/internal/platform/middleware"
 	"github.com/leamout/leamout/server/internal/platform/networking"
 	"github.com/leamout/leamout/server/internal/platform/retention"
-	"github.com/leamout/leamout/server/internal/platform/storage"
 	"github.com/leamout/leamout/server/internal/platform/webhooks"
-	"github.com/leamout/leamout/server/internal/security/encryption"
 )
 
 type Module struct {
 	Audit       AuditModule
 	Idempotency IdempotencyModule
 	Networking  NetworkingModule
-	Storage     StorageModule
 	Retention   RetentionModule
 	Webhooks    WebhooksModule
 }
@@ -44,12 +41,6 @@ type NetworkingModule struct {
 	Middleware *middleware.NetworkingMiddleware
 }
 
-type StorageModule struct {
-	Repository *storage.Repository
-	Service    *storage.Service
-	Handler    *storage.Handler
-}
-
 type RetentionModule struct {
 	Repository *retention.Repository
 	Service    *retention.Service
@@ -65,7 +56,6 @@ type WebhooksModule struct {
 func New(
 	db *pgxpool.Pool,
 	queries *sqlc.Queries,
-	credentialCipher *encryption.Cipher,
 	trustedProxies []netip.Prefix,
 ) *Module {
 	auditRepository := audit.NewRepository(db)
@@ -79,9 +69,6 @@ func New(
 
 	networkingRepository := networking.NewRepository(queries)
 	networkingService := networking.NewService(networkingRepository)
-
-	storageRepository := storage.NewRepository(queries)
-	storageService := storage.NewService(storageRepository, credentialCipher)
 
 	retentionRepository := retention.NewRepository(queries)
 	retentionService := retention.NewService(retentionRepository)
@@ -108,11 +95,6 @@ func New(
 				networkingService,
 				trustedProxies,
 			),
-		},
-		Storage: StorageModule{
-			Repository: storageRepository,
-			Service:    storageService,
-			Handler:    storage.NewHandler(storageService),
 		},
 		Retention: RetentionModule{
 			Repository: retentionRepository,

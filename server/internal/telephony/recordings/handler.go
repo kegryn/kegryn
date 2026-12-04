@@ -1,6 +1,7 @@
 package recordings
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 
@@ -69,6 +70,31 @@ func (h *Handler) Playback(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, playback)
 }
+func (h *Handler) PlaybackContent(w http.ResponseWriter, r *http.Request) {
+	org, id, err := requestRecordingIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	object, err := h.service.OpenPlayback(r.Context(), org, id)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	defer object.Body.Close()
+
+	if value := object.Header.Get("Content-Type"); value != "" {
+		w.Header().Set("Content-Type", value)
+	}
+	if value := object.Header.Get("Content-Length"); value != "" {
+		w.Header().Set("Content-Length", value)
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, object.Body)
+}
+
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {

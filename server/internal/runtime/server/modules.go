@@ -2,16 +2,13 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
@@ -21,14 +18,12 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	platformstorage "github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/runtime/calling"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
 	"github.com/kegryn/kegryn/server/internal/tenancy"
-	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type modules struct {
@@ -102,7 +97,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	platformModule := platform.New(
 		postgresClient.Pool(),
 		queries,
-		credentialCipher,
 		trustedProxies,
 	)
 	commercialModule := commercial.New(queries, commercial.Dependencies{
@@ -113,7 +107,20 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		commercialModule.Limits.Service.RetentionDays,
 	)
 
-	recordingStorage := platformstorage.NewObjectStorage(platformModule.Storage.Service)
+	recordingStorage, err := rustfs.New(rustfs.Config{
+		Endpoint:  cfg.RustFSEndpoint,
+		AccessKey: cfg.RustFSAccessKey,
+		SecretKey: cfg.RustFSSecretKey,
+		Bucket:    cfg.RustFSBucket,
+	})
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize RustFS: %w", err)
+	}
+	if err := recordingStorage.EnsureBucket(ctx); err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("ensure RustFS recording bucket: %w", err)
+	}
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
@@ -141,20 +148,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	telephonyModule.Calls.Service.SetPlanConcurrencyResolver(
 		commercialModule.Limits.Service.MaxConcurrentCalls,
 	)
-	telephonyModule.Calls.Service.SetRecordingStorageCheck(
-		func(ctx context.Context, organizationID uuid.UUID) error {
-			_, err := platformModule.Storage.Service.ResolveRecording(ctx, organizationID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return apperror.NewConflict(
-					"configure customer-owned S3-compatible storage before recording",
-				)
-			}
-			if err != nil {
-				return apperror.NewServiceUnavailable("recording storage is unavailable", err)
-			}
-			return nil
-		},
-	)
+
 	telephonyModule.Trunks.Service.SetPlanTrunkLimit(
 		commercialModule.Limits.Service.MaxSIPTrunks,
 	)

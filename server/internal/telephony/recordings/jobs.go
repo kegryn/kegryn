@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 )
 
 func DefaultReconciliationJobConfig() ReconciliationJobConfig {
@@ -109,7 +109,7 @@ func DefaultIngestionConfig(stagingPath string) IngestionConfig {
 
 func NewIngestionJob(
 	repo *Repository,
-	storage *platformstorage.ObjectStorage,
+	storage *rustfs.Client,
 	config IngestionConfig,
 ) (*IngestionJob, error) {
 	if repo == nil || storage == nil {
@@ -237,18 +237,7 @@ func (j *IngestionJob) ingestOne(
 			return j.retryOrFail(ctx, recording, err)
 		}
 
-		destination, resolveErr := j.storage.ResolveRecording(ctx, recording.OrganizationID)
-		if resolveErr != nil {
-			return j.retryOrFail(ctx, recording, resolveErr)
-		}
-		recording, err = j.repo.PinUpload(
-			ctx,
-			recording,
-			&destination.IntegrationID,
-			key,
-			destination.Provider,
-			destination.Bucket,
-		)
+		recording, err = j.repo.PinUpload(ctx, recording, key)
 		if err != nil {
 			return j.retryOrFail(
 				ctx,
@@ -263,23 +252,7 @@ func (j *IngestionJob) ingestOne(
 		contentType = "application/octet-stream"
 	}
 
-	integrationID, bucket, pinnedKey, err := recordingStorageDestination(recording)
-	if err != nil {
-		return j.retryOrFail(ctx, recording, err)
-	}
-	if pinnedKey != key {
-		return j.retryOrFail(ctx, recording, fmt.Errorf("recording key differs from pinned BYOS destination"))
-	}
-	if err := j.storage.Put(
-		ctx,
-		recording.OrganizationID,
-		integrationID,
-		bucket,
-		key,
-		contentType,
-		file,
-		info.Size(),
-	); err != nil {
+	if err := j.storage.PutObject(ctx, key, contentType, file, info.Size()); err != nil {
 		return j.retryOrFail(ctx, recording, err)
 	}
 	if _, err := j.repo.CompleteUpload(ctx, recording, ext, info.Size()); err != nil {

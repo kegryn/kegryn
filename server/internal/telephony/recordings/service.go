@@ -3,22 +3,23 @@ package recordings
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
 type Service struct {
 	repo    *Repository
-	storage *platformstorage.ObjectStorage
+	storage *rustfs.Client
 }
 
-func NewService(repo *Repository, storage *platformstorage.ObjectStorage) *Service {
+func NewService(repo *Repository, storage *rustfs.Client) *Service {
 	if repo == nil {
 		panic("recordings: repository is required")
 	}
@@ -131,24 +132,34 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 	if s.storage == nil {
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
-	integrationID, bucket, key, err := recordingStorageDestination(recording)
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
+	}
+	return PlaybackResponse{URL: "/v1/recordings/" + recording.ID.String() + "/playback/content"}, nil
+}
+
+func (s *Service) OpenPlayback(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (*http.Response, error) {
+	recording, err := s.Get(ctx, organizationID, id)
 	if err != nil {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("invalid recording storage destination", err)
+		return nil, err
 	}
-	url, expiresAt, err := s.storage.PlaybackURL(
-		ctx,
-		recording.OrganizationID,
-		integrationID,
-		bucket,
-		key,
-	)
+	if recording.Status != string(StatusCompleted) {
+		return nil, apperror.NewConflict("recording is not available for playback")
+	}
+	if s.storage == nil {
+		return nil, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
+	}
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return nil, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
+	}
+	object, err := s.storage.GetObject(ctx, *recording.StorageKey)
 	if err != nil {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("create recording playback URL", err)
+		return nil, apperror.NewServiceUnavailable("open recording object", err)
 	}
-	if url == "" || expiresAt.IsZero() {
-		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage returned an invalid playback URL", nil)
-	}
-	return PlaybackResponse{URL: url, ExpiresAt: expiresAt.UTC()}, nil
+	return object, nil
 }
 
 func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
@@ -172,11 +183,10 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if s.storage == nil {
 		return apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
-	integrationID, bucket, key, err := recordingStorageDestination(recording)
-	if err != nil {
-		return apperror.NewServiceUnavailable("invalid recording storage destination", err)
+	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	if err := s.storage.Delete(ctx, recording.OrganizationID, integrationID, bucket, key); err != nil {
+	if err := s.storage.DeleteObject(ctx, *recording.StorageKey); err != nil {
 		return apperror.NewServiceUnavailable("delete recording object", err)
 	}
 

@@ -18,7 +18,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
-	platformstorage "github.com/kegryn/kegryn/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 	"github.com/kegryn/kegryn/server/internal/runtime/calling"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -130,11 +130,20 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 
 	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
-	storageService := platformstorage.NewService(
-		platformstorage.NewRepository(queries),
-		credentialCipher,
-	)
-	recordingStorage := platformstorage.NewObjectStorage(storageService)
+	recordingStorage, err := rustfs.New(rustfs.Config{
+		Endpoint:  cfg.RustFSEndpoint,
+		AccessKey: cfg.RustFSAccessKey,
+		SecretKey: cfg.RustFSSecretKey,
+		Bucket:    cfg.RustFSBucket,
+	})
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize RustFS: %w", err)
+	}
+	if err := recordingStorage.EnsureBucket(ctx); err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("ensure RustFS recording bucket: %w", err)
+	}
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,

@@ -15,7 +15,6 @@ import (
 	"github.com/leamout/leamout/server/internal/integrations/coturn"
 	"github.com/leamout/leamout/server/internal/integrations/freeswitch"
 	"github.com/leamout/leamout/server/internal/integrations/kinde"
-	"github.com/leamout/leamout/server/internal/integrations/payments/polar"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
 	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/observability/logging"
@@ -126,13 +125,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	)
 	commercialModule := commercial.New(queries, commercial.Dependencies{
 		Database:    postgresClient.Pool(),
-		Polar:       polar.New(cfg.Polar.AccessToken, cfg.Polar.WebhookSecret, cfg.Polar.Environment),
 		FrontendURL: cfg.FrontendURL,
-		PolarProducts: map[string]string{
-			"developer": cfg.Polar.DeveloperProductID,
-			"pro":       cfg.Polar.ProProductID,
-			"scale":     cfg.Polar.ScaleProductID,
-		},
 	})
 	platformModule.Retention.Service.SetPlanRetentionResolver(
 		commercialModule.Limits.Service.RetentionDays,

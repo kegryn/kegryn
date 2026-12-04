@@ -183,8 +183,7 @@ services:
         networks:
             - events
 
-    # SIP signaling. Carrier/tenant routing is intentionally not configured yet.
-    # Loopback-only host binding prevents this generic proxy becoming a public relay.
+    # BYOC SIP edge. OpenSIPS accepts inbound carrier traffic and routes authorized outbound calls.
     opensips:
         build:
             context: ../../containers/opensips
@@ -193,13 +192,22 @@ services:
         depends_on:
             rtpengine:
                 condition: service_started
+            postgres:
+                condition: service_healthy
+        environment:
+            OPENSIPS_DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
+        volumes:
+            - ./certs/opensips:/etc/opensips/tls:ro
         ports:
-            - "127.0.0.1:5060:5060/udp"
-            - "127.0.0.1:5060:5060/tcp"
+            - "5060:5060/udp"
+            - "5060:5060/tcp"
+            - "5061:5061/tcp"
+            - "5062:5062/tcp"
         networks:
             sip_control:
             opensips_control:
                 ipv4_address: 172.30.8.10
+            data:
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:

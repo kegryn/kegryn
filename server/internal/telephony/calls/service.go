@@ -405,17 +405,10 @@ func (s *Service) bindInboundChannel(
 	if err := s.channels.Bind(ctx, call.ID, channelID); err != nil {
 		return apperror.NewInternal("bind inbound call channel", err)
 	}
-	if err := s.controller.SetCallID(ctx, channelID, call.ID); err != nil {
-		_ = s.channels.Delete(ctx, call.ID)
-		return apperror.NewInternal("correlate inbound FreeSWITCH channel", err)
-	}
 	return nil
 }
 
-func (s *Service) rejectInbound(ctx context.Context, channelID string, cause error) error {
-	if err := s.controller.Hangup(ctx, channelID); err != nil {
-		return errors.Join(cause, err)
-	}
+func (s *Service) rejectInbound(_ context.Context, _ string, cause error) error {
 	return cause
 }
 
@@ -673,15 +666,7 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) er
 	if err != nil {
 		return apperror.NewInternal("resolve lifecycle call", err)
 	}
-	// Origination is queued; the real SIP Call-ID only exists once FreeSWITCH
-	// has created a SIP dialog. Record it from the correlated channel's ESL
-	// events, before applying the state transition (including terminal events).
 	if snapshot.Direction == string(DirectionOutbound) {
-		if !isTerminalLifecycle(event.Type) && event.ChannelID != "" {
-			if err := s.repo.MarkOriginationObserved(ctx, event.CallID, event.ChannelID); err != nil {
-				return apperror.NewInternal("observe outbound origination tracking", err)
-			}
-		}
 		if sipCallID := strings.TrimSpace(event.SIPCallID); sipCallID != "" {
 			if err := s.repo.BindOutboundSIPCallID(ctx, snapshot.OrganizationID, event.CallID, sipCallID); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {

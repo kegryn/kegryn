@@ -1,4 +1,4 @@
-package redis
+package valkey
 
 import (
 	"context"
@@ -11,7 +11,7 @@ func (c *Client) ScanKeys(ctx context.Context, pattern string) ([]string, error)
 		return nil, err
 	}
 	if ctx == nil || pattern == "" {
-		return nil, fmt.Errorf("redis scan context and pattern are required")
+		return nil, fmt.Errorf("Valkey scan context and pattern are required")
 	}
 
 	var (
@@ -19,9 +19,9 @@ func (c *Client) ScanKeys(ctx context.Context, pattern string) ([]string, error)
 		keys   []string
 	)
 	for {
-		batch, next, err := c.client.Scan(ctx, cursor, pattern, 100).Result()
+		batch, next, err := c.compat.Scan(ctx, cursor, pattern, 100).Result()
 		if err != nil {
-			return nil, fmt.Errorf("scan Redis keys: %w", err)
+			return nil, fmt.Errorf("scan Valkey keys: %w", err)
 		}
 		keys = append(keys, batch...)
 		cursor = next
@@ -79,7 +79,7 @@ return 'ok'
 
 	now := time.Now()
 	expiry := now.Add(ttl)
-	reason, err := c.client.Eval(
+	reason, err := c.compat.Eval(
 		ctx,
 		script,
 		[]string{nodeKey, drainingKey, leasesKey, ownerKey},
@@ -91,7 +91,7 @@ return 'ok'
 		capacity,
 	).Text()
 	if err != nil {
-		return false, "", fmt.Errorf("acquire Redis media lease: %w", err)
+		return false, "", fmt.Errorf("acquire Valkey media lease: %w", err)
 	}
 	return reason == "ok", reason, nil
 }
@@ -122,7 +122,7 @@ redis.call('PEXPIRE', KEYS[2], ARGV[4])
 redis.call('PEXPIRE', KEYS[3], ARGV[4])
 return 1
 `
-	ok, err := c.client.Eval(
+	ok, err := c.compat.Eval(
 		ctx,
 		script,
 		[]string{nodeKey, leasesKey, ownerKey},
@@ -132,7 +132,7 @@ return 1
 		ttl.Milliseconds(),
 	).Bool()
 	if err != nil {
-		return fmt.Errorf("refresh Redis media lease: %w", err)
+		return fmt.Errorf("refresh Valkey media lease: %w", err)
 	}
 	if !ok {
 		return fmt.Errorf("media session ownership is unavailable")
@@ -159,14 +159,14 @@ if owner and owner == ARGV[1] then
 end
 return 1
 `
-	if err := c.client.Eval(
+	if err := c.compat.Eval(
 		ctx,
 		script,
 		[]string{leasesKey, ownerKey},
 		nodeID,
 		sessionID,
 	).Err(); err != nil {
-		return fmt.Errorf("release Redis media lease: %w", err)
+		return fmt.Errorf("release Valkey media lease: %w", err)
 	}
 	return nil
 }
@@ -179,12 +179,12 @@ func (c *Client) CountMediaLeases(
 		return 0, fmt.Errorf("media lease count context and key are required")
 	}
 	now := time.Now().UnixMilli()
-	if err := c.client.ZRemRangeByScore(ctx, leasesKey, "-inf", fmt.Sprintf("%d", now)).Err(); err != nil {
-		return 0, fmt.Errorf("prune Redis media leases: %w", err)
+	if err := c.compat.ZRemRangeByScore(ctx, leasesKey, "-inf", fmt.Sprintf("%d", now)).Err(); err != nil {
+		return 0, fmt.Errorf("prune Valkey media leases: %w", err)
 	}
-	count, err := c.client.ZCard(ctx, leasesKey).Result()
+	count, err := c.compat.ZCard(ctx, leasesKey).Result()
 	if err != nil {
-		return 0, fmt.Errorf("count Redis media leases: %w", err)
+		return 0, fmt.Errorf("count Valkey media leases: %w", err)
 	}
 	return count, nil
 }

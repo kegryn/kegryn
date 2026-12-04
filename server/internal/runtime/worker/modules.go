@@ -6,15 +6,12 @@ import (
 	"time"
 
 	"github.com/leamout/leamout/server/internal/commercial"
-	"github.com/leamout/leamout/server/internal/commercial/billing"
-	"github.com/leamout/leamout/server/internal/integrations/payments/polar"
 
 	"github.com/leamout/leamout/server/internal/ai"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/integrations/freeswitch"
 	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
-	redisintegration "github.com/leamout/leamout/server/internal/integrations/redis"
+	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
 	"github.com/leamout/leamout/server/internal/integrations/ses"
 	"github.com/leamout/leamout/server/internal/observability/logging"
 	"github.com/leamout/leamout/server/internal/observability/metrics"
@@ -25,9 +22,7 @@ import (
 	"github.com/leamout/leamout/server/internal/platform/retention"
 	platformstorage "github.com/leamout/leamout/server/internal/platform/storage"
 	"github.com/leamout/leamout/server/internal/platform/webhooks"
-	"github.com/leamout/leamout/server/internal/runtime/agent"
 	"github.com/leamout/leamout/server/internal/runtime/calling"
-	"github.com/leamout/leamout/server/internal/runtime/medianodes"
 	"github.com/leamout/leamout/server/internal/security/encryption"
 	"github.com/leamout/leamout/server/internal/telephony/calls"
 	"github.com/leamout/leamout/server/internal/telephony/recordings"
@@ -36,24 +31,18 @@ import (
 )
 
 type modules struct {
-	billingReconciliation       *billing.ReconciliationJob
-	billingWebhooks             *billing.WebhookJob
 	emailDelivery               *email.Worker
 	postgres                    *postgres.Client
-	redis                       *redisintegration.Client
+	valkey                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
-	freeSwitch                  *freeswitch.Client
 	callsService                *calls.Service
 	callConsumer                *calls.Consumer
-	agentRuntime                *agent.Runtime
 	callReconciliation          *calls.ReconciliationJob
 	sessionReconciliation       *sessionReconciliationJob
 	toolExecutionReconciliation *toolExecutionReconciliationJob
-	sessionRecovery             *sessionRecoveryJob
 	outbox                      *outbox.PublisherJob
 	webhookConsumer             *webhooks.Consumer
 	webhookDelivery             *webhooks.DeliveryJob
-	recordingConsumer           *recordings.Consumer
 	recordingReconciliation     *recordings.ReconciliationJob
 	recordingIngestion          *recordings.IngestionJob
 	idempotencyCleanup          *idempotency.CleanupJob
@@ -67,46 +56,28 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	redisClient, err := redisintegration.New(ctx, redisintegration.DefaultConfig(cfg.RedisURL))
+	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
 	if err != nil {
 		postgresClient.Close()
-		return nil, fmt.Errorf("initialize Redis: %w", err)
+		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
 	natsClient, err := natsintegration.New(ctx, natsintegration.DefaultConfig(cfg.NATSURL))
 	if err != nil {
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize NATS: %w", err)
 	}
 	if err := natsClient.Provision(ctx, natsintegration.DefaultStreamLimits()); err != nil {
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("provision NATS streams: %w", err)
 	}
 
-	freeSwitch, err := freeswitch.New(
-		freeswitch.DefaultConfig(cfg.FreeSWITCHESLAddress, cfg.FreeSWITCHESLPassword),
-	)
-	if err != nil {
-		_ = natsClient.Close()
-		_ = redisClient.Close()
-		postgresClient.Close()
-		return nil, fmt.Errorf("initialize FreeSWITCH: %w", err)
-	}
-	if err := freeSwitch.Connect(ctx); err != nil {
-		_ = freeSwitch.Close()
-		_ = natsClient.Close()
-		_ = redisClient.Close()
-		postgresClient.Close()
-		return nil, fmt.Errorf("connect FreeSWITCH: %w", err)
-	}
-
 	closeDependencies := func() {
-		_ = freeSwitch.Close()
 		_ = natsClient.Close()
-		_ = redisClient.Close()
+		_ = valkeyClient.Close()
 		postgresClient.Close()
 	}
 
@@ -120,55 +91,21 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	routingRepository := routing.NewRepository(queries, postgresClient.Pool())
 	routingService := routing.NewService(routingRepository, nil)
 	callsRepository := calls.NewRepository(queries, postgresClient.Pool())
-	callController := calling.NewController(freeSwitch)
-	admissionLimiter := calling.NewAdmissionLimiter(redisClient)
+	callController := calling.NewController()
+	admissionLimiter := calling.NewAdmissionLimiter(valkeyClient)
 	callsService := calls.NewService(
 		callsRepository,
 		routingService,
 		callController,
-		calling.NewChannelStore(redisClient),
+		calling.NewChannelStore(valkeyClient),
 		admissionLimiter,
-		metrics.New(redisClient),
+		metrics.New(valkeyClient),
 	)
-	var billingJob *billing.ReconciliationJob
-	var billingWebhookJob *billing.WebhookJob
 	cloudCommercial := commercial.New(queries, commercial.Dependencies{
 		Database: postgresClient.Pool(),
-		Polar:    polar.New(cfg.Polar.AccessToken, cfg.Polar.WebhookSecret, cfg.Polar.Environment),
-		PolarProducts: map[string]string{
-			"developer": cfg.Polar.DeveloperProductID,
-			"pro":       cfg.Polar.ProProductID,
-			"scale":     cfg.Polar.ScaleProductID,
-		},
 		FrontendURL: cfg.FrontendURL,
 	})
 	planLimits := cloudCommercial.Limits.Service
-	if cfg.Polar.AccessToken != "" && cfg.Polar.WebhookSecret != "" {
-		billingRepository := billing.NewRepository(queries, postgresClient.Pool())
-		billingJob, err = billing.NewReconciliationJob(
-			billingRepository,
-			cloudCommercial.Billing.Service,
-			15*time.Minute,
-			func(ctx context.Context, err error) {
-				logger.Warn(ctx, "billing reconciliation failed", "error", err)
-			},
-		)
-		if err != nil {
-			closeDependencies()
-			return nil, err
-		}
-		billingWebhookJob, err = billing.NewWebhookJob(
-			billingRepository,
-			cloudCommercial.Billing.Service,
-			func(ctx context.Context, err error) {
-				logger.Warn(ctx, "billing webhook processing failed", "error", err)
-			},
-		)
-		if err != nil {
-			closeDependencies()
-			return nil, err
-		}
-	}
 
 	callsService.SetPlanConcurrencyResolver(planLimits.MaxConcurrentCalls)
 	callsService.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
@@ -178,29 +115,11 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		Database:         postgresClient.Pool(),
 		PlanAgentLimit:   planLimits.MaxVoiceAgents,
 	})
-	mediaNodes := medianodes.NewRegistry(redisClient)
 	aiModule.Orchestration.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
-	agentRuntime, err := agent.NewWithMediaNodes(
-		aiModule.Orchestration,
-		freeSwitch,
-		agent.DefaultConfig(cfg.MediaControlURL, cfg.MediaControlToken),
-		mediaNodes,
-		logger,
-	)
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize agent runtime: %w", err)
-	}
 
 	callConsumer := calls.NewConsumer(callsService)
 	sessionReconciliation := &sessionReconciliationJob{
 		queries: queries,
-	}
-	sessionRecovery := &sessionRecoveryJob{
-		queries:    queries,
-		freeSwitch: freeSwitch,
-		runtime:    agentRuntime,
-		logger:     logger,
 	}
 
 	callReconciliation, err := calls.NewReconciliationJob(
@@ -307,24 +226,18 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 	emailDelivery := email.NewWorker(email.NewRepository(postgresClient.Pool()), sender, credentialCipher)
 	return &modules{
-		billingReconciliation:       billingJob,
-		billingWebhooks:             billingWebhookJob,
 		emailDelivery:               emailDelivery,
 		postgres:                    postgresClient,
-		redis:                       redisClient,
+		valkey:                       valkeyClient,
 		nats:                        natsClient,
-		freeSwitch:                  freeSwitch,
 		callsService:                callsService,
 		callConsumer:                callConsumer,
-		agentRuntime:                agentRuntime,
 		callReconciliation:          callReconciliation,
 		sessionReconciliation:       sessionReconciliation,
-		sessionRecovery:             sessionRecovery,
 		toolExecutionReconciliation: &toolExecutionReconciliationJob{queries: queries},
 		outbox:                      outboxJob,
 		webhookConsumer:             webhooks.NewConsumer(natsClient, webhookService),
 		webhookDelivery:             webhookDeliveryJob,
-		recordingConsumer:           recordings.NewConsumer(recordingsService),
 		recordingReconciliation:     recordingReconciliation,
 		recordingIngestion:          recordingIngestion,
 		idempotencyCleanup:          idempotencyCleanup,
@@ -337,19 +250,14 @@ func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
 	}
-	if m.freeSwitch != nil {
-		if err := m.freeSwitch.Close(); err != nil {
-			logger.Warn(context.Background(), "close FreeSWITCH", "error", err)
-		}
-	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {
 			logger.Warn(context.Background(), "close NATS", "error", err)
 		}
 	}
-	if m.redis != nil {
-		if err := m.redis.Close(); err != nil {
-			logger.Warn(context.Background(), "close Redis", "error", err)
+	if m.valkey != nil {
+		if err := m.valkey.Close(); err != nil {
+			logger.Warn(context.Background(), "close Valkey", "error", err)
 		}
 	}
 	if m.postgres != nil {

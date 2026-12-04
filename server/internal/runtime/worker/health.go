@@ -18,20 +18,16 @@ func (m *modules) ready(ctx context.Context) error {
 		return fmt.Errorf("postgres: %w", err)
 	}
 	if err := m.redis.Ping(ctx); err != nil {
-		return fmt.Errorf("redis: %w", err)
+		return fmt.Errorf("valkey: %w", err)
 	}
 	if err := m.nats.Ping(ctx); err != nil {
 		return fmt.Errorf("nats: %w", err)
-	}
-	if err := m.freeSwitch.HealthCheck(ctx); err != nil {
-		return fmt.Errorf("freeswitch: %w", err)
 	}
 	return nil
 }
 
 // Worker readiness and metrics are exposed only on the private control network.
-// The listener starts only after
-// the FreeSWITCH lifecycle subscription has been acknowledged.
+// The listener starts after the worker dependencies are ready.
 func runWorkloadsWithReadiness(ctx context.Context, logger *logging.Logger, modules *modules) error {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":8081")
 	if err != nil {
@@ -119,30 +115,15 @@ func (m *modules) telephonyMetrics(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fs := m.freeSwitch.ReliabilityStats()
-	ready := 0
-	if fs.Ready {
-		ready = 1
-	}
 	metrics := []struct {
 		name  string
 		kind  string
 		value string
 	}{
-		{"leamout_freeswitch_connected", "gauge", strconv.Itoa(ready)},
-		{"leamout_freeswitch_reconnect_attempts_total", "counter", strconv.FormatUint(fs.ReconnectAttempts, 10)},
-		{"leamout_freeswitch_reconnect_successes_total", "counter", strconv.FormatUint(fs.ReconnectSuccesses, 10)},
-		{"leamout_freeswitch_disconnects_total", "counter", strconv.FormatUint(fs.Disconnects, 10)},
-		{"leamout_freeswitch_event_queue_overflows_total", "counter", strconv.FormatUint(fs.EventQueueOverflows, 10)},
-		{"leamout_freeswitch_oversized_frames_total", "counter", strconv.FormatUint(fs.OversizedFrames, 10)},
-		{"leamout_freeswitch_event_queue_depth", "gauge", strconv.Itoa(fs.QueuedEvents)},
-		{"leamout_call_unresolved_originations", "gauge", strconv.FormatInt(calls.UnresolvedOriginations, 10)},
-		{"leamout_call_pending_admission_cleanup", "gauge", strconv.FormatInt(calls.PendingAdmissionCleanup, 10)},
+		{"		{"leamout_call_pending_admission_cleanup", "gauge", strconv.FormatInt(calls.PendingAdmissionCleanup, 10)},
 		{"leamout_call_reconciliation_failures_total", "counter", strconv.FormatUint(calls.ReconciliationFailures, 10)},
 		{"leamout_call_cleanup_retries_total", "counter", strconv.FormatUint(calls.CleanupRetries, 10)},
-		{"leamout_call_unconfirmed_channel_checks_total", "counter", strconv.FormatUint(calls.UnconfirmedChecks, 10)},
-		{"leamout_call_recovered_originations_total", "counter", strconv.FormatUint(calls.RecoveredOriginations, 10)},
-	}
+		{"		{"	}
 	var output strings.Builder
 	for _, metric := range metrics {
 		fmt.Fprintf(&output, "# TYPE %s %s\n%s %s\n", metric.name, metric.kind, metric.name, metric.value)

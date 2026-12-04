@@ -100,13 +100,6 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 			}
 		}
 		channelID := uuid.NewString()
-		if err := s.repo.PrepareOrigination(attemptCtx, OriginationAttempt{
-			ChannelID: channelID, CallID: call.ID, OrganizationID: organizationID,
-			TrunkID: route.TrunkID, TrunkEndpointID: route.TrunkEndpointID,
-		}); err != nil {
-			_ = s.admission.Release(attemptCtx, route.TrunkID, call.ID.String())
-			return calling.OriginateResult{}, &calling.OriginateError{Class: calling.OriginateFailureInternal, Err: err}
-		}
 		result, originateErr := s.controller.Originate(attemptCtx, calling.OriginateRequest{
 			ChannelID: channelID,
 			CallID:    call.ID, Destination: req.ToURI, CallerID: req.FromURI,
@@ -115,19 +108,8 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 			Host:     route.Host, Port: route.Port, Transport: route.Transport,
 			Privacy: req.Privacy, DTMFMode: req.DTMFMode, MediaEncryption: req.MediaEncryption,
 		})
-		if originateErr == nil {
-			if err := s.repo.MarkOriginationSubmitted(attemptCtx, channelID); err != nil {
-				return result, &calling.OriginateError{Class: calling.OriginateFailureUncertain, Err: err}
-			}
-		} else {
-			_ = s.repo.MarkOriginationUncertain(context.WithoutCancel(attemptCtx), channelID)
-		}
 		if originateErr != nil {
-			var classified *calling.OriginateError
-			if !errors.As(originateErr, &classified) ||
-				classified.Class != calling.OriginateFailureUncertain {
-				_ = s.admission.Release(attemptCtx, route.TrunkID, call.ID.String())
-			}
+			_ = s.admission.Release(attemptCtx, route.TrunkID, call.ID.String())
 		}
 		return result, originateErr
 	}, func(attemptCtx context.Context, attempt routeAttemptOutcome) {
@@ -151,16 +133,6 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 		}
 	})
 	if err != nil {
-		var originateErr *calling.OriginateError
-		if errors.As(err, &originateErr) &&
-			originateErr.Class == calling.OriginateFailureUncertain {
-			// The bgapi request may already be running on FreeSWITCH. Keep
-			// the call nonterminal and admission leases intact. Its stable
-			// UUID allows lifecycle events and reconciliation to recover it.
-			return call, apperror.NewServiceUnavailable(
-				"call origination outcome is uncertain; do not retry", err,
-			)
-		}
 		reason := "originate_failed"
 		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
 		_ = s.admission.ReleaseOrganization(ctx, organizationID, call.ID.String())

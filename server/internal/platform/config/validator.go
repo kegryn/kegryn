@@ -17,7 +17,6 @@ func (c Config) ValidateForServer() error {
 	return requireSettings(map[string]string{
 		"DATABASE_URL":            c.DatabaseURL,
 		"VALKEY_ADDRESS":          c.ValkeyAddress,
-		"FREESWITCH_ESL_PASSWORD": c.FreeSWITCHESLPassword,
 		"ENCRYPTION_KEY":          c.EncryptionKey,
 		"TURN_AUTH_SECRET":        c.TURNAuthSecret,
 		"KINDE_CLIENT_SECRET":     c.Kinde.ClientSecret,
@@ -40,7 +39,6 @@ func requireSettings(values map[string]string) error {
 		"DATABASE_URL",
 		"VALKEY_ADDRESS",
 		"NATS_URL",
-		"FREESWITCH_ESL_PASSWORD",
 		"MEDIA_CONTROL_TOKEN",
 		"ENCRYPTION_KEY",
 		"TURN_AUTH_SECRET",

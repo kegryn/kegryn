@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-		"strings"
+	"strings"
 	"time"
 )
 
 type EventHandler func(context.Context, Event) error
+
+type EventListener struct {
+	conn    net.PacketConn
+	handler EventHandler
+}
 
 func (e Event) Validate() error {
 	if strings.TrimSpace(e.Name) == "" {
@@ -37,25 +42,32 @@ func (c *Client) SubscribeEvent(ctx context.Context, name, socket string, expire
 	return nil
 }
 
-func (c *Client) Events(ctx context.Context, address string, handler EventHandler) error {
-	if ctx == nil || handler == nil {
-		return fmt.Errorf("OpenSIPS event context and handler are required")
+func (c *Client) ListenEvents(address string, handler EventHandler) (*EventListener, error) {
+	if c == nil || handler == nil {
+		return nil, fmt.Errorf("OpenSIPS client and event handler are required")
 	}
 	address = strings.TrimSpace(address)
 	if address == "" {
-		return fmt.Errorf("OpenSIPS event listener address is required")
+		return nil, fmt.Errorf("OpenSIPS event listener address is required")
 	}
 	conn, err := net.ListenPacket("udp", address)
 	if err != nil {
-		return fmt.Errorf("listen for OpenSIPS events on %s: %w", address, err)
+		return nil, fmt.Errorf("listen for OpenSIPS events on %s: %w", address, err)
 	}
-	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	return &EventListener{conn: conn, handler: handler}, nil
+}
+
+func (l *EventListener) Serve(ctx context.Context) error {
+	if l == nil || l.conn == nil || l.handler == nil || ctx == nil {
+		return fmt.Errorf("OpenSIPS event listener and context are required")
+	}
+	defer func() { _ = l.conn.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = l.conn.Close() })
 	defer stop()
 
 	buffer := make([]byte, 65535)
 	for {
-		n, _, err := conn.ReadFrom(buffer)
+		n, _, err := l.conn.ReadFrom(buffer)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -63,16 +75,16 @@ func (c *Client) Events(ctx context.Context, address string, handler EventHandle
 			return fmt.Errorf("read OpenSIPS event datagram: %w", err)
 		}
 		var notification struct {
-			Method string `json:"method"`
+			Method string         `json:"method"`
 			Params map[string]any `json:"params"`
 		}
 		if err := json.Unmarshal(buffer[:n], &notification); err != nil {
 			return fmt.Errorf("decode OpenSIPS event notification: %w", err)
 		}
 		event := Event{
-			Name: notification.Method,
+			Name:      notification.Method,
 			Timestamp: time.Now().UTC(),
-			Params: make(map[string]string, len(notification.Params)),
+			Params:    make(map[string]string, len(notification.Params)),
 		}
 		for key, value := range notification.Params {
 			event.Params[key] = fmt.Sprint(value)
@@ -80,8 +92,15 @@ func (c *Client) Events(ctx context.Context, address string, handler EventHandle
 		if err := event.Validate(); err != nil {
 			return err
 		}
-		if err := handler(ctx, event); err != nil {
+		if err := l.handler(ctx, event); err != nil {
 			return fmt.Errorf("handle OpenSIPS event %q: %w", event.Name, err)
 		}
 	}
+}
+
+func (l *EventListener) Close() error {
+	if l == nil || l.conn == nil {
+		return nil
+	}
+	return l.conn.Close()
 }

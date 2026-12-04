@@ -34,6 +34,7 @@ RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, me
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
 	Direction      string      `db:"direction" json:"direction"`
+	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
 	ToUri          string      `db:"to_uri" json:"to_uri"`

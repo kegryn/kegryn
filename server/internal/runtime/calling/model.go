@@ -51,7 +51,7 @@ const (
 )
 
 // OriginateError carries the information required to make a failover decision
-// without parsing provider or FreeSWITCH error strings.
+// without parsing provider or error strings.
 type OriginateError struct {
 	Class     OriginateFailureClass
 	SIPStatus int
@@ -89,9 +89,9 @@ var (
 	ErrPlanConcurrent      = errors.New("organization concurrent call limit exceeded")
 )
 var (
-	ErrUnsupportedEvent    = errors.New("unsupported FreeSWITCH call event")
-	ErrUncorrelatedEvent   = errors.New("uncorrelated FreeSWITCH call event")
-	ErrNotInboundAdmission = errors.New("not an inbound FreeSWITCH admission event")
+	ErrUnsupportedEvent    = errors.New("unsupported call event")
+	ErrUncorrelatedEvent   = errors.New("uncorrelated call event")
+	ErrNotInboundAdmission = errors.New("not an inbound admission event")
 )
 
 type LifecycleType string

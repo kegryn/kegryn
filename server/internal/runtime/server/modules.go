@@ -13,7 +13,6 @@ import (
 	"github.com/leamout/leamout/server/internal/database/sqlc"
 	"github.com/leamout/leamout/server/internal/identity"
 	"github.com/leamout/leamout/server/internal/integrations/coturn"
-	"github.com/leamout/leamout/server/internal/integrations/freeswitch"
 	"github.com/leamout/leamout/server/internal/integrations/kinde"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
 	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
@@ -36,7 +35,6 @@ import (
 type modules struct {
 	postgres             *postgres.Client
 	valkey                *valkeyintegration.Client
-	freeSwitch           *freeswitch.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -63,21 +61,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
-	freeSwitch, err := freeswitch.New(
-		freeswitch.DefaultConfig(cfg.FreeSWITCHESLAddress, cfg.FreeSWITCHESLPassword),
-	)
-	if err != nil {
-		_ = valkeyClient.Close()
-		postgresClient.Close()
-		return nil, fmt.Errorf("initialize FreeSWITCH: %w", err)
-	}
-	// FreeSWITCH is a telephony dependency, not a prerequisite for the
-	// control-plane API. The client reconnects with backoff in the background.
-	// Call operations fail closed until the telephony connection is ready.
-	freeSwitch.StartReconnect()
 
 	closeDependencies := func() {
-		_ = freeSwitch.Close()
 		_ = valkeyClient.Close()
 		postgresClient.Close()
 	}
@@ -137,7 +122,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	telephonyModule, err := telephony.New(telephony.Dependencies{
 		DB:                postgresClient.Pool(),
 		Queries:           queries,
-		CallsController:   calling.NewController(freeSwitch),
+		CallsController:   calling.NewController(),
 		CallsChannelStore: calling.NewChannelStore(valkeyClient),
 		CallsAdmission:    calling.NewAdmissionLimiter(valkeyClient),
 		CredentialCipher:  credentialCipher,
@@ -210,7 +195,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	return &modules{
 		postgres:             postgresClient,
 		valkey:                valkeyClient,
-		freeSwitch:           freeSwitch,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
@@ -229,11 +213,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
-	}
-	if m.freeSwitch != nil {
-		if err := m.freeSwitch.Close(); err != nil {
-			logger.Warn(context.Background(), "close FreeSWITCH", "error", err)
-		}
 	}
 	if m.valkey != nil {
 		if err := m.valkey.Close(); err != nil {

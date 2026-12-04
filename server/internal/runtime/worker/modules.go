@@ -9,7 +9,6 @@ import (
 
 	"github.com/leamout/leamout/server/internal/ai"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/integrations/freeswitch"
 	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
 	"github.com/leamout/leamout/server/internal/integrations/postgres"
 	valkeyintegration "github.com/leamout/leamout/server/internal/integrations/valkey"
@@ -36,7 +35,6 @@ type modules struct {
 	postgres                    *postgres.Client
 	valkey                       *valkeyintegration.Client
 	nats                        *natsintegration.Client
-	freeSwitch                  *freeswitch.Client
 	callsService                *calls.Service
 	callConsumer                *calls.Consumer
 	callReconciliation          *calls.ReconciliationJob
@@ -78,25 +76,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		return nil, fmt.Errorf("provision NATS streams: %w", err)
 	}
 
-	freeSwitch, err := freeswitch.New(
-		freeswitch.DefaultConfig(cfg.FreeSWITCHESLAddress, cfg.FreeSWITCHESLPassword),
-	)
-	if err != nil {
-		_ = natsClient.Close()
-		_ = valkeyClient.Close()
-		postgresClient.Close()
-		return nil, fmt.Errorf("initialize FreeSWITCH: %w", err)
-	}
-	if err := freeSwitch.Connect(ctx); err != nil {
-		_ = freeSwitch.Close()
-		_ = natsClient.Close()
-		_ = valkeyClient.Close()
-		postgresClient.Close()
-		return nil, fmt.Errorf("connect FreeSWITCH: %w", err)
-	}
-
 	closeDependencies := func() {
-		_ = freeSwitch.Close()
 		_ = natsClient.Close()
 		_ = valkeyClient.Close()
 		postgresClient.Close()
@@ -112,7 +92,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	routingRepository := routing.NewRepository(queries, postgresClient.Pool())
 	routingService := routing.NewService(routingRepository, nil)
 	callsRepository := calls.NewRepository(queries, postgresClient.Pool())
-	callController := calling.NewController(freeSwitch)
+	callController := calling.NewController()
 	admissionLimiter := calling.NewAdmissionLimiter(valkeyClient)
 	callsService := calls.NewService(
 		callsRepository,
@@ -251,7 +231,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		postgres:                    postgresClient,
 		valkey:                       valkeyClient,
 		nats:                        natsClient,
-		freeSwitch:                  freeSwitch,
 		callsService:                callsService,
 		callConsumer:                callConsumer,
 		callReconciliation:          callReconciliation,
@@ -272,11 +251,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
-	}
-	if m.freeSwitch != nil {
-		if err := m.freeSwitch.Close(); err != nil {
-			logger.Warn(context.Background(), "close FreeSWITCH", "error", err)
-		}
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {

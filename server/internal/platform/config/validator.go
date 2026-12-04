@@ -28,7 +28,6 @@ func (c Config) ValidateForWorker() error {
 		"DATABASE_URL":            c.DatabaseURL,
 		"VALKEY_ADDRESS":          c.ValkeyAddress,
 		"NATS_URL":                c.NATSURL,
-		"FREESWITCH_ESL_PASSWORD": c.FreeSWITCHESLPassword,
 		"MEDIA_CONTROL_TOKEN":     c.MediaControlToken,
 		"ENCRYPTION_KEY":          c.EncryptionKey,
 	})

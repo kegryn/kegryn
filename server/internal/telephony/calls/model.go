@@ -100,22 +100,6 @@ type DTMFActionRequest struct {
 	Digits string `json:"digits"`
 }
 
-type OriginationAttempt struct {
-	ChannelID       string
-	CallID          uuid.UUID
-	OrganizationID  uuid.UUID
-	TrunkID         uuid.UUID
-	TrunkEndpointID uuid.UUID
-}
-
-type UnresolvedOrigination struct {
-	ChannelID      string
-	CallID         uuid.UUID
-	OrganizationID uuid.UUID
-	TrunkID        uuid.UUID
-	CreatedAt      time.Time
-}
-
 type AdmissionCleanup struct {
 	CallID         uuid.UUID
 	OrganizationID uuid.UUID

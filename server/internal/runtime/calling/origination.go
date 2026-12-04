@@ -3,10 +3,8 @@ package calling
 import (
 	"context"
 	"fmt"
-	"net"
-	"net/netip"
-	"strconv"
-	"strings"
+		"net/netip"
+		"strings"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -73,14 +71,3 @@ func validPSTNAddress(value string) bool {
 	return value != "+"
 }
 
-func pinnedTrunkURI(req OriginateRequest) (string, error) {
-	ip, err := netip.ParseAddr(strings.TrimSpace(req.PinnedIP))
-	if err != nil || ip.Zone() != "" {
-		return "", fmt.Errorf("pinned SIP egress address must be an IP literal")
-	}
-	transport := strings.ToLower(strings.TrimSpace(req.Transport))
-	if transport != "udp" && transport != "tcp" && transport != "tls" {
-		return "", fmt.Errorf("pinned SIP egress transport is invalid")
-	}
-	return fmt.Sprintf("sip:%s;transport=%s", net.JoinHostPort(ip.Unmap().String(), strconv.Itoa(int(req.Port))), transport), nil
-}

@@ -67,9 +67,7 @@ func (r *Repository) CreateInbound(
 	})
 }
 
-// BindOutboundSIPCallID records the first real SIP dialog identity observed on
-// the originating FreeSWITCH channel. It never substitutes the logical call ID
-// or FreeSWITCH channel UUID for the SIP Call-ID.
+// BindOutboundSIPCallID records the SIP dialog identity for an outbound call.
 func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, callID uuid.UUID, sipCallID string) error {
 	_, err := r.queries.SetOutboundCallSIPCallID(ctx, sqlc.SetOutboundCallSIPCallIDParams{
 		SipCallID:      &sipCallID,
@@ -272,9 +270,6 @@ func (r *Repository) mutate(
 		}); err != nil {
 			return sqlc.Call{}, fmt.Errorf("enqueue terminal call admission cleanup: %w", err)
 		}
-		if err := queries.MarkCallOriginationFinishedForCall(ctx, call.ID); err != nil {
-			return sqlc.Call{}, fmt.Errorf("finish origination tracking for terminal call: %w", err)
-		}
 	}
 
 	occurredAt := time.Now().UTC()
@@ -302,63 +297,6 @@ func (r *Repository) mutate(
 		return sqlc.Call{}, fmt.Errorf("commit call transaction: %w", err)
 	}
 	return call, nil
-}
-
-func (r *Repository) PrepareOrigination(ctx context.Context, a OriginationAttempt) error {
-	channelID, err := uuid.Parse(a.ChannelID)
-	if err != nil {
-		return fmt.Errorf("parse originate channel UUID: %w", err)
-	}
-	return r.queries.PrepareCallOrigination(ctx, sqlc.PrepareCallOriginationParams{
-		ChannelID: channelID, CallID: a.CallID, OrganizationID: a.OrganizationID,
-		TrunkID: a.TrunkID, TrunkEndpointID: a.TrunkEndpointID,
-	})
-}
-
-func (r *Repository) MarkOriginationSubmitted(ctx context.Context, channelID string) error {
-	id, err := uuid.Parse(channelID)
-	if err != nil {
-		return err
-	}
-	return r.queries.MarkCallOriginationSubmitted(ctx, id)
-}
-
-func (r *Repository) MarkOriginationUncertain(ctx context.Context, channelID string) error {
-	id, err := uuid.Parse(channelID)
-	if err != nil {
-		return err
-	}
-	return r.queries.MarkCallOriginationUncertain(ctx, id)
-}
-
-func (r *Repository) MarkOriginationObserved(ctx context.Context, callID uuid.UUID, channelID string) error {
-	id, err := uuid.Parse(channelID)
-	if err != nil {
-		return err
-	}
-	return r.queries.MarkCallOriginationObserved(ctx, sqlc.MarkCallOriginationObservedParams{
-		CallID: callID, ChannelID: id,
-	})
-}
-
-func (r *Repository) MarkOriginationFinished(ctx context.Context, callID uuid.UUID) error {
-	return r.queries.MarkCallOriginationFinishedForCall(ctx, callID)
-}
-
-func (r *Repository) ListUnresolvedOriginations(ctx context.Context) ([]UnresolvedOrigination, error) {
-	rows, err := r.queries.ListUnresolvedCallOriginations(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]UnresolvedOrigination, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, UnresolvedOrigination{
-			ChannelID: row.ChannelID.String(), CallID: row.CallID,
-			OrganizationID: row.OrganizationID, TrunkID: row.TrunkID,
-			CreatedAt: row.CreatedAt.Time,
-		})
-	}
-	return result, nil
 }
 
 func (r *Repository) ListDueAdmissionCleanup(ctx context.Context) ([]AdmissionCleanup, error) {
@@ -394,20 +332,6 @@ func (r *Repository) DeferAdmissionCleanup(ctx context.Context, callID uuid.UUID
 
 func (r *Repository) FinishAdmissionCleanup(ctx context.Context, callID uuid.UUID) error {
 	return r.queries.DeleteCallAdmissionCleanup(ctx, callID)
-}
-
-func (r *Repository) DeferOriginationCheck(ctx context.Context, channelID string) error {
-	id, err := uuid.Parse(channelID)
-	if err != nil {
-		return err
-	}
-	return r.queries.DeferCallOriginationCheck(ctx, id)
-}
-
-// These COUNT queries include the entire pending backlog, not only the
-// bounded batch selected by a reconciliation pass.
-func (r *Repository) CountUnresolvedOriginations(ctx context.Context) (int64, error) {
-	return r.queries.CountUnresolvedOriginationAttempts(ctx)
 }
 
 func (r *Repository) CountPendingAdmissionCleanup(ctx context.Context) (int64, error) {

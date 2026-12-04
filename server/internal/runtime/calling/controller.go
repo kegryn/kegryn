@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/google/uuid"
-)
+	)
 
 var ErrCallControlUnavailable = errors.New("SIP call control is not configured")
 
@@ -55,10 +54,4 @@ func (*Controller) SendDTMF(context.Context, string, string) error {
 	return ErrCallControlUnavailable
 }
 
-func (*Controller) SetCallID(context.Context, string, uuid.UUID) error {
-	return ErrCallControlUnavailable
-}
 
-func (*Controller) ChannelExists(context.Context, string) (bool, error) {
-	return false, ErrCallControlUnavailable
-}

@@ -25,8 +25,6 @@ type ReconciliationJob struct {
 	config                ReconciliationJobConfig
 	failures              atomic.Uint64
 	cleanupRetries        atomic.Uint64
-	unconfirmedChecks     atomic.Uint64
-	recoveredOriginations atomic.Uint64
 }
 
 func NewReconciliationJob(
@@ -97,50 +95,12 @@ func (j *ReconciliationJob) Reconcile(ctx context.Context) error {
 		}
 	}
 
-	if err := j.reconcileOriginations(ctx); err != nil {
-		return fmt.Errorf("reconcile outbound originations: %w", err)
-	}
 	if err := j.reconcileTerminalCleanup(ctx); err != nil {
 		return fmt.Errorf("reconcile terminal admission cleanup: %w", err)
 	}
 
 	return nil
 }
-
-// Reconcile only from positive channel evidence. Absence alone cannot prove
-// that a queued bgapi originate never ran, so no automatic redial or release.
-func (j *ReconciliationJob) reconcileOriginations(ctx context.Context) error {
-	attempts, err := j.repo.ListUnresolvedOriginations(ctx)
-	if err != nil {
-		return err
-	}
-	for _, attempt := range attempts {
-		channelID := attempt.ChannelID
-		// A disconnected FreeSWITCH client cannot establish channel absence.
-		exists, err := j.service.controller.ChannelExists(ctx, channelID)
-		if err != nil {
-			return fmt.Errorf("query originate channel %s: %w", channelID, err)
-		}
-		if !exists {
-			j.unconfirmedChecks.Add(1)
-			if err := j.repo.DeferOriginationCheck(ctx, channelID); err != nil {
-				return fmt.Errorf("defer unresolved originate channel %s: %w", channelID, err)
-			}
-			continue
-		}
-		if err := j.service.channels.Bind(ctx, attempt.CallID, channelID); err != nil {
-			return fmt.Errorf("bind recovered channel %s: %w", channelID, err)
-		}
-		if err := j.repo.MarkOriginationObserved(ctx, attempt.CallID, channelID); err != nil {
-			return fmt.Errorf("mark recovered channel %s: %w", channelID, err)
-		}
-		j.recoveredOriginations.Add(1)
-	}
-	return nil
-}
-
-// Successful channel discovery does not imply the call was answered; only
-// lifecycle events may advance the call state.
 
 // Terminal rows are durable even if the lifecycle handler or Redis restarts.
 // Redis ZREM and channel deletion are safe to repeat. Only delete the durable
@@ -166,29 +126,19 @@ func (j *ReconciliationJob) reconcileTerminalCleanup(ctx context.Context) error 
 // plus in-process counters. The backlog queries are unpaginated counts rather
 // than the 100-row work queue, so saturation remains visible.
 type ReliabilityStats struct {
-	UnresolvedOriginations  int64
 	PendingAdmissionCleanup int64
 	ReconciliationFailures  uint64
 	CleanupRetries          uint64
-	UnconfirmedChecks       uint64
-	RecoveredOriginations   uint64
 }
 
 func (j *ReconciliationJob) ReliabilityStats(ctx context.Context) (ReliabilityStats, error) {
-	unresolved, err := j.repo.CountUnresolvedOriginations(ctx)
-	if err != nil {
-		return ReliabilityStats{}, fmt.Errorf("count unresolved originations: %w", err)
-	}
 	pending, err := j.repo.CountPendingAdmissionCleanup(ctx)
 	if err != nil {
 		return ReliabilityStats{}, fmt.Errorf("count pending admission cleanup: %w", err)
 	}
 	return ReliabilityStats{
-		UnresolvedOriginations:  unresolved,
 		PendingAdmissionCleanup: pending,
 		ReconciliationFailures:  j.failures.Load(),
 		CleanupRetries:          j.cleanupRetries.Load(),
-		UnconfirmedChecks:       j.unconfirmedChecks.Load(),
-		RecoveredOriginations:   j.recoveredOriginations.Load(),
 	}, nil
 }

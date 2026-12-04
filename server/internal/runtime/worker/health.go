@@ -120,13 +120,10 @@ func (m *modules) telephonyMetrics(ctx context.Context) (string, error) {
 		kind  string
 		value string
 	}{
-		{"leamout_call_unresolved_originations", "gauge", strconv.FormatInt(calls.UnresolvedOriginations, 10)},
-		{"leamout_call_pending_admission_cleanup", "gauge", strconv.FormatInt(calls.PendingAdmissionCleanup, 10)},
+		{"		{"leamout_call_pending_admission_cleanup", "gauge", strconv.FormatInt(calls.PendingAdmissionCleanup, 10)},
 		{"leamout_call_reconciliation_failures_total", "counter", strconv.FormatUint(calls.ReconciliationFailures, 10)},
 		{"leamout_call_cleanup_retries_total", "counter", strconv.FormatUint(calls.CleanupRetries, 10)},
-		{"leamout_call_unconfirmed_channel_checks_total", "counter", strconv.FormatUint(calls.UnconfirmedChecks, 10)},
-		{"leamout_call_recovered_originations_total", "counter", strconv.FormatUint(calls.RecoveredOriginations, 10)},
-	}
+		{"		{"	}
 	var output strings.Builder
 	for _, metric := range metrics {
 		fmt.Fprintf(&output, "# TYPE %s %s\n%s %s\n", metric.name, metric.kind, metric.name, metric.value)

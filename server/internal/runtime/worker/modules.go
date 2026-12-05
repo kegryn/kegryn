@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/commercial"
 
-	"github.com/kegryn/kegryn/server/internal/ai"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
@@ -21,7 +19,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
-	"github.com/kegryn/kegryn/server/internal/runtime/calling"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
@@ -99,32 +96,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	routingRepository := routing.NewRepository(queries, postgresClient.Pool())
 	routingService := routing.NewService(routingRepository, nil)
 	callsRepository := calls.NewRepository(queries, postgresClient.Pool())
-	callController := calling.NewController()
-	admissionLimiter := calling.NewAdmissionLimiter(valkeyClient)
-	callsService := calls.NewService(
-		callsRepository,
-		routingService,
-		opensipsClient,
-		callController,
-		calling.NewChannelStore(valkeyClient),
-		admissionLimiter,
-		metrics.New(valkeyClient),
-	)
-	cloudCommercial := commercial.New(queries, commercial.Dependencies{
-		Database: postgresClient.Pool(),
-		FrontendURL: cfg.FrontendURL,
-	})
-	planLimits := cloudCommercial.Limits.Service
-
-	callsService.SetPlanConcurrencyResolver(planLimits.MaxConcurrentCalls)
-	callsService.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
-	aiModule := ai.New(queries, ai.Dependencies{
-		CredentialCipher: credentialCipher,
-		Calls:            callsService,
-		Database:         postgresClient.Pool(),
-		PlanAgentLimit:   planLimits.MaxVoiceAgents,
-	})
-	aiModule.Orchestration.SetRuntimeAllowanceCheck(planLimits.RequireRuntimeAllowance)
+	callsService := calls.NewService(callsRepository, routingService, opensipsClient, metrics.New(valkeyClient))
 
 	callConsumer := calls.NewConsumer(callsService)
 	sessionReconciliation := &sessionReconciliationJob{

@@ -11,9 +11,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/ulule/limiter/v3"
 
-	"github.com/leamout/leamout/server/internal/security/authn"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 // RateLimitMiddleware enforces shared organization and credential request

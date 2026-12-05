@@ -76,15 +76,7 @@ func New(deps Dependencies) (*Module, error) {
 	routingService := routing.NewService(routingRepository, nil)
 
 	callsRepository := calls.NewRepository(deps.Queries, deps.DB)
-	callsService := calls.NewService(
-		callsRepository,
-		routingService,
-		deps.OpenSIPS,
-		deps.CallsController,
-		deps.CallsChannelStore,
-		deps.CallsAdmission,
-		deps.Metrics,
-	)
+	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS, nil)
 
 	numbersRepository := numbers.NewRepository(deps.Queries)
 	numbersService := numbers.NewService(numbersRepository)

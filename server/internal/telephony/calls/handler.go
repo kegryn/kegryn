@@ -82,26 +82,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, callResponse(call))
 }
+
 func (h *Handler) Hangup(w http.ResponseWriter, r *http.Request) {
 	h.simpleAction(w, r, "call hangup action completed", h.service.Hangup)
-}func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
-	h.simpleAction(w, r, "call playback stop action completed", h.service.Stop)
-}func (h *Handler) Record(w http.ResponseWriter, r *http.Request) {
-	organizationID, id, err := requestCallIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	var req RecordActionRequest
-	if !decodeCallRequest(w, r, &req) {
-		return
-	}
-	if err := h.service.Record(r.Context(), organizationID, id, req); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, map[string]string{"message": "call record action completed"})
-}func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
+
+
+func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {
 		return uuid.Nil, apperror.NewBadRequest("organization context required")

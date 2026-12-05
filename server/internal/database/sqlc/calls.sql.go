@@ -430,10 +430,6 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 }
 
 
-type ListCallsForReconciliationParams struct {
-	UpdatedBefore pgtype.Timestamptz `db:"updated_before" json:"updated_before"`
-	BatchSize     int32              `db:"batch_size" json:"batch_size"`
-}
 
 
 const markCallActive = `-- name: MarkCallActive :one

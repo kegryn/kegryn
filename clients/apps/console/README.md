@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kegryn Console
 
-## Getting Started
+The Console uses Better Auth for browser authentication and Prisma 7 for PostgreSQL persistence.
 
-First, run the development server:
+## Environment
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Configure these server-side variables:
+
+- `BETTER_AUTH_SECRET`: a cryptographically random secret of at least 32 characters.
+- `BETTER_AUTH_URL`: the canonical Console origin, for example `http://localhost:3001`.
+- `DATABASE_URL`: PostgreSQL connection URL.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`: SMTP settings used to deliver magic-link emails.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: optional Google OAuth credentials.
+- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: optional GitHub OAuth credentials.
+
+OAuth providers are enabled only when both credentials for that provider are configured.
+
+## Database
+
+Run commands from `clients/apps/console`:
+
+```sh
+bun run db:generate
+bun run db:migrate
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+For deployment, apply committed migrations with:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```sh
+bun run db:deploy
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The Prisma schema maps Better Auth data to the `auth_*` tables. These tables are isolated from the Go server's domain tables.
 
-## Learn More
+## Authentication
 
-To learn more about Next.js, take a look at the following resources:
+Better Auth is exposed through `/api/auth/*`. The server-side configuration lives in `lib/auth.ts`; browser-side methods are exported from `lib/auth-client.ts`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+This change is limited to the Console. It does not change the Go server's authentication contract or forward Better Auth sessions to the Go API.

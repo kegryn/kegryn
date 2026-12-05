@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
-	"strings"
-
+		
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
-	"github.com/leamout/leamout/server/internal/runtime/calling"
-	"github.com/leamout/leamout/server/internal/security/egress"
-	"github.com/leamout/leamout/server/internal/telephony/routing"
-	"github.com/leamout/leamout/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/security/egress"
+	"github.com/kegryn/kegryn/server/internal/telephony/routing"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
@@ -46,237 +43,16 @@ type routeAttemptMetrics interface {
 	)
 }
 
-func NewService(
-	repo *Repository,
-	router *routing.Service,
-	opensips *opensipsintegration.Client,
-	controller *calling.Controller,
-	channels *calling.ChannelStore,
-	admission *calling.AdmissionLimiter,
-	metrics routeAttemptMetrics,
-) *Service {
-	if repo == nil {
-		panic("calls: repository is required")
-	}
-	if router == nil {
-		panic("calls: routing service is required")
-	}
-	if opensips == nil {
-		panic("calls: OpenSIPS client is required")
-	}
-	if controller == nil {
-		panic("calls: controller is required")
-	}
-	if channels == nil {
-		panic("calls: channel store is required")
-	}
-	if admission == nil {
-		panic("calls: admission limiter is required")
-	}
-	return &Service{
-		repo:       repo,
-		router:     router,
-		opensips:   opensips,
-		controller: controller,
-		channels:   channels,
-		admission:  admission,
-		metrics:    metrics,
-	}
+func NewService(repo *Repository, router *routing.Service, opensips *opensipsintegration.Client, metrics routeAttemptMetrics) *Service {
+	if repo == nil { panic("calls: repository is required") }
+	if router == nil { panic("calls: routing service is required") }
+	if opensips == nil { panic("calls: OpenSIPS client is required") }
+	return &Service{repo: repo, router: router, opensips: opensips, metrics: metrics}
 }
 
 func (s *Service) SetEgressPolicy(policy egress.Policy) {
 	s.egressPolicy = policy
-}
-
-func (s *Service) SetPlanConcurrencyResolver(
-	resolve func(context.Context, uuid.UUID) (int64, bool, error),
-) {
-	s.planConcurrency = resolve
-}
-
-func (s *Service) AdmitInbound(
-	ctx context.Context,
-	req InboundAdmissionRequest,
-) (sqlc.Call, error) {
-	if err := validateInboundAdmission(req); err != nil {
-		return sqlc.Call{}, err
-	}
-
-	existing, err := s.repo.GetBySIPCallIDGlobal(ctx, req.SIPCallID)
-	if err == nil {
-		if err := validateExistingInbound(existing, req); err != nil {
-			return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-		}
-		if err := s.admission.RefreshOrganization(
-			ctx,
-			existing.OrganizationID,
-			existing.ID,
-		); err != nil {
-			return sqlc.Call{}, s.rejectInbound(
-				ctx,
-				req.ChannelID,
-				apperror.NewServiceUnavailable("refresh organization admission lease", err),
-			)
-		}
-		if existing.TrunkID != nil {
-			if err := s.admission.Refresh(ctx, *existing.TrunkID, existing.ID); err != nil {
-				return sqlc.Call{}, s.rejectInbound(
-					ctx,
-					req.ChannelID,
-					apperror.NewServiceUnavailable("refresh inbound admission lease", err),
-				)
-			}
-		}
-		if err := s.bindInboundChannel(ctx, existing, req.ChannelID); err != nil {
-			return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-		}
-		return existing, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Call{}, s.rejectInbound(
-			ctx,
-			req.ChannelID,
-			apperror.NewInternal("lookup inbound SIP call", err),
-		)
-	}
-
-	decision, err := s.router.ResolveInbound(ctx, routing.InboundRequest{
-		OrganizationID:      req.OrganizationID,
-		PhoneNumberID:       req.PhoneNumberID,
-		TrunkID:             req.TrunkID,
-		CalledNumber:        req.ToURI,
-	})
-	if err != nil {
-		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-	}
-
-	if err := s.acquireOrganizationAdmission(
-		ctx,
-		req.OrganizationID,
-		req.ChannelID,
-	); err != nil {
-		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-	}
-
-	if err := s.admission.Acquire(
-		ctx,
-		decision.TrunkID,
-		req.ChannelID,
-		decision.Limits,
-	); err != nil {
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, req.ChannelID)
-		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, admissionError(err))
-	}
-
-	call, err := s.repo.CreateInbound(ctx, req)
-	if err != nil {
-		// A duplicate CHANNEL_CREATE or a concurrent admission can race the
-		// unique SIP Call-ID constraint. Re-read and reuse the durable call.
-		existing, readErr := s.repo.GetBySIPCallIDGlobal(ctx, req.SIPCallID)
-		if readErr == nil {
-			if existing.ID.String() != req.ChannelID {
-				_ = s.admission.Release(ctx, decision.TrunkID, req.ChannelID)
-				_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, req.ChannelID)
-			}
-			if validateErr := validateExistingInbound(existing, req); validateErr != nil {
-				return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, validateErr)
-			}
-			if refreshErr := s.admission.RefreshOrganization(
-				ctx,
-				existing.OrganizationID,
-				existing.ID,
-			); refreshErr != nil {
-				return sqlc.Call{}, s.rejectInbound(
-					ctx,
-					req.ChannelID,
-					apperror.NewServiceUnavailable("refresh organization admission lease", refreshErr),
-				)
-			}
-			if existing.TrunkID != nil {
-				if refreshErr := s.admission.Refresh(ctx, *existing.TrunkID, existing.ID); refreshErr != nil {
-					return sqlc.Call{}, s.rejectInbound(
-						ctx,
-						req.ChannelID,
-						apperror.NewServiceUnavailable("refresh inbound admission lease", refreshErr),
-					)
-				}
-			}
-			if bindErr := s.bindInboundChannel(ctx, existing, req.ChannelID); bindErr != nil {
-				return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, bindErr)
-			}
-			return existing, nil
-		}
-		_ = s.admission.Release(ctx, decision.TrunkID, req.ChannelID)
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, req.ChannelID)
-		return sqlc.Call{}, s.rejectInbound(
-			ctx,
-			req.ChannelID,
-			apperror.NewInternal("create inbound call", err),
-		)
-	}
-
-	trunkID := req.TrunkID
-	call, err = s.repo.SetRouteAttribution(ctx, req.OrganizationID, call.ID, RouteAttribution{
-		TrunkID: &trunkID,
-	})
-	if err != nil {
-		_ = s.admission.Release(ctx, decision.TrunkID, req.ChannelID)
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, req.ChannelID)
-		reason := "inbound_attribution_failed"
-		_, _ = s.repo.MarkFailed(ctx, req.OrganizationID, call.ID, &reason)
-		return sqlc.Call{}, s.rejectInbound(
-			ctx,
-			req.ChannelID,
-			apperror.NewInternal("set inbound route attribution", err),
-		)
-	}
-
-	if err := s.admission.BindOrganization(
-		ctx,
-		req.OrganizationID,
-		req.ChannelID,
-		call.ID,
-	); err != nil {
-		reason := "organization_admission_binding_failed"
-		_, _ = s.repo.MarkFailed(ctx, req.OrganizationID, call.ID, &reason)
-		_ = s.admission.Release(ctx, decision.TrunkID, req.ChannelID)
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, req.ChannelID)
-		return sqlc.Call{}, s.rejectInbound(
-			ctx,
-			req.ChannelID,
-			apperror.NewInternal("bind organization admission lease", err),
-		)
-	}
-
-	if err := s.admission.Bind(
-		ctx,
-		decision.TrunkID,
-		req.ChannelID,
-		call.ID,
-	); err != nil {
-		reason := "inbound_admission_binding_failed"
-		_, _ = s.repo.MarkFailed(ctx, req.OrganizationID, call.ID, &reason)
-		_ = s.admission.Release(ctx, decision.TrunkID, req.ChannelID)
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, call.ID.String())
-		return sqlc.Call{}, s.rejectInbound(
-			ctx,
-			req.ChannelID,
-			apperror.NewInternal("bind inbound admission lease", err),
-		)
-	}
-
-	if err := s.bindInboundChannel(ctx, call, req.ChannelID); err != nil {
-		_ = s.admission.Release(ctx, decision.TrunkID, call.ID.String())
-		_ = s.admission.ReleaseOrganization(ctx, req.OrganizationID, call.ID.String())
-		reason := "inbound_channel_binding_failed"
-		_, _ = s.repo.MarkFailed(ctx, req.OrganizationID, call.ID, &reason)
-		return sqlc.Call{}, s.rejectInbound(ctx, req.ChannelID, err)
-	}
-
-	return call, nil
-}
-
-func (s *Service) acquireOrganizationAdmission(
+}func (s *Service) acquireOrganizationAdmission(
 	ctx context.Context,
 	organizationID uuid.UUID,
 	leaseID string,
@@ -306,51 +82,9 @@ func (s *Service) acquireOrganizationAdmission(
 		return apperror.NewServiceUnavailable("organization admission service unavailable", err)
 	}
 	return nil
-}
-
-func (s *Service) ensureInboundAttribution(
-	ctx context.Context,
-	call sqlc.Call,
-	req InboundAdmissionRequest,
-) (sqlc.Call, error) {
-	if call.TrunkID != nil {
-		return call, nil
-	}
-	trunkID := req.TrunkID
-	updated, err := s.repo.SetRouteAttribution(
-		ctx,
-		req.OrganizationID,
-		call.ID,
-		RouteAttribution{TrunkID: &trunkID},
-	)
-	if err != nil {
-		return sqlc.Call{}, apperror.NewInternal("set inbound route attribution", err)
-	}
-	return updated, nil
-}
-
-func (s *Service) bindInboundChannel(
-	ctx context.Context,
-	call sqlc.Call,
-	channelID string,
-) error {
-	if err := s.channels.Bind(ctx, call.ID, channelID); err != nil {
-		return apperror.NewInternal("bind inbound call channel", err)
-	}
-	return nil
-}
-
-func (s *Service) rejectInbound(_ context.Context, _ string, cause error) error {
+}func (s *Service) rejectInbound(_ context.Context, _ string, cause error) error {
 	return cause
 }
-
-func (s *Service) ResolveChannelCallID(
-	ctx context.Context,
-	channelID string,
-) (uuid.UUID, error) {
-	return s.channels.GetCallID(ctx, channelID)
-}
-
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.Call, error) {
 	if err := validateIDs(organizationID, id); err != nil {
 		return sqlc.Call{}, err
@@ -383,24 +117,6 @@ func (s *Service) SetRouteAttribution(ctx context.Context, organizationID, id uu
 	call, err := s.repo.SetRouteAttribution(ctx, organizationID, id, route)
 	return call, translateMutationError(err)
 }
-
-func (s *Service) Answer(ctx context.Context, org, id uuid.UUID) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
-	if err != nil {
-		return err
-	}
-	if call.State != string(StateInitiating) &&
-		call.State != string(StateRinging) {
-		return apperror.NewConflict(
-			"call control is not allowed in the current state",
-		)
-	}
-	if err := s.controller.Answer(ctx, channelID); err != nil {
-		return apperror.NewInternal("control call", err)
-	}
-	return nil
-}
-
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
 	call, err := s.Get(ctx, org, id)
 	if err != nil {
@@ -416,36 +132,7 @@ func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
 		return apperror.NewInternal("hangup OpenSIPS dialog", err)
 	}
 	return nil
-}
-
-func (s *Service) Transfer(ctx context.Context, org, id uuid.UUID, req TransferActionRequest) error {
-	req, err := normalizeTransfer(req)
-	if err != nil {
-		return err
-	}
-	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
-		return s.controller.Transfer(ctx, channelID, calling.TransferRequest{Destination: req.Destination})
-	})
-}
-
-func (s *Service) Hold(ctx context.Context, org, id uuid.UUID) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
-	if err != nil {
-		return err
-	}
-	if call.State != string(StateAnswered) && call.State != string(StateActive) {
-		return apperror.NewConflict("call cannot be held in its current state")
-	}
-	if call.MediaState == string(MediaStateHeld) {
-		return nil
-	}
-	if err := s.controller.Hold(ctx, channelID); err != nil {
-		return apperror.NewInternal("hold call", err)
-	}
-	return nil
-}
-
-func (s *Service) Resume(ctx context.Context, org, id uuid.UUID) error {
+}func (s *Service) Resume(ctx context.Context, org, id uuid.UUID) error {
 	call, channelID, err := s.controlContext(ctx, org, id)
 	if err != nil {
 		return err
@@ -460,25 +147,7 @@ func (s *Service) Resume(ctx context.Context, org, id uuid.UUID) error {
 		return apperror.NewInternal("resume call", err)
 	}
 	return nil
-}
-
-func (s *Service) Play(ctx context.Context, org, id uuid.UUID, req PlayActionRequest) error {
-	req, err := normalizePlay(req)
-	if err != nil {
-		return err
-	}
-	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
-		return s.controller.PlayAudio(ctx, channelID, req.Path)
-	})
-}
-
-func (s *Service) Stop(ctx context.Context, org, id uuid.UUID) error {
-	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
-		return s.controller.StopPlayback(ctx, channelID)
-	})
-}
-
-func (s *Service) Record(ctx context.Context, org, id uuid.UUID, req RecordActionRequest) error {
+}func (s *Service) Record(ctx context.Context, org, id uuid.UUID, req RecordActionRequest) error {
 	req, err := normalizeRecord(req)
 	if err != nil {
 		return err
@@ -486,40 +155,7 @@ func (s *Service) Record(ctx context.Context, org, id uuid.UUID, req RecordActio
 	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
 		return s.controller.Record(ctx, channelID, calling.RecordRequest{Path: req.Path, Action: req.Action})
 	})
-}
-
-func (s *Service) DTMF(ctx context.Context, org, id uuid.UUID, req DTMFActionRequest) error {
-	req, err := normalizeDTMF(req)
-	if err != nil {
-		return err
-	}
-	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
-		return s.controller.SendDTMF(ctx, channelID, req.Digits)
-	})
-}
-
-func (s *Service) control(ctx context.Context, org, id uuid.UUID, allowed []State, fn func(string) error) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
-	if err != nil {
-		return err
-	}
-	ok := false
-	for _, state := range allowed {
-		if call.State == string(state) {
-			ok = true
-			break
-		}
-	}
-	if !ok {
-		return apperror.NewConflict("call control is not allowed in the current state")
-	}
-	if err := fn(channelID); err != nil {
-		return apperror.NewInternal("control call", err)
-	}
-	return nil
-}
-
-func (s *Service) controlContext(ctx context.Context, org, id uuid.UUID) (sqlc.Call, string, error) {
+}func (s *Service) controlContext(ctx context.Context, org, id uuid.UUID) (sqlc.Call, string, error) {
 	call, err := s.Get(ctx, org, id)
 	if err != nil {
 		return sqlc.Call{}, "", err
@@ -580,12 +216,6 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) er
 	if event.CallID == uuid.Nil {
 		return apperror.NewBadRequest("call lifecycle event requires call id")
 	}
-	if event.ChannelID != "" && !isTerminalLifecycle(event.Type) {
-		if err := s.channels.Bind(ctx, event.CallID, event.ChannelID); err != nil {
-			return apperror.NewInternal("bind call channel", err)
-		}
-	}
-
 	snapshot, err := s.repo.GetLifecycleSnapshot(ctx, event.CallID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -619,9 +249,6 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) er
 		}
 	}
 	if lifecycleAlreadyApplied(snapshot, event.Type) {
-		if isTerminalLifecycle(event.Type) {
-			s.cleanupTerminalAdmissionAfterLifecycle(ctx, event.CallID, snapshot.OrganizationID)
-		}
 		return nil
 	}
 
@@ -646,9 +273,6 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) er
 		_, err = s.MarkCancelled(ctx, snapshot.OrganizationID, event.CallID, event.HangupReason)
 	default:
 		return apperror.NewBadRequest("unsupported call lifecycle event")
-	}
-	if err == nil && isTerminalLifecycle(event.Type) {
-		s.cleanupTerminalAdmissionAfterLifecycle(ctx, event.CallID, snapshot.OrganizationID)
 	}
 
 	return err
@@ -782,38 +406,5 @@ func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.
 // after the terminal transition commits. A transient failure is safe: the
 // transaction also persisted a cleanup marker for the worker to retry.
 // Lifecycle consumers must still observe the terminal event even when Redis
-// is temporarily unavailable.
-func (s *Service) cleanupTerminalAdmissionAfterLifecycle(
-	ctx context.Context,
-	callID, organizationID uuid.UUID,
-) {
-	if err := s.cleanupTerminalAdmission(ctx, AdmissionCleanup{
-		CallID: callID, OrganizationID: organizationID,
-	}); err != nil {
-		log.Printf("deferred terminal call cleanup for %s: %v", callID, err)
-	}
-}
-
-// cleanupTerminalAdmission is idempotent: Redis ZREM, channel deletion and the
+// is temporarily unavailable.// cleanupTerminalAdmission is idempotent: Redis ZREM, channel deletion and the
 // durable queue deletion can safely run again after a partial failure.
-func (s *Service) cleanupTerminalAdmission(ctx context.Context, item AdmissionCleanup) error {
-	trunks, err := s.repo.ListCleanupTrunks(ctx, item.CallID)
-	if err != nil {
-		return fmt.Errorf("list admission trunks for call %s: %w", item.CallID, err)
-	}
-	if err := s.channels.Delete(ctx, item.CallID); err != nil {
-		return fmt.Errorf("delete channel for call %s: %w", item.CallID, err)
-	}
-	if err := s.admission.ReleaseOrganization(ctx, item.OrganizationID, item.CallID.String()); err != nil {
-		return fmt.Errorf("release organization admission for call %s: %w", item.CallID, err)
-	}
-	for _, trunkID := range trunks {
-		if err := s.admission.Release(ctx, trunkID, item.CallID.String()); err != nil {
-			return fmt.Errorf("release trunk %s admission for call %s: %w", trunkID, item.CallID, err)
-		}
-	}
-	if err := s.repo.FinishAdmissionCleanup(ctx, item.CallID); err != nil {
-		return fmt.Errorf("finish admission cleanup for call %s: %w", item.CallID, err)
-	}
-	return nil
-}

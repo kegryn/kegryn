@@ -49,7 +49,7 @@ export const auth = betterAuth({
     magicLink({
       expiresIn: 5 * 60,
       sendMagicLink: async ({ email, url }) => {
-        const { emailError } = await reloop.mail.send({
+        await reloop.mail.send({
           from: env.RELOOP_FROM,
           to: email,
           subject: "Sign in to Kegryn",
@@ -57,9 +57,6 @@ export const auth = betterAuth({
           html: `<p>Use the link below to sign in to Kegryn.</p><p><a href="${url}">Sign in to Kegryn</a></p><p>This link expires in five minutes.</p>`
         });
 
-        if (emailError) {
-          throw emailError;
-        }
       }
     })
   ]

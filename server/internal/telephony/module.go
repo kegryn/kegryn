@@ -4,7 +4,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
@@ -24,7 +23,6 @@ type Dependencies struct {
 	CredentialCipher  *encryption.Cipher
 	WebRTCService     *webrtc.Service
 	RecordingStorage  *rustfs.Client
-	Metrics           *metrics.Registry
 }
 
 type Module struct {
@@ -76,7 +74,7 @@ func New(deps Dependencies) (*Module, error) {
 	routingService := routing.NewService(routingRepository, nil)
 
 	callsRepository := calls.NewRepository(deps.Queries, deps.DB)
-	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS, deps.Metrics)
+	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS)
 
 	numbersRepository := numbers.NewRepository(deps.Queries)
 	numbersService := numbers.NewService(numbersRepository)

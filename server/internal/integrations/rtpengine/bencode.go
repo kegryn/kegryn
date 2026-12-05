@@ -2,7 +2,6 @@ package rtpengine
 
 import (
 	"bytes"
-	"crypto/rand"
 	"fmt"
 	"sort"
 	"strconv"

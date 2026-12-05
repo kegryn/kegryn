@@ -6,20 +6,6 @@ import (
 	"time"
 )
 
-type Config struct {
-	URL            string
-	ConnectTimeout time.Duration
-	RequestTimeout time.Duration
-}
-
-func DefaultConfig(url string) Config {
-	return Config{
-		URL: strings.TrimSpace(url),
-		ConnectTimeout: 5 * time.Second,
-		RequestTimeout: 5 * time.Second,
-	}
-}
-
 type Command struct {
 	Name string
 	Params any
@@ -46,11 +32,7 @@ type Response struct {
 	Error *RPCError `json:"error,omitempty"`
 }
 
-type RPCError struct {
-	Code int `json:"code"`
-	Message string `json:"message"`
-	Data any `json:"data,omitempty"`
-}
+
 
 func (r Response) Validate() error {
 	if r.JSONRPC != "2.0" {

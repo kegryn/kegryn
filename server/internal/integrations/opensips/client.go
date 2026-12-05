@@ -5,104 +5,98 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
+	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+	"strings"
 	"sync/atomic"
 	"time"
 )
 
-// Client sends JSON-RPC requests to the OpenSIPS Management Interface.
 type Client struct {
-	endpoint         string
-	httpClient       *http.Client
-	ownsHTTPClient   bool
-	timeout          time.Duration
-	maxResponseBytes int
-	headers          http.Header
-	requestID        atomic.Uint64
+	httpClient *http.Client
+	baseURL    string
+	requestID  atomic.Uint64
 }
 
-// NewClient validates the endpoint and initializes an MI HTTP client.
-func NewClient(config Config) (*Client, error) {
-	normalized, err := config.normalize()
-	if err != nil {
-		return nil, err
+func New(ctx context.Context, cfg Config) (*Client, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("OpenSIPS context is required")
 	}
+	endpoint, err := url.Parse(strings.TrimSpace(cfg.URL))
+	if err != nil || endpoint.Scheme == "" || endpoint.Host == "" {
+		return nil, fmt.Errorf("valid OpenSIPS MI URL is required")
+	}
+	if endpoint.Path == "" || endpoint.Path == "/" {
+		endpoint.Path = "/mi"
+	}
+	if cfg.ConnectTimeout <= 0 {
+		cfg.ConnectTimeout = 5 * time.Second
+	}
+	if cfg.RequestTimeout <= 0 {
+		cfg.RequestTimeout = 5 * time.Second
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext
 	return &Client{
-		endpoint:         normalized.endpoint,
-		httpClient:       normalized.httpClient,
-		ownsHTTPClient:   normalized.ownsHTTPClient,
-		timeout:          normalized.timeout,
-		maxResponseBytes: normalized.maxResponseBytes,
-		headers:          normalized.headers,
+		httpClient: &http.Client{Transport: transport, Timeout: cfg.RequestTimeout},
+		baseURL: endpoint.String(),
 	}, nil
 }
 
-// Close releases idle connections only when the client created its HTTP transport.
-// It does not invalidate the client or close a caller-owned HTTP client.
-func (c *Client) Close() error {
-	if c == nil || c.httpClient == nil || !c.ownsHTTPClient {
-		return nil
+func (c *Client) Command(ctx context.Context, command Command) (Response, error) {
+	if err := c.validate(ctx); err != nil {
+		return Response{}, err
 	}
-	c.httpClient.CloseIdleConnections()
+	if err := command.Validate(); err != nil {
+		return Response{}, err
+	}
+	payload, err := json.Marshal(rpcRequest{
+		JSONRPC: "2.0",
+		Method: command.Name,
+		Params: command.Params,
+		ID: c.requestID.Add(1),
+	})
+	if err != nil {
+		return Response{}, fmt.Errorf("encode OpenSIPS MI request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL, bytes.NewReader(payload))
+	if err != nil {
+		return Response{}, fmt.Errorf("create OpenSIPS MI request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return Response{}, fmt.Errorf("execute OpenSIPS MI command %q: %w", command.Name, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return Response{}, fmt.Errorf("OpenSIPS MI command %q returned HTTP %d", command.Name, resp.StatusCode)
+	}
+	var result Response
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return Response{}, fmt.Errorf("decode OpenSIPS MI response: %w", err)
+	}
+	if err := result.Validate(); err != nil {
+		return Response{}, err
+	}
+	return result, nil
+}
+
+func (c *Client) Close() error {
+	if c != nil && c.httpClient != nil {
+		c.httpClient.CloseIdleConnections()
+	}
 	return nil
 }
 
-func marshalRequest(method string, params any, id uint64) ([]byte, error) {
-	return json.Marshal(rpcRequest{JSONRPC: "2.0", Method: method, Params: params, ID: id})
-}
-
-func (c *Client) post(ctx context.Context, payload []byte) ([]byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, fmt.Errorf("create HTTP request: %w", err)
+func (c *Client) validate(ctx context.Context) error {
+	if c == nil || c.httpClient == nil || c.baseURL == "" {
+		return fmt.Errorf("OpenSIPS client is nil")
 	}
-	for name, values := range c.headers {
-		for _, value := range values {
-			request.Header.Add(name, value)
-		}
+	if ctx == nil {
+		return fmt.Errorf("OpenSIPS context is required")
 	}
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Content-Type", "application/json")
-
-	response, err := c.httpClient.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("send HTTP request: %w", err)
-	}
-	defer response.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(response.Body, int64(c.maxResponseBytes)+1))
-	if err != nil {
-		return nil, fmt.Errorf("read HTTP response: %w", err)
-	}
-	if len(body) > c.maxResponseBytes {
-		return nil, fmt.Errorf("%w: response exceeds %d bytes", ErrInvalidResponse, c.maxResponseBytes)
-	}
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, &HTTPError{StatusCode: response.StatusCode, Body: string(body)}
-	}
-	return body, nil
-}
-
-func decodeResponse(body []byte, expectedID uint64) (*rpcResponse, error) {
-	var response rpcResponse
-	if err := json.Unmarshal(body, &response); err != nil {
-		return nil, fmt.Errorf("%w: decode JSON-RPC response: %w", ErrInvalidResponse, err)
-	}
-	if response.JSONRPC != "2.0" {
-		return nil, fmt.Errorf("%w: expected JSON-RPC version 2.0", ErrInvalidResponse)
-	}
-	if string(bytes.TrimSpace(response.ID)) != strconv.FormatUint(expectedID, 10) {
-		return nil, fmt.Errorf("%w: response ID does not match request", ErrInvalidResponse)
-	}
-	if (response.Error == nil && len(response.Result) == 0) ||
-		(response.Error != nil && len(response.Result) != 0) {
-		return nil, fmt.Errorf("%w: response must contain exactly one of result or error", ErrInvalidResponse)
-	}
-	return &response, nil
-}
-
-func unmarshalResult(raw json.RawMessage, result any) error {
-	return json.Unmarshal(raw, result)
+	return nil
 }

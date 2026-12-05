@@ -4,64 +4,66 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
-	natsgo "github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
+	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
 )
 
-func publishEvent(
-	ctx context.Context,
-	js jetstream.JetStream,
-	payload []byte,
-	headersJSON []byte,
-	subject string,
-	messageID string,
-) error {
-	headers, err := decodeHeaders(headersJSON)
+const (
+	headerEventID       = "X-Leamout-Event-ID"
+	headerAggregateType = "X-Leamout-Aggregate-Type"
+	headerAggregateID   = "X-Leamout-Aggregate-ID"
+)
+
+type messagePublisher interface {
+	PublishWithOptions(context.Context, string, []byte, map[string]string, string) error
+}
+
+type Publisher struct {
+	client messagePublisher
+}
+
+func NewPublisher(client messagePublisher) *Publisher {
+	return &Publisher{client: client}
+}
+
+func (p *Publisher) Publish(ctx context.Context, event sqlc.OutboxEvent) error {
+	if p == nil || p.client == nil {
+		return fmt.Errorf("outbox publisher client is required")
+	}
+
+	subject, err := eventSubject(event.Subject)
 	if err != nil {
 		return err
 	}
 
-	message := &natsgo.Msg{
-		Subject: subject,
-		Header:  headers,
-		Data:    payload,
+	headers := make(map[string]string)
+	if len(event.Headers) > 0 {
+		if err := json.Unmarshal(event.Headers, &headers); err != nil {
+			return fmt.Errorf("decode outbox event %s headers: %w", event.ID, err)
+		}
 	}
-	if _, err := js.PublishMsg(ctx, message, jetstream.WithMsgID(messageID)); err != nil {
-		return fmt.Errorf("outbox: publish event %s: %w", messageID, err)
+	headers[headerEventID] = event.ID.String()
+	headers[headerAggregateType] = event.AggregateType
+	headers[headerAggregateID] = event.AggregateID.String()
+
+	if err := p.client.PublishWithOptions(ctx, subject, event.Payload, headers, event.ID.String()); err != nil {
+		return fmt.Errorf("publish outbox event %s: %w", event.ID, err)
 	}
 	return nil
 }
 
-func decodeHeaders(raw []byte) (natsgo.Header, error) {
-	headers := make(natsgo.Header)
-	if len(raw) == 0 {
-		return headers, nil
+func eventSubject(subject string) (string, error) {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return "", fmt.Errorf("outbox event subject is required")
 	}
-
-	var values map[string][]string
-	if err := json.Unmarshal(raw, &values); err != nil {
-		return nil, fmt.Errorf("%w: invalid persisted headers: %v", ErrInvalidEvent, err)
+	if strings.ContainsAny(subject, " \t\r\n*> ") {
+		return "", fmt.Errorf("invalid outbox event subject %q", subject)
 	}
-	for key, entries := range values {
-		if key == "" {
-			return nil, fmt.Errorf("%w: empty header name", ErrInvalidEvent)
-		}
-		for _, value := range entries {
-			if !validHeaderValue(value) {
-				return nil, fmt.Errorf("%w: invalid value for header %q", ErrInvalidEvent, key)
-			}
-			headers.Add(key, value)
-		}
+	if strings.HasPrefix(subject, natsintegration.EventsSubjectPrefix) {
+		return subject, nil
 	}
-	return headers, nil
-}
-
-func validHeaderValue(value string) bool {
-	for _, r := range value {
-		if r == '\r' || r == '\n' {
-			return false
-		}
-	}
-	return true
+	return natsintegration.EventsSubjectPrefix + subject, nil
 }

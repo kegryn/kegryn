@@ -2,82 +2,137 @@ package nats
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
+	"time"
 
-	"github.com/nats-io/nats.go/jetstream"
+	natsjs "github.com/nats-io/nats.go/jetstream"
 )
 
-var ErrInvalidStreamConfig = errors.New("nats: invalid stream configuration")
-
-// CreateStream explicitly creates a JetStream stream.
-// Stream provisioning is intentionally not part of connection startup.
-func (c *Client) CreateStream(ctx context.Context, config jetstream.StreamConfig) (jetstream.Stream, error) {
-	js, err := c.JetStream()
-	if err != nil {
-		return nil, err
-	}
-	if err := validateStreamConfig(ctx, config); err != nil {
-		return nil, err
-	}
-
-	stream, err := js.CreateStream(ctx, config)
-	if err != nil {
-		return nil, fmt.Errorf("nats: create stream %q: %w", config.Name, err)
-	}
-	return stream, nil
+type StreamLimits struct {
+	JobsMaxBytes   int64
+	EventsMaxBytes int64
+	DLQMaxBytes    int64
+	JobsMaxAge     time.Duration
+	EventsMaxAge   time.Duration
+	DLQMaxAge      time.Duration
+	Replicas       int
 }
 
-// CreateOrUpdateStream explicitly provisions a stream and reconciles its config.
-// Call this only from an application-controlled provisioning step.
-func (c *Client) CreateOrUpdateStream(ctx context.Context, config jetstream.StreamConfig) (jetstream.Stream, error) {
-	js, err := c.JetStream()
-	if err != nil {
-		return nil, err
+func DefaultStreamLimits() StreamLimits {
+	return StreamLimits{
+		JobsMaxBytes:   5 << 30,
+		EventsMaxBytes: 10 << 30,
+		DLQMaxBytes:    5 << 30,
+		JobsMaxAge:     7 * 24 * time.Hour,
+		EventsMaxAge:   30 * 24 * time.Hour,
+		DLQMaxAge:      90 * 24 * time.Hour,
+		Replicas:       1,
 	}
-	if err := validateStreamConfig(ctx, config); err != nil {
-		return nil, err
-	}
-
-	stream, err := js.CreateOrUpdateStream(ctx, config)
-	if err != nil {
-		return nil, fmt.Errorf("nats: provision stream %q: %w", config.Name, err)
-	}
-	return stream, nil
 }
 
-// GetStream retrieves an existing stream without changing its configuration.
-func (c *Client) GetStream(ctx context.Context, name string) (jetstream.Stream, error) {
-	js, err := c.JetStream()
-	if err != nil {
-		return nil, err
+func (c *Client) Provision(ctx context.Context, limits StreamLimits) error {
+	if err := c.validate(); err != nil {
+		return err
 	}
-	if ctx == nil || ctx.Err() != nil || strings.TrimSpace(name) == "" {
-		return nil, fmt.Errorf("%w: valid context and stream name are required", ErrInvalidStreamConfig)
+	if ctx == nil {
+		return fmt.Errorf("NATS context is required")
 	}
 
-	stream, err := js.Stream(ctx, name)
-	if err != nil {
-		return nil, fmt.Errorf("nats: get stream %q: %w", name, err)
-	}
-	return stream, nil
-}
-
-func validateStreamConfig(ctx context.Context, config jetstream.StreamConfig) error {
-	if ctx == nil || ctx.Err() != nil {
-		return fmt.Errorf("%w: valid context is required", ErrInvalidStreamConfig)
-	}
-	if strings.TrimSpace(config.Name) == "" {
-		return fmt.Errorf("%w: stream name is required", ErrInvalidStreamConfig)
-	}
-	if len(config.Subjects) == 0 {
-		return fmt.Errorf("%w: at least one subject is required", ErrInvalidStreamConfig)
-	}
-	for _, subject := range config.Subjects {
-		if err := ValidateSubject(subject); err != nil {
-			return fmt.Errorf("%w: stream subject: %v", ErrInvalidStreamConfig, err)
+	for _, config := range StreamConfigs(limits) {
+		if _, err := c.jetStream.CreateOrUpdateStream(ctx, config); err != nil {
+			return fmt.Errorf("provision NATS stream %q: %w", config.Name, err)
 		}
 	}
+
 	return nil
+}
+
+func StreamConfigs(limits StreamLimits) []natsjs.StreamConfig {
+	limits = normalizeStreamLimits(limits)
+
+	return []natsjs.StreamConfig{
+		newStreamConfig(
+			JobsStreamName,
+			"Leamout background jobs",
+			JobsSubject,
+			natsjs.WorkQueuePolicy,
+			natsjs.DiscardNew,
+			limits.JobsMaxBytes,
+			limits.JobsMaxAge,
+			limits.Replicas,
+		),
+		newStreamConfig(
+			EventsStreamName,
+			"Leamout domain and provider events",
+			EventsSubject,
+			natsjs.LimitsPolicy,
+			natsjs.DiscardOld,
+			limits.EventsMaxBytes,
+			limits.EventsMaxAge,
+			limits.Replicas,
+		),
+		newStreamConfig(
+			DLQStreamName,
+			"Leamout dead-letter messages",
+			DLQSubject,
+			natsjs.LimitsPolicy,
+			natsjs.DiscardOld,
+			limits.DLQMaxBytes,
+			limits.DLQMaxAge,
+			limits.Replicas,
+		),
+	}
+}
+
+func newStreamConfig(
+	name string,
+	description string,
+	subject string,
+	retention natsjs.RetentionPolicy,
+	discard natsjs.DiscardPolicy,
+	maxBytes int64,
+	maxAge time.Duration,
+	replicas int,
+) natsjs.StreamConfig {
+	return natsjs.StreamConfig{
+		Name:        name,
+		Description: description,
+		Subjects:    []string{subject},
+		Retention:   retention,
+		Discard:     discard,
+		Storage:     natsjs.FileStorage,
+		Replicas:    replicas,
+		MaxBytes:    maxBytes,
+		MaxAge:      maxAge,
+		MaxMsgSize:  MaxMessageSize,
+		Duplicates:  10 * time.Minute,
+	}
+}
+
+func normalizeStreamLimits(limits StreamLimits) StreamLimits {
+	defaults := DefaultStreamLimits()
+
+	if limits.JobsMaxBytes <= 0 {
+		limits.JobsMaxBytes = defaults.JobsMaxBytes
+	}
+	if limits.EventsMaxBytes <= 0 {
+		limits.EventsMaxBytes = defaults.EventsMaxBytes
+	}
+	if limits.DLQMaxBytes <= 0 {
+		limits.DLQMaxBytes = defaults.DLQMaxBytes
+	}
+	if limits.JobsMaxAge <= 0 {
+		limits.JobsMaxAge = defaults.JobsMaxAge
+	}
+	if limits.EventsMaxAge <= 0 {
+		limits.EventsMaxAge = defaults.EventsMaxAge
+	}
+	if limits.DLQMaxAge <= 0 {
+		limits.DLQMaxAge = defaults.DLQMaxAge
+	}
+	if limits.Replicas <= 0 {
+		limits.Replicas = defaults.Replicas
+	}
+
+	return limits
 }

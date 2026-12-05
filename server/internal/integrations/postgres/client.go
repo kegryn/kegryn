@@ -1,9 +1,7 @@
-// Package postgres provides Kegryn's PostgreSQL connection-pool integration.
 package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,17 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var (
-	ErrInvalidConfig = errors.New("postgres: invalid client configuration")
-	ErrClientClosed  = errors.New("postgres: client is closed")
-)
-
-const (
-	defaultMaxConnections int32 = 20
-	defaultMinConnections int32 = 2
-)
-
-// Config defines the connection settings for PostgreSQL.
+// Config configures the PostgreSQL connection pool.
 type Config struct {
 	URL               string
 	MaxConnections    int32
@@ -31,101 +19,76 @@ type Config struct {
 	HealthCheckPeriod time.Duration
 }
 
-// DefaultConfig returns the default PostgreSQL connection-pool settings.
-func DefaultConfig(url string) Config {
+// DefaultConfig returns the default PostgreSQL connection pool configuration.
+func DefaultConfig(databaseURL string) Config {
 	return Config{
-		URL:               strings.TrimSpace(url),
-		MaxConnections:    defaultMaxConnections,
-		MinConnections:    defaultMinConnections,
+		URL:               strings.TrimSpace(databaseURL),
+		MaxConnections:    20,
+		MinConnections:    2,
 		MaxLifetime:       time.Hour,
 		MaxIdleTime:       30 * time.Minute,
 		HealthCheckPeriod: time.Minute,
 	}
 }
 
-// Client owns the PostgreSQL connection pool.
+// Client owns the PostgreSQL connection pool used by the application.
 type Client struct {
 	pool *pgxpool.Pool
 }
 
-// New creates a connection pool and verifies that PostgreSQL is reachable.
-func New(ctx context.Context, config Config) (*Client, error) {
-	if ctx == nil {
-		return nil, fmt.Errorf("%w: context is required", ErrInvalidConfig)
+// New creates a PostgreSQL client and establishes the connection pool.
+func New(ctx context.Context, cfg Config) (*Client, error) {
+	if cfg.URL == "" {
+		return nil, fmt.Errorf("postgres URL is required")
 	}
 
-	config.URL = strings.TrimSpace(config.URL)
-	if config.URL == "" {
-		return nil, fmt.Errorf("%w: database URL is required", ErrInvalidConfig)
-	}
-	if config.MaxConnections <= 0 {
-		config.MaxConnections = defaultMaxConnections
-	}
-	if config.MinConnections < 0 {
-		return nil, fmt.Errorf("%w: minimum connections cannot be negative", ErrInvalidConfig)
-	}
-	if config.MinConnections == 0 {
-		config.MinConnections = defaultMinConnections
-	}
-	if config.MinConnections > config.MaxConnections {
-		return nil, fmt.Errorf("%w: minimum connections exceed maximum connections", ErrInvalidConfig)
-	}
-	if config.MaxLifetime <= 0 {
-		config.MaxLifetime = time.Hour
-	}
-	if config.MaxIdleTime <= 0 {
-		config.MaxIdleTime = 30 * time.Minute
-	}
-	if config.HealthCheckPeriod <= 0 {
-		config.HealthCheckPeriod = time.Minute
-	}
-
-	poolConfig, err := pgxpool.ParseConfig(config.URL)
+	poolConfig, err := pgxpool.ParseConfig(cfg.URL)
 	if err != nil {
-		return nil, fmt.Errorf("%w: parse database URL: %v", ErrInvalidConfig, err)
+		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
 
-	poolConfig.MaxConns = config.MaxConnections
-	poolConfig.MinConns = config.MinConnections
-	poolConfig.MaxConnLifetime = config.MaxLifetime
-	poolConfig.MaxConnIdleTime = config.MaxIdleTime
-	poolConfig.HealthCheckPeriod = config.HealthCheckPeriod
+	if cfg.MaxConnections > 0 {
+		poolConfig.MaxConns = cfg.MaxConnections
+	}
+	if cfg.MinConnections > 0 {
+		poolConfig.MinConns = cfg.MinConnections
+	}
+	if cfg.MaxLifetime > 0 {
+		poolConfig.MaxConnLifetime = cfg.MaxLifetime
+	}
+	if cfg.MaxIdleTime > 0 {
+		poolConfig.MaxConnIdleTime = cfg.MaxIdleTime
+	}
+	if cfg.HealthCheckPeriod > 0 {
+		poolConfig.HealthCheckPeriod = cfg.HealthCheckPeriod
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
-		return nil, fmt.Errorf("postgres: create connection pool: %w", err)
+		return nil, fmt.Errorf("create postgres pool: %w", err)
 	}
+
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("postgres: ping database: %w", err)
+		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 
 	return &Client{pool: pool}, nil
 }
 
-// Pool returns the underlying pool for repository-level database operations.
+// Pool returns the underlying PostgreSQL connection pool.
 func (c *Client) Pool() *pgxpool.Pool {
-	if c == nil {
-		return nil
-	}
 	return c.pool
 }
 
 // Ping verifies that PostgreSQL is reachable.
 func (c *Client) Ping(ctx context.Context) error {
-	if c == nil || c.pool == nil {
-		return ErrClientClosed
-	}
-	if ctx == nil {
-		return fmt.Errorf("%w: context is required", ErrInvalidConfig)
-	}
 	return c.pool.Ping(ctx)
 }
 
-// Close closes the connection pool and releases its resources.
+// Close releases all connections owned by the client.
 func (c *Client) Close() {
-	if c == nil || c.pool == nil {
-		return
+	if c.pool != nil {
+		c.pool.Close()
 	}
-	c.pool.Close()
 }

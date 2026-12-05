@@ -1,25 +1,58 @@
-FROM bufbuild/buf:1.61.0 AS buf
+# syntax=docker/dockerfile:1
 
-FROM golang:1.27-alpine AS build
+ARG GO_VERSION=1.26.10
 
-COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
+FROM golang:${GO_VERSION}-alpine AS build
 
-WORKDIR /workspace
-COPY proto ./proto
-COPY server ./server
 
-WORKDIR /workspace
-RUN buf generate proto
+WORKDIR /src
 
-WORKDIR /workspace/server
+RUN apk add --no-cache \
+    ca-certificates \
+    git \
+    tzdata
+
+COPY go.mod go.sum ./
 RUN go mod download
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
-FROM alpine:3.22
+COPY . .
+RUN set -eux; \
+    CGO_ENABLED=0 GOOS=linux go build \
+        -trimpath \
+        -ldflags="-s -w" \
+        -o /out/server \
+        ./cmd/server; \
+    CGO_ENABLED=0 GOOS=linux go build \
+        -trimpath \
+        -ldflags="-s -w" \
+        -o /out/worker \
+        ./cmd/worker; \
 
-RUN addgroup -S kegryn && adduser -S -G kegryn kegryn
-COPY --from=build /out/server /usr/local/bin/server
+FROM alpine:3.22 AS runtime
 
-USER kegryn
+WORKDIR /leamout
+
+RUN apk add --no-cache \
+        ca-certificates \
+        tzdata \
+    && addgroup -S leamout \
+    && adduser -S -D -H -G leamout leamout
+
+COPY --from=build /out/server /leamout/server
+COPY --from=build /out/worker /leamout/worker
+
+USER leamout
+
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/server"]
+
+CMD ["/leamout/server"]
+# Atlas and the immutable migration set are built as a separate target.
+FROM arigaio/atlas:1.3.0-alpine AS migration-build
+
+COPY migrations /migrations
+RUN /atlas migrate hash --dir file:///migrations
+
+FROM arigaio/atlas:1.3.0-alpine AS migrate
+
+COPY --from=migration-build /migrations /migrations
+ENTRYPOINT ["/atlas"]

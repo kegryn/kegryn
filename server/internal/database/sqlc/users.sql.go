@@ -7,57 +7,317 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
-const createUserByIdentity = `-- name: CreateUserByIdentity :exec
-INSERT INTO users (
-    identity_issuer,
-    identity_subject,
-    email
-)
-VALUES (
-    $1,
-    $2,
-    $3
-)
-ON CONFLICT ON CONSTRAINT uq_users_identity
-DO UPDATE SET
-    email = EXCLUDED.email,
+const disableUser = `-- name: DisableUser :exec
+UPDATE users
+SET
+    disabled_at = NOW(),
     updated_at = NOW()
+WHERE id = $1
+  AND disabled_at IS NULL
 `
 
-type CreateUserByIdentityParams struct {
-	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
-	Email           string `db:"email" json:"email"`
-}
-
-func (q *Queries) CreateUserByIdentity(ctx context.Context, arg CreateUserByIdentityParams) error {
-	_, err := q.db.Exec(ctx, createUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject, arg.Email)
+func (q *Queries) DisableUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, disableUser, id)
 	return err
 }
 
-const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT id, identity_issuer, identity_subject, email, created_at, updated_at
-FROM users
-WHERE identity_issuer = $1
-  AND identity_subject = $2
+const getBackofficeUser = `-- name: GetBackofficeUser :one
+SELECT
+    u.id::TEXT AS id,
+    COALESCE(NULLIF(BTRIM(u.name), ''), '—')::TEXT AS name,
+    u.email::TEXT AS email,
+    u.email_verified,
+    u.is_platform_admin,
+    CASE WHEN u.disabled_at IS NULL THEN 'active' ELSE 'disabled' END::TEXT AS status,
+    COUNT(DISTINCT om.organization_id) FILTER (WHERE om.status = 'active')::BIGINT AS organization_count,
+    COUNT(DISTINCT s.id) FILTER (
+        WHERE s.revoked_at IS NULL
+          AND s.expires_at > NOW()
+    )::BIGINT AS active_session_count,
+    COALESCE(
+        to_char(MAX(s.last_seen_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'),
+        '—'
+    )::TEXT AS last_seen_at,
+    to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')::TEXT AS created_at,
+    to_char(u.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')::TEXT AS updated_at,
+    COALESCE(
+        to_char(u.disabled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'),
+        '—'
+    )::TEXT AS disabled_at
+FROM users AS u
+LEFT JOIN organization_members AS om ON om.user_id = u.id
+LEFT JOIN sessions AS s ON s.user_id = u.id
+WHERE u.id = $1
+GROUP BY
+    u.id,
+    u.name,
+    u.email,
+    u.email_verified,
+    u.is_platform_admin,
+    u.disabled_at,
+    u.created_at,
+    u.updated_at
 LIMIT 1
 `
 
-type GetUserByIdentityParams struct {
-	IdentityIssuer  string `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string `db:"identity_subject" json:"identity_subject"`
+type GetBackofficeUserRow struct {
+	ID                 string `db:"id" json:"id"`
+	Name               string `db:"name" json:"name"`
+	Email              string `db:"email" json:"email"`
+	EmailVerified      bool   `db:"email_verified" json:"email_verified"`
+	IsPlatformAdmin    bool   `db:"is_platform_admin" json:"is_platform_admin"`
+	Status             string `db:"status" json:"status"`
+	OrganizationCount  int64  `db:"organization_count" json:"organization_count"`
+	ActiveSessionCount int64  `db:"active_session_count" json:"active_session_count"`
+	LastSeenAt         string `db:"last_seen_at" json:"last_seen_at"`
+	CreatedAt          string `db:"created_at" json:"created_at"`
+	UpdatedAt          string `db:"updated_at" json:"updated_at"`
+	DisabledAt         string `db:"disabled_at" json:"disabled_at"`
 }
 
-func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByIdentity, arg.IdentityIssuer, arg.IdentitySubject)
+func (q *Queries) GetBackofficeUser(ctx context.Context, id uuid.UUID) (GetBackofficeUserRow, error) {
+	row := q.db.QueryRow(ctx, getBackofficeUser, id)
+	var i GetBackofficeUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.EmailVerified,
+		&i.IsPlatformAdmin,
+		&i.Status,
+		&i.OrganizationCount,
+		&i.ActiveSessionCount,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DisabledAt,
+	)
+	return i, err
+}
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+FROM users
+WHERE email = $1
+  AND disabled_at IS NULL
+LIMIT 1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, email)
 	var i User
 	err := row.Scan(
 		&i.ID,
+		&i.Email,
+		&i.EmailVerified,
+		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
+		&i.IsPlatformAdmin,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByEmailIncludingDisabled = `-- name: GetUserByEmailIncludingDisabled :one
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+FROM users
+WHERE email = $1
+LIMIT 1
+`
+
+func (q *Queries) GetUserByEmailIncludingDisabled(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmailIncludingDisabled, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
 		&i.Email,
+		&i.EmailVerified,
+		&i.Name,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.IsPlatformAdmin,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByID = `-- name: GetUserByID :one
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+FROM users
+WHERE id = $1
+  AND disabled_at IS NULL
+LIMIT 1
+`
+
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailVerified,
+		&i.Name,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.IsPlatformAdmin,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listBackofficeUsers = `-- name: ListBackofficeUsers :many
+SELECT
+    u.id::TEXT AS id,
+    COALESCE(NULLIF(BTRIM(u.name), ''), '—')::TEXT AS name,
+    u.email::TEXT AS email,
+    u.email_verified,
+    u.is_platform_admin,
+    CASE WHEN u.disabled_at IS NULL THEN 'active' ELSE 'disabled' END::TEXT AS status,
+    COUNT(om.organization_id) FILTER (WHERE om.status = 'active')::BIGINT AS organization_count,
+    to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')::TEXT AS created_at
+FROM users AS u
+LEFT JOIN organization_members AS om ON om.user_id = u.id
+WHERE (
+    $1::text = ''
+    OR u.id::text = $1::text
+    OR strpos(lower(u.email::text), lower($1::text)) > 0
+    OR strpos(lower(COALESCE(u.name, '')), lower($1::text)) > 0
+)
+  AND ($2::text = '' OR (u.disabled_at IS NULL) = ($2::text = 'active'))
+  AND ($3::text = '' OR u.is_platform_admin = ($3::text = 'yes'))
+  AND ($4::text = '' OR u.email_verified = ($4::text = 'yes'))
+  AND (
+      $5::uuid IS NULL
+      OR EXISTS (
+          SELECT 1 FROM organization_members AS member
+          WHERE member.user_id = u.id
+            AND member.organization_id = $5::uuid
+      )
+  )
+GROUP BY
+    u.id,
+    u.name,
+    u.email,
+    u.email_verified,
+    u.is_platform_admin,
+    u.disabled_at,
+    u.created_at
+ORDER BY u.created_at DESC, u.id DESC
+LIMIT $7::int
+OFFSET $6::int
+`
+
+type ListBackofficeUsersParams struct {
+	Search         string     `db:"search" json:"search"`
+	Status         string     `db:"status" json:"status"`
+	Admin          string     `db:"admin" json:"admin"`
+	Verified       string     `db:"verified" json:"verified"`
+	OrganizationID *uuid.UUID `db:"organization_id" json:"organization_id"`
+	PageOffset     int32      `db:"page_offset" json:"page_offset"`
+	PageLimit      int32      `db:"page_limit" json:"page_limit"`
+}
+
+type ListBackofficeUsersRow struct {
+	ID                string `db:"id" json:"id"`
+	Name              string `db:"name" json:"name"`
+	Email             string `db:"email" json:"email"`
+	EmailVerified     bool   `db:"email_verified" json:"email_verified"`
+	IsPlatformAdmin   bool   `db:"is_platform_admin" json:"is_platform_admin"`
+	Status            string `db:"status" json:"status"`
+	OrganizationCount int64  `db:"organization_count" json:"organization_count"`
+	CreatedAt         string `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) ListBackofficeUsers(ctx context.Context, arg ListBackofficeUsersParams) ([]ListBackofficeUsersRow, error) {
+	rows, err := q.db.Query(ctx, listBackofficeUsers,
+		arg.Search,
+		arg.Status,
+		arg.Admin,
+		arg.Verified,
+		arg.OrganizationID,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBackofficeUsersRow{}
+	for rows.Next() {
+		var i ListBackofficeUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Email,
+			&i.EmailVerified,
+			&i.IsPlatformAdmin,
+			&i.Status,
+			&i.OrganizationCount,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertIdentityUser = `-- name: UpsertIdentityUser :one
+INSERT INTO users (identity_issuer, identity_subject, name, email, email_verified)
+SELECT $1, $2, $3, $4, TRUE
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM kinde_identity_events AS e
+    WHERE e.issuer = $1
+      AND e.subject = $2
+      AND e.disable_user = TRUE
+)
+ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
+SET name = EXCLUDED.name, email = EXCLUDED.email, email_verified = TRUE, updated_at = NOW()
+WHERE users.disabled_at IS NULL
+RETURNING id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+`
+
+type UpsertIdentityUserParams struct {
+	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
+	Name            *string `db:"name" json:"name"`
+	Email           string  `db:"email" json:"email"`
+}
+
+// Signed suspension/deletion events are durable local tombstones, including
+// when Kinde delivers a webhook before the user's first Leamout sign-in.
+func (q *Queries) UpsertIdentityUser(ctx context.Context, arg UpsertIdentityUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, upsertIdentityUser,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+		arg.Name,
+		arg.Email,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailVerified,
+		&i.Name,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.IsPlatformAdmin,
+		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

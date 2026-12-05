@@ -9,40 +9,35 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const claimOutboxEvents = `-- name: ClaimOutboxEvents :many
-WITH candidates AS (
+const claimPendingEvents = `-- name: ClaimPendingEvents :many
+UPDATE outbox_events
+SET
+    locked_at = NOW(),
+    locked_by = $1,
+    attempts = attempts + 1,
+    updated_at = NOW()
+WHERE id IN (
     SELECT id
     FROM outbox_events
     WHERE published_at IS NULL
-      AND failed_at IS NULL
-      AND available_at <= NOW()
-      AND (locked_until IS NULL OR locked_until <= NOW())
-    ORDER BY available_at ASC, created_at ASC
-    LIMIT $3
+    AND locked_at IS NULL
+    AND available_at <= NOW()
+    ORDER BY available_at, created_at
+    LIMIT $2::integer
     FOR UPDATE SKIP LOCKED
 )
-UPDATE outbox_events AS event
-SET
-    locked_at = NOW(),
-    locked_until = $1,
-    locked_by = $2,
-    attempts = event.attempts + 1
-FROM candidates
-WHERE event.id = candidates.id
-RETURNING event.id, event.subject, event.aggregate_type, event.aggregate_id, event.payload, event.headers, event.created_at, event.available_at, event.published_at, event.failed_at, event.attempts, event.last_error, event.locked_at, event.locked_until, event.locked_by
+RETURNING id, subject, aggregate_type, aggregate_id, payload, headers, available_at, published_at, attempts, last_error, locked_at, locked_by, created_at, updated_at
 `
 
-type ClaimOutboxEventsParams struct {
-	LockedUntil pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
-	WorkerID    *string            `db:"worker_id" json:"worker_id"`
-	BatchSize   int32              `db:"batch_size" json:"batch_size"`
+type ClaimPendingEventsParams struct {
+	LockedBy  *string `db:"locked_by" json:"locked_by"`
+	BatchSize int32   `db:"batch_size" json:"batch_size"`
 }
 
-func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]OutboxEvent, error) {
-	rows, err := q.db.Query(ctx, claimOutboxEvents, arg.LockedUntil, arg.WorkerID, arg.BatchSize)
+func (q *Queries) ClaimPendingEvents(ctx context.Context, arg ClaimPendingEventsParams) ([]OutboxEvent, error) {
+	rows, err := q.db.Query(ctx, claimPendingEvents, arg.LockedBy, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -57,15 +52,14 @@ func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsPa
 			&i.AggregateID,
 			&i.Payload,
 			&i.Headers,
-			&i.CreatedAt,
 			&i.AvailableAt,
 			&i.PublishedAt,
-			&i.FailedAt,
 			&i.Attempts,
 			&i.LastError,
 			&i.LockedAt,
-			&i.LockedUntil,
 			&i.LockedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -77,39 +71,82 @@ func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsPa
 	return items, nil
 }
 
-const createOutboxEvent = `-- name: CreateOutboxEvent :one
+const deleteOldPublishedEvents = `-- name: DeleteOldPublishedEvents :exec
+DELETE FROM outbox_events
+WHERE published_at IS NOT NULL
+AND published_at < NOW() - ($1::integer * INTERVAL '1 day')
+`
+
+func (q *Queries) DeleteOldPublishedEvents(ctx context.Context, retentionDays int32) error {
+	_, err := q.db.Exec(ctx, deleteOldPublishedEvents, retentionDays)
+	return err
+}
+
+const getEventByID = `-- name: GetEventByID :one
+SELECT id, subject, aggregate_type, aggregate_id, payload, headers, available_at, published_at, attempts, last_error, locked_at, locked_by, created_at, updated_at
+FROM outbox_events
+WHERE id = $1
+LIMIT 1
+`
+
+func (q *Queries) GetEventByID(ctx context.Context, id uuid.UUID) (OutboxEvent, error) {
+	row := q.db.QueryRow(ctx, getEventByID, id)
+	var i OutboxEvent
+	err := row.Scan(
+		&i.ID,
+		&i.Subject,
+		&i.AggregateType,
+		&i.AggregateID,
+		&i.Payload,
+		&i.Headers,
+		&i.AvailableAt,
+		&i.PublishedAt,
+		&i.Attempts,
+		&i.LastError,
+		&i.LockedAt,
+		&i.LockedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertOutboxEvent = `-- name: InsertOutboxEvent :one
 INSERT INTO outbox_events (
     subject,
     aggregate_type,
     aggregate_id,
     payload,
-    headers
-)
-VALUES (
+    headers,
+    available_at
+) VALUES (
     $1,
     $2,
     $3,
-    $4,
-    COALESCE($5, '{}'::jsonb)
+    $4::jsonb,
+    COALESCE($5::jsonb, '{}'::jsonb),
+    COALESCE($6, NOW())
 )
-RETURNING id, subject, aggregate_type, aggregate_id, payload, headers, created_at, available_at, published_at, failed_at, attempts, last_error, locked_at, locked_until, locked_by
+RETURNING id, subject, aggregate_type, aggregate_id, payload, headers, available_at, published_at, attempts, last_error, locked_at, locked_by, created_at, updated_at
 `
 
-type CreateOutboxEventParams struct {
+type InsertOutboxEventParams struct {
 	Subject       string      `db:"subject" json:"subject"`
 	AggregateType string      `db:"aggregate_type" json:"aggregate_type"`
 	AggregateID   uuid.UUID   `db:"aggregate_id" json:"aggregate_id"`
 	Payload       []byte      `db:"payload" json:"payload"`
-	Headers       interface{} `db:"headers" json:"headers"`
+	Headers       []byte      `db:"headers" json:"headers"`
+	AvailableAt   interface{} `db:"available_at" json:"available_at"`
 }
 
-func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) (OutboxEvent, error) {
-	row := q.db.QueryRow(ctx, createOutboxEvent,
+func (q *Queries) InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) (OutboxEvent, error) {
+	row := q.db.QueryRow(ctx, insertOutboxEvent,
 		arg.Subject,
 		arg.AggregateType,
 		arg.AggregateID,
 		arg.Payload,
 		arg.Headers,
+		arg.AvailableAt,
 	)
 	var i OutboxEvent
 	err := row.Scan(
@@ -119,90 +156,116 @@ func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventPa
 		&i.AggregateID,
 		&i.Payload,
 		&i.Headers,
-		&i.CreatedAt,
 		&i.AvailableAt,
 		&i.PublishedAt,
-		&i.FailedAt,
 		&i.Attempts,
 		&i.LastError,
 		&i.LockedAt,
-		&i.LockedUntil,
 		&i.LockedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const deleteProcessedEventsBefore = `-- name: DeleteProcessedEventsBefore :execrows
-DELETE FROM processed_events
-WHERE processed_at < $1
+const isEventProcessed = `-- name: IsEventProcessed :one
+SELECT EXISTS (
+    SELECT 1
+    FROM processed_events
+    WHERE consumer_name = $1
+    AND event_id = $2
+) AS processed
 `
 
-type DeleteProcessedEventsBeforeParams struct {
-	ProcessedBefore pgtype.Timestamptz `db:"processed_before" json:"processed_before"`
+type IsEventProcessedParams struct {
+	ConsumerName string    `db:"consumer_name" json:"consumer_name"`
+	EventID      uuid.UUID `db:"event_id" json:"event_id"`
 }
 
-func (q *Queries) DeleteProcessedEventsBefore(ctx context.Context, arg DeleteProcessedEventsBeforeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteProcessedEventsBefore, arg.ProcessedBefore)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) IsEventProcessed(ctx context.Context, arg IsEventProcessedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isEventProcessed, arg.ConsumerName, arg.EventID)
+	var processed bool
+	err := row.Scan(&processed)
+	return processed, err
 }
 
-const deletePublishedOutboxEventsBefore = `-- name: DeletePublishedOutboxEventsBefore :execrows
-DELETE FROM outbox_events
-WHERE published_at IS NOT NULL
-  AND published_at < $1
+const listPendingEvents = `-- name: ListPendingEvents :many
+SELECT id, subject, aggregate_type, aggregate_id, payload, headers, available_at, published_at, attempts, last_error, locked_at, locked_by, created_at, updated_at
+FROM outbox_events
+WHERE published_at IS NULL
+AND locked_at IS NULL
+AND available_at <= NOW()
+ORDER BY available_at, created_at
+LIMIT $1::integer
 `
 
-type DeletePublishedOutboxEventsBeforeParams struct {
-	PublishedBefore pgtype.Timestamptz `db:"published_before" json:"published_before"`
-}
-
-func (q *Queries) DeletePublishedOutboxEventsBefore(ctx context.Context, arg DeletePublishedOutboxEventsBeforeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePublishedOutboxEventsBefore, arg.PublishedBefore)
+func (q *Queries) ListPendingEvents(ctx context.Context, limitCount int32) ([]OutboxEvent, error) {
+	rows, err := q.db.Query(ctx, listPendingEvents, limitCount)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []OutboxEvent{}
+	for rows.Next() {
+		var i OutboxEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Subject,
+			&i.AggregateType,
+			&i.AggregateID,
+			&i.Payload,
+			&i.Headers,
+			&i.AvailableAt,
+			&i.PublishedAt,
+			&i.Attempts,
+			&i.LastError,
+			&i.LockedAt,
+			&i.LockedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const failOutboxEvent = `-- name: FailOutboxEvent :execrows
+const markEventFailed = `-- name: MarkEventFailed :exec
 UPDATE outbox_events
 SET
-    failed_at = NOW(),
-    last_error = $1,
     locked_at = NULL,
-    locked_until = NULL,
-    locked_by = NULL
-WHERE id = $2
-  AND published_at IS NULL
-  AND failed_at IS NULL
-  AND locked_by = $3
+    locked_by = NULL,
+    last_error = $1,
+    available_at = NOW() + ($2::integer * INTERVAL '1 second'),
+    updated_at = NOW()
+WHERE id = $3
+AND published_at IS NULL
 `
 
-type FailOutboxEventParams struct {
-	LastError *string   `db:"last_error" json:"last_error"`
-	ID        uuid.UUID `db:"id" json:"id"`
-	WorkerID  *string   `db:"worker_id" json:"worker_id"`
+type MarkEventFailedParams struct {
+	LastError         *string   `db:"last_error" json:"last_error"`
+	RetryDelaySeconds int32     `db:"retry_delay_seconds" json:"retry_delay_seconds"`
+	ID                uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) FailOutboxEvent(ctx context.Context, arg FailOutboxEventParams) (int64, error) {
-	result, err := q.db.Exec(ctx, failOutboxEvent, arg.LastError, arg.ID, arg.WorkerID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) MarkEventFailed(ctx context.Context, arg MarkEventFailedParams) error {
+	_, err := q.db.Exec(ctx, markEventFailed, arg.LastError, arg.RetryDelaySeconds, arg.ID)
+	return err
 }
 
-const markEventProcessed = `-- name: MarkEventProcessed :execrows
+const markEventProcessed = `-- name: MarkEventProcessed :exec
 INSERT INTO processed_events (
     consumer_name,
-    event_id
-)
-VALUES (
+    event_id,
+    metadata
+) VALUES (
     $1,
-    $2
+    $2,
+    COALESCE($3::jsonb, '{}'::jsonb)
 )
 ON CONFLICT (consumer_name, event_id) DO NOTHING
 `
@@ -210,100 +273,43 @@ ON CONFLICT (consumer_name, event_id) DO NOTHING
 type MarkEventProcessedParams struct {
 	ConsumerName string    `db:"consumer_name" json:"consumer_name"`
 	EventID      uuid.UUID `db:"event_id" json:"event_id"`
+	Metadata     []byte    `db:"metadata" json:"metadata"`
 }
 
-func (q *Queries) MarkEventProcessed(ctx context.Context, arg MarkEventProcessedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markEventProcessed, arg.ConsumerName, arg.EventID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) MarkEventProcessed(ctx context.Context, arg MarkEventProcessedParams) error {
+	_, err := q.db.Exec(ctx, markEventProcessed, arg.ConsumerName, arg.EventID, arg.Metadata)
+	return err
 }
 
-const markOutboxEventPublished = `-- name: MarkOutboxEventPublished :execrows
+const markEventPublished = `-- name: MarkEventPublished :exec
 UPDATE outbox_events
 SET
     published_at = NOW(),
+    locked_at = NULL,
+    locked_by = NULL,
     last_error = NULL,
-    locked_at = NULL,
-    locked_until = NULL,
-    locked_by = NULL
+    updated_at = NOW()
 WHERE id = $1
-  AND published_at IS NULL
-  AND failed_at IS NULL
-  AND locked_by = $2
-  AND locked_until > NOW()
+AND published_at IS NULL
 `
 
-type MarkOutboxEventPublishedParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	WorkerID *string   `db:"worker_id" json:"worker_id"`
+func (q *Queries) MarkEventPublished(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markEventPublished, id)
+	return err
 }
 
-func (q *Queries) MarkOutboxEventPublished(ctx context.Context, arg MarkOutboxEventPublishedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markOutboxEventPublished, arg.ID, arg.WorkerID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const releaseOutboxEvent = `-- name: ReleaseOutboxEvent :execrows
+const releaseStaleLocks = `-- name: ReleaseStaleLocks :exec
 UPDATE outbox_events
 SET
     locked_at = NULL,
-    locked_until = NULL,
-    locked_by = NULL
-WHERE id = $1
-  AND published_at IS NULL
-  AND failed_at IS NULL
-  AND locked_by = $2
+    locked_by = NULL,
+    updated_at = NOW()
+WHERE published_at IS NULL
+AND locked_at IS NOT NULL
+AND locked_at < NOW() - ($1::integer * INTERVAL '1 second')
 `
 
-type ReleaseOutboxEventParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	WorkerID *string   `db:"worker_id" json:"worker_id"`
-}
-
-func (q *Queries) ReleaseOutboxEvent(ctx context.Context, arg ReleaseOutboxEventParams) (int64, error) {
-	result, err := q.db.Exec(ctx, releaseOutboxEvent, arg.ID, arg.WorkerID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const retryOutboxEvent = `-- name: RetryOutboxEvent :execrows
-UPDATE outbox_events
-SET
-    available_at = $1,
-    last_error = $2,
-    locked_at = NULL,
-    locked_until = NULL,
-    locked_by = NULL
-WHERE id = $3
-  AND published_at IS NULL
-  AND failed_at IS NULL
-  AND locked_by = $4
-  AND locked_until > NOW()
-`
-
-type RetryOutboxEventParams struct {
-	AvailableAt pgtype.Timestamptz `db:"available_at" json:"available_at"`
-	LastError   *string            `db:"last_error" json:"last_error"`
-	ID          uuid.UUID          `db:"id" json:"id"`
-	WorkerID    *string            `db:"worker_id" json:"worker_id"`
-}
-
-func (q *Queries) RetryOutboxEvent(ctx context.Context, arg RetryOutboxEventParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retryOutboxEvent,
-		arg.AvailableAt,
-		arg.LastError,
-		arg.ID,
-		arg.WorkerID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) ReleaseStaleLocks(ctx context.Context, lockTimeoutSeconds int32) error {
+	_, err := q.db.Exec(ctx, releaseStaleLocks, lockTimeoutSeconds)
+	return err
 }

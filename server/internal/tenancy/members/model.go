@@ -1,35 +1,24 @@
 package members
 
 import (
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-type Role string
-
-const (
-	RoleOwner  Role = "owner"
-	RoleAdmin  Role = "admin"
-	RoleMember Role = "member"
-)
-
-var (
-	ErrNotFound     = errors.New("member: not found")
-	ErrInvalidInput = errors.New("member: invalid input")
-	ErrInvalidRole  = errors.New("member: invalid role")
-	ErrUnavailable  = errors.New("member: service unavailable")
-)
-
-type Member struct {
-	TenantID  uuid.UUID `json:"tenant_id"`
+type Response struct {
 	UserID    uuid.UUID `json:"user_id"`
-	Role      Role      `json:"role"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type UpdateRoleInput struct {
-	Role Role `json:"role"`
+type CreateRequest struct {
+	UserID uuid.UUID `json:"user_id"`
+	Role   string    `json:"role"`
+}
+
+type UpdateRequest struct {
+	Role string `json:"role"`
 }

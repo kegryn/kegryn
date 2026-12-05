@@ -1,157 +1,148 @@
-// Package nats provides Kegryn's NATS and JetStream integration.
 package nats
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	natsgo "github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
+	natsjs "github.com/nats-io/nats.go/jetstream"
 )
 
-var (
-	ErrInvalidConfig = errors.New("nats: invalid client configuration")
-	ErrClientClosed  = errors.New("nats: client is closed")
+const (
+	defaultClientName     = "leamout"
+	defaultConnectTimeout = 5 * time.Second
+	defaultReconnectWait  = 2 * time.Second
+	defaultDrainTimeout   = 10 * time.Second
 )
 
-// Config defines connection settings for the private NATS deployment.
 type Config struct {
-	Servers        []string
-	Name           string
+	URL            string
+	ClientName     string
 	ConnectTimeout time.Duration
 	ReconnectWait  time.Duration
 	MaxReconnects  int
 	DrainTimeout   time.Duration
-	MaxPayloadSize int
 }
 
-// Client owns the NATS connection and its JetStream API context.
+func DefaultConfig(natsURL string) Config {
+	return Config{
+		URL:            strings.TrimSpace(natsURL),
+		ClientName:     defaultClientName,
+		ConnectTimeout: defaultConnectTimeout,
+		ReconnectWait:  defaultReconnectWait,
+		MaxReconnects:  -1,
+		DrainTimeout:   defaultDrainTimeout,
+	}
+}
+
 type Client struct {
-	conn           *natsgo.Conn
-	jetstream      jetstream.JetStream
-	maxPayloadSize int
-	closeOnce      sync.Once
+	connection   *natsgo.Conn
+	jetStream    natsjs.JetStream
+	drainTimeout time.Duration
 }
 
-// NewClient connects to NATS and initializes the JetStream API context.
-// It does not create streams or consumers; provisioning is always explicit.
-func NewClient(config Config) (*Client, error) {
-	servers := make([]string, 0, len(config.Servers))
-	for _, server := range config.Servers {
-		server = strings.TrimSpace(server)
-		if server == "" {
-			return nil, fmt.Errorf("%w: server URL cannot be empty", ErrInvalidConfig)
-		}
-		servers = append(servers, server)
+func New(ctx context.Context, cfg Config) (*Client, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("NATS context is required")
 	}
-	if len(servers) == 0 {
-		return nil, fmt.Errorf("%w: at least one server URL is required", ErrInvalidConfig)
+	if strings.TrimSpace(cfg.URL) == "" {
+		return nil, fmt.Errorf("NATS URL is required")
 	}
-
-	if config.ConnectTimeout <= 0 {
-		config.ConnectTimeout = 5 * time.Second
+	if strings.TrimSpace(cfg.ClientName) == "" {
+		cfg.ClientName = defaultClientName
 	}
-	if config.ReconnectWait <= 0 {
-		config.ReconnectWait = 2 * time.Second
+	if cfg.ConnectTimeout <= 0 {
+		cfg.ConnectTimeout = defaultConnectTimeout
 	}
-	if config.MaxReconnects == 0 {
-		config.MaxReconnects = 60
+	if cfg.ReconnectWait <= 0 {
+		cfg.ReconnectWait = defaultReconnectWait
 	}
-	if config.DrainTimeout <= 0 {
-		config.DrainTimeout = 5 * time.Second
-	}
-	if config.MaxPayloadSize < 0 {
-		return nil, fmt.Errorf("%w: maximum payload size cannot be negative", ErrInvalidConfig)
+	if cfg.DrainTimeout <= 0 {
+		cfg.DrainTimeout = defaultDrainTimeout
 	}
 
-	options := []natsgo.Option{
-		natsgo.Name(config.Name),
-		natsgo.Timeout(config.ConnectTimeout),
-		natsgo.ReconnectWait(config.ReconnectWait),
-		natsgo.MaxReconnects(config.MaxReconnects),
-		natsgo.RetryOnFailedConnect(true),
-		natsgo.DrainTimeout(config.DrainTimeout),
-	}
-
-	conn, err := natsgo.Connect(strings.Join(servers, ","), options...)
+	conn, err := natsgo.Connect(
+		cfg.URL,
+		natsgo.Name(cfg.ClientName),
+		natsgo.Timeout(cfg.ConnectTimeout),
+		natsgo.MaxReconnects(cfg.MaxReconnects),
+		natsgo.ReconnectWait(cfg.ReconnectWait),
+	)
 	if err != nil {
-		return nil, fmt.Errorf("nats: connect: %w", err)
+		return nil, fmt.Errorf("connect to NATS: %w", err)
 	}
 
-	js, err := jetstream.New(conn)
+	js, err := natsjs.New(conn)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("nats: initialize JetStream: %w", err)
+		return nil, fmt.Errorf("initialize JetStream: %w", err)
 	}
 
-	return &Client{
-		conn:           conn,
-		jetstream:      js,
-		maxPayloadSize: config.MaxPayloadSize,
-	}, nil
+	if _, err := js.AccountInfo(ctx); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("verify JetStream: %w", err)
+	}
+
+	return &Client{connection: conn, jetStream: js, drainTimeout: cfg.DrainTimeout}, nil
 }
 
-// Connected reports whether the underlying NATS connection is connected.
-func (c *Client) Connected() bool {
-	return c != nil && c.conn != nil && c.conn.IsConnected()
-}
-
-// Ping verifies that the NATS server responds to a flush request.
 func (c *Client) Ping(ctx context.Context) error {
-	if c == nil || c.conn == nil || c.conn.IsClosed() {
-		return ErrClientClosed
-	}
-	if ctx == nil {
-		return fmt.Errorf("%w: context is required", ErrInvalidConfig)
-	}
-	if err := c.conn.FlushWithContext(ctx); err != nil {
-		return fmt.Errorf("nats: ping: %w", err)
-	}
-	return nil
-}
-
-// JetStream returns the JetStream API context.
-func (c *Client) JetStream() (jetstream.JetStream, error) {
-	if c == nil || c.conn == nil || c.conn.IsClosed() {
-		return nil, ErrClientClosed
-	}
-	return c.jetstream, nil
-}
-
-// CheckJetStream verifies that JetStream is enabled and available to this account.
-func (c *Client) CheckJetStream(ctx context.Context) error {
-	if ctx == nil {
-		return fmt.Errorf("%w: context is required", ErrInvalidConfig)
-	}
-	js, err := c.JetStream()
-	if err != nil {
+	if err := c.validate(); err != nil {
 		return err
 	}
-	if _, err := js.AccountInfo(ctx); err != nil {
-		return fmt.Errorf("nats: JetStream readiness check: %w", err)
+	if ctx == nil {
+		return fmt.Errorf("NATS context is required")
 	}
-	return nil
+	if !c.connection.IsConnected() {
+		return fmt.Errorf("NATS connection is unavailable")
+	}
+
+	// FlushWithContext requires a deadline, but worker startup passes its
+	// lifecycle context without one. Bound each readiness check explicitly.
+	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return c.connection.FlushWithContext(pingCtx)
 }
 
-// Close drains the connection using the configured drain timeout.
 func (c *Client) Close() error {
-	if c == nil || c.conn == nil {
+	if c == nil || c.connection == nil || c.connection.IsClosed() {
 		return nil
 	}
 
-	var closeErr error
-	c.closeOnce.Do(func() {
-		if c.conn.IsClosed() {
-			return
+	done := make(chan error, 1)
+	go func() { done <- c.connection.Drain() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), c.drainTimeout)
+	defer cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			c.connection.Close()
+			return fmt.Errorf("drain NATS connection: %w", err)
 		}
-		closeErr = c.conn.Drain()
-		if closeErr != nil {
-			c.conn.Close()
-		}
-	})
-	return closeErr
+	case <-ctx.Done():
+		c.connection.Close()
+		return fmt.Errorf("drain NATS connection: %w", ctx.Err())
+	}
+
+	return nil
+}
+
+func (c *Client) JetStream() (natsjs.JetStream, error) {
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+
+	return c.jetStream, nil
+}
+
+func (c *Client) validate() error {
+	if c == nil || c.connection == nil || c.jetStream == nil {
+		return fmt.Errorf("NATS client is nil")
+	}
+
+	return nil
 }

@@ -2,187 +2,148 @@ package outbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"math"
 	"time"
-
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/nats-io/nats.go/jetstream"
-
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-const (
-	batchSize     int32         = 50
-	pollInterval                = time.Second
-	leaseDuration               = 30 * time.Second
-	maxAttempts   int32         = 12
-	retryBase                   = time.Second
-	retryMax                    = 5 * time.Minute
-)
-
-type Worker struct {
-	queries   *sqlc.Queries
-	jetstream jetstream.JetStream
+type PublisherJobConfig struct {
+	WorkerID          string
+	BatchSize         int32
+	PollInterval      time.Duration
+	LockTimeout       time.Duration
+	StaleLockInterval time.Duration
+	RetryBaseDelay    time.Duration
+	RetryMaxDelay     time.Duration
 }
 
-func NewWorker(queries *sqlc.Queries, js jetstream.JetStream) (*Worker, error) {
-	if queries == nil || js == nil {
-		return nil, fmt.Errorf("%w: sqlc queries and JetStream are required", ErrUnavailable)
+func DefaultPublisherJobConfig(workerID string) PublisherJobConfig {
+	return PublisherJobConfig{
+		WorkerID:          workerID,
+		BatchSize:         100,
+		PollInterval:      500 * time.Millisecond,
+		LockTimeout:       60 * time.Second,
+		StaleLockInterval: 30 * time.Second,
+		RetryBaseDelay:    2 * time.Second,
+		RetryMaxDelay:     5 * time.Minute,
 	}
-
-	return &Worker{
-		queries:   queries,
-		jetstream: js,
-	}, nil
 }
 
-// Run polls immediately, then waits between batches. A database or lease
-// persistence error stops the worker so supervision can restart it.
-func (w *Worker) Run(ctx context.Context) error {
-	if w == nil || w.queries == nil || w.jetstream == nil {
-		return ErrUnavailable
+type PublisherJob struct {
+	repo      *Repository
+	publisher *Publisher
+	config    PublisherJobConfig
+}
+
+func NewPublisherJob(repo *Repository, publisher *Publisher, config PublisherJobConfig) (*PublisherJob, error) {
+	if repo == nil {
+		return nil, fmt.Errorf("outbox repository is required")
 	}
+	if publisher == nil {
+		return nil, fmt.Errorf("outbox publisher is required")
+	}
+	if config.WorkerID == "" {
+		return nil, fmt.Errorf("outbox publisher worker id is required")
+	}
+	if config.BatchSize <= 0 {
+		config.BatchSize = 100
+	}
+	if config.PollInterval <= 0 {
+		config.PollInterval = 500 * time.Millisecond
+	}
+	if config.LockTimeout <= 0 {
+		config.LockTimeout = 60 * time.Second
+	}
+	if config.StaleLockInterval <= 0 {
+		config.StaleLockInterval = 30 * time.Second
+	}
+	if config.RetryBaseDelay <= 0 {
+		config.RetryBaseDelay = 2 * time.Second
+	}
+	if config.RetryMaxDelay < config.RetryBaseDelay {
+		config.RetryMaxDelay = 5 * time.Minute
+	}
+	return &PublisherJob{repo: repo, publisher: publisher, config: config}, nil
+}
+
+func (j *PublisherJob) Run(ctx context.Context) error {
 	if ctx == nil {
-		return errors.New("outbox: context is required")
+		return fmt.Errorf("outbox publisher context is required")
 	}
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	if err := j.releaseStaleLocks(ctx); err != nil {
+		return err
+	}
+
+	pollTicker := time.NewTicker(j.config.PollInterval)
+	defer pollTicker.Stop()
+	staleTicker := time.NewTicker(j.config.StaleLockInterval)
+	defer staleTicker.Stop()
 
 	for {
-		if _, err := w.ProcessBatch(ctx); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+		if err := j.publishBatch(ctx); err != nil {
 			return err
 		}
+
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-		}
-	}
-}
-
-// ProcessBatch claims a bounded batch and publishes each event. A unique claim
-// token prevents an expired worker from mutating a later worker's claim.
-func (w *Worker) ProcessBatch(ctx context.Context) (int, error) {
-	if w == nil || w.queries == nil || w.jetstream == nil {
-		return 0, ErrUnavailable
-	}
-	if ctx == nil {
-		return 0, errors.New("outbox: context is required")
-	}
-	claimID := uuid.NewString()
-	events, err := w.queries.ClaimOutboxEvents(ctx, sqlc.ClaimOutboxEventsParams{
-		LockedUntil: pgtype.Timestamptz{
-			Time:  time.Now().UTC().Add(leaseDuration),
-			Valid: true,
-		},
-		WorkerID:    &claimID,
-		BatchSize:   batchSize,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("outbox: claim events: %w", err)
-	}
-
-	processed := 0
-	for _, event := range events {
-		if err := ctx.Err(); err != nil {
-			return processed, err
-		}
-		if err := w.processEvent(ctx, claimID, event); err != nil {
-			return processed, err
-		}
-		processed++
-	}
-	return processed, nil
-}
-
-func (w *Worker) processEvent(
-	ctx context.Context,
-	claimID string,
-	event sqlc.OutboxEvent,
-) error {
-	if err := publishEvent(
-		ctx,
-		w.jetstream,
-		event.Payload,
-		event.Headers,
-		event.Subject,
-		event.ID.String(),
-	); err != nil {
-		if ctx.Err() != nil {
-			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-			defer cancel()
-			_, releaseErr := w.queries.ReleaseOutboxEvent(releaseCtx, sqlc.ReleaseOutboxEventParams{
-				ID:       event.ID,
-				WorkerID: &claimID,
-			})
-			if releaseErr != nil {
-				return fmt.Errorf("outbox: release cancelled event %s: %w", event.ID, releaseErr)
-			}
-			return ctx.Err()
-		}
-
-		lastError := err.Error()
-		if event.Attempts >= maxAttempts {
-			rows, updateErr := w.queries.FailOutboxEvent(ctx, sqlc.FailOutboxEventParams{
-				LastError: &lastError,
-				ID:        event.ID,
-				WorkerID:  &claimID,
-			})
-			if updateErr != nil {
-				return fmt.Errorf("outbox: fail event %s: %w", event.ID, updateErr)
-			}
-			if rows != 1 {
-				return ErrLeaseLost
-			}
 			return nil
+		case <-pollTicker.C:
+		case <-staleTicker.C:
+			if err := j.releaseStaleLocks(ctx); err != nil {
+				return err
+			}
 		}
-
-		availableAt := pgtype.Timestamptz{
-			Time: time.Now().UTC().Add(retryDelay(event.Attempts, retryBase, retryMax)),
-			Valid: true,
-		}
-		rows, updateErr := w.queries.RetryOutboxEvent(ctx, sqlc.RetryOutboxEventParams{
-			AvailableAt: availableAt,
-			LastError:   &lastError,
-			ID:          event.ID,
-			WorkerID:    &claimID,
-		})
-		if updateErr != nil {
-			return fmt.Errorf("outbox: schedule retry for event %s: %w", event.ID, updateErr)
-		}
-		if rows != 1 {
-			return ErrLeaseLost
-		}
-		return nil
 	}
+}
 
-	rows, err := w.queries.MarkOutboxEventPublished(ctx, sqlc.MarkOutboxEventPublishedParams{
-		ID:       event.ID,
-		WorkerID: &claimID,
-	})
+func (j *PublisherJob) publishBatch(ctx context.Context) error {
+	events, err := j.repo.ClaimPending(ctx, j.config.WorkerID, j.config.BatchSize)
 	if err != nil {
-		return fmt.Errorf("outbox: mark event %s published: %w", event.ID, err)
+		return fmt.Errorf("claim pending outbox events: %w", err)
 	}
-	if rows != 1 {
-		return ErrLeaseLost
+
+	for _, event := range events {
+		if err := j.publisher.Publish(ctx, event); err != nil {
+			delay := j.retryDelay(event.Attempts)
+			if markErr := j.repo.MarkFailed(ctx, event.ID, err, durationSeconds(delay)); markErr != nil {
+				return fmt.Errorf("mark outbox event %s failed after publish error: %w", event.ID, markErr)
+			}
+			continue
+		}
+		if err := j.repo.MarkPublished(ctx, event.ID); err != nil {
+			return fmt.Errorf("mark outbox event %s published: %w", event.ID, err)
+		}
 	}
 	return nil
 }
 
-func retryDelay(attempt int32, base, maximum time.Duration) time.Duration {
-	if attempt <= 1 {
-		return base
+func (j *PublisherJob) releaseStaleLocks(ctx context.Context) error {
+	if err := j.repo.ReleaseStaleLocks(ctx, durationSeconds(j.config.LockTimeout)); err != nil {
+		return fmt.Errorf("release stale outbox locks: %w", err)
 	}
-	exponent := math.Min(float64(attempt-1), 30)
-	delay := time.Duration(float64(base) * math.Pow(2, exponent))
-	if delay > maximum || delay < 0 {
-		return maximum
+	return nil
+}
+
+func (j *PublisherJob) retryDelay(attempt int32) time.Duration {
+	delay := j.config.RetryBaseDelay
+	for i := int32(1); i < attempt && delay < j.config.RetryMaxDelay; i++ {
+		delay *= 2
+		if delay >= j.config.RetryMaxDelay {
+			return j.config.RetryMaxDelay
+		}
+	}
+	if delay > j.config.RetryMaxDelay {
+		return j.config.RetryMaxDelay
 	}
 	return delay
+}
+
+func durationSeconds(v time.Duration) int32 {
+	seconds := int64(v / time.Second)
+	if seconds < 1 {
+		return 1
+	}
+	if seconds > int64(^uint32(0)>>1) {
+		return int32(^uint32(0) >> 1)
+	}
+	return int32(seconds)
 }

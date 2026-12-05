@@ -3,188 +3,108 @@ package webhooks
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/leamout/leamout/server/internal/database/pgconv"
+	"github.com/leamout/leamout/server/internal/database/sqlc"
+	"github.com/leamout/leamout/server/internal/security/egress"
 )
 
-var ErrInvalidDeliveryRequest = errors.New("webhooks: invalid delivery request")
-
-type DeliveryRequest struct {
-	DeliveryID uuid.UUID
-	EventID    uuid.UUID
-	URL        string
-	Payload    []byte
-	Secret     []byte
-}
-
-type DeliveryResult struct {
-	StatusCode int
-	Body       string
-	Successful bool
-}
+const maxResponseBody = 4096
 
 type DeliverySender interface {
-	Send(context.Context, DeliveryRequest) (DeliveryResult, error)
+	Send(context.Context, sqlc.ClaimWebhookDeliveriesRow) DeliveryAttempt
 }
-
-const (
-	deliveryTimeout       = 10 * time.Second
-	tlsHandshakeTimeout   = 5 * time.Second
-	dialTimeout           = 5 * time.Second
-	idleConnectionTimeout = 30 * time.Second
-)
 
 type HTTPSender struct {
 	client *http.Client
 }
 
-func NewHTTPSender() *HTTPSender {
-	transport := &http.Transport{
-		Proxy:                 nil,
-		DialContext:           safeDialContext,
-		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
-		TLSHandshakeTimeout:   tlsHandshakeTimeout,
-		ResponseHeaderTimeout: deliveryTimeout,
-		IdleConnTimeout:       idleConnectionTimeout,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   10,
-		ForceAttemptHTTP2:     true,
-	}
-	client := &http.Client{
-		Transport: transport,
-		Timeout:   deliveryTimeout,
+func newWebhookClient() *http.Client {
+	return &http.Client{
+		Transport: egress.NewTransport(),
+		Timeout:   10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-
-	return &HTTPSender{client: client}
 }
 
-func (s *HTTPSender) Send(ctx context.Context, delivery DeliveryRequest) (DeliveryResult, error) {
-	if s == nil || s.client == nil {
-		return DeliveryResult{}, ErrUnavailable
-	}
-	if ctx == nil || ctx.Err() != nil {
-		return DeliveryResult{}, fmt.Errorf("%w: active context is required", ErrInvalidDeliveryRequest)
-	}
-	if delivery.DeliveryID == uuid.Nil || delivery.EventID == uuid.Nil ||
-		len(delivery.Payload) == 0 || len(delivery.Secret) < 32 {
-		return DeliveryResult{}, fmt.Errorf("%w: delivery IDs, payload, and signing secret are required", ErrInvalidDeliveryRequest)
-	}
-	if err := ValidateEndpointURL(delivery.URL); err != nil {
-		return DeliveryResult{}, err
-	}
-
-	timestamp := time.Now().UTC()
-	request, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		delivery.URL,
-		bytes.NewReader(delivery.Payload),
-	)
-	if err != nil {
-		return DeliveryResult{}, fmt.Errorf("webhooks: create delivery request: %w", err)
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("User-Agent", "Kegryn-Webhooks/1.0")
-	request.Header.Set(EventIDHeader, delivery.EventID.String())
-	request.Header.Set(DeliveryIDHeader, delivery.DeliveryID.String())
-	request.Header.Set(TimestampHeader, strconv.FormatInt(timestamp.Unix(), 10))
-	request.Header.Set(SignatureHeader, SignPayload(delivery.Secret, delivery.Payload, timestamp))
-
-	response, err := s.client.Do(request)
-	if err != nil {
-		return DeliveryResult{}, fmt.Errorf("webhooks: send delivery %s: %w", delivery.DeliveryID, err)
-	}
-	defer response.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(response.Body, MaxResponseBodyBytes+1))
-	if err != nil {
-		return DeliveryResult{
-			StatusCode: response.StatusCode,
-		}, fmt.Errorf("webhooks: read delivery response: %w", err)
-	}
-	if len(body) > MaxResponseBodyBytes {
-		body = body[:MaxResponseBodyBytes]
-	}
-	return DeliveryResult{
-		StatusCode: response.StatusCode,
-		Body:       string(body),
-		Successful: response.StatusCode >= http.StatusOK &&
-			response.StatusCode < http.StatusMultipleChoices,
-	}, nil
+func NewHTTPSender() *HTTPSender {
+	return &HTTPSender{client: newWebhookClient()}
 }
 
-func (s *HTTPSender) CloseIdleConnections() {
-	if s != nil && s.client != nil {
-		s.client.CloseIdleConnections()
+func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliveriesRow) DeliveryAttempt {
+	body, err := json.Marshal(DeliveryEnvelope{
+		ID:         delivery.EventID,
+		Type:       delivery.EventType,
+		OccurredAt: pgconv.TimestamptzToTime(delivery.OccurredAt),
+		Data:       delivery.Payload,
+	})
+	if err != nil {
+		return DeliveryAttempt{Err: fmt.Errorf("marshal webhook delivery: %w", err)}
 	}
+
+	endpoint, err := egress.ParseHTTPS(delivery.Url)
+	if err != nil {
+		return DeliveryAttempt{Err: fmt.Errorf("validate webhook destination: %w", err)}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
+	if err != nil {
+		return DeliveryAttempt{Err: fmt.Errorf("create webhook request: %w", err)}
+	}
+	now := time.Now().UTC()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Leamout-Webhooks/1.0")
+	req.Header.Set("X-Leamout-Event", delivery.EventType)
+	req.Header.Set("X-Leamout-Event-ID", delivery.EventID.String())
+	req.Header.Set("X-Leamout-Timestamp", fmt.Sprintf("%d", now.Unix()))
+	req.Header.Set(signatureHeader, sign(delivery.SigningSecret, body, now))
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return DeliveryAttempt{Err: err}
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+	status := int32(resp.StatusCode)
+	bodyText := string(responseBody)
+	attempt := DeliveryAttempt{StatusCode: &status, Body: &bodyText}
+	if readErr != nil {
+		attempt.Err = fmt.Errorf("read webhook response: %w", readErr)
+	}
+	return attempt
 }
 
-// safeDialContext resolves the hostname for every new connection and dials the
-// resolved public IP directly. This prevents DNS rebinding from reaching
-// loopback, private, link-local, or other non-public address ranges.
-func safeDialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
+func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
+	body, err := json.Marshal(map[string]any{"id": "test", "type": "webhook.test", "occurred_at": time.Now().UTC(), "data": map[string]bool{"test": true}})
 	if err != nil {
-		return nil, fmt.Errorf("webhooks: invalid destination: %w", err)
+		return 0, err
 	}
-	if port != "443" {
-		return nil, fmt.Errorf("webhooks: destination port %q is not allowed", port)
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		if !isPublicIP(ip) {
-			return nil, errors.New("webhooks: destination IP is not publicly routable")
-		}
-		return (&net.Dialer{
-			Timeout:   dialTimeout,
-			KeepAlive: idleConnectionTimeout,
-		}).DialContext(
-			ctx,
-			network,
-			net.JoinHostPort(ip.String(), port),
-		)
-	}
-
-	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	destination, err := egress.ParseHTTPS(endpoint.Url)
 	if err != nil {
-		return nil, fmt.Errorf("webhooks: resolve endpoint host: %w", err)
+		return 0, fmt.Errorf("validate webhook destination: %w", err)
 	}
-	if len(addresses) == 0 {
-		return nil, errors.New("webhooks: endpoint host has no addresses")
+	req, err := http.NewRequestWithContext(c, http.MethodPost, destination.String(), bytes.NewReader(body))
+	if err != nil {
+		return 0, err
 	}
-	for _, candidate := range addresses {
-		if !isPublicIP(candidate.IP) {
-			return nil, errors.New("webhooks: endpoint host resolves to a non-public address")
-		}
+	now := time.Now().UTC()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Leamout-Webhooks/1.0")
+	req.Header.Set("X-Leamout-Event", "webhook.test")
+	req.Header.Set("X-Leamout-Timestamp", fmt.Sprintf("%d", now.Unix()))
+	req.Header.Set(signatureHeader, sign(endpoint.SigningSecret, body, now))
+	resp, err := newWebhookClient().Do(req)
+	if err != nil {
+		return 0, err
 	}
-
-	var lastErr error
-	for _, candidate := range addresses {
-		connection, dialErr := (&net.Dialer{
-			Timeout:   dialTimeout,
-			KeepAlive: idleConnectionTimeout,
-		}).DialContext(
-			ctx,
-			network,
-			net.JoinHostPort(candidate.IP.String(), port),
-		)
-		if dialErr == nil {
-			return connection, nil
-		}
-		lastErr = dialErr
-	}
-	return nil, fmt.Errorf("webhooks: connect to endpoint: %w", lastErr)
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBody))
+	return resp.StatusCode, nil
 }
-
-var _ DeliverySender = (*HTTPSender)(nil)

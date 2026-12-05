@@ -5,21 +5,228 @@
 package sqlc
 
 import (
+	"net/netip"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type ApiKey struct {
-	ID         uuid.UUID          `db:"id" json:"id"`
-	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	CreatedBy  uuid.UUID          `db:"created_by" json:"created_by"`
-	Name       string             `db:"name" json:"name"`
-	KeyPrefix  string             `db:"key_prefix" json:"key_prefix"`
-	KeyHash    string             `db:"key_hash" json:"key_hash"`
-	LastUsedAt pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
-	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+type AiProviderCredential struct {
+	ID               uuid.UUID          `db:"id" json:"id"`
+	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Provider         string             `db:"provider" json:"provider"`
+	Name             string             `db:"name" json:"name"`
+	SecretCiphertext string             `db:"secret_ciphertext" json:"secret_ciphertext"`
+	ConnectionState  string             `db:"connection_state" json:"connection_state"`
+	VerifiedAt       pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
+	FailureCode      *string            `db:"failure_code" json:"failure_code"`
+	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	RotatedAt        pgtype.Timestamptz `db:"rotated_at" json:"rotated_at"`
+	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type AuditEvent struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	ActorType      string             `db:"actor_type" json:"actor_type"`
+	ActorID        uuid.UUID          `db:"actor_id" json:"actor_id"`
+	Action         string             `db:"action" json:"action"`
+	TargetType     string             `db:"target_type" json:"target_type"`
+	TargetID       uuid.UUID          `db:"target_id" json:"target_id"`
+	Metadata       []byte             `db:"metadata" json:"metadata"`
+	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+}
+
+type BillingWebhookEvent struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	Provider       string             `db:"provider" json:"provider"`
+	Environment    string             `db:"environment" json:"environment"`
+	EventID        string             `db:"event_id" json:"event_id"`
+	EventType      string             `db:"event_type" json:"event_type"`
+	EventCreatedAt pgtype.Timestamptz `db:"event_created_at" json:"event_created_at"`
+	Payload        []byte             `db:"payload" json:"payload"`
+	PayloadHash    string             `db:"payload_hash" json:"payload_hash"`
+	Status         string             `db:"status" json:"status"`
+	Attempts       int32              `db:"attempts" json:"attempts"`
+	AvailableAt    pgtype.Timestamptz `db:"available_at" json:"available_at"`
+	LockedAt       pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
+	LeaseToken     *uuid.UUID         `db:"lease_token" json:"lease_token"`
+	ReceivedAt     pgtype.Timestamptz `db:"received_at" json:"received_at"`
+	ProcessedAt    pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+	LastError      *string            `db:"last_error" json:"last_error"`
+}
+
+type Call struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	TrunkID         *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
+	TrunkEndpointID *uuid.UUID         `db:"trunk_endpoint_id" json:"trunk_endpoint_id"`
+	Direction       string             `db:"direction" json:"direction"`
+	State           string             `db:"state" json:"state"`
+	MediaState      string             `db:"media_state" json:"media_state"`
+	FromUri         string             `db:"from_uri" json:"from_uri"`
+	ToUri           string             `db:"to_uri" json:"to_uri"`
+	SipCallID       *string            `db:"sip_call_id" json:"sip_call_id"`
+	StartedAt       pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	AnsweredAt      pgtype.Timestamptz `db:"answered_at" json:"answered_at"`
+	EndedAt         pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	HangupReason    *string            `db:"hangup_reason" json:"hangup_reason"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type CallAdmissionCleanup struct {
+	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+
+
+type EmailDelivery struct {
+	ID                uuid.UUID          `db:"id" json:"id"`
+	Recipient         string             `db:"recipient" json:"recipient"`
+	Template          string             `db:"template" json:"template"`
+	EncryptedData     *string            `db:"encrypted_data" json:"encrypted_data"`
+	CancellationKey   *string            `db:"cancellation_key" json:"cancellation_key"`
+	Status            string             `db:"status" json:"status"`
+	Attempts          int32              `db:"attempts" json:"attempts"`
+	AvailableAt       pgtype.Timestamptz `db:"available_at" json:"available_at"`
+	LockedAt          pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
+	LockToken         *uuid.UUID         `db:"lock_token" json:"lock_token"`
+	ExpiresAt         pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ProviderMessageID *string            `db:"provider_message_id" json:"provider_message_id"`
+	LastErrorCode     *string            `db:"last_error_code" json:"last_error_code"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	SentAt            pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
+}
+
+type Entitlement struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Capability     string             `db:"capability" json:"capability"`
+	Enabled        bool               `db:"enabled" json:"enabled"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Idempotency struct {
+	Scope               string             `db:"scope" json:"scope"`
+	IdempotencyKey      string             `db:"idempotency_key" json:"idempotency_key"`
+	Method              string             `db:"method" json:"method"`
+	Path                string             `db:"path" json:"path"`
+	RequestHash         string             `db:"request_hash" json:"request_hash"`
+	Status              string             `db:"status" json:"status"`
+	ResponseStatus      *int32             `db:"response_status" json:"response_status"`
+	ResponseBody        []byte             `db:"response_body" json:"response_body"`
+	ResponseContentType *string            `db:"response_content_type" json:"response_content_type"`
+	ResponseHeaders     []byte             `db:"response_headers" json:"response_headers"`
+	LockedUntil         pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
+	CompletedAt         pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	ExpiresAt           pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type KindeIdentityEvent struct {
+	ID          uuid.UUID          `db:"id" json:"id"`
+	Issuer      string             `db:"issuer" json:"issuer"`
+	EventID     string             `db:"event_id" json:"event_id"`
+	Subject     string             `db:"subject" json:"subject"`
+	EventType   string             `db:"event_type" json:"event_type"`
+	OccurredAt  pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+	DisableUser bool               `db:"disable_user" json:"disable_user"`
+	ReceivedAt  pgtype.Timestamptz `db:"received_at" json:"received_at"`
+}
+
+type NetworkPolicy struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Name           string             `db:"name" json:"name"`
+	Action         string             `db:"action" json:"action"`
+	SourceCidr     netip.Prefix       `db:"source_cidr" json:"source_cidr"`
+	Status         string             `db:"status" json:"status"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type OidcLoginAttempt struct {
+	StateHash          string             `db:"state_hash" json:"state_hash"`
+	VerifierCiphertext string             `db:"verifier_ciphertext" json:"verifier_ciphertext"`
+	Nonce              string             `db:"nonce" json:"nonce"`
+	ExpiresAt          pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+}
+
+type OidcLogoutEvent struct {
+	TokenID   string             `db:"token_id" json:"token_id"`
+	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+}
+
+type OpensipsInboundTrunkCredential struct {
+	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	Username       string    `db:"username" json:"username"`
+	Domain         string    `db:"domain" json:"domain"`
+	Ha1Md5         string    `db:"ha1_md5" json:"ha1_md5"`
+}
+
+type OpensipsOutboundTrunkCredential struct {
+	TrunkID        uuid.UUID   `db:"trunk_id" json:"trunk_id"`
+	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
+	Username       string      `db:"username" json:"username"`
+	Realm          string      `db:"realm" json:"realm"`
+	Password       interface{} `db:"password" json:"password"`
+}
+
+type Organization struct {
+	ID        uuid.UUID          `db:"id" json:"id"`
+	Name      string             `db:"name" json:"name"`
+	Status    string             `db:"status" json:"status"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	DeletedAt pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+}
+
+type OrganizationInvitation struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	InvitedBy      uuid.UUID          `db:"invited_by" json:"invited_by"`
+	Email          string             `db:"email" json:"email"`
+	Role           string             `db:"role" json:"role"`
+	TokenHash      string             `db:"token_hash" json:"token_hash"`
+	Status         string             `db:"status" json:"status"`
+	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	AcceptedAt     pgtype.Timestamptz `db:"accepted_at" json:"accepted_at"`
+	DeclinedAt     pgtype.Timestamptz `db:"declined_at" json:"declined_at"`
+	RevokedAt      pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type OrganizationMember struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID          `db:"user_id" json:"user_id"`
+	Role           string             `db:"role" json:"role"`
+	Status         string             `db:"status" json:"status"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type OrganizationToken struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CreatedBy      *uuid.UUID         `db:"created_by" json:"created_by"`
+	Name           string             `db:"name" json:"name"`
+	Description    *string            `db:"description" json:"description"`
+	TokenHash      string             `db:"token_hash" json:"token_hash"`
+	TokenPrefix    string             `db:"token_prefix" json:"token_prefix"`
+	Scopes         []byte             `db:"scopes" json:"scopes"`
+	LastUsedAt     pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
+	LastUsedIp     *netip.Addr        `db:"last_used_ip" json:"last_used_ip"`
+	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	DisabledAt     pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type OutboxEvent struct {
@@ -29,60 +236,188 @@ type OutboxEvent struct {
 	AggregateID   uuid.UUID          `db:"aggregate_id" json:"aggregate_id"`
 	Payload       []byte             `db:"payload" json:"payload"`
 	Headers       []byte             `db:"headers" json:"headers"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	AvailableAt   pgtype.Timestamptz `db:"available_at" json:"available_at"`
 	PublishedAt   pgtype.Timestamptz `db:"published_at" json:"published_at"`
-	FailedAt      pgtype.Timestamptz `db:"failed_at" json:"failed_at"`
 	Attempts      int32              `db:"attempts" json:"attempts"`
 	LastError     *string            `db:"last_error" json:"last_error"`
 	LockedAt      pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
-	LockedUntil   pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
 	LockedBy      *string            `db:"locked_by" json:"locked_by"`
+	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type PhoneNumber struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Number         string             `db:"number" json:"number"`
+	CountryCode    string             `db:"country_code" json:"country_code"`
+	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
+	VoiceEnabled   bool               `db:"voice_enabled" json:"voice_enabled"`
+	Status         string             `db:"status" json:"status"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Plan struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	Code            string             `db:"code" json:"code"`
+	Name            string             `db:"name" json:"name"`
+	Description     *string            `db:"description" json:"description"`
+	PricingType     string             `db:"pricing_type" json:"pricing_type"`
+	Currency        string             `db:"currency" json:"currency"`
+	AmountMinor     *int64             `db:"amount_minor" json:"amount_minor"`
+	BillingInterval string             `db:"billing_interval" json:"billing_interval"`
+	Entitlements    []byte             `db:"entitlements" json:"entitlements"`
+	Limits          []byte             `db:"limits" json:"limits"`
+	Status          string             `db:"status" json:"status"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type ProcessedEvent struct {
 	ConsumerName string             `db:"consumer_name" json:"consumer_name"`
 	EventID      uuid.UUID          `db:"event_id" json:"event_id"`
 	ProcessedAt  pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+	Metadata     []byte             `db:"metadata" json:"metadata"`
 }
 
-type Tenant struct {
-	ID         uuid.UUID          `db:"id" json:"id"`
-	Name       string             `db:"name" json:"name"`
-	Email      string             `db:"email" json:"email"`
-	Status     string             `db:"status" json:"status"`
-	CustomerID *string            `db:"customer_id" json:"customer_id"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+type Recording struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID          uuid.UUID          `db:"call_id" json:"call_id"`
+	Status          string             `db:"status" json:"status"`
+	StorageKey      *string            `db:"storage_key" json:"storage_key"`
+	SourcePath      *string            `db:"source_path" json:"source_path"`
+	StoppedAt       pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
+	UploadAttempts  int32              `db:"upload_attempts" json:"upload_attempts"`
+	NextUploadAt    pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
+	UploadError     *string            `db:"upload_error" json:"upload_error"`
+	FileSizeBytes   *int64             `db:"file_size_bytes" json:"file_size_bytes"`
+	Format          *string            `db:"format" json:"format"`
+	DurationSeconds *int32             `db:"duration_seconds" json:"duration_seconds"`
+	StartedAt       pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type TenantInvitation struct {
-	ID         uuid.UUID          `db:"id" json:"id"`
-	TenantID   uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	InvitedBy  uuid.UUID          `db:"invited_by" json:"invited_by"`
-	Email      string             `db:"email" json:"email"`
-	Role       string             `db:"role" json:"role"`
-	TokenHash  string             `db:"token_hash" json:"token_hash"`
-	Status     string             `db:"status" json:"status"`
-	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	AcceptedAt pgtype.Timestamptz `db:"accepted_at" json:"accepted_at"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+type RetentionPolicy struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Resource       string             `db:"resource" json:"resource"`
+	RetentionDays  int32              `db:"retention_days" json:"retention_days"`
+	Enabled        bool               `db:"enabled" json:"enabled"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type TenantMember struct {
-	TenantID  uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	UserID    uuid.UUID          `db:"user_id" json:"user_id"`
-	Role      string             `db:"role" json:"role"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+type Session struct {
+	ID                uuid.UUID          `db:"id" json:"id"`
+	UserID            uuid.UUID          `db:"user_id" json:"user_id"`
+	TokenHash         string             `db:"token_hash" json:"token_hash"`
+	IdentitySubject   string             `db:"identity_subject" json:"identity_subject"`
+	IdentitySessionID string             `db:"identity_session_id" json:"identity_session_id"`
+	TokensCiphertext  string             `db:"tokens_ciphertext" json:"tokens_ciphertext"`
+	Assurance         string             `db:"assurance" json:"assurance"`
+	IpAddress         *netip.Addr        `db:"ip_address" json:"ip_address"`
+	UserAgent         *string            `db:"user_agent" json:"user_agent"`
+	ExpiresAt         pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	LastSeenAt        pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
+	RevokedAt         pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type Subscription struct {
+	ID                     uuid.UUID          `db:"id" json:"id"`
+	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PlanID                 uuid.UUID          `db:"plan_id" json:"plan_id"`
+	Status                 string             `db:"status" json:"status"`
+	CurrentPeriodStart     pgtype.Timestamptz `db:"current_period_start" json:"current_period_start"`
+	CurrentPeriodEnd       pgtype.Timestamptz `db:"current_period_end" json:"current_period_end"`
+	TrialEndsAt            pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
+	PastDueAt              pgtype.Timestamptz `db:"past_due_at" json:"past_due_at"`
+	GraceEndsAt            pgtype.Timestamptz `db:"grace_ends_at" json:"grace_ends_at"`
+	CancelAtPeriodEnd      bool               `db:"cancel_at_period_end" json:"cancel_at_period_end"`
+	CanceledAt             pgtype.Timestamptz `db:"canceled_at" json:"canceled_at"`
+	Provider               *string            `db:"provider" json:"provider"`
+	ProviderCustomerID     *string            `db:"provider_customer_id" json:"provider_customer_id"`
+	ProviderSubscriptionID *string            `db:"provider_subscription_id" json:"provider_subscription_id"`
+	ProviderEventCreatedAt pgtype.Timestamptz `db:"provider_event_created_at" json:"provider_event_created_at"`
+	CreatedAt              pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Trunk struct {
+	ID                      uuid.UUID          `db:"id" json:"id"`
+	OrganizationID          uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Name                    string             `db:"name" json:"name"`
+	Direction               string             `db:"direction" json:"direction"`
+	Status                  string             `db:"status" json:"status"`
+	OutboundAuthMethod      string             `db:"outbound_auth_method" json:"outbound_auth_method"`
+	AuthUsername            *string            `db:"auth_username" json:"auth_username"`
+	AuthRealm               *string            `db:"auth_realm" json:"auth_realm"`
+	AuthSecretCiphertext    *string            `db:"auth_secret_ciphertext" json:"auth_secret_ciphertext"`
+	InboundEnabled          bool               `db:"inbound_enabled" json:"inbound_enabled"`
+	InboundAuthMethod       string             `db:"inbound_auth_method" json:"inbound_auth_method"`
+	InboundUsername         *string            `db:"inbound_username" json:"inbound_username"`
+	InboundRealm            *string            `db:"inbound_realm" json:"inbound_realm"`
+	InboundSecretCiphertext *string            `db:"inbound_secret_ciphertext" json:"inbound_secret_ciphertext"`
+	MaxCps                  int32              `db:"max_cps" json:"max_cps"`
+	MaxConcurrentCalls      int32              `db:"max_concurrent_calls" json:"max_concurrent_calls"`
+	Codecs                  []string           `db:"codecs" json:"codecs"`
+	SupportsVideo           bool               `db:"supports_video" json:"supports_video"`
+	SupportsFax             bool               `db:"supports_fax" json:"supports_fax"`
+	CreatedAt               pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type TrunkDigestCredential struct {
+	TrunkID        uuid.UUID          `db:"trunk_id" json:"trunk_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Direction      string             `db:"direction" json:"direction"`
+	Ha1Md5         string             `db:"ha1_md5" json:"ha1_md5"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type TrunkEndpoint struct {
+	ID                  uuid.UUID          `db:"id" json:"id"`
+	OrganizationID      uuid.UUID          `db:"organization_id" json:"organization_id"`
+	TrunkID             uuid.UUID          `db:"trunk_id" json:"trunk_id"`
+	Host                string             `db:"host" json:"host"`
+	Port                int32              `db:"port" json:"port"`
+	Transport           string             `db:"transport" json:"transport"`
+	Direction           string             `db:"direction" json:"direction"`
+	Priority            int32              `db:"priority" json:"priority"`
+	Weight              int32              `db:"weight" json:"weight"`
+	Enabled             bool               `db:"enabled" json:"enabled"`
+	HealthStatus        string             `db:"health_status" json:"health_status"`
+	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
+	LastCheckedAt       pgtype.Timestamptz `db:"last_checked_at" json:"last_checked_at"`
+	LastResponseCode    *int32             `db:"last_response_code" json:"last_response_code"`
+	LastLatencyMs       *int32             `db:"last_latency_ms" json:"last_latency_ms"`
+	LastError           *string            `db:"last_error" json:"last_error"`
+	CooldownUntil       pgtype.Timestamptz `db:"cooldown_until" json:"cooldown_until"`
+	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type TrunkSourceIp struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	TrunkID        uuid.UUID          `db:"trunk_id" json:"trunk_id"`
+	Cidr           netip.Prefix       `db:"cidr" json:"cidr"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type User struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
+	Email           string             `db:"email" json:"email"`
+	EmailVerified   bool               `db:"email_verified" json:"email_verified"`
+	Name            *string            `db:"name" json:"name"`
 	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
-	Email           string             `db:"email" json:"email"`
+	IsPlatformAdmin bool               `db:"is_platform_admin" json:"is_platform_admin"`
+	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
@@ -90,20 +425,18 @@ type User struct {
 type WebhookDelivery struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	EventID        uuid.UUID          `db:"event_id" json:"event_id"`
-	EndpointID     *uuid.UUID         `db:"endpoint_id" json:"endpoint_id"`
-	EndpointName   string             `db:"endpoint_name" json:"endpoint_name"`
-	EndpointUrl    string             `db:"endpoint_url" json:"endpoint_url"`
+	EndpointID     uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
 	Status         string             `db:"status" json:"status"`
-	Attempts       int32              `db:"attempts" json:"attempts"`
+	AttemptCount   int32              `db:"attempt_count" json:"attempt_count"`
 	ReplayCount    int32              `db:"replay_count" json:"replay_count"`
-	LastAttemptAt  pgtype.Timestamptz `db:"last_attempt_at" json:"last_attempt_at"`
 	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	DeliveredAt    pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
+	LastAttemptAt  pgtype.Timestamptz `db:"last_attempt_at" json:"last_attempt_at"`
+	LastReplayedAt pgtype.Timestamptz `db:"last_replayed_at" json:"last_replayed_at"`
 	ResponseStatus *int32             `db:"response_status" json:"response_status"`
 	ResponseBody   *string            `db:"response_body" json:"response_body"`
 	LastError      *string            `db:"last_error" json:"last_error"`
+	DeliveredAt    pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
 	LockedAt       pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
-	LockedUntil    pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
 	LockedBy       *string            `db:"locked_by" json:"locked_by"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
@@ -111,31 +444,26 @@ type WebhookDelivery struct {
 
 type WebhookEndpoint struct {
 	ID                  uuid.UUID          `db:"id" json:"id"`
-	TenantID            uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	Name                string             `db:"name" json:"name"`
+	OrganizationID      uuid.UUID          `db:"organization_id" json:"organization_id"`
 	Url                 string             `db:"url" json:"url"`
-	SecretCiphertext    []byte             `db:"secret_ciphertext" json:"secret_ciphertext"`
-	SecretKeyVersion    int32              `db:"secret_key_version" json:"secret_key_version"`
-	SubscribedEvents    []string           `db:"subscribed_events" json:"subscribed_events"`
+	SigningSecret       []byte             `db:"signing_secret" json:"signing_secret"`
 	Enabled             bool               `db:"enabled" json:"enabled"`
-	DisabledAt          pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
-	DisabledReason      *string            `db:"disabled_reason" json:"disabled_reason"`
-	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
-	LastFailureAt       pgtype.Timestamptz `db:"last_failure_at" json:"last_failure_at"`
-	LastFailureReason   *string            `db:"last_failure_reason" json:"last_failure_reason"`
-	DeletedAt           pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	SubscribedEvents    []string           `db:"subscribed_events" json:"subscribed_events"`
 	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	DisabledAt          pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
+	LastFailureAt       pgtype.Timestamptz `db:"last_failure_at" json:"last_failure_at"`
+	DisabledReason      *string            `db:"disabled_reason" json:"disabled_reason"`
 }
 
 type WebhookEvent struct {
-	ID            uuid.UUID          `db:"id" json:"id"`
-	SourceEventID uuid.UUID          `db:"source_event_id" json:"source_event_id"`
-	TenantID      uuid.UUID          `db:"tenant_id" json:"tenant_id"`
-	EventType     string             `db:"event_type" json:"event_type"`
-	ObjectType    string             `db:"object_type" json:"object_type"`
-	ObjectID      uuid.UUID          `db:"object_id" json:"object_id"`
-	Payload       []byte             `db:"payload" json:"payload"`
-	OccurredAt    pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	EventType      string             `db:"event_type" json:"event_type"`
+	ObjectType     string             `db:"object_type" json:"object_type"`
+	ObjectID       *uuid.UUID         `db:"object_id" json:"object_id"`
+	Payload        []byte             `db:"payload" json:"payload"`
+	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }

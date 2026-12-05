@@ -2,39 +2,39 @@
 
 FROM python:3.12-slim AS builder
 
-ENV PATH="/app/runtime/.venv/bin:$PATH" \
+ENV PATH="/server/runtime/.venv/bin:$PATH" \
     UV_LINK_MODE=copy
 
-WORKDIR /app
+WORKDIR /server
 
 RUN python -m pip install --no-cache-dir --upgrade pip uv
 
-COPY runtime/pyproject.toml runtime/uv.lock /app/runtime/
-RUN uv sync --locked --project /app/runtime --no-dev \
-    && uv pip install --python /app/runtime/.venv/bin/python "grpcio-tools>=1.76.0"
+COPY runtime/pyproject.toml runtime/uv.lock /server/runtime/
+RUN uv sync --locked --project /server/runtime --no-dev \
+    && uv pip install --python /server/runtime/.venv/bin/python "grpcio-tools>=1.76.0"
 
-COPY proto /app/proto
+COPY proto /server/proto
 
 RUN python -m grpc_tools.protoc \
-    -I /app/proto \
-    --python_out=/app \
-    --grpc_python_out=/app \
-    /app/proto/kegryn/runtime/runtime.proto
+    -I /server/proto \
+    --python_out=/server \
+    --grpc_python_out=/server \
+    /server/proto/kegryn/runtime/runtime.proto
 
 FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/app/runtime/.venv/bin:$PATH"
+    PATH="/server/runtime/.venv/bin:$PATH"
 
-WORKDIR /app
+WORKDIR /server
 
 RUN groupadd --system --gid 10001 kegryn \
-    && useradd --system --uid 10001 --gid kegryn --home-dir /app kegryn
+    && useradd --system --uid 10001 --gid kegryn --home-dir /server kegryn
 
-COPY --from=builder /app/runtime/.venv /app/runtime/.venv
-COPY --from=builder /app/kegryn /app/kegryn
-COPY runtime /app/runtime
+COPY --from=builder /server/runtime/.venv /server/runtime/.venv
+COPY --from=builder /server/kegryn /server/kegryn
+COPY runtime /server/runtime
 
 USER 10001:10001
 

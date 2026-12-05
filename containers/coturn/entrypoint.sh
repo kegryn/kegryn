@@ -1,53 +1,74 @@
 #!/bin/sh
 set -eu
-umask 077
 
-secret_file=/run/secrets/turn_shared_secret
-if [ ! -r "$secret_file" ]; then
-    echo "Missing readable secret: $secret_file" >&2
-    exit 64
-fi
-TURN_SHARED_SECRET="$(cat "$secret_file")"
+# Mounted private keys may be root-readable only; copy them into a private
+# runtime directory before dropping privileges. Never modify host mounts.
+: "${TURN_REALM:?TURN_REALM is required}"
+: "${TURN_EXTERNAL_IP:?TURN_EXTERNAL_IP is required}"
+: "${TURN_MIN_PORT:=49152}"
+: "${TURN_MAX_PORT:=65535}"
+: "${TURN_TLS_CERT_FILE:=/etc/coturn/tls/fullchain.pem}"
+: "${TURN_TLS_KEY_FILE:=/etc/coturn/tls/privkey.pem}"
 
-case "$TURN_SHARED_SECRET" in
-    ""|*[!A-Za-z0-9._~+/=-]*)
-        echo "TURN shared secret must be a non-empty token without whitespace" >&2
-        exit 64
-        ;;
-esac
-
-runtime_dir="$(mktemp -d /tmp/coturn.XXXXXX)"
-runtime_config="$runtime_dir/turnserver.conf"
-chmod 0700 "$runtime_dir"
-cat /etc/coturn/turnserver.conf > "$runtime_config"
-chmod 0600 "$runtime_config"
-printf '\nstatic-auth-secret=%s\n' "$TURN_SHARED_SECRET" >> "$runtime_config"
-unset TURN_SHARED_SECRET
-
-if [ -n "${TURN_EXTERNAL_IP:-}" ]; then
-    case "$TURN_EXTERNAL_IP" in
-        *[!A-Fa-f0-9:./]*)
-            echo "TURN_EXTERNAL_IP contains unsupported characters" >&2
-            exit 64
-            ;;
-    esac
-    printf 'external-ip=%s\n' "$TURN_EXTERNAL_IP" >> "$runtime_config"
-fi
-
-# Fixed relay range; keep this in sync with Compose port publishing.
-printf 'min-port=49160\nmax-port=49200\n' >> "$runtime_config"
-
-# TLS is enabled automatically when the standard mounted certificate pair exists.
-tls_cert=/etc/coturn/certs/tls.crt
-tls_key=/etc/coturn/certs/tls.key
-if [ -e "$tls_cert" ] || [ -e "$tls_key" ]; then
-    if [ ! -r "$tls_cert" ] || [ ! -r "$tls_key" ]; then
-        echo "Both /etc/coturn/certs/tls.crt and tls.key must be readable" >&2
-        exit 64
-    fi
-    printf 'tls-listening-port=5349\ncert=%s\npkey=%s\n' "$tls_cert" "$tls_key" >> "$runtime_config"
+if [ -n "${TURN_AUTH_SECRET_FILE:-}" ]; then
+    [ -r "$TURN_AUTH_SECRET_FILE" ] || {
+        echo "TURN_AUTH_SECRET_FILE is not readable" >&2
+        exit 1
+    }
+    turn_secret=$(cat "$TURN_AUTH_SECRET_FILE")
 else
-    printf 'no-tls\n' >> "$runtime_config"
+    turn_secret=${TURN_AUTH_SECRET:-}
 fi
+[ -n "$turn_secret" ] || {
+    echo "TURN_AUTH_SECRET or TURN_AUTH_SECRET_FILE is required" >&2
+    exit 1
+}
 
-exec turnserver -c "$runtime_config" --no-daemon
+# All values are written to a Coturn configuration file. Reject separators
+# and newline/control characters rather than allowing configuration injection.
+case "$TURN_REALM" in
+    *[!A-Za-z0-9.-]* | .* | *.) echo "invalid TURN_REALM" >&2; exit 1 ;;
+esac
+case "$TURN_EXTERNAL_IP" in
+    *[!A-Fa-f0-9.:/]* | */*/*) echo "invalid TURN_EXTERNAL_IP" >&2; exit 1 ;;
+esac
+case "$turn_secret" in
+    *[!A-Za-z0-9_+=./:-]*) echo "invalid TURN authentication secret" >&2; exit 1 ;;
+esac
+case "$TURN_MIN_PORT:$TURN_MAX_PORT" in
+    *[!0-9:]* | :* | *:) echo "invalid TURN relay port range" >&2; exit 1 ;;
+esac
+[ "$TURN_MIN_PORT" -ge 1 ] && [ "$TURN_MAX_PORT" -le 65535 ] &&
+    [ "$TURN_MIN_PORT" -le "$TURN_MAX_PORT" ] || {
+        echo "invalid TURN relay port range" >&2
+        exit 1
+    }
+[ -r "$TURN_TLS_CERT_FILE" ] && [ -r "$TURN_TLS_KEY_FILE" ] || {
+    echo "TURN TLS certificate or private key is not readable" >&2
+    exit 1
+}
+
+umask 077
+install -d -o coturn -g coturn -m 0700 /run/leamout-coturn
+cp "$TURN_TLS_CERT_FILE" /run/leamout-coturn/fullchain.pem
+cp "$TURN_TLS_KEY_FILE" /run/leamout-coturn/privkey.pem
+cp /etc/coturn/turnserver.conf /run/leamout-coturn/turnserver.conf
+
+{
+    printf 'realm=%s\n' "$TURN_REALM"
+    printf 'static-auth-secret=%s\n' "$turn_secret"
+    printf 'external-ip=%s\n' "$TURN_EXTERNAL_IP"
+    printf 'min-port=%s\n' "$TURN_MIN_PORT"
+    printf 'max-port=%s\n' "$TURN_MAX_PORT"
+    printf 'cert=/run/leamout-coturn/fullchain.pem\n'
+    printf 'pkey=/run/leamout-coturn/privkey.pem\n'
+} >> /run/leamout-coturn/turnserver.conf
+unset turn_secret
+
+chown coturn:coturn /run/leamout-coturn/fullchain.pem \
+    /run/leamout-coturn/privkey.pem /run/leamout-coturn/turnserver.conf
+chmod 0600 /run/leamout-coturn/fullchain.pem \
+    /run/leamout-coturn/privkey.pem /run/leamout-coturn/turnserver.conf
+
+exec gosu coturn:coturn /usr/bin/turnserver \
+    -c /run/leamout-coturn/turnserver.conf

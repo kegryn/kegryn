@@ -12,7 +12,7 @@ From the repository root:
 cp .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD`. Set the advertised public address variables only
+Set `POSTGRES_PASSWORD`, `RUSTFS_ACCESS_KEY`, and `RUSTFS_SECRET_KEY`. Set the advertised public address variables only
 when the host is behind NAT or the media services need an explicit public
 address:
 

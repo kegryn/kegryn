@@ -41,6 +41,13 @@ type RouteContext = {
   }>;
 };
 
+class RequestBodyTooLargeError extends Error {
+  constructor() {
+    super("Request body is too large.");
+    this.name = "RequestBodyTooLargeError";
+  }
+}
+
 function jsonError(message: string, status: number) {
   return NextResponse.json(
     {
@@ -111,6 +118,43 @@ function validateBrowserOrigin(request: NextRequest): boolean {
   } catch {
     return false;
   }
+}
+
+async function readRequestBody(request: NextRequest): Promise<Uint8Array | undefined> {
+  if (!request.body) {
+    return undefined;
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalSize = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      break;
+    }
+
+    totalSize += value.byteLength;
+
+    if (totalSize > MAX_REQUEST_SIZE_BYTES) {
+      await reader.cancel();
+      throw new RequestBodyTooLargeError();
+    }
+
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(totalSize);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return body;
 }
 
 function getForwardedHeaders(request: NextRequest, assertion: string): Headers {
@@ -199,15 +243,15 @@ export async function proxyRequest(
     const assertion = createIdentityAssertion(session.user.id);
     const upstreamURL = getUpstreamURL(request, validatedPath);
     const hasBody = !["GET", "HEAD"].includes(request.method);
+    const body = hasBody ? await readRequestBody(request) : undefined;
 
     const upstream = await fetch(upstreamURL, {
       method: request.method,
       headers: getForwardedHeaders(request, assertion),
-      body: hasBody ? request.body : undefined,
+      body,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ...(hasBody ? { duplex: "half" as const } : {})
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
 
     return new Response(upstream.body, {
@@ -215,6 +259,10 @@ export async function proxyRequest(
       headers: getResponseHeaders(upstream)
     });
   } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return jsonError("Request body is too large.", 413);
+    }
+
     if (error instanceof Error && error.name === "TimeoutError") {
       return jsonError("The Go API request timed out.", 504);
     }

@@ -141,20 +141,6 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) er
 		}
 	}
 
-	if !isTerminalLifecycle(event.Type) {
-		if err := s.admission.RefreshOrganization(
-			ctx,
-			snapshot.OrganizationID,
-			event.CallID,
-		); err != nil {
-			return apperror.NewServiceUnavailable("refresh organization call lease", err)
-		}
-		if snapshot.TrunkID != nil {
-			if err := s.admission.Refresh(ctx, *snapshot.TrunkID, event.CallID); err != nil {
-				return apperror.NewServiceUnavailable("refresh trunk call lease", err)
-			}
-		}
-	}
 	if lifecycleAlreadyApplied(snapshot, event.Type) {
 		return nil
 	}

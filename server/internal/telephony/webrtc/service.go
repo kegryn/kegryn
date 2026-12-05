@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/integrations/coturn"
+	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 )
 
 // ErrIssueRateLimited indicates that an organization exhausted its shared

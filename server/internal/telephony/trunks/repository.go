@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/pkg/apperror"
 )
 
 type Repository struct {
@@ -297,7 +296,3 @@ func (r *Repository) MarkProbeFailed(
 	)
 	return err
 }
-
-// LockAndCheckTrunkCapacity must run in the same transaction as CreateTrunk.
-// Row-locking the organization serializes concurrent creation requests.
-

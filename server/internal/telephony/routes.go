@@ -5,11 +5,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/leamout/leamout/server/internal/telephony/calls"
-	"github.com/leamout/leamout/server/internal/telephony/numbers"
-	"github.com/leamout/leamout/server/internal/telephony/recordings"
-	"github.com/leamout/leamout/server/internal/telephony/trunks"
-	"github.com/leamout/leamout/server/internal/telephony/webrtc"
+	"github.com/kegryn/kegryn/server/internal/telephony/calls"
+	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
+	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
+	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
+	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
 )
 
 func RegisterRoutes(

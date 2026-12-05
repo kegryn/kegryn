@@ -7,15 +7,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/leamout/leamout/server/internal/integrations/kinde"
-	"github.com/leamout/leamout/server/internal/security/encryption"
+	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 
 	"github.com/google/uuid"
 
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/security/authn"
-	"github.com/leamout/leamout/server/internal/security/token"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/token"
 )
 
 const (

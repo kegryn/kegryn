@@ -9,6 +9,7 @@ import (
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
@@ -63,7 +64,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		_ = valkeyClient.Close()
 		postgresClient.Close()
 	}
-		queries := sqlc.New(postgresClient.Pool())
+	queries := sqlc.New(postgresClient.Pool())
 
 		recordingsRepository := recordings.NewRepository(postgresClient.Pool())
 	recordingStorage, err := rustfs.New(rustfs.Config{
@@ -172,11 +173,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
-	}
-	if m.opensips != nil {
-		if err := m.opensips.Close(); err != nil {
-			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
-		}
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {

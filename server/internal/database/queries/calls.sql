@@ -30,12 +30,6 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND sip_call_id = sqlc.arg(sip_call_id)
 LIMIT 1;
 
--- name: GetCallBySIPCallIDGlobal :one
-SELECT *
-FROM calls
-WHERE sip_call_id = sqlc.arg(sip_call_id)
-LIMIT 1;
-
 -- name: GetCallLifecycleSnapshot :one
 SELECT
     c.organization_id,
@@ -70,39 +64,6 @@ WHERE state IN ('initiating', 'ringing', 'answered', 'active')
 ORDER BY updated_at ASC
 LIMIT sqlc.arg(batch_size);
 
--- name: ListActiveCallsForAdmissionReconciliation :many
-SELECT
-    id,
-    organization_id,
-    trunk_id
-FROM calls
-WHERE state IN ('initiating', 'ringing', 'answered', 'active')
-  AND trunk_id IS NOT NULL
-ORDER BY created_at ASC;
-
--- Revalidate the DID-derived tenant and trunk tuple before admitting an inbound call.
--- name: GetInboundCallContext :one
-SELECT
-    t.max_cps,
-    t.max_concurrent_calls
-FROM phone_numbers AS pn
-JOIN trunks AS t
-  ON t.id = pn.trunk_id
- AND t.organization_id = pn.organization_id
-JOIN organizations AS o
-  ON o.id = pn.organization_id
-WHERE pn.id = sqlc.arg(phone_number_id)
-  AND pn.organization_id = sqlc.arg(organization_id)
-  AND pn.number = sqlc.arg(called_number)
-  AND pn.trunk_id = sqlc.arg(trunk_id)
-  AND pn.status = 'active'
-  AND pn.voice_enabled = true
-  AND t.status = 'active'
-  AND t.inbound_enabled = true
-  AND o.status = 'active'
-  AND o.deleted_at IS NULL
-LIMIT 1;
-
 -- name: SetCallRouteAttribution :one
 UPDATE calls
 SET
@@ -114,7 +75,7 @@ WHERE organization_id = sqlc.arg(organization_id)
 RETURNING *;
 
 -- name: SetOutboundCallSIPCallID :one
--- Bind the actual FreeSWITCH SIP dialog identity after asynchronous originate.
+-- Bind the OpenSIPS SIP dialog identity after asynchronous origination.
 -- Replayed events with the same identity are idempotent; a different Call-ID
 -- must never overwrite a previously attributed dialog.
 UPDATE calls

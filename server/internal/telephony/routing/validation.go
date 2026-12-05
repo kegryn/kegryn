@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 var managedE164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)

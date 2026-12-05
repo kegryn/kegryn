@@ -7,7 +7,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const InstrumentationName = "github.com/leamout/leamout/server/server"
+const InstrumentationName = "github.com/kegryn/kegryn/server/server"
 
 // Tracer provides Leamout's application-facing tracing API.
 type Tracer struct {

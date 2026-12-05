@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
 
 type Actor struct {

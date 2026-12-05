@@ -14,8 +14,6 @@ Configure these server-side variables:
 - `BACKEND_URL`: trusted Go API origin, without a path, query, or fragment.
 - `BFF_IDENTITY_PRIVATE_KEY`: Ed25519 private key in PKCS#8 PEM format. Newlines may be supplied as `\\n`.
 - `BFF_IDENTITY_KEY_ID`: key identifier sent in the JWT `kid` header.
-- `BFF_IDENTITY_ISSUER`: optional assertion issuer; defaults to `BETTER_AUTH_URL`.
-- `BFF_IDENTITY_AUDIENCE`: optional assertion audience; defaults to `kegryn-api`.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: optional Google OAuth credentials.
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: optional GitHub OAuth credentials.
 

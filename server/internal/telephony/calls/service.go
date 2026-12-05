@@ -100,28 +100,6 @@ func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
 	return nil
 }
 
-func admissionError(err error) error {
-	switch {
-	case errors.Is(err, calling.ErrAdmissionCPS):
-		return apperror.NewTooManyRequests("trunk CPS limit exceeded")
-	case errors.Is(err, calling.ErrAdmissionConcurrent):
-		return apperror.NewTooManyRequests("trunk concurrent call limit exceeded")
-	default:
-		return apperror.NewServiceUnavailable("trunk admission service unavailable", err)
-	}
-}
-
-func admissionFailureReason(err error) string {
-	switch {
-	case errors.Is(err, calling.ErrAdmissionCPS):
-		return "trunk_cps_limit"
-	case errors.Is(err, calling.ErrAdmissionConcurrent):
-		return "trunk_concurrent_limit"
-	default:
-		return "trunk_admission_failed"
-	}
-}
-
 func translateReadError(err error) error {
 	if err == nil {
 		return nil

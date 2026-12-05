@@ -3,8 +3,8 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/leamout/leamout/server/internal/security/authn"
-	"github.com/leamout/leamout/server/internal/security/authz"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/authz"
 )
 
 // RequirePermission returns middleware that requires an authenticated

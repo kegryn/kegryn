@@ -82,8 +82,6 @@ type CallAdmissionCleanup struct {
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
-
-
 type EmailDelivery struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	Recipient         string             `db:"recipient" json:"recipient"`

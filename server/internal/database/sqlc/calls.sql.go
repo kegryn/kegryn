@@ -146,8 +146,6 @@ func (q *Queries) GetCallBySIPCallID(ctx context.Context, arg GetCallBySIPCallID
 	return i, err
 }
 
-
-
 const getCallLifecycleSnapshot = `-- name: GetCallLifecycleSnapshot :one
 SELECT
     c.organization_id,
@@ -184,13 +182,8 @@ func (q *Queries) GetCallLifecycleSnapshot(ctx context.Context, id uuid.UUID) (G
 	return i, err
 }
 
-
-
-
 // Revalidate the DID-derived tenant and route tuple before the call service
 // persists or admits an inbound call.
-
-
 
 const listCalls = `-- name: ListCalls :many
 SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
@@ -262,9 +255,6 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 	}
 	return items, nil
 }
-
-
-
 
 const markCallActive = `-- name: MarkCallActive :one
 UPDATE calls

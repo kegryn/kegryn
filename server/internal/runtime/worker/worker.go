@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
-	"github.com/leamout/leamout/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/config"
 )
 
 func Run(ctx context.Context) error {

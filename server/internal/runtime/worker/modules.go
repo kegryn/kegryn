@@ -33,7 +33,6 @@ type modules struct {
 	nats                        *natsintegration.Client
 	callsService                *calls.Service
 	callConsumer                *calls.Consumer
-	callReconciliation          *calls.ReconciliationJob
 	sessionReconciliation       *sessionReconciliationJob
 	toolExecutionReconciliation *toolExecutionReconciliationJob
 	outbox                      *outbox.PublisherJob
@@ -103,16 +102,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		queries: queries,
 	}
 
-	callReconciliation, err := calls.NewReconciliationJob(
-		callsRepository,
-		callsService,
-		calls.DefaultReconciliationJobConfig(),
-	)
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize call reconciliation: %w", err)
-	}
-
+	
 	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
@@ -210,7 +200,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		nats:                        natsClient,
 		callsService:                callsService,
 		callConsumer:                callConsumer,
-		callReconciliation:          callReconciliation,
 		sessionReconciliation:       sessionReconciliation,
 		toolExecutionReconciliation: &toolExecutionReconciliationJob{queries: queries},
 		outbox:                      outboxJob,

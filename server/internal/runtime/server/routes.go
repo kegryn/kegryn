@@ -5,15 +5,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/leamout/leamout/server/internal/commercial"
-	"github.com/leamout/leamout/server/internal/identity"
-	"github.com/leamout/leamout/server/internal/observability/logging"
-	"github.com/leamout/leamout/server/internal/observability/metrics"
-	"github.com/leamout/leamout/server/internal/platform"
-	"github.com/leamout/leamout/server/internal/platform/config"
-	"github.com/leamout/leamout/server/internal/platform/middleware"
-	"github.com/leamout/leamout/server/internal/telephony"
-	"github.com/leamout/leamout/server/internal/tenancy"
+	"github.com/kegryn/kegryn/server/internal/commercial"
+	"github.com/kegryn/kegryn/server/internal/identity"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/platform"
+	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/telephony"
+	"github.com/kegryn/kegryn/server/internal/tenancy"
 )
 
 func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi.Mux {

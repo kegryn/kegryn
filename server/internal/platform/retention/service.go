@@ -37,7 +37,7 @@ func (s *Service) Upsert(ctx context.Context, organizationID uuid.UUID, resource
 	if err := validateUpsert(req); err != nil {
 		return Policy{}, err
 	}
-		value, err := s.repo.Upsert(ctx, organizationID, resource, req)
+	value, err := s.repo.Upsert(ctx, organizationID, resource, req)
 	if err != nil {
 		return Policy{}, apperror.NewInternal("upsert retention policy", err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
-	"github.com/leamout/leamout/server/internal/integrations/kinde"
+	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 )
 
 type Config struct {
@@ -25,8 +25,6 @@ type Config struct {
 	RustFSAccessKey        string   `env:"RUSTFS_ACCESS_KEY"`
 	RustFSSecretKey        string   `env:"RUSTFS_SECRET_KEY"`
 	RustFSBucket           string   `env:"RUSTFS_BUCKET" envDefault:"kegryn-recordings"`
-	MediaControlURL       string   `env:"MEDIA_CONTROL_URL" envDefault:"http://127.0.0.1:8090"`
-	MediaControlToken     string   `env:"MEDIA_CONTROL_TOKEN"`
 	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
@@ -67,8 +65,6 @@ func (c *Config) normalize() {
 	c.RustFSAccessKey = strings.TrimSpace(c.RustFSAccessKey)
 	c.RustFSSecretKey = strings.TrimSpace(c.RustFSSecretKey)
 	c.RustFSBucket = strings.TrimSpace(c.RustFSBucket)
-	c.MediaControlURL = strings.TrimRight(strings.TrimSpace(c.MediaControlURL), "/")
-	c.MediaControlToken = strings.TrimSpace(c.MediaControlToken)
 	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)

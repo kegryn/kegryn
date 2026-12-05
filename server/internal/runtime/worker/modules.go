@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
@@ -19,7 +18,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
-	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
@@ -33,8 +31,6 @@ type modules struct {
 	nats                        *natsintegration.Client
 	callsService                *calls.Service
 	callConsumer                *calls.Consumer
-	sessionReconciliation       *sessionReconciliationJob
-	toolExecutionReconciliation *toolExecutionReconciliationJob
 	outbox                      *outbox.PublisherJob
 	webhookConsumer             *webhooks.Consumer
 	webhookDelivery             *webhooks.DeliveryJob
@@ -86,11 +82,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
-	credentialCipher, err := encryption.New(cfg.EncryptionKey)
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize Voice Agent tool encryption: %w", err)
-	}
 
 	routingRepository := routing.NewRepository(queries, postgresClient.Pool())
 	routingService := routing.NewService(routingRepository, nil)
@@ -98,11 +89,7 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 	callsService := calls.NewService(callsRepository, routingService, opensipsClient, metrics.New(valkeyClient))
 
 	callConsumer := calls.NewConsumer(callsService)
-	sessionReconciliation := &sessionReconciliationJob{
-		queries: queries,
-	}
 
-	
 	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
@@ -200,8 +187,6 @@ func newModules(ctx context.Context, cfg config.Config, logger *logging.Logger) 
 		nats:                        natsClient,
 		callsService:                callsService,
 		callConsumer:                callConsumer,
-		sessionReconciliation:       sessionReconciliation,
-		toolExecutionReconciliation: &toolExecutionReconciliationJob{queries: queries},
 		outbox:                      outboxJob,
 		webhookConsumer:             webhooks.NewConsumer(natsClient, webhookService),
 		webhookDelivery:             webhookDeliveryJob,

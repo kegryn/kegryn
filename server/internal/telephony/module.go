@@ -3,11 +3,11 @@ package telephony
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
-	"github.com/leamout/leamout/server/internal/runtime/calling"
-	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
+	
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/leamout/leamout/server/internal/security/encryption"
 	"github.com/leamout/leamout/server/internal/telephony/calls"
 	"github.com/leamout/leamout/server/internal/telephony/numbers"
@@ -21,9 +21,6 @@ type Dependencies struct {
 	DB                *pgxpool.Pool
 	Queries           *sqlc.Queries
 	OpenSIPS          *opensipsintegration.Client
-	CallsController   *calling.Controller
-	CallsChannelStore *calling.ChannelStore
-	CallsAdmission    *calling.AdmissionLimiter
 	CredentialCipher  *encryption.Cipher
 	WebRTCService     *webrtc.Service
 	RecordingStorage  *rustfs.Client

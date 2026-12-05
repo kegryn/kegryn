@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/platform/outbox"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 )
 
 type Repository struct {
@@ -46,23 +46,6 @@ func (r *Repository) Create(
 	})
 }
 
-func (r *Repository) CreateInbound(
-	ctx context.Context,
-	req InboundAdmissionRequest,
-) (sqlc.Call, error) {
-	state := string(StateRinging)
-	sipCallID := req.SIPCallID
-	return r.mutate(ctx, "call.ringing", func(queries *sqlc.Queries) (sqlc.Call, error) {
-		return queries.CreateCall(ctx, sqlc.CreateCallParams{
-			OrganizationID: req.OrganizationID,
-			Direction:      string(DirectionInbound),
-			State:          &state,
-			FromUri:        req.FromURI,
-			ToUri:          req.ToURI,
-			SipCallID:      &sipCallID,
-		})
-	})
-}
 
 // BindOutboundSIPCallID records the SIP dialog identity for an outbound call.
 func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, callID uuid.UUID, sipCallID string) error {
@@ -72,13 +55,6 @@ func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, 
 		ID:             callID,
 	})
 	return err
-}
-
-func (r *Repository) GetBySIPCallIDGlobal(
-	ctx context.Context,
-	sipCallID string,
-) (sqlc.Call, error) {
-	return r.queries.GetCallBySIPCallIDGlobal(ctx, &sipCallID)
 }
 
 func (r *Repository) Get(
@@ -96,28 +72,6 @@ func (r *Repository) GetLifecycleSnapshot(
 	id uuid.UUID,
 ) (LifecycleSnapshot, error) {
 	return r.queries.GetCallLifecycleSnapshot(ctx, id)
-}
-
-func (r *Repository) ListActiveForAdmissionReconciliation(
-	ctx context.Context,
-) ([]ActiveAdmissionCall, error) {
-	rows, err := r.queries.ListActiveCallsForAdmissionReconciliation(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]ActiveAdmissionCall, 0, len(rows))
-	for _, row := range rows {
-		if row.TrunkID == nil {
-			continue
-		}
-		items = append(items, ActiveAdmissionCall{
-			ID:             row.ID,
-			OrganizationID: row.OrganizationID,
-			TrunkID:        *row.TrunkID,
-		})
-	}
-	return items, nil
 }
 
 func (r *Repository) List(
@@ -260,14 +214,7 @@ func (r *Repository) mutate(
 	if err != nil {
 		return sqlc.Call{}, err
 	}
-	if isTerminalState(call.State) {
-		if err := queries.EnqueueCallAdmissionCleanup(ctx, sqlc.EnqueueCallAdmissionCleanupParams{
-			CallID: call.ID, OrganizationID: call.OrganizationID,
-		}); err != nil {
-			return sqlc.Call{}, fmt.Errorf("enqueue terminal call admission cleanup: %w", err)
-		}
-	}
-
+	
 	occurredAt := time.Now().UTC()
 	if _, err := outbox.NewRepository(queries).Insert(ctx, outbox.Event{
 		Subject:       eventType,
@@ -295,41 +242,8 @@ func (r *Repository) mutate(
 	return call, nil
 }
 
-func (r *Repository) ListDueAdmissionCleanup(ctx context.Context) ([]AdmissionCleanup, error) {
-	rows, err := r.queries.ListDueCallAdmissionCleanup(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]AdmissionCleanup, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, AdmissionCleanup{CallID: row.CallID, OrganizationID: row.OrganizationID})
-	}
-	return result, nil
-}
 
-func (r *Repository) ListCleanupTrunks(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := r.queries.ListCallCleanupTrunks(ctx, callID)
-	if err != nil {
-		return nil, err
-	}
 
-	trunks := make([]uuid.UUID, 0, len(rows))
-	for _, trunkID := range rows {
-		if trunkID != nil {
-			trunks = append(trunks, *trunkID)
-		}
-	}
-	return trunks, nil
-}
 
-func (r *Repository) DeferAdmissionCleanup(ctx context.Context, callID uuid.UUID) error {
-	return r.queries.DeferCallAdmissionCleanup(ctx, callID)
-}
 
-func (r *Repository) FinishAdmissionCleanup(ctx context.Context, callID uuid.UUID) error {
-	return r.queries.DeleteCallAdmissionCleanup(ctx, callID)
-}
 
-func (r *Repository) CountPendingAdmissionCleanup(ctx context.Context) (int64, error) {
-	return r.queries.CountPendingAdmissionCleanup(ctx)
-}

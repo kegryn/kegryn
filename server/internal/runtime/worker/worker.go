@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/leamout/leamout/server/internal/platform/config"
 )
 
@@ -20,7 +20,7 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("validate configuration: %w", err)
 	}
 
-	modules, err := newModules(ctx, cfg, logger)
+	modules, err := newModules(ctx, cfg)
 	if err != nil {
 		return err
 	}

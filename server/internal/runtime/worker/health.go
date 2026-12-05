@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
 )
 
 func (m *modules) ready(ctx context.Context) error {

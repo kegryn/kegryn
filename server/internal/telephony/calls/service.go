@@ -38,11 +38,27 @@ type routeAttemptMetrics interface {
 	)
 }
 
-func NewService(repo *Repository, router *routing.Service, opensips *opensipsintegration.Client, metrics routeAttemptMetrics) *Service {
-	if repo == nil { panic("calls: repository is required") }
-	if router == nil { panic("calls: routing service is required") }
-	if opensips == nil { panic("calls: OpenSIPS client is required") }
-	return &Service{repo: repo, router: router, opensips: opensips, metrics: metrics}
+func NewService(
+	repo *Repository,
+	router *routing.Service,
+	opensips *opensipsintegration.Client,
+	metrics routeAttemptMetrics,
+) *Service {
+	if repo == nil {
+		panic("calls: repository is required")
+	}
+	if router == nil {
+		panic("calls: routing service is required")
+	}
+	if opensips == nil {
+		panic("calls: OpenSIPS client is required")
+	}
+	return &Service{
+		repo:     repo,
+		router:   router,
+		opensips: opensips,
+		metrics:  metrics,
+	}
 }
 
 func (s *Service) SetEgressPolicy(policy egress.Policy) {

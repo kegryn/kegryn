@@ -65,7 +65,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		postgresClient.Close()
 	}
 	queries := sqlc.New(postgresClient.Pool())
-
 	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,

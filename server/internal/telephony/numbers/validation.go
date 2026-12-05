@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/listquery"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)

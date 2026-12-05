@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
 )
 
 func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules) error {
@@ -25,7 +25,6 @@ func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules)
 	run("outbox publisher", modules.outbox.Run)
 	run("webhook consumer", modules.webhookConsumer.Run)
 	run("webhook delivery worker", modules.webhookDelivery.Run)
-	run("call reconciliation", modules.callReconciliation.Run)
 	run("Voice Agent session reconciliation", modules.sessionReconciliation.Run)
 	run("Voice Agent tool execution reconciliation", modules.toolExecutionReconciliation.Run)
 	run("recording reconciliation", modules.recordingReconciliation.Run)

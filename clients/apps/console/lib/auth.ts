@@ -3,20 +3,10 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { magicLink } from "better-auth/plugins";
-import nodemailer from "nodemailer";
 
 import { env } from "@/env";
 import { prisma } from "@/lib/prisma";
-
-const mailer = nodemailer.createTransport({
-  host: env.SMTP_HOST,
-  port: env.SMTP_PORT,
-  secure: env.SMTP_PORT === 465,
-  auth: {
-    user: env.SMTP_USER,
-    pass: env.SMTP_PASSWORD
-  }
-});
+import { reloop } from "@/lib/reloop";
 
 export const auth = betterAuth({
   appName: "Kegryn",
@@ -59,13 +49,17 @@ export const auth = betterAuth({
     magicLink({
       expiresIn: 5 * 60,
       sendMagicLink: async ({ email, url }) => {
-        await mailer.sendMail({
-          from: env.SMTP_FROM,
+        const { emailError } = await reloop.mail.send({
+          from: env.RELOOP_FROM,
           to: email,
           subject: "Sign in to Kegryn",
           text: `Use this link to sign in to Kegryn: ${url}`,
           html: `<p>Use the link below to sign in to Kegryn.</p><p><a href="${url}">Sign in to Kegryn</a></p><p>This link expires in five minutes.</p>`
         });
+
+        if (emailError) {
+          throw emailError;
+        }
       }
     })
   ]

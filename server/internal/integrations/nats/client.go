@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	defaultClientName     = "leamout"
+	defaultClientName     = "kegryn"
 	defaultConnectTimeout = 5 * time.Second
 	defaultReconnectWait  = 2 * time.Second
 	defaultDrainTimeout   = 10 * time.Second
@@ -85,7 +85,11 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("verify JetStream: %w", err)
 	}
 
-	return &Client{connection: conn, jetStream: js, drainTimeout: cfg.DrainTimeout}, nil
+	return &Client{
+		connection:   conn,
+		jetStream:    js,
+		drainTimeout: cfg.DrainTimeout,
+	}, nil
 }
 
 func (c *Client) Ping(ctx context.Context) error {
@@ -99,10 +103,10 @@ func (c *Client) Ping(ctx context.Context) error {
 		return fmt.Errorf("NATS connection is unavailable")
 	}
 
-	// FlushWithContext requires a deadline, but worker startup passes its
-	// lifecycle context without one. Bound each readiness check explicitly.
+	// FlushWithContext requires a deadline, so bound readiness checks explicitly.
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+
 	return c.connection.FlushWithContext(pingCtx)
 }
 
@@ -112,7 +116,9 @@ func (c *Client) Close() error {
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- c.connection.Drain() }()
+	go func() {
+		done <- c.connection.Drain()
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), c.drainTimeout)
 	defer cancel()

@@ -8,16 +8,8 @@ import (
 	"fmt"
 	"io"
 	"time"
-
 	"github.com/google/uuid"
 )
-
-// Credential is compatible with Coturn's use-auth-secret mechanism.
-type Credential struct {
-	Username  string
-	Password  string
-	ExpiresAt time.Time
-}
 
 func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {
 	nonce := make([]byte, 16)

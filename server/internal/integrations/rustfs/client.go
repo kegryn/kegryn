@@ -1,27 +1,15 @@
 package rustfs
 
 import (
-    "context"
-    "crypto/hmac"
-    "crypto/sha256"
-    "encoding/hex"
-    "fmt"
-    "io"
-    "net/http"
-    "net/url"
-    "strings"
-)
-
-import (
-    "context"
-    "crypto/hmac"
-    "crypto/sha256"
-    "encoding/hex"
-    "fmt"
-    "io"
-    "net/http"
-    "net/url"
-    "strings"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
 )
 
 func (c *Client) newRequest(
@@ -150,6 +138,5 @@ func validateKey(key string) error {
 	}
 	return nil
 }
-
 
 var emptySHA256 = hashHex(nil)

@@ -53,7 +53,7 @@ func StreamConfigs(limits StreamLimits) []natsjs.StreamConfig {
 	return []natsjs.StreamConfig{
 		newStreamConfig(
 			JobsStreamName,
-			"Leamout background jobs",
+			"Kegryn background jobs",
 			JobsSubject,
 			natsjs.WorkQueuePolicy,
 			natsjs.DiscardNew,
@@ -63,7 +63,7 @@ func StreamConfigs(limits StreamLimits) []natsjs.StreamConfig {
 		),
 		newStreamConfig(
 			EventsStreamName,
-			"Leamout domain and provider events",
+			"Kegryn domain and provider events",
 			EventsSubject,
 			natsjs.LimitsPolicy,
 			natsjs.DiscardOld,
@@ -73,7 +73,7 @@ func StreamConfigs(limits StreamLimits) []natsjs.StreamConfig {
 		),
 		newStreamConfig(
 			DLQStreamName,
-			"Leamout dead-letter messages",
+			"Kegryn dead-letter messages",
 			DLQSubject,
 			natsjs.LimitsPolicy,
 			natsjs.DiscardOld,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // Config contains the credential-issuer settings shared with the Coturn
@@ -47,4 +48,11 @@ func validICEURL(rawURL string) bool {
 	}
 	target, _, _ = strings.Cut(target, "?")
 	return strings.TrimSpace(target) != ""
+}
+
+// Credential is compatible with Coturn's use-auth-secret mechanism.
+type Credential struct {
+	Username  string
+	Password  string
+	ExpiresAt time.Time
 }

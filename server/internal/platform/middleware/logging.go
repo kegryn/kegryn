@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-chi/httplog/v3"
 
-	"github.com/leamout/leamout/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/logging"
 )
 
 // Logging records structured HTTP request logs using Leamout's platform logger.

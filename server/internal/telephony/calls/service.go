@@ -3,7 +3,6 @@ package calls
 import (
 	"context"
 	"errors"
-	"fmt"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -17,32 +16,13 @@ type Service struct {
 	repo                *Repository
 	router              *routing.Service
 	opensips             *opensipsintegration.Client
-	metrics             routeAttemptMetrics
 	egressPolicy        egress.Policy
-}
-
-type routeAttemptMetrics interface {
-	RouteAttempt(
-		context.Context,
-		uuid.UUID,
-		uuid.UUID,
-		string,
-		string,
-		int,
-	)
-	EndpointSelection(
-		context.Context,
-		uuid.UUID,
-		uuid.UUID,
-		bool,
-	)
 }
 
 func NewService(
 	repo *Repository,
 	router *routing.Service,
 	opensips *opensipsintegration.Client,
-	metrics routeAttemptMetrics,
 ) *Service {
 	if repo == nil {
 		panic("calls: repository is required")
@@ -57,7 +37,6 @@ func NewService(
 		repo:     repo,
 		router:   router,
 		opensips: opensips,
-		metrics:  metrics,
 	}
 }
 

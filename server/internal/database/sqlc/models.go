@@ -416,7 +416,6 @@ type User struct {
 	Name            *string            `db:"name" json:"name"`
 	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
-	IsPlatformAdmin bool               `db:"is_platform_admin" json:"is_platform_admin"`
 	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`

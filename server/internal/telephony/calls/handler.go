@@ -1,7 +1,7 @@
 package calls
 
 import (
-		"encoding/json"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,8 +84,19 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Hangup(w http.ResponseWriter, r *http.Request) {
-	h.simpleAction(w, r, "call hangup action completed", h.service.Hangup)
+	organizationID, id, err := requestCallIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
 
+	if err := h.service.Hangup(r.Context(), organizationID, id); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+
+	httputil.OK(w, map[string]string{"message": "call hangup action completed"})
+}
 
 func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())

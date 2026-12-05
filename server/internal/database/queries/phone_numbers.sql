@@ -102,4 +102,3 @@ WHERE id = sqlc.arg(id)
   AND status IN ('active', 'disabled')
 RETURNING *;
 
--- Operator projections include all number and organization lifecycle states.

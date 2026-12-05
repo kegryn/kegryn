@@ -174,4 +174,3 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND state IN ('initiating', 'ringing')
 RETURNING *;
 
--- Operator projections intentionally include disabled and deleted organizations.

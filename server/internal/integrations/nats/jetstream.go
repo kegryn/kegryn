@@ -37,40 +37,102 @@ func (c *Client) Provision(ctx context.Context, limits StreamLimits) error {
 	if ctx == nil {
 		return fmt.Errorf("NATS context is required")
 	}
+
 	for _, config := range StreamConfigs(limits) {
 		if _, err := c.jetStream.CreateOrUpdateStream(ctx, config); err != nil {
 			return fmt.Errorf("provision NATS stream %q: %w", config.Name, err)
 		}
 	}
+
 	return nil
 }
 
 func StreamConfigs(limits StreamLimits) []natsjs.StreamConfig {
 	limits = normalizeStreamLimits(limits)
+
 	return []natsjs.StreamConfig{
-		newStreamConfig(JobsStreamName, "Kegryn background jobs", JobsSubject, natsjs.WorkQueuePolicy, natsjs.DiscardNew, limits.JobsMaxBytes, limits.JobsMaxAge, limits.Replicas),
-		newStreamConfig(EventsStreamName, "Kegryn domain and provider events", EventsSubject, natsjs.LimitsPolicy, natsjs.DiscardOld, limits.EventsMaxBytes, limits.EventsMaxAge, limits.Replicas),
-		newStreamConfig(DLQStreamName, "Kegryn dead-letter messages", DLQSubject, natsjs.LimitsPolicy, natsjs.DiscardOld, limits.DLQMaxBytes, limits.DLQMaxAge, limits.Replicas),
+		newStreamConfig(
+			JobsStreamName,
+			"Kegryn background jobs",
+			JobsSubject,
+			natsjs.WorkQueuePolicy,
+			natsjs.DiscardNew,
+			limits.JobsMaxBytes,
+			limits.JobsMaxAge,
+			limits.Replicas,
+		),
+		newStreamConfig(
+			EventsStreamName,
+			"Kegryn domain and provider events",
+			EventsSubject,
+			natsjs.LimitsPolicy,
+			natsjs.DiscardOld,
+			limits.EventsMaxBytes,
+			limits.EventsMaxAge,
+			limits.Replicas,
+		),
+		newStreamConfig(
+			DLQStreamName,
+			"Kegryn dead-letter messages",
+			DLQSubject,
+			natsjs.LimitsPolicy,
+			natsjs.DiscardOld,
+			limits.DLQMaxBytes,
+			limits.DLQMaxAge,
+			limits.Replicas,
+		),
 	}
 }
 
-func newStreamConfig(name, description, subject string, retention natsjs.RetentionPolicy, discard natsjs.DiscardPolicy, maxBytes int64, maxAge time.Duration, replicas int) natsjs.StreamConfig {
+func newStreamConfig(
+	name string,
+	description string,
+	subject string,
+	retention natsjs.RetentionPolicy,
+	discard natsjs.DiscardPolicy,
+	maxBytes int64,
+	maxAge time.Duration,
+	replicas int,
+) natsjs.StreamConfig {
 	return natsjs.StreamConfig{
-		Name: name, Description: description, Subjects: []string{subject},
-		Retention: retention, Discard: discard, Storage: natsjs.FileStorage,
-		Replicas: replicas, MaxBytes: maxBytes, MaxAge: maxAge,
-		MaxMsgSize: MaxMessageSize, Duplicates: 10 * time.Minute,
+		Name:        name,
+		Description: description,
+		Subjects:    []string{subject},
+		Retention:   retention,
+		Discard:     discard,
+		Storage:     natsjs.FileStorage,
+		Replicas:    replicas,
+		MaxBytes:    maxBytes,
+		MaxAge:      maxAge,
+		MaxMsgSize:  MaxMessageSize,
+		Duplicates:  10 * time.Minute,
 	}
 }
 
 func normalizeStreamLimits(limits StreamLimits) StreamLimits {
 	defaults := DefaultStreamLimits()
-	if limits.JobsMaxBytes <= 0 { limits.JobsMaxBytes = defaults.JobsMaxBytes }
-	if limits.EventsMaxBytes <= 0 { limits.EventsMaxBytes = defaults.EventsMaxBytes }
-	if limits.DLQMaxBytes <= 0 { limits.DLQMaxBytes = defaults.DLQMaxBytes }
-	if limits.JobsMaxAge <= 0 { limits.JobsMaxAge = defaults.JobsMaxAge }
-	if limits.EventsMaxAge <= 0 { limits.EventsMaxAge = defaults.EventsMaxAge }
-	if limits.DLQMaxAge <= 0 { limits.DLQMaxAge = defaults.DLQMaxAge }
-	if limits.Replicas <= 0 { limits.Replicas = defaults.Replicas }
+
+	if limits.JobsMaxBytes <= 0 {
+		limits.JobsMaxBytes = defaults.JobsMaxBytes
+	}
+	if limits.EventsMaxBytes <= 0 {
+		limits.EventsMaxBytes = defaults.EventsMaxBytes
+	}
+	if limits.DLQMaxBytes <= 0 {
+		limits.DLQMaxBytes = defaults.DLQMaxBytes
+	}
+	if limits.JobsMaxAge <= 0 {
+		limits.JobsMaxAge = defaults.JobsMaxAge
+	}
+	if limits.EventsMaxAge <= 0 {
+		limits.EventsMaxAge = defaults.EventsMaxAge
+	}
+	if limits.DLQMaxAge <= 0 {
+		limits.DLQMaxAge = defaults.DLQMaxAge
+	}
+	if limits.Replicas <= 0 {
+		limits.Replicas = defaults.Replicas
+	}
+
 	return limits
 }

@@ -85,7 +85,11 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("verify JetStream: %w", err)
 	}
 
-	return &Client{connection: conn, jetStream: js, drainTimeout: cfg.DrainTimeout}, nil
+	return &Client{
+		connection:   conn,
+		jetStream:    js,
+		drainTimeout: cfg.DrainTimeout,
+	}, nil
 }
 
 func (c *Client) Ping(ctx context.Context) error {
@@ -101,6 +105,7 @@ func (c *Client) Ping(ctx context.Context) error {
 
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+
 	return c.connection.FlushWithContext(pingCtx)
 }
 
@@ -110,7 +115,9 @@ func (c *Client) Close() error {
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- c.connection.Drain() }()
+	go func() {
+		done <- c.connection.Drain()
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), c.drainTimeout)
 	defer cancel()
@@ -133,6 +140,7 @@ func (c *Client) JetStream() (natsjs.JetStream, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
+
 	return c.jetStream, nil
 }
 
@@ -140,5 +148,6 @@ func (c *Client) validate() error {
 	if c == nil || c.connection == nil || c.jetStream == nil {
 		return fmt.Errorf("NATS client is nil")
 	}
+
 	return nil
 }

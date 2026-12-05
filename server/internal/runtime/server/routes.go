@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -83,9 +82,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			r,
 			modules.platform,
 			organizationAccess,
-			modules.commercial.Entitlements.Middleware,
 		)
-		commercial.RegisterRoutes(r, modules.commercial, organizationAccess, modules.platform.Idempotency.Middleware.HandleRequired)
 		telephony.RegisterRoutes(
 			r,
 			modules.telephony,

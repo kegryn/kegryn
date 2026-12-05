@@ -74,8 +74,8 @@ export function createIdentityAssertion(
   };
 
   const claims: IdentityClaims = {
-    iss: env.BFF_IDENTITY_ISSUER ?? env.BETTER_AUTH_URL,
-    aud: env.BFF_IDENTITY_AUDIENCE ?? "kegryn-api",
+    iss: env.BETTER_AUTH_URL,
+    aud: "kegryn-api",
     sub: subject,
     sid: sessionId,
     iat: now,

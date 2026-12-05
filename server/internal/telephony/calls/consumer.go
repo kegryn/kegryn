@@ -18,7 +18,9 @@ func NewConsumer(service *Service) *Consumer {
 		panic("calls: service is required")
 	}
 	return &Consumer{service: service}
-}func (c *Consumer) HandleOpenSIPSEvent(ctx context.Context, event opensipsintegration.Event) error {
+}
+
+func (c *Consumer) HandleOpenSIPSEvent(ctx context.Context, event opensipsintegration.Event) error {
 	callID, err := uuid.Parse(event.Params["call_id"])
 	if err != nil {
 		return fmt.Errorf("parse OpenSIPS call ID: %w", err)

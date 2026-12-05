@@ -1,13 +1,13 @@
 package nats
 
 const (
-	JobsStreamName   = "LEAMOUT_JOBS"
-	EventsStreamName = "LEAMOUT_EVENTS"
-	DLQStreamName    = "LEAMOUT_DLQ"
+	JobsStreamName   = "KEGRYN_JOBS"
+	EventsStreamName = "KEGRYN_EVENTS"
+	DLQStreamName    = "KEGRYN_DLQ"
 
-	JobsSubjectPrefix   = "leamout.job."
-	EventsSubjectPrefix = "leamout.event."
-	DLQSubjectPrefix    = "leamout.dlq."
+	JobsSubjectPrefix   = "kegryn.job."
+	EventsSubjectPrefix = "kegryn.event."
+	DLQSubjectPrefix    = "kegryn.dlq."
 
 	JobsSubject   = JobsSubjectPrefix + ">"
 	EventsSubject = EventsSubjectPrefix + ">"

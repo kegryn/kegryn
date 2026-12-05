@@ -18,11 +18,7 @@ type Service struct {
 	repo                *Repository
 	router              *routing.Service
 	opensips             *opensipsintegration.Client
-	controller          *calling.Controller
-	channels            *calling.ChannelStore
-	admission           *calling.AdmissionLimiter
 	metrics             routeAttemptMetrics
-	planConcurrency     func(context.Context, uuid.UUID) (int64, bool, error)
 	egressPolicy        egress.Policy
 }
 
@@ -52,39 +48,8 @@ func NewService(repo *Repository, router *routing.Service, opensips *opensipsint
 
 func (s *Service) SetEgressPolicy(policy egress.Policy) {
 	s.egressPolicy = policy
-}func (s *Service) acquireOrganizationAdmission(
-	ctx context.Context,
-	organizationID uuid.UUID,
-	leaseID string,
-) error {
-	if s.planConcurrency == nil {
-		return apperror.NewServiceUnavailable(
-			"commercial plan limit service is unavailable",
-			nil,
-		)
-	}
-	maxConcurrent, limited, err := s.planConcurrency(ctx, organizationID)
-	if err != nil {
-		return err
-	}
-	if !limited {
-		return nil
-	}
-	if err := s.admission.AcquireOrganization(
-		ctx,
-		organizationID,
-		leaseID,
-		maxConcurrent,
-	); err != nil {
-		if errors.Is(err, calling.ErrPlanConcurrent) {
-			return apperror.NewPaymentRequired("organization concurrent call limit exceeded")
-		}
-		return apperror.NewServiceUnavailable("organization admission service unavailable", err)
-	}
-	return nil
-}func (s *Service) rejectInbound(_ context.Context, _ string, cause error) error {
-	return cause
 }
+
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.Call, error) {
 	if err := validateIDs(organizationID, id); err != nil {
 		return sqlc.Call{}, err
@@ -117,6 +82,7 @@ func (s *Service) SetRouteAttribution(ctx context.Context, organizationID, id uu
 	call, err := s.repo.SetRouteAttribution(ctx, organizationID, id, route)
 	return call, translateMutationError(err)
 }
+
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
 	call, err := s.Get(ctx, org, id)
 	if err != nil {
@@ -132,42 +98,6 @@ func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
 		return apperror.NewInternal("hangup OpenSIPS dialog", err)
 	}
 	return nil
-}func (s *Service) Resume(ctx context.Context, org, id uuid.UUID) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
-	if err != nil {
-		return err
-	}
-	if call.State != string(StateAnswered) && call.State != string(StateActive) {
-		return apperror.NewConflict("call cannot be resumed in its current state")
-	}
-	if call.MediaState == string(MediaStateActive) {
-		return nil
-	}
-	if err := s.controller.Resume(ctx, channelID); err != nil {
-		return apperror.NewInternal("resume call", err)
-	}
-	return nil
-}func (s *Service) Record(ctx context.Context, org, id uuid.UUID, req RecordActionRequest) error {
-	req, err := normalizeRecord(req)
-	if err != nil {
-		return err
-	}
-	return s.control(ctx, org, id, []State{StateAnswered, StateActive}, func(channelID string) error {
-		return s.controller.Record(ctx, channelID, calling.RecordRequest{Path: req.Path, Action: req.Action})
-	})
-}func (s *Service) controlContext(ctx context.Context, org, id uuid.UUID) (sqlc.Call, string, error) {
-	call, err := s.Get(ctx, org, id)
-	if err != nil {
-		return sqlc.Call{}, "", err
-	}
-	channelID, err := s.channels.Get(ctx, id)
-	if errors.Is(err, calling.ErrChannelUnavailable) {
-		return sqlc.Call{}, "", apperror.NewConflict("call has no active media channel")
-	}
-	if err != nil {
-		return sqlc.Call{}, "", apperror.NewInternal("resolve call channel", err)
-	}
-	return call, channelID, nil
 }
 
 func admissionError(err error) error {
@@ -406,5 +336,8 @@ func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.
 // after the terminal transition commits. A transient failure is safe: the
 // transaction also persisted a cleanup marker for the worker to retry.
 // Lifecycle consumers must still observe the terminal event even when Redis
-// is temporarily unavailable.// cleanupTerminalAdmission is idempotent: Redis ZREM, channel deletion and the
+// is temporarily unavailable.
+
+// cleanupTerminalAdmission is idempotent: Redis ZREM, channel deletion and the
 // durable queue deletion can safely run again after a partial failure.
+

@@ -4,8 +4,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
 	"github.com/kegryn/kegryn/server/internal/telephony/numbers"

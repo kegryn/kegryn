@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/leamout/leamout/server/internal/tenancy/credentials"
-	"github.com/leamout/leamout/server/internal/tenancy/invitations"
-	"github.com/leamout/leamout/server/internal/tenancy/members"
-	"github.com/leamout/leamout/server/internal/tenancy/organization"
+	"github.com/kegryn/kegryn/server/internal/tenancy/credentials"
+	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
+	"github.com/kegryn/kegryn/server/internal/tenancy/members"
+	"github.com/kegryn/kegryn/server/internal/tenancy/organization"
 )
 
 func RegisterRoutes(

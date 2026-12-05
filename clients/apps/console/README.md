@@ -11,7 +11,7 @@ Configure these server-side variables:
 - `DATABASE_URL`: PostgreSQL connection URL.
 - `RELOOP_KEY`: Reloop API key.
 - `RELOOP_FROM`: sender address on a verified Reloop sending domain.
-- `GO_API_URL`: Go API origin, without the `/v1` suffix.
+- `BACKEND_URL`: trusted Go API origin, without a path, query, or fragment.
 - `BFF_IDENTITY_PRIVATE_KEY`: Ed25519 private key in PKCS#8 PEM format. Newlines may be supplied as `\\n`.
 - `BFF_IDENTITY_KEY_ID`: key identifier sent in the JWT `kid` header.
 - `BFF_IDENTITY_ISSUER`: optional assertion issuer; defaults to `BETTER_AUTH_URL`.
@@ -19,7 +19,7 @@ Configure these server-side variables:
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: optional Google OAuth credentials.
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: optional GitHub OAuth credentials.
 
-OAuth providers are enabled only when both credentials for that provider are configured. BFF signing and Go API variables are required when the backend proxy is used.
+OAuth providers are enabled only when both credentials for that provider are configured. BFF signing and backend URL variables are required when the backend proxy is used. Production deployments must use HTTPS for `BACKEND_URL`.
 
 ## Database
 
@@ -46,8 +46,12 @@ Magic-link emails are sent through the shared server-only Reloop client in `lib/
 
 ## Go API BFF
 
-Browser API requests use `/api/v1/*`. The catch-all Route Handler validates the Better Auth session, signs a 60-second Ed25519 identity assertion, and forwards the request to the configured Go API origin.
+Browser API requests use `/api/v1/*`. The catch-all Route Handler validates the current Better Auth session, signs a 10-second Ed25519 identity assertion, and forwards the request to the configured backend origin.
 
-The proxy only exposes the route groups explicitly listed in `server/client.ts`. It does not forward Better Auth cookies or browser-supplied identity headers. API-key authentication remains a direct Go API concern; the Console BFF does not handle or exchange API keys.
+The assertion contains the Better Auth user subject and session ID (`sid`), but no organization IDs, roles, or permissions. Go must verify the signature, issuer, audience, expiry, and key ID, then resolve the user and authorize the operation using Go-owned organization and permission data.
 
-Go must independently verify the assertion using the corresponding Ed25519 public key and perform all user, organization, membership, API-key, and resource authorization. The assertion identifies the Better Auth subject only; it carries no organization or permission claims.
+The short assertion lifetime bounds the time an already-issued assertion can remain valid after a session is revoked. For immediate revocation enforcement, Go must additionally check the assertion's `sid` against revocation state in Valkey. Better Auth remains the authoritative session store; the Go revocation entry is a security signal, not a second session database. Session-revocation propagation and Go-side Valkey enforcement must be implemented before claiming immediate revocation.
+
+The proxy only exposes route groups explicitly listed in `server/client.ts`. It constructs the upstream URL from the fixed `BACKEND_URL` origin and validated path segments, never follows redirects, and does not forward browser cookies, authorization headers, identity headers, forwarding headers, or the browser Origin. Only explicitly selected request and response headers are forwarded.
+
+API-key authentication remains a direct Go API concern. The Console BFF does not handle or exchange API keys. Go remains authoritative for internal user mapping, organizations, memberships, API keys, scopes, and resource authorization.

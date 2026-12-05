@@ -3,33 +3,42 @@ import "server-only";
 import {
   createPrivateKey,
   randomUUID,
-  sign as signBytes
+  sign as signBytes,
+  type KeyObject
 } from "node:crypto";
 
 import { env } from "@/env";
 
-const ASSERTION_LIFETIME_SECONDS = 60;
+const ASSERTION_LIFETIME_SECONDS = 10;
 
 type IdentityClaims = {
   iss: string;
   aud: string;
   sub: string;
+  sid: string;
   iat: number;
   exp: number;
   jti: string;
 };
 
+type SigningKey = {
+  key: KeyObject;
+  keyId: string;
+};
+
+let signingKey: SigningKey | undefined;
+
 function encode(value: string | Buffer): string {
   return Buffer.from(value).toString("base64url");
 }
 
-function getSigningKey() {
-  if (!env.BFF_IDENTITY_PRIVATE_KEY) {
-    throw new Error("BFF identity signing key is not configured.");
+function getSigningKey(): SigningKey {
+  if (signingKey) {
+    return signingKey;
   }
 
-  if (!env.BFF_IDENTITY_KEY_ID) {
-    throw new Error("BFF identity key ID is not configured.");
+  if (!env.BFF_IDENTITY_PRIVATE_KEY || !env.BFF_IDENTITY_KEY_ID) {
+    throw new Error("BFF identity signing configuration is incomplete.");
   }
 
   const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\n/g, "\n");
@@ -39,15 +48,20 @@ function getSigningKey() {
     throw new Error("BFF identity signing key must be Ed25519.");
   }
 
-  return {
+  signingKey = {
     key,
     keyId: env.BFF_IDENTITY_KEY_ID
   };
+
+  return signingKey;
 }
 
-export function createIdentityAssertion(subject: string): string {
-  if (!subject) {
-    throw new Error("An authenticated subject is required.");
+export function createIdentityAssertion(
+  subject: string,
+  sessionId: string
+): string {
+  if (!subject || !sessionId) {
+    throw new Error("An authenticated user and session are required.");
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -63,6 +77,7 @@ export function createIdentityAssertion(subject: string): string {
     iss: env.BFF_IDENTITY_ISSUER ?? env.BETTER_AUTH_URL,
     aud: env.BFF_IDENTITY_AUDIENCE ?? "kegryn-api",
     sub: subject,
+    sid: sessionId,
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,
     jti: randomUUID()

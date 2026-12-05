@@ -32,6 +32,7 @@ const ALLOWED_METHODS = new Set([
   "DELETE"
 ]);
 
+const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_REQUEST_SIZE_BYTES = 10 * 1024 * 1024;
 
@@ -71,6 +72,7 @@ function getValidatedPath(path: string[]): string | null {
       segment === ".." ||
       segment.includes("/") ||
       segment.includes("\\") ||
+      segment.includes("%") ||
       /[\u0000-\u001f\u007f]/.test(segment)
     ) {
       return null;
@@ -80,37 +82,42 @@ function getValidatedPath(path: string[]): string | null {
   return path.map((segment) => encodeURIComponent(segment)).join("/");
 }
 
-function getUpstreamURL(request: NextRequest, path: string): URL {
-  if (!env.GO_API_URL) {
-    throw new Error("Go API URL is not configured.");
+function getBackendURL(request: NextRequest, path: string): URL {
+  if (!env.BACKEND_URL) {
+    throw new Error("Backend URL is not configured.");
   }
 
-  const baseURL = new URL(env.GO_API_URL);
+  const backendURL = new URL(env.BACKEND_URL);
 
-  if (baseURL.username || baseURL.password) {
-    throw new Error("GO_API_URL must not contain credentials.");
+  if (backendURL.username || backendURL.password || backendURL.search || backendURL.hash) {
+    throw new Error("BACKEND_URL must be an origin without credentials, query, or fragment.");
   }
 
-  if (process.env.NODE_ENV === "production" && baseURL.protocol !== "https:") {
-    throw new Error("GO_API_URL must use HTTPS in production.");
+  if (process.env.NODE_ENV === "production" && backendURL.protocol !== "https:") {
+    throw new Error("BACKEND_URL must use HTTPS in production.");
   }
 
-  const upstreamURL = new URL(baseURL);
-  const basePath = baseURL.pathname.replace(/\/+$/, "");
-
-  upstreamURL.pathname = `${basePath}/v1/${path}`;
+  const upstreamURL = new URL(`/v1/${path}`, backendURL);
   upstreamURL.search = request.nextUrl.search;
-  upstreamURL.hash = "";
 
   return upstreamURL;
 }
 
-function validateBrowserOrigin(request: NextRequest): boolean {
+function validateBrowserRequest(request: NextRequest): boolean {
+  const fetchSite = request.headers.get("sec-fetch-site");
+
+  if (fetchSite === "cross-site") {
+    return false;
+  }
+
+  if (SAFE_METHODS.has(request.method)) {
+    return true;
+  }
+
   const origin = request.headers.get("origin");
-  const safeMethod = request.method === "GET" || request.method === "HEAD";
 
   if (!origin) {
-    return safeMethod;
+    return false;
   }
 
   try {
@@ -176,12 +183,6 @@ function getForwardedHeaders(request: NextRequest, assertion: string): Headers {
     }
   }
 
-  const origin = request.headers.get("origin");
-
-  if (origin) {
-    headers.set("origin", origin);
-  }
-
   headers.set("authorization", `Bearer ${assertion}`);
   headers.set("x-request-id", randomUUID());
 
@@ -216,7 +217,7 @@ export async function proxyRequest(
     return jsonError("Method not allowed.", 405);
   }
 
-  if (!validateBrowserOrigin(request)) {
+  if (!validateBrowserRequest(request)) {
     return jsonError("Forbidden request origin.", 403);
   }
 
@@ -227,10 +228,16 @@ export async function proxyRequest(
     return jsonError("API route is not available through the Console.", 404);
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  const contentLength = request.headers.get("content-length");
 
-  if (contentLength > MAX_REQUEST_SIZE_BYTES) {
-    return jsonError("Request body is too large.", 413);
+  if (contentLength !== null) {
+    if (!/^(0|[1-9][0-9]*)$/.test(contentLength)) {
+      return jsonError("Invalid Content-Length header.", 400);
+    }
+
+    if (Number(contentLength) > MAX_REQUEST_SIZE_BYTES) {
+      return jsonError("Request body is too large.", 413);
+    }
   }
 
   try {
@@ -240,9 +247,12 @@ export async function proxyRequest(
       return jsonError("Unauthenticated.", 401);
     }
 
-    const assertion = createIdentityAssertion(session.user.id);
-    const upstreamURL = getUpstreamURL(request, validatedPath);
-    const hasBody = !["GET", "HEAD"].includes(request.method);
+    const assertion = createIdentityAssertion(
+      session.user.id,
+      session.session.id
+    );
+    const upstreamURL = getBackendURL(request, validatedPath);
+    const hasBody = !SAFE_METHODS.has(request.method);
     const body = hasBody ? await readRequestBody(request) : undefined;
 
     const upstream = await fetch(upstreamURL, {
@@ -264,9 +274,9 @@ export async function proxyRequest(
     }
 
     if (error instanceof Error && error.name === "TimeoutError") {
-      return jsonError("The Go API request timed out.", 504);
+      return jsonError("The backend request timed out.", 504);
     }
 
-    return jsonError("The Go API request failed.", 502);
+    return jsonError("The backend request failed.", 502);
   }
 }

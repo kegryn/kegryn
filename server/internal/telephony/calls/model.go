@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type Direction string
@@ -50,23 +50,12 @@ const (
 
 type LifecycleEvent struct {
 	CallID       uuid.UUID
-	ChannelID    string
 	SIPCallID    string
 	Type         LifecycleEventType
 	OccurredAt   time.Time
 	HangupReason *string
 }
 
-type InboundAdmissionRequest struct {
-	ChannelID           string
-	SIPCallID           string
-	OrganizationID      uuid.UUID
-	PhoneNumberID       uuid.UUID
-	TrunkID             uuid.UUID
-	FromURI             string
-	ToURI               string
-	OccurredAt          time.Time
-}
 
 type CreateRequest struct {
 	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
@@ -80,33 +69,11 @@ type CreateRequest struct {
 	SIPCallID *string   `json:"-"`
 }
 
-type TransferActionRequest struct {
-	Destination string `json:"destination"`
-}
 
-type PlayActionRequest struct {
-	Path string `json:"path"`
-}
 
-type RecordActionRequest struct {
-	Path   string `json:"path"`
-	Action string `json:"action,omitempty"`
-}
 
-type DTMFActionRequest struct {
-	Digits string `json:"digits"`
-}
 
-type AdmissionCleanup struct {
-	CallID         uuid.UUID
-	OrganizationID uuid.UUID
-}
 
-type ActiveAdmissionCall struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	TrunkID        uuid.UUID
-}
 
 type ListRequest struct {
 	State         *string

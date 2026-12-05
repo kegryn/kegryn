@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
 	"github.com/leamout/leamout/server/pkg/apperror"
 	"github.com/leamout/leamout/server/pkg/listquery"
 )
@@ -102,69 +101,10 @@ func normalizeOptionalReason(reason *string) *string {
 	return &value
 }
 
-func normalizeTransfer(req TransferActionRequest) (TransferActionRequest, error) {
-	req.Destination = strings.TrimSpace(req.Destination)
-	if req.Destination == "" {
-		return TransferActionRequest{}, apperror.NewBadRequest("destination is required")
-	}
-	return req, nil
-}
 
-func normalizePlay(req PlayActionRequest) (PlayActionRequest, error) {
-	req.Path = strings.TrimSpace(req.Path)
-	if req.Path == "" {
-		return PlayActionRequest{}, apperror.NewBadRequest("path is required")
-	}
-	return req, nil
-}
 
-func normalizeRecord(req RecordActionRequest) (RecordActionRequest, error) {
-	req.Path = strings.TrimSpace(req.Path)
-	req.Action = strings.ToLower(strings.TrimSpace(req.Action))
-	if req.Path == "" {
-		return RecordActionRequest{}, apperror.NewBadRequest("path is required")
-	}
-	if req.Action == "" {
-		req.Action = "start"
-	}
-	if req.Action != "start" && req.Action != "stop" {
-		return RecordActionRequest{}, apperror.NewBadRequest("action must be start or stop")
-	}
-	return req, nil
-}
 
-func normalizeDTMF(req DTMFActionRequest) (DTMFActionRequest, error) {
-	req.Digits = strings.TrimSpace(req.Digits)
-	if req.Digits == "" {
-		return DTMFActionRequest{}, apperror.NewBadRequest("digits are required")
-	}
-	return req, nil
-}
 
-func validateInboundAdmission(req InboundAdmissionRequest) error {
-	if strings.TrimSpace(req.ChannelID) == "" {
-		return apperror.NewBadRequest("inbound channel id is required")
-	}
-	if strings.TrimSpace(req.SIPCallID) == "" {
-		return apperror.NewBadRequest("inbound SIP Call-ID is required")
-	}
-	if req.OrganizationID == uuid.Nil {
-		return apperror.NewBadRequest("organization_id is required")
-	}
-	if req.PhoneNumberID == uuid.Nil {
-		return apperror.NewBadRequest("phone_number_id is required")
-	}
-	if req.TrunkID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_id is required")
-	}
-	if strings.TrimSpace(req.FromURI) == "" {
-		return apperror.NewBadRequest("from_uri is required")
-	}
-	if strings.TrimSpace(req.ToURI) == "" {
-		return apperror.NewBadRequest("to_uri is required")
-	}
-	return nil
-}
 
 func validateFilters(req ListRequest) error {
 	if err := listquery.Enum("direction", req.Direction, "inbound", "outbound"); err != nil {
@@ -176,19 +116,4 @@ func validateFilters(req ListRequest) error {
 	return listquery.Range(req.CreatedFrom, req.CreatedBefore)
 }
 
-func validateExistingInbound(call sqlc.Call, req InboundAdmissionRequest) error {
-	if call.Direction != string(DirectionInbound) ||
-		call.OrganizationID != req.OrganizationID ||
-		call.ToUri != req.ToURI {
-		return apperror.NewConflict("SIP Call-ID is already associated with a different call")
-	}
-	if call.TrunkID != nil && *call.TrunkID != req.TrunkID {
-		return apperror.NewConflict(
-			"SIP Call-ID trunk attribution does not match",
-		)
-	}
-	if isTerminalState(call.State) {
-		return apperror.NewConflict("inbound SIP call is already terminal")
-	}
-	return nil
-}
+

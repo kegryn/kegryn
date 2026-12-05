@@ -7,23 +7,28 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 type Client struct {
 	httpClient *http.Client
 	baseURL    string
+	requestID  atomic.Uint64
 }
 
 func New(ctx context.Context, cfg Config) (*Client, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("OpenSIPS context is required")
 	}
-
-	baseURL := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
-	if baseURL == "" {
-		return nil, fmt.Errorf("OpenSIPS URL is required")
+	endpoint, err := url.Parse(strings.TrimSpace(cfg.URL))
+	if err != nil || endpoint.Scheme == "" || endpoint.Host == "" {
+		return nil, fmt.Errorf("valid OpenSIPS MI URL is required")
+	}
+	if endpoint.Path == "" || endpoint.Path == "/" {
+		endpoint.Path = "/mi"
 	}
 	if cfg.ConnectTimeout <= 0 {
 		cfg.ConnectTimeout = 5 * time.Second
@@ -31,16 +36,11 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	if cfg.RequestTimeout <= 0 {
 		cfg.RequestTimeout = 5 * time.Second
 	}
-
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext
-
 	return &Client{
-		httpClient: &http.Client{
-			Transport: transport,
-			Timeout:   cfg.RequestTimeout,
-		},
-		baseURL: baseURL,
+		httpClient: &http.Client{Transport: transport, Timeout: cfg.RequestTimeout},
+		baseURL: endpoint.String(),
 	}, nil
 }
 
@@ -51,41 +51,43 @@ func (c *Client) Command(ctx context.Context, command Command) (Response, error)
 	if err := command.Validate(); err != nil {
 		return Response{}, err
 	}
-
-	payload, err := json.Marshal(command)
+	payload, err := json.Marshal(rpcRequest{
+		JSONRPC: "2.0",
+		Method: command.Name,
+		Params: command.Params,
+		ID: c.requestID.Add(1),
+	})
 	if err != nil {
-		return Response{}, fmt.Errorf("encode OpenSIPS command: %w", err)
+		return Response{}, fmt.Errorf("encode OpenSIPS MI request: %w", err)
 	}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL, bytes.NewReader(payload))
 	if err != nil {
-		return Response{}, fmt.Errorf("create OpenSIPS request: %w", err)
+		return Response{}, fmt.Errorf("create OpenSIPS MI request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Response{}, fmt.Errorf("execute OpenSIPS command: %w", err)
+		return Response{}, fmt.Errorf("execute OpenSIPS MI command %q: %w", command.Name, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return Response{}, fmt.Errorf("OpenSIPS command returned HTTP %d", resp.StatusCode)
+		return Response{}, fmt.Errorf("OpenSIPS MI command %q returned HTTP %d", command.Name, resp.StatusCode)
 	}
-
 	var result Response
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return Response{}, fmt.Errorf("decode OpenSIPS JSON-RPC response: %w", err)
+		return Response{}, fmt.Errorf("decode OpenSIPS MI response: %w", err)
 	}
 	if err := result.Validate(); err != nil {
 		return Response{}, err
 	}
-
 	return result, nil
 }
 
 func (c *Client) Close() error {
+	if c != nil && c.httpClient != nil {
+		c.httpClient.CloseIdleConnections()
+	}
 	return nil
 }
 

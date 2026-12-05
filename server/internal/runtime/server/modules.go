@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -11,6 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -28,6 +30,7 @@ import (
 
 type modules struct {
 	postgres             *postgres.Client
+	opensips             *opensipsintegration.Client
 	valkey                *valkeyintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
@@ -40,6 +43,7 @@ type modules struct {
 	metrics              *metrics.Registry
 	queries              *sqlc.Queries
 	credentialCipher     *encryption.Cipher
+	opensipsEvents       *opensipsintegration.EventListener
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
@@ -54,9 +58,18 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
 	}
 
+	var opensipsClient *opensipsintegration.Client
 	closeDependencies := func() {
+		if opensipsClient != nil {
+			_ = opensipsClient.Close()
+		}
 		_ = valkeyClient.Close()
 		postgresClient.Close()
+	}
+	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize OpenSIPS MI: %w", err)
 	}
 
 	credentialCipher, err := encryption.New(cfg.EncryptionKey)
@@ -126,6 +139,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	telephonyModule, err := telephony.New(telephony.Dependencies{
 		DB:                postgresClient.Pool(),
 		Queries:           queries,
+		OpenSIPS:          opensipsClient,
 		CallsController:   calling.NewController(),
 		CallsChannelStore: calling.NewChannelStore(valkeyClient),
 		CallsAdmission:    calling.NewAdmissionLimiter(valkeyClient),
@@ -137,6 +151,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize telephony: %w", err)
+	}
+
+	opensipsEvents, err := opensipsClient.ListenEvents("0.0.0.0:5069", telephonyModule.Calls.Consumer.HandleOpenSIPSEvent)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize OpenSIPS event listener: %w", err)
 	}
 
 	sipPolicy, err := cfg.SIPEgressPolicy()
@@ -170,6 +190,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	return &modules{
 		postgres:             postgresClient,
+		opensips:             opensipsClient,
 		valkey:                valkeyClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
@@ -183,12 +204,23 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		metrics:              metricsRegistry,
 		queries:              queries,
 		credentialCipher:     credentialCipher,
+		opensipsEvents:       opensipsEvents,
 	}, nil
 }
 
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.opensipsEvents != nil {
+		if err := m.opensipsEvents.Close(); err != nil {
+			logger.Warn(context.Background(), "close OpenSIPS event listener", "error", err)
+		}
+	}
+	if m.opensips != nil {
+		if err := m.opensips.Close(); err != nil {
+			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
+		}
 	}
 	if m.valkey != nil {
 		if err := m.valkey.Close(); err != nil {
@@ -198,4 +230,42 @@ func (m *modules) close(logger *logging.Logger) {
 	if m.postgres != nil {
 		m.postgres.Close()
 	}
+}
+
+func (m *modules) startOpenSIPSEvents(ctx context.Context, logger *logging.Logger) error {
+	if m == nil || m.opensips == nil || m.opensipsEvents == nil {
+		return fmt.Errorf("OpenSIPS event integration is not initialized")
+	}
+	const socket = "udp:server:5069"
+	subscribe := func() error {
+		for _, name := range []string{"E_KEGRYN_SIP_REPLY", "E_KEGRYN_DIALOG"} {
+			if err := m.opensips.SubscribeEvent(ctx, name, socket, 24*time.Hour); err != nil {
+				return fmt.Errorf("subscribe to OpenSIPS event %s: %w", name, err)
+			}
+		}
+		return nil
+	}
+	if err := subscribe(); err != nil {
+		return err
+	}
+	go func() {
+		ticker := time.NewTicker(12 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := subscribe(); err != nil {
+					logger.Warn(ctx, "renew OpenSIPS event subscriptions", "error", err)
+				}
+			}
+		}
+	}()
+	go func() {
+		if err := m.opensipsEvents.Serve(ctx); err != nil {
+			logger.Warn(context.Background(), "OpenSIPS event listener stopped", "error", err)
+		}
+	}()
+	return nil
 }

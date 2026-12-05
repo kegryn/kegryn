@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/leamout/leamout/server/internal/database/sqlc"
+	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
 	"github.com/leamout/leamout/server/internal/runtime/calling"
 	"github.com/leamout/leamout/server/internal/security/egress"
 	"github.com/leamout/leamout/server/internal/telephony/routing"
@@ -19,6 +20,7 @@ import (
 type Service struct {
 	repo                *Repository
 	router              *routing.Service
+	opensips             *opensipsintegration.Client
 	controller          *calling.Controller
 	channels            *calling.ChannelStore
 	admission           *calling.AdmissionLimiter
@@ -47,6 +49,7 @@ type routeAttemptMetrics interface {
 func NewService(
 	repo *Repository,
 	router *routing.Service,
+	opensips *opensipsintegration.Client,
 	controller *calling.Controller,
 	channels *calling.ChannelStore,
 	admission *calling.AdmissionLimiter,
@@ -57,6 +60,9 @@ func NewService(
 	}
 	if router == nil {
 		panic("calls: routing service is required")
+	}
+	if opensips == nil {
+		panic("calls: OpenSIPS client is required")
 	}
 	if controller == nil {
 		panic("calls: controller is required")
@@ -70,6 +76,7 @@ func NewService(
 	return &Service{
 		repo:       repo,
 		router:     router,
+		opensips:   opensips,
 		controller: controller,
 		channels:   channels,
 		admission:  admission,
@@ -395,15 +402,18 @@ func (s *Service) Answer(ctx context.Context, org, id uuid.UUID) error {
 }
 
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
-	call, channelID, err := s.controlContext(ctx, org, id)
+	call, err := s.Get(ctx, org, id)
 	if err != nil {
 		return err
 	}
 	if isTerminalState(call.State) {
 		return nil
 	}
-	if err := s.controller.Hangup(ctx, channelID); err != nil {
-		return apperror.NewInternal("hangup call", err)
+	if call.SipCallId == nil {
+		return apperror.NewConflict("call has no SIP dialog identity")
+	}
+	if err := s.opensips.Hangup(ctx, *call.SipCallId); err != nil {
+		return apperror.NewInternal("hangup OpenSIPS dialog", err)
 	}
 	return nil
 }

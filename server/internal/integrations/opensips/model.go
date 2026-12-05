@@ -14,35 +14,42 @@ type Config struct {
 
 func DefaultConfig(url string) Config {
 	return Config{
-		URL:            strings.TrimSpace(url),
+		URL: strings.TrimSpace(url),
 		ConnectTimeout: 5 * time.Second,
 		RequestTimeout: 5 * time.Second,
 	}
 }
 
 type Command struct {
-	Name   string         `json:"method"`
-	Params map[string]any `json:"params,omitempty"`
+	Name string
+	Params any
 }
 
 func (c Command) Validate() error {
 	if strings.TrimSpace(c.Name) == "" {
-		return fmt.Errorf("OpenSIPS command name is required")
+		return fmt.Errorf("OpenSIPS MI method is required")
 	}
 	return nil
 }
 
+type rpcRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	Method string `json:"method"`
+	Params any `json:"params,omitempty"`
+	ID uint64 `json:"id"`
+}
+
 type Response struct {
-	JSONRPC string    `json:"jsonrpc"`
-	ID      any       `json:"id"`
-	Result  any       `json:"result,omitempty"`
-	Error   *RPCError `json:"error,omitempty"`
+	JSONRPC string `json:"jsonrpc"`
+	ID any `json:"id"`
+	Result any `json:"result,omitempty"`
+	Error *RPCError `json:"error,omitempty"`
 }
 
 type RPCError struct {
-	Code    int    `json:"code"`
+	Code int `json:"code"`
 	Message string `json:"message"`
-	Data    any    `json:"data,omitempty"`
+	Data any `json:"data,omitempty"`
 }
 
 func (r Response) Validate() error {
@@ -56,49 +63,29 @@ func (r Response) Validate() error {
 }
 
 type Event struct {
-	Name      string            `json:"name"`
-	Timestamp time.Time         `json:"timestamp"`
-	Params    map[string]string `json:"params,omitempty"`
-}
-
-type SubscriberCacheRequest struct {
-	Username string
-	Domain   string
-}
-
-type Route struct {
-	ID       string
-	Carrier  string
-	Prefix   string
-	URI      string
-	Priority int
-	Enabled  bool
+	Name string
+	Timestamp time.Time
+	Params map[string]string
 }
 
 type Dialog struct {
-	ID       string `json:"ID,omitempty"`
-	CallID   string `json:"callid,omitempty"`
-	FromTag  string `json:"from_tag,omitempty"`
-	ToTag    string `json:"to_tag,omitempty"`
-	State    string `json:"state,omitempty"`
-	Duration int64  `json:"duration,omitempty"`
+	ID string `json:"ID,omitempty"`
+	CallID string `json:"callid,omitempty"`
+	FromTag string `json:"from_tag,omitempty"`
+	ToTag string `json:"to_tag,omitempty"`
+	State string `json:"state,omitempty"`
+	Duration int64 `json:"duration,omitempty"`
 }
 
 type DialogList struct {
-	Count   int      `json:"count"`
+	Count int `json:"count"`
 	Dialogs []Dialog `json:"Dialogs"`
 }
 
-type AccessEntry struct {
-	Address   string
-	Reason    string
-	ExpiresAt time.Time
-}
-
 type Statistics struct {
-	ActiveDialogs    int64
-	EarlyDialogs     int64
+	ActiveDialogs int64
+	EarlyDialogs int64
 	ProcessedDialogs int64
-	ExpiredDialogs   int64
-	FailedDialogs    int64
+	ExpiredDialogs int64
+	FailedDialogs int64
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/leamout/leamout/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/leamout/leamout/server/internal/runtime/calling"
+	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
 	"github.com/leamout/leamout/server/internal/security/encryption"
 	"github.com/leamout/leamout/server/internal/telephony/calls"
 	"github.com/leamout/leamout/server/internal/telephony/numbers"
@@ -19,6 +20,7 @@ import (
 type Dependencies struct {
 	DB                *pgxpool.Pool
 	Queries           *sqlc.Queries
+	OpenSIPS          *opensipsintegration.Client
 	CallsController   *calling.Controller
 	CallsChannelStore *calling.ChannelStore
 	CallsAdmission    *calling.AdmissionLimiter
@@ -41,6 +43,7 @@ type CallsModule struct {
 	Repository *calls.Repository
 	Service    *calls.Service
 	Handler    *calls.Handler
+	Consumer   *calls.Consumer
 }
 
 type NumbersModule struct {
@@ -79,6 +82,7 @@ func New(deps Dependencies) (*Module, error) {
 	callsService := calls.NewService(
 		callsRepository,
 		routingService,
+		deps.OpenSIPS,
 		deps.CallsController,
 		deps.CallsChannelStore,
 		deps.CallsAdmission,
@@ -106,6 +110,7 @@ func New(deps Dependencies) (*Module, error) {
 			Repository: callsRepository,
 			Service:    callsService,
 			Handler:    calls.NewHandler(callsService),
+			Consumer:   calls.NewConsumer(callsService),
 		},
 		Numbers: NumbersModule{
 			Repository: numbersRepository,

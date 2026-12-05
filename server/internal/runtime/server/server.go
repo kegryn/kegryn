@@ -28,6 +28,9 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer modules.close(logger)
+	if err := modules.startOpenSIPSEvents(ctx, logger); err != nil {
+		return fmt.Errorf("start OpenSIPS call events: %w", err)
+	}
 
 	httpServer := &http.Server{
 		Addr:              ":8080",

@@ -115,7 +115,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		Database:    postgresClient.Pool(),
 		FrontendURL: cfg.FrontendURL,
 	})
-	
+
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
 		AccessKey: cfg.RustFSAccessKey,

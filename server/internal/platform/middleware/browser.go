@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/leamout/leamout/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 // Browser protects API writes from untrusted browser origins. Clients without

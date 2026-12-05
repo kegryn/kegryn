@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/leamout/leamout/server/internal/identity/auth"
-	"github.com/leamout/leamout/server/internal/identity/kindesync"
-	"github.com/leamout/leamout/server/internal/identity/session"
-	"github.com/leamout/leamout/server/internal/identity/users"
+	"github.com/kegryn/kegryn/server/internal/identity/auth"
+	"github.com/kegryn/kegryn/server/internal/identity/kindesync"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/users"
 )
 
 func RegisterRoutes(

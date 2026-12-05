@@ -4,7 +4,7 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/leamout/leamout/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 func validateCreate(req CreateRequest) (CreateRequest, error) {

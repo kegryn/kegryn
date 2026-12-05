@@ -12,7 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
 	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
-	"github.com/leamout/leamout/server/internal/telephony/webrtc"
+	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
 )
 
 type Dependencies struct {

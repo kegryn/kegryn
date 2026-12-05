@@ -26,7 +26,7 @@ func (q *Queries) DisableUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 FROM users
 WHERE email = $1
   AND disabled_at IS NULL
@@ -43,7 +43,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.IsPlatformAdmin,
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -52,7 +51,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserByEmailIncludingDisabled = `-- name: GetUserByEmailIncludingDisabled :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 FROM users
 WHERE email = $1
 LIMIT 1
@@ -68,7 +67,6 @@ func (q *Queries) GetUserByEmailIncludingDisabled(ctx context.Context, email str
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.IsPlatformAdmin,
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -77,7 +75,7 @@ func (q *Queries) GetUserByEmailIncludingDisabled(ctx context.Context, email str
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 FROM users
 WHERE id = $1
   AND disabled_at IS NULL
@@ -94,7 +92,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.IsPlatformAdmin,
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -115,7 +112,7 @@ WHERE NOT EXISTS (
 ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
 SET name = EXCLUDED.name, email = EXCLUDED.email, email_verified = TRUE, updated_at = NOW()
 WHERE users.disabled_at IS NULL
-RETURNING id, email, email_verified, name, identity_issuer, identity_subject, is_platform_admin, disabled_at, created_at, updated_at
+RETURNING id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 `
 
 type UpsertIdentityUserParams struct {
@@ -142,7 +139,6 @@ func (q *Queries) UpsertIdentityUser(ctx context.Context, arg UpsertIdentityUser
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
-		&i.IsPlatformAdmin,
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,

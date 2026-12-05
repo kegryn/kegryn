@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS users (
     identity_issuer TEXT NOT NULL,
     identity_subject TEXT NOT NULL,
     UNIQUE (identity_issuer, identity_subject),
-    is_platform_admin BOOLEAN NOT NULL DEFAULT false,
     disabled_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()

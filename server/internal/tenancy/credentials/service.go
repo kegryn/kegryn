@@ -8,9 +8,9 @@ import (
 	"net/netip"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
 
 var ErrInvalidInput = errors.New("invalid credential input")

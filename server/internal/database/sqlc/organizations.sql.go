@@ -102,61 +102,6 @@ func (q *Queries) DeleteOrganization(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const getBackofficeOrganization = `-- name: GetBackofficeOrganization :one
-SELECT
-    o.id,
-    o.name,
-    CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::TEXT AS status,
-    o.created_at,
-    o.updated_at,
-    o.deleted_at,
-    (SELECT count(*) FROM organization_members AS m WHERE m.organization_id = o.id AND m.status = 'active')::BIGINT AS active_members,
-    (SELECT count(*) FROM voice_agents AS a WHERE a.organization_id = o.id)::BIGINT AS agents,
-    (SELECT count(*) FROM trunks AS t WHERE t.organization_id = o.id)::BIGINT AS trunks,
-    COALESCE(p.name, 'No subscription')::TEXT AS plan_name,
-    COALESCE(s.status, 'none')::TEXT AS subscription_status,
-    s.current_period_end
-FROM organizations AS o
-LEFT JOIN subscriptions AS s ON s.organization_id = o.id
-LEFT JOIN plans AS p ON p.id = s.plan_id
-WHERE o.id = $1
-`
-
-type GetBackofficeOrganizationRow struct {
-	ID                 uuid.UUID          `db:"id" json:"id"`
-	Name               string             `db:"name" json:"name"`
-	Status             string             `db:"status" json:"status"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	DeletedAt          pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
-	ActiveMembers      int64              `db:"active_members" json:"active_members"`
-	Agents             int64              `db:"agents" json:"agents"`
-	Trunks             int64              `db:"trunks" json:"trunks"`
-	PlanName           string             `db:"plan_name" json:"plan_name"`
-	SubscriptionStatus string             `db:"subscription_status" json:"subscription_status"`
-	CurrentPeriodEnd   pgtype.Timestamptz `db:"current_period_end" json:"current_period_end"`
-}
-
-func (q *Queries) GetBackofficeOrganization(ctx context.Context, id uuid.UUID) (GetBackofficeOrganizationRow, error) {
-	row := q.db.QueryRow(ctx, getBackofficeOrganization, id)
-	var i GetBackofficeOrganizationRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ActiveMembers,
-		&i.Agents,
-		&i.Trunks,
-		&i.PlanName,
-		&i.SubscriptionStatus,
-		&i.CurrentPeriodEnd,
-	)
-	return i, err
-}
-
 const getOrganizationByID = `-- name: GetOrganizationByID :one
 SELECT id, name, status, created_at, updated_at, deleted_at
 FROM organizations
@@ -178,71 +123,6 @@ func (q *Queries) GetOrganizationByID(ctx context.Context, id uuid.UUID) (Organi
 		&i.DeletedAt,
 	)
 	return i, err
-}
-
-const listBackofficeOrganizations = `-- name: ListBackofficeOrganizations :many
-SELECT
-    o.id,
-    o.name,
-    CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END::TEXT AS status,
-    o.created_at
-FROM organizations AS o
-WHERE (
-    $1::TEXT = ''
-    OR strpos(lower(o.name), lower($1::TEXT)) > 0
-    OR o.id::TEXT = $1::TEXT
-)
-AND (
-    $2::TEXT = ''
-    OR (CASE WHEN o.deleted_at IS NOT NULL THEN 'deleted' ELSE o.status END) = $2::TEXT
-)
-ORDER BY o.created_at DESC, o.id DESC
-LIMIT $4::INT
-OFFSET $3::INT
-`
-
-type ListBackofficeOrganizationsParams struct {
-	Search     string `db:"search" json:"search"`
-	Status     string `db:"status" json:"status"`
-	PageOffset int32  `db:"page_offset" json:"page_offset"`
-	PageLimit  int32  `db:"page_limit" json:"page_limit"`
-}
-
-type ListBackofficeOrganizationsRow struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	Name      string             `db:"name" json:"name"`
-	Status    string             `db:"status" json:"status"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-func (q *Queries) ListBackofficeOrganizations(ctx context.Context, arg ListBackofficeOrganizationsParams) ([]ListBackofficeOrganizationsRow, error) {
-	rows, err := q.db.Query(ctx, listBackofficeOrganizations,
-		arg.Search,
-		arg.Status,
-		arg.PageOffset,
-		arg.PageLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListBackofficeOrganizationsRow{}
-	for rows.Next() {
-		var i ListBackofficeOrganizationsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Status,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listOrganizationsByUserID = `-- name: ListOrganizationsByUserID :many

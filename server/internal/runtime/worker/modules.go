@@ -8,12 +8,12 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
@@ -66,7 +66,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 	queries := sqlc.New(postgresClient.Pool())
 
-		recordingsRepository := recordings.NewRepository(postgresClient.Pool())
+	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
 		AccessKey: cfg.RustFSAccessKey,

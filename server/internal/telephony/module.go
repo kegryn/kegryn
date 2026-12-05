@@ -5,14 +5,13 @@ import (
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
-	
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
-	"github.com/leamout/leamout/server/internal/security/encryption"
-	"github.com/leamout/leamout/server/internal/telephony/calls"
-	"github.com/leamout/leamout/server/internal/telephony/numbers"
-	"github.com/leamout/leamout/server/internal/telephony/recordings"
-	"github.com/leamout/leamout/server/internal/telephony/routing"
-	"github.com/leamout/leamout/server/internal/telephony/trunks"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
+	"github.com/kegryn/kegryn/server/internal/telephony/calls"
+	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
+	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
+	"github.com/kegryn/kegryn/server/internal/telephony/routing"
+	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
 	"github.com/leamout/leamout/server/internal/telephony/webrtc"
 )
 

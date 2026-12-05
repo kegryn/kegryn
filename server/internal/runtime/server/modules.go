@@ -109,14 +109,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 	)
-	commercialModule := commercial.New(queries, commercial.Dependencies{
-		Database:    postgresClient.Pool(),
-		FrontendURL: cfg.FrontendURL,
-	})
-	platformModule.Retention.Service.SetPlanRetentionResolver(
-		commercialModule.Limits.Service.RetentionDays,
-	)
-
+	
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
 		AccessKey: cfg.RustFSAccessKey,

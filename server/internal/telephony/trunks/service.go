@@ -40,7 +40,6 @@ func NewService(
 	return service
 }
 
-
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
@@ -128,7 +127,6 @@ func (s *Service) Create(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	
 	transactionRepo := s.repo.WithTx(tx)
 	item, err := transactionRepo.Create(ctx, sqlc.CreateTrunkParams{
 		ID:                      id,

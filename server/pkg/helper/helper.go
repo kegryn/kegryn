@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 func FormatTime(value pgtype.Timestamptz) string {

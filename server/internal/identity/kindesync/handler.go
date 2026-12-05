@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/leamout/leamout/server/internal/database/pgconv"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/integrations/kinde"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 const maxWebhookBytes = 65536

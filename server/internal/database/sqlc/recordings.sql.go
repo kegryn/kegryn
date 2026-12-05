@@ -132,7 +132,7 @@ func (q *Queries) ListRecordingsForUpload(ctx context.Context, arg ListRecording
 	)
 	UPDATE recordings AS r SET next_upload_at = $3, updated_at = NOW()
 	FROM due WHERE r.id = due.id
-	RETURNING r.*
+	RETURNING r.*`
 	rows, err := q.db.Query(ctx, query, arg.ClaimedAt, arg.BatchSize, arg.UploadLeaseUntil)
 	if err != nil {
 		return nil, err

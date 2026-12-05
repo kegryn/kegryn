@@ -103,6 +103,7 @@ func (c *Client) Ping(ctx context.Context) error {
 		return fmt.Errorf("NATS connection is unavailable")
 	}
 
+	// FlushWithContext requires a deadline, so bound readiness checks explicitly.
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 

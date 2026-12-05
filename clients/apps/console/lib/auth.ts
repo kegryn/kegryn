@@ -56,7 +56,6 @@ export const auth = betterAuth({
           text: `Use this link to sign in to Kegryn: ${url}`,
           html: `<p>Use the link below to sign in to Kegryn.</p><p><a href="${url}">Sign in to Kegryn</a></p><p>This link expires in five minutes.</p>`
         });
-
       }
     })
   ]

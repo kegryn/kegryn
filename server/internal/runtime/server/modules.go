@@ -133,7 +133,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		CredentialCipher:  credentialCipher,
 		WebRTCService:     turnService,
 		RecordingStorage:  recordingStorage,
-		Metrics:           metricsRegistry,
 	})
 	if err != nil {
 		closeDependencies()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
@@ -33,6 +34,7 @@ type modules struct {
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
+	commercial           *commercial.Module
 	telephony            *telephony.Module
 	authn                *middleware.AuthnMiddleware
 	organizationsContext *middleware.OrganizationMiddleware
@@ -109,6 +111,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 	)
+	commercialModule := commercial.New(queries, commercial.Dependencies{
+		Database:    postgresClient.Pool(),
+		FrontendURL: cfg.FrontendURL,
+	})
 	
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
@@ -173,6 +179,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
+		commercial:           commercialModule,
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

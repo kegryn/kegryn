@@ -1,18 +1,17 @@
 package calls
 
 import (
-	"context"
-	"encoding/json"
+		"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/platform/middleware"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/httputil"
-	"github.com/leamout/leamout/server/pkg/listquery"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -83,62 +82,11 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, callResponse(call))
 }
-
-func (h *Handler) Answer(w http.ResponseWriter, r *http.Request) {
-	h.simpleAction(w, r, "call answer action completed", h.service.Answer)
-}
-
 func (h *Handler) Hangup(w http.ResponseWriter, r *http.Request) {
 	h.simpleAction(w, r, "call hangup action completed", h.service.Hangup)
-}
-
-func (h *Handler) Hold(w http.ResponseWriter, r *http.Request) {
-	h.simpleAction(w, r, "call hold action completed", h.service.Hold)
-}
-
-func (h *Handler) Unhold(w http.ResponseWriter, r *http.Request) {
-	h.simpleAction(w, r, "call unhold action completed", h.service.Resume)
-}
-
-func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
+}func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 	h.simpleAction(w, r, "call playback stop action completed", h.service.Stop)
-}
-
-func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {
-	organizationID, id, err := requestCallIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	var req TransferActionRequest
-	if !decodeCallRequest(w, r, &req) {
-		return
-	}
-	if err := h.service.Transfer(r.Context(), organizationID, id, req); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, map[string]string{"message": "call transfer action completed"})
-}
-
-func (h *Handler) Play(w http.ResponseWriter, r *http.Request) {
-	organizationID, id, err := requestCallIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	var req PlayActionRequest
-	if !decodeCallRequest(w, r, &req) {
-		return
-	}
-	if err := h.service.Play(r.Context(), organizationID, id, req); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, map[string]string{"message": "call playback action completed"})
-}
-
-func (h *Handler) Record(w http.ResponseWriter, r *http.Request) {
+}func (h *Handler) Record(w http.ResponseWriter, r *http.Request) {
 	organizationID, id, err := requestCallIDs(r)
 	if err != nil {
 		httputil.Error(w, err)
@@ -153,43 +101,7 @@ func (h *Handler) Record(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.OK(w, map[string]string{"message": "call record action completed"})
-}
-
-func (h *Handler) DTMF(w http.ResponseWriter, r *http.Request) {
-	organizationID, id, err := requestCallIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	var req DTMFActionRequest
-	if !decodeCallRequest(w, r, &req) {
-		return
-	}
-	if err := h.service.DTMF(r.Context(), organizationID, id, req); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, map[string]string{"message": "call DTMF action completed"})
-}
-
-func (h *Handler) simpleAction(
-	w http.ResponseWriter,
-	r *http.Request,
-	message string,
-	action func(context.Context, uuid.UUID, uuid.UUID) error,
-) {
-	organizationID, id, err := requestCallIDs(r)
-	if err == nil {
-		err = action(r.Context(), organizationID, id)
-	}
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, map[string]string{"message": message})
-}
-
-func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
+}func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {
 		return uuid.Nil, apperror.NewBadRequest("organization context required")

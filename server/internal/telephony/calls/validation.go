@@ -101,11 +101,6 @@ func normalizeOptionalReason(reason *string) *string {
 	return &value
 }
 
-
-
-
-
-
 func validateFilters(req ListRequest) error {
 	if err := listquery.Enum("direction", req.Direction, "inbound", "outbound"); err != nil {
 		return err

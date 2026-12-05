@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-		
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -309,13 +308,4 @@ func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.
 	}
 	return call, nil
 }
-
-// cleanupTerminalAdmissionAfterLifecycle releases admission capacity promptly
-// after the terminal transition commits. A transient failure is safe: the
-// transaction also persisted a cleanup marker for the worker to retry.
-// Lifecycle consumers must still observe the terminal event even when Redis
-// is temporarily unavailable.
-
-// cleanupTerminalAdmission is idempotent: Redis ZREM, channel deletion and the
-// durable queue deletion can safely run again after a partial failure.
 

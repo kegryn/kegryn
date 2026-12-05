@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/leamout/leamout/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 // Response is the standard JSON envelope for API responses.

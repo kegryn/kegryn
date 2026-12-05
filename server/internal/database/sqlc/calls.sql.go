@@ -218,36 +218,7 @@ func (q *Queries) GetCallBySIPCallID(ctx context.Context, arg GetCallBySIPCallID
 	return i, err
 }
 
-const getCallBySIPCallIDGlobal = `-- name: GetCallBySIPCallIDGlobal :one
-SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
-FROM calls
-WHERE sip_call_id = $1
-LIMIT 1
-`
 
-func (q *Queries) GetCallBySIPCallIDGlobal(ctx context.Context, sipCallID *string) (Call, error) {
-	row := q.db.QueryRow(ctx, getCallBySIPCallIDGlobal, sipCallID)
-	var i Call
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.TrunkEndpointID,
-		&i.Direction,
-		&i.State,
-		&i.MediaState,
-		&i.FromUri,
-		&i.ToUri,
-		&i.SipCallID,
-		&i.StartedAt,
-		&i.AnsweredAt,
-		&i.EndedAt,
-		&i.HangupReason,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
 
 const getCallLifecycleSnapshot = `-- name: GetCallLifecycleSnapshot :one
 SELECT
@@ -285,91 +256,13 @@ func (q *Queries) GetCallLifecycleSnapshot(ctx context.Context, id uuid.UUID) (G
 	return i, err
 }
 
-const getInboundCallContext = `-- name: GetInboundCallContext :one
-SELECT
-    t.max_cps,
-    t.max_concurrent_calls
-FROM phone_numbers AS pn
-JOIN trunks AS t
-  ON t.id = pn.trunk_id
- AND t.organization_id = pn.organization_id
-JOIN organizations AS o
-  ON o.id = pn.organization_id
-WHERE pn.id = $1
-  AND pn.organization_id = $2
-  AND pn.number = $3
-  AND pn.trunk_id = $4
-  AND pn.status = 'active'
-  AND pn.voice_enabled = true
-  AND t.status = 'active'
-  AND t.inbound_enabled = true
-  AND o.status = 'active'
-  AND o.deleted_at IS NULL
-LIMIT 1
-`
 
-type GetInboundCallContextParams struct {
-	PhoneNumberID  uuid.UUID  `db:"phone_number_id" json:"phone_number_id"`
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-	CalledNumber   string     `db:"called_number" json:"called_number"`
-	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-}
 
-type GetInboundCallContextRow struct {
-	MaxCps             int32 `db:"max_cps" json:"max_cps"`
-	MaxConcurrentCalls int32 `db:"max_concurrent_calls" json:"max_concurrent_calls"`
-}
 
 // Revalidate the DID-derived tenant and route tuple before the call service
 // persists or admits an inbound call.
-func (q *Queries) GetInboundCallContext(ctx context.Context, arg GetInboundCallContextParams) (GetInboundCallContextRow, error) {
-	row := q.db.QueryRow(ctx, getInboundCallContext,
-		arg.PhoneNumberID,
-		arg.OrganizationID,
-		arg.CalledNumber,
-		arg.TrunkID,
-	)
-	var i GetInboundCallContextRow
-	err := row.Scan(&i.MaxCps, &i.MaxConcurrentCalls)
-	return i, err
-}
 
-const listActiveCallsForAdmissionReconciliation = `-- name: ListActiveCallsForAdmissionReconciliation :many
-SELECT
-    id,
-    organization_id,
-    trunk_id
-FROM calls
-WHERE state IN ('initiating', 'ringing', 'answered', 'active')
-  AND trunk_id IS NOT NULL
-ORDER BY created_at ASC
-`
 
-type ListActiveCallsForAdmissionReconciliationRow struct {
-	ID             uuid.UUID  `db:"id" json:"id"`
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-}
-
-func (q *Queries) ListActiveCallsForAdmissionReconciliation(ctx context.Context) ([]ListActiveCallsForAdmissionReconciliationRow, error) {
-	rows, err := q.db.Query(ctx, listActiveCallsForAdmissionReconciliation)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListActiveCallsForAdmissionReconciliationRow{}
-	for rows.Next() {
-		var i ListActiveCallsForAdmissionReconciliationRow
-		if err := rows.Scan(&i.ID, &i.OrganizationID, &i.TrunkID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
 
 const listBackofficeCalls = `-- name: ListBackofficeCalls :many
 SELECT
@@ -536,57 +429,8 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 	return items, nil
 }
 
-const listCallsForReconciliation = `-- name: ListCallsForReconciliation :many
-SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
-FROM calls
-WHERE state IN ('initiating', 'ringing', 'answered', 'active')
-  AND sip_call_id IS NOT NULL
-  AND updated_at <= $1
-ORDER BY updated_at ASC
-LIMIT $2
-`
 
-type ListCallsForReconciliationParams struct {
-	UpdatedBefore pgtype.Timestamptz `db:"updated_before" json:"updated_before"`
-	BatchSize     int32              `db:"batch_size" json:"batch_size"`
-}
 
-func (q *Queries) ListCallsForReconciliation(ctx context.Context, arg ListCallsForReconciliationParams) ([]Call, error) {
-	rows, err := q.db.Query(ctx, listCallsForReconciliation, arg.UpdatedBefore, arg.BatchSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Call{}
-	for rows.Next() {
-		var i Call
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-				&i.TrunkID,
-			&i.TrunkEndpointID,
-			&i.Direction,
-			&i.State,
-			&i.MediaState,
-			&i.FromUri,
-			&i.ToUri,
-			&i.SipCallID,
-			&i.StartedAt,
-			&i.AnsweredAt,
-			&i.EndedAt,
-			&i.HangupReason,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
 
 const markCallActive = `-- name: MarkCallActive :one
 UPDATE calls

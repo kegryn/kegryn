@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/leamout/leamout/server/internal/security/authz"
+	"github.com/kegryn/kegryn/server/internal/security/authz"
 )
 
 const (

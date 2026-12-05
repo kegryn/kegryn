@@ -5,13 +5,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/platform/audit"
-	"github.com/leamout/leamout/server/internal/platform/idempotency"
-	"github.com/leamout/leamout/server/internal/platform/middleware"
-	"github.com/leamout/leamout/server/internal/platform/networking"
-	"github.com/leamout/leamout/server/internal/platform/retention"
-	"github.com/leamout/leamout/server/internal/platform/webhooks"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/audit"
+	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/platform/networking"
+	"github.com/kegryn/kegryn/server/internal/platform/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 )
 
 type Module struct {

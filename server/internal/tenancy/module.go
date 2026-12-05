@@ -2,12 +2,12 @@ package tenancy
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/platform/email"
-	"github.com/leamout/leamout/server/internal/tenancy/credentials"
-	"github.com/leamout/leamout/server/internal/tenancy/invitations"
-	"github.com/leamout/leamout/server/internal/tenancy/members"
-	"github.com/leamout/leamout/server/internal/tenancy/organization"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
+	"github.com/kegryn/kegryn/server/internal/tenancy/credentials"
+	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
+	"github.com/kegryn/kegryn/server/internal/tenancy/members"
+	"github.com/kegryn/kegryn/server/internal/tenancy/organization"
 )
 
 type Module struct {

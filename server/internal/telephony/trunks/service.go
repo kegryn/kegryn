@@ -10,11 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/platform/outbox"
-	"github.com/leamout/leamout/server/internal/security/encryption"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/hasher"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/outbox"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/hasher"
 )
 
 type Service struct {
@@ -22,7 +22,6 @@ type Service struct {
 	db             *pgxpool.Pool
 	outbox         *outbox.Repository
 	cipher         *encryption.Cipher
-	planTrunkLimit func(context.Context, uuid.UUID) (int64, bool, error)
 }
 
 func NewService(
@@ -39,10 +38,6 @@ func NewService(
 		service.outbox = outbox.NewRepository(sqlc.New(db))
 	}
 	return service
-}
-
-func (s *Service) SetPlanTrunkLimit(limit func(context.Context, uuid.UUID) (int64, bool, error)) {
-	s.planTrunkLimit = limit
 }
 
 func (s *Service) Create(
@@ -131,20 +126,6 @@ func (s *Service) Create(
 		)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-
-	if s.planTrunkLimit == nil {
-		return sqlc.Trunk{}, apperror.NewServiceUnavailable("plan trunk limits unavailable", nil)
-	}
-	cap, limited, limitErr := s.planTrunkLimit(ctx, organizationID)
-	if limitErr != nil {
-		return sqlc.Trunk{}, limitErr
-	}
-	if !limited || cap <= 0 {
-		return sqlc.Trunk{}, apperror.NewServiceUnavailable("plan trunk limit is required", nil)
-	}
-	if err := s.repo.LockAndCheckTrunkCapacity(ctx, tx, organizationID, cap); err != nil {
-		return sqlc.Trunk{}, err
-	}
 
 	transactionRepo := s.repo.WithTx(tx)
 	item, err := transactionRepo.Create(ctx, sqlc.CreateTrunkParams{

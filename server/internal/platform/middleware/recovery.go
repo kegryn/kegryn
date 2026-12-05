@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 // Recovery recovers panics from downstream handlers and returns a safe

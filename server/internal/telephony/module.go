@@ -3,31 +3,25 @@ package telephony
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
-	"github.com/leamout/leamout/server/internal/runtime/calling"
-	opensipsintegration "github.com/leamout/leamout/server/internal/integrations/opensips"
-	"github.com/leamout/leamout/server/internal/security/encryption"
-	"github.com/leamout/leamout/server/internal/telephony/calls"
-	"github.com/leamout/leamout/server/internal/telephony/numbers"
-	"github.com/leamout/leamout/server/internal/telephony/recordings"
-	"github.com/leamout/leamout/server/internal/telephony/routing"
-	"github.com/leamout/leamout/server/internal/telephony/trunks"
-	"github.com/leamout/leamout/server/internal/telephony/webrtc"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
+	"github.com/kegryn/kegryn/server/internal/telephony/calls"
+	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
+	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
+	"github.com/kegryn/kegryn/server/internal/telephony/routing"
+	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
+	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
 )
 
 type Dependencies struct {
 	DB                *pgxpool.Pool
 	Queries           *sqlc.Queries
 	OpenSIPS          *opensipsintegration.Client
-	CallsController   *calling.Controller
-	CallsChannelStore *calling.ChannelStore
-	CallsAdmission    *calling.AdmissionLimiter
 	CredentialCipher  *encryption.Cipher
 	WebRTCService     *webrtc.Service
 	RecordingStorage  *rustfs.Client
-	Metrics           *metrics.Registry
 }
 
 type Module struct {
@@ -79,15 +73,7 @@ func New(deps Dependencies) (*Module, error) {
 	routingService := routing.NewService(routingRepository, nil)
 
 	callsRepository := calls.NewRepository(deps.Queries, deps.DB)
-	callsService := calls.NewService(
-		callsRepository,
-		routingService,
-		deps.OpenSIPS,
-		deps.CallsController,
-		deps.CallsChannelStore,
-		deps.CallsAdmission,
-		deps.Metrics,
-	)
+	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS)
 
 	numbersRepository := numbers.NewRepository(deps.Queries)
 	numbersService := numbers.NewService(numbersRepository)

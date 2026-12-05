@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/leamout/leamout/server/internal/security/egress"
+	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
 func (c Config) Validate() error {
@@ -17,7 +17,6 @@ func (c Config) ValidateForServer() error {
 	return requireSettings(map[string]string{
 		"DATABASE_URL":        c.DatabaseURL,
 		"VALKEY_ADDRESS":      c.ValkeyAddress,
-		"ENCRYPTION_KEY":      c.EncryptionKey,
 		"TURN_AUTH_SECRET":    c.TURNAuthSecret,
 		"KINDE_CLIENT_SECRET": c.Kinde.ClientSecret,
 		"RUSTFS_ACCESS_KEY":   c.RustFSAccessKey,
@@ -31,7 +30,6 @@ func (c Config) ValidateForWorker() error {
 		"DATABASE_URL":        c.DatabaseURL,
 		"VALKEY_ADDRESS":      c.ValkeyAddress,
 		"NATS_URL":            c.NATSURL,
-		"MEDIA_CONTROL_TOKEN": c.MediaControlToken,
 		"ENCRYPTION_KEY":      c.EncryptionKey,
 		"RUSTFS_ACCESS_KEY":   c.RustFSAccessKey,
 		"RUSTFS_SECRET_KEY":   c.RustFSSecretKey,
@@ -44,7 +42,6 @@ func requireSettings(values map[string]string) error {
 		"DATABASE_URL",
 		"VALKEY_ADDRESS",
 		"NATS_URL",
-		"MEDIA_CONTROL_TOKEN",
 		"ENCRYPTION_KEY",
 		"TURN_AUTH_SECRET",
 		"KINDE_CLIENT_SECRET",

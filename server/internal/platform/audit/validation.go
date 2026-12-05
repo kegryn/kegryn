@@ -1,7 +1,7 @@
 package audit
 
 import (
-	"github.com/leamout/leamout/server/pkg/listquery"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func validateFilters(req ListRequest) error {

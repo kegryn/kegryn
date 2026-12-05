@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/leamout/leamout/server/internal/platform/idempotency"
-	"github.com/leamout/leamout/server/internal/security/authn"
-	"github.com/leamout/leamout/server/pkg/apperror"
-	"github.com/leamout/leamout/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 const maxIdempotentRequestBody = 1 << 20

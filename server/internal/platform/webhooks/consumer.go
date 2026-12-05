@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
-	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
+	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 )
 
 const webhookConsumerName = "webhooks"

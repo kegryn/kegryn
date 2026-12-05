@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	natsintegration "github.com/leamout/leamout/server/internal/integrations/nats"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 )
 
 const (

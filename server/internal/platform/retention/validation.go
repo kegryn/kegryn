@@ -1,6 +1,6 @@
 package retention
 
-import "github.com/leamout/leamout/server/pkg/apperror"
+import "github.com/kegryn/kegryn/server/pkg/apperror"
 
 func validateResource(resource string) error {
 	switch resource {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/commercial"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
@@ -20,7 +19,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/internal/runtime/calling"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
@@ -35,7 +33,6 @@ type modules struct {
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
-	commercial           *commercial.Module
 	telephony            *telephony.Module
 	authn                *middleware.AuthnMiddleware
 	organizationsContext *middleware.OrganizationMiddleware
@@ -140,9 +137,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		DB:                postgresClient.Pool(),
 		Queries:           queries,
 		OpenSIPS:          opensipsClient,
-		CallsController:   calling.NewController(),
-		CallsChannelStore: calling.NewChannelStore(valkeyClient),
-		CallsAdmission:    calling.NewAdmissionLimiter(valkeyClient),
 		CredentialCipher:  credentialCipher,
 		WebRTCService:     turnService,
 		RecordingStorage:  recordingStorage,
@@ -165,14 +159,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	telephonyModule.Calls.Service.SetPlanConcurrencyResolver(
-		commercialModule.Limits.Service.MaxConcurrentCalls,
-	)
-
-	telephonyModule.Trunks.Service.SetPlanTrunkLimit(
-		commercialModule.Limits.Service.MaxSIPTrunks,
-	)
-
 	resolver := authn.NewResolver(identityModule.Session.Service, tenancyModule.Credentials.Service)
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
@@ -195,8 +181,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
-		commercial:           commercialModule,
-		ai:                   aiModule,
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

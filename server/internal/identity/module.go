@@ -2,13 +2,13 @@ package identity
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/leamout/leamout/server/internal/database/sqlc"
-	"github.com/leamout/leamout/server/internal/identity/auth"
-	"github.com/leamout/leamout/server/internal/identity/kindesync"
-	"github.com/leamout/leamout/server/internal/identity/session"
-	"github.com/leamout/leamout/server/internal/identity/users"
-	"github.com/leamout/leamout/server/internal/integrations/kinde"
-	"github.com/leamout/leamout/server/internal/security/encryption"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/auth"
+	"github.com/kegryn/kegryn/server/internal/identity/kindesync"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/users"
+	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
 type Module struct {

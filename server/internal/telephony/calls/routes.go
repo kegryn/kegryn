@@ -19,14 +19,6 @@ func RegisterRoutes(
 		r.Get("/", handler.List)
 
 		r.Get("/{id}", handler.Get)
-		r.With(idempotency).Post("/{id}/answer", handler.Answer)
 		r.With(idempotency).Post("/{id}/hangup", handler.Hangup)
-		r.With(idempotency).Post("/{id}/transfer", handler.Transfer)
-		r.With(idempotency).Post("/{id}/hold", handler.Hold)
-		r.With(idempotency).Post("/{id}/unhold", handler.Unhold)
-		r.With(idempotency).Post("/{id}/play", handler.Play)
-		r.With(idempotency).Post("/{id}/stop", handler.Stop)
-		r.With(idempotency).Post("/{id}/record", handler.Record)
-		r.With(idempotency).Post("/{id}/dtmf", handler.DTMF)
 	})
 }

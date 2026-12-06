@@ -8,7 +8,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
-	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
@@ -20,6 +19,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
@@ -90,12 +90,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
-	kindeClient, err := kinde.New(ctx, cfg.Kinde, cfg.FrontendURL+"/api/v1/auth/callback", cfg.IsDevelopment())
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize Kinde: %w", err)
-	}
-	identityModule := identity.New(queries, cfg.IsDevelopment(), postgresClient.Pool(), kindeClient, credentialCipher, cfg.FrontendURL)
+	identityModule := identity.New(queries)
 	tenancyModule := tenancy.New(queries)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
 	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
@@ -151,7 +146,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	resolver := authn.NewResolver(identityModule.Session.Service, tenancyModule.Credentials.Service)
+	identityVerifier, err := bffidentity.NewVerifier(cfg.FrontendURL, cfg.BFFIdentityPublicKeys)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)
+	}
+	resolver := authn.NewResolver(identityVerifier, identityModule.Users.Service, tenancyModule.Credentials.Service)
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 

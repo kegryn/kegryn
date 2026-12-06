@@ -7,6 +7,7 @@ import { magicLink } from "better-auth/plugins";
 import { env } from "@/env";
 import { prisma } from "@/lib/prisma";
 import { reloop } from "@/lib/reloop";
+import { propagateSessionRevocation } from "@/server/revocation";
 
 export const auth = betterAuth({
   appName: "Kegryn",
@@ -37,6 +38,15 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24
+  },
+  databaseHooks: {
+    session: {
+      delete: {
+        after: async (session) => {
+          await propagateSessionRevocation(session.id);
+        }
+      }
+    }
   },
   advanced: {
     defaultCookieAttributes: {

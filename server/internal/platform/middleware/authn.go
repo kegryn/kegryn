@@ -31,7 +31,7 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 		}
 
 		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type: credentialType,
+			Type:  credentialType,
 			Value: token,
 		})
 		if err != nil {
@@ -53,7 +53,7 @@ func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handl
 		}
 
 		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type: authn.CredentialOrganizationToken,
+			Type:  authn.CredentialOrganizationToken,
 			Value: token,
 		})
 		if err != nil {
@@ -75,7 +75,7 @@ func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
 		}
 
 		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type: authn.CredentialBFFAssertion,
+			Type:  authn.CredentialBFFAssertion,
 			Value: token,
 		})
 		if err != nil {

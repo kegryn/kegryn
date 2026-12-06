@@ -15,34 +15,34 @@ var ErrInvalidAssertion = errors.New("invalid BFF identity assertion")
 
 const (
 	expectedAudience = "kegryn-api"
-	maxAssertionAge = 10 * time.Second
-	clockSkew = 30 * time.Second
-	maxTokenSize = 8192
+	maxAssertionAge  = 10 * time.Second
+	clockSkew        = 30 * time.Second
+	maxTokenSize     = 8192
 )
 
 type Claims struct {
-	Issuer string `json:"iss"`
-	Audience string `json:"aud"`
-	Subject string `json:"sub"`
-	SessionID string `json:"sid"`
-	Email string `json:"email"`
-	EmailVerified bool `json:"email_verified"`
-	Name string `json:"name"`
-	IssuedAt int64 `json:"iat"`
-	ExpiresAt int64 `json:"exp"`
-	TokenID string `json:"jti"`
+	Issuer        string `json:"iss"`
+	Audience      string `json:"aud"`
+	Subject       string `json:"sub"`
+	SessionID     string `json:"sid"`
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"email_verified"`
+	Name          string `json:"name"`
+	IssuedAt      int64  `json:"iat"`
+	ExpiresAt     int64  `json:"exp"`
+	TokenID       string `json:"jti"`
 }
 
 type Verifier struct {
 	issuer string
-	keys map[string]ed25519.PublicKey
-	now func() time.Time
+	keys   map[string]ed25519.PublicKey
+	now    func() time.Time
 }
 
 type jwtHeader struct {
 	Algorithm string `json:"alg"`
-	Type string `json:"typ"`
-	KeyID string `json:"kid"`
+	Type      string `json:"typ"`
+	KeyID     string `json:"kid"`
 }
 
 func NewVerifier(issuer, encodedKeys string) (*Verifier, error) {
@@ -81,7 +81,11 @@ func NewVerifier(issuer, encodedKeys string) (*Verifier, error) {
 		return nil, fmt.Errorf("%w: at least one public key is required", ErrInvalidAssertion)
 	}
 
-	return &Verifier{issuer: issuer, keys: keys, now: time.Now}, nil
+	return &Verifier{
+		issuer: issuer,
+		keys:   keys,
+		now:    time.Now,
+	}, nil
 }
 
 func (v *Verifier) Verify(token string) (Claims, error) {

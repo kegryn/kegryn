@@ -34,15 +34,19 @@ jobs:
         working-directory: clients
         run: bun install
 
-      - name: Commit lockfile changes
+      - name: Format client workspace
+        working-directory: clients
+        run: bun run format
+
+      - name: Commit client changes
         run: |
-          if git diff --quiet -- clients/bun.lock; then
-            echo "Client lockfile is already up to date."
+          if git diff --quiet -- clients; then
+            echo "Client workspace is already formatted and the lockfile is up to date."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add clients/bun.lock
-          git commit -m "chore(clients): update Bun lockfile"
+          git add clients/
+          git commit -m "chore(clients): format workspace and update lockfile"
           git push origin HEAD:${{ github.event.pull_request.head.ref || github.ref_name }}

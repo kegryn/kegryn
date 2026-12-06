@@ -4,7 +4,7 @@ import {
   createPrivateKey,
   randomUUID,
   sign as signBytes,
-  type KeyObject
+  type KeyObject,
 } from "node:crypto";
 
 import { env } from "@/env";
@@ -33,7 +33,7 @@ const signingKey: { key: KeyObject; keyId: string } = (() => {
 
   return {
     key,
-    keyId: env.BFF_IDENTITY_KEY_ID
+    keyId: env.BFF_IDENTITY_KEY_ID,
   };
 })();
 
@@ -45,7 +45,7 @@ export function createIdentityAssertion(
   subject: string,
   sessionId: string,
   email: string,
-  name: string
+  name: string,
 ): string {
   if (!subject || !sessionId || !email) {
     throw new Error("An authenticated user and session are required.");
@@ -56,7 +56,7 @@ export function createIdentityAssertion(
   const header = {
     alg: "EdDSA",
     typ: "JWT",
-    kid: signingKey.keyId
+    kid: signingKey.keyId,
   };
 
   const claims: IdentityClaims = {
@@ -68,7 +68,7 @@ export function createIdentityAssertion(
     name,
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,
-    jti: randomUUID()
+    jti: randomUUID(),
   };
 
   const signingInput = `${encode(JSON.stringify(header))}.${encode(JSON.stringify(claims))}`;

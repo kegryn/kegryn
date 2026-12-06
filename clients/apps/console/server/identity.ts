@@ -81,7 +81,7 @@ export function createSessionRevocationAssertion(sessionId: string): string {
     kid: keyId
   };
   const claims: RevocationClaims = {
-    iss: env.BETTER_AUTH_URL,
+    iss: env.BETTER_AUTH_URL.replace(/\/+$/, ""),
     aud: "kegryn-session-revocation",
     sid: sessionId,
     iat: now,
@@ -116,7 +116,7 @@ export function createIdentityAssertion(
   };
 
   const claims: IdentityClaims = {
-    iss: env.BETTER_AUTH_URL,
+    iss: env.BETTER_AUTH_URL.replace(/\/+$/, ""),
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,

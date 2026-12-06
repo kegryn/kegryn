@@ -122,12 +122,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
-		DB:                postgresClient.Pool(),
-		Queries:           queries,
-		OpenSIPS:          opensipsClient,
-		CredentialCipher:  credentialCipher,
-		WebRTCService:     turnService,
-		RecordingStorage:  recordingStorage,
+		DB:               postgresClient.Pool(),
+		Queries:          queries,
+		OpenSIPS:         opensipsClient,
+		CredentialCipher: credentialCipher,
+		WebRTCService:    turnService,
+		RecordingStorage: recordingStorage,
 	})
 	if err != nil {
 		closeDependencies()

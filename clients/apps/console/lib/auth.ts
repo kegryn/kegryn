@@ -7,7 +7,6 @@ import { magicLink } from "better-auth/plugins";
 import { env } from "@/env";
 import { prisma } from "@/lib/prisma";
 import { reloop } from "@/lib/reloop";
-import { propagateSessionRevocation } from "@/server/revocation";
 
 export const auth = betterAuth({
   appName: "Kegryn",
@@ -38,23 +37,6 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24
-  },
-  databaseHooks: {
-    session: {
-      delete: {
-        after: async (session) => {
-          try {
-            await propagateSessionRevocation(session.id);
-          } catch (error) {
-            // The session is already deleted; outstanding BFF assertions are short-lived.
-            console.error(
-              "Failed to propagate Better Auth session revocation to the Go backend.",
-              error
-            );
-          }
-        }
-      }
-    }
   },
   advanced: {
     defaultCookieAttributes: {

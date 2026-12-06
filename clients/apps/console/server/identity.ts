@@ -11,6 +11,7 @@ import { env } from "@/env";
 
 const ASSERTION_LIFETIME_SECONDS = 10;
 
+// IdentityClaims contains authenticated user identity only. Go owns all authorization.
 type IdentityClaims = {
   iss: string;
   aud: string;

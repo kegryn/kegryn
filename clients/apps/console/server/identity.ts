@@ -23,26 +23,7 @@ type IdentityClaims = {
   jti: string;
 };
 
-type SigningKey = {
-  key: KeyObject;
-  keyId: string;
-};
-
-let signingKey: SigningKey | undefined;
-
-function encode(value: string | Buffer): string {
-  return Buffer.from(value).toString("base64url");
-}
-
-function getSigningKey(): SigningKey {
-  if (signingKey) {
-    return signingKey;
-  }
-
-  if (!env.BFF_IDENTITY_PRIVATE_KEY || !env.BFF_IDENTITY_KEY_ID) {
-    throw new Error("BFF identity signing configuration is incomplete.");
-  }
-
+const signingKey: { key: KeyObject; keyId: string } = (() => {
   const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\n/g, "\n");
   const key = createPrivateKey(pem);
 
@@ -50,12 +31,14 @@ function getSigningKey(): SigningKey {
     throw new Error("BFF identity signing key must be Ed25519.");
   }
 
-  signingKey = {
+  return {
     key,
     keyId: env.BFF_IDENTITY_KEY_ID
   };
+})();
 
-  return signingKey;
+function encode(value: string | Buffer): string {
+  return Buffer.from(value).toString("base64url");
 }
 
 export function createIdentityAssertion(
@@ -69,12 +52,11 @@ export function createIdentityAssertion(
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const { key, keyId } = getSigningKey();
 
   const header = {
     alg: "EdDSA",
     typ: "JWT",
-    kid: keyId
+    kid: signingKey.keyId
   };
 
   const claims: IdentityClaims = {
@@ -90,7 +72,7 @@ export function createIdentityAssertion(
   };
 
   const signingInput = `${encode(JSON.stringify(header))}.${encode(JSON.stringify(claims))}`;
-  const signature = signBytes(null, Buffer.from(signingInput), key);
+  const signature = signBytes(null, Buffer.from(signingInput), signingKey.key);
 
   return `${signingInput}.${encode(signature)}`;
 }

@@ -18,10 +18,6 @@ type BFFIdentityUserResolver interface {
 	ResolveBFFIdentity(ctx context.Context, issuer, subject, email, name string) (uuid.UUID, error)
 }
 
-type SessionRevocationChecker interface {
-	IsRevoked(ctx context.Context, issuer, sessionID string) (bool, error)
-}
-
 type OrganizationTokenResolver interface {
 	ResolveOrganizationToken(ctx context.Context, key string) (OrganizationToken, error)
 }
@@ -36,20 +32,17 @@ type Resolver struct {
 	assertions         BFFAssertionVerifier
 	users              BFFIdentityUserResolver
 	organizationTokens OrganizationTokenResolver
-	sessionRevocations SessionRevocationChecker
 }
 
 func NewResolver(
 	assertions BFFAssertionVerifier,
 	users BFFIdentityUserResolver,
 	organizationTokens OrganizationTokenResolver,
-	sessionRevocations SessionRevocationChecker,
 ) *Resolver {
 	return &Resolver{
 		assertions:         assertions,
 		users:              users,
 		organizationTokens: organizationTokens,
-		sessionRevocations: sessionRevocations,
 	}
 }
 
@@ -69,17 +62,12 @@ func (r *Resolver) Resolve(ctx context.Context, input CredentialInput) (Principa
 }
 
 func (r *Resolver) resolveBFFAssertion(ctx context.Context, token string) (Principal, error) {
-	if r.assertions == nil || r.users == nil || r.sessionRevocations == nil {
+	if r.assertions == nil || r.users == nil {
 		return Principal{}, ErrInvalidCredential
 	}
 
 	claims, err := r.assertions.Verify(token)
 	if err != nil {
-		return Principal{}, ErrInvalidCredential
-	}
-
-	revoked, err := r.sessionRevocations.IsRevoked(ctx, claims.Issuer, claims.SessionID)
-	if err != nil || revoked {
 		return Principal{}, ErrInvalidCredential
 	}
 

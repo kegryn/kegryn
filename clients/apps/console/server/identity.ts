@@ -60,7 +60,7 @@ export function createIdentityAssertion(
   };
 
   const claims: IdentityClaims = {
-    iss: env.BETTER_AUTH_URL.replace(/\\/+$/, ""),
+    iss: env.BETTER_AUTH_URL.replace(/\/+$/, ""),
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,

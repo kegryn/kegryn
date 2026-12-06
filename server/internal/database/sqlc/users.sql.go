@@ -99,53 +99,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
-const upsertIdentityUser = `-- name: UpsertIdentityUser :one
-INSERT INTO users (identity_issuer, identity_subject, name, email, email_verified)
-SELECT $1, $2, $3, $4, TRUE
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM kinde_identity_events AS e
-    WHERE e.issuer = $1
-      AND e.subject = $2
-      AND e.disable_user = TRUE
-)
-ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
-SET name = EXCLUDED.name, email = EXCLUDED.email, email_verified = TRUE, updated_at = NOW()
-WHERE users.disabled_at IS NULL
-RETURNING id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
-`
-
-type UpsertIdentityUserParams struct {
-	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
-	Name            *string `db:"name" json:"name"`
-	Email           string  `db:"email" json:"email"`
-}
-
-// Signed suspension/deletion events are durable local tombstones, including
-// when Kinde delivers a webhook before the user's first Leamout sign-in.
-func (q *Queries) UpsertIdentityUser(ctx context.Context, arg UpsertIdentityUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertIdentityUser,
-		arg.IdentityIssuer,
-		arg.IdentitySubject,
-		arg.Name,
-		arg.Email,
-	)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.EmailVerified,
-		&i.Name,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.DisabledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const resolveBFFIdentityUser = `-- name: ResolveBFFIdentityUser :one
 INSERT INTO users (identity_issuer, identity_subject, email, email_verified, name)
 VALUES ($1, $2, $3, TRUE, $4)

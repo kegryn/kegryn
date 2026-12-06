@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { NextResponse, type NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 import { env } from "@/env";
 import { createIdentityAssertion } from "@/server/identity";
@@ -20,16 +20,10 @@ const ALLOWED_ROUTE_GROUPS = new Set([
   "numbers",
   "recordings",
   "trunks",
-  "webrtc"
+  "webrtc",
 ]);
 
-const ALLOWED_METHODS = new Set([
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE"
-]);
+const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -53,10 +47,10 @@ function jsonError(message: string, status: number) {
   return NextResponse.json(
     {
       error: {
-        message
-      }
+        message,
+      },
     },
-    { status }
+    { status },
   );
 }
 
@@ -73,7 +67,10 @@ function getValidatedPath(path: string[]): string | null {
       segment.includes("/") ||
       segment.includes("\\") ||
       segment.includes("%") ||
-      /[\u0000-\u001f\u007f]/.test(segment)
+      segment.split("").some((character) => {
+        const code = character.charCodeAt(0);
+        return code <= 0x1f || code === 0x7f;
+      })
     ) {
       return null;
     }
@@ -113,7 +110,9 @@ function validateBrowserRequest(request: NextRequest): boolean {
   }
 }
 
-async function readRequestBody(request: NextRequest): Promise<Uint8Array | undefined> {
+async function readRequestBody(
+  request: NextRequest,
+): Promise<Uint8Array | undefined> {
   if (!request.body) {
     return undefined;
   }
@@ -160,7 +159,7 @@ function getForwardedHeaders(request: NextRequest, assertion: string): Headers {
     "if-match",
     "if-none-match",
     "idempotency-key",
-    "prefer"
+    "prefer",
   ]) {
     const value = request.headers.get(name);
 
@@ -183,7 +182,7 @@ function getResponseHeaders(upstream: Response): Headers {
     "content-type",
     "etag",
     "last-modified",
-    "retry-after"
+    "retry-after",
   ]) {
     const value = upstream.headers.get(name);
 
@@ -197,7 +196,7 @@ function getResponseHeaders(upstream: Response): Headers {
 
 export async function proxyRequest(
   request: NextRequest,
-  context: RouteContext
+  context: RouteContext,
 ): Promise<Response> {
   if (!ALLOWED_METHODS.has(request.method)) {
     return jsonError("Method not allowed.", 405);
@@ -237,7 +236,7 @@ export async function proxyRequest(
       session.user.id,
       session.session.id,
       session.user.email,
-      session.user.name
+      session.user.name,
     );
     const upstreamURL = buildBackendURL(request, validatedPath);
     const hasBody = !SAFE_METHODS.has(request.method);
@@ -249,12 +248,12 @@ export async function proxyRequest(
       body,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     return new Response(upstream.body, {
       status: upstream.status,
-      headers: getResponseHeaders(upstream)
+      headers: getResponseHeaders(upstream),
     });
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) {

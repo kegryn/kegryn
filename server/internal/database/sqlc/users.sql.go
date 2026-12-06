@@ -11,71 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const disableUser = `-- name: DisableUser :exec
-UPDATE users
-SET
-    disabled_at = NOW(),
-    updated_at = NOW()
-WHERE id = $1
-  AND disabled_at IS NULL
-`
-
-func (q *Queries) DisableUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, disableUser, id)
-	return err
-}
-
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
-FROM users
-WHERE email = $1
-  AND disabled_at IS NULL
-LIMIT 1
-`
-
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, email)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.EmailVerified,
-		&i.Name,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.DisabledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getUserByEmailIncludingDisabled = `-- name: GetUserByEmailIncludingDisabled :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
-FROM users
-WHERE email = $1
-LIMIT 1
-`
-
-func (q *Queries) GetUserByEmailIncludingDisabled(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmailIncludingDisabled, email)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.EmailVerified,
-		&i.Name,
-		&i.IdentityIssuer,
-		&i.IdentitySubject,
-		&i.DisabledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+SELECT id, email, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 FROM users
 WHERE id = $1
   AND disabled_at IS NULL
@@ -88,7 +25,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.EmailVerified,
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
@@ -100,16 +36,15 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 const resolveBFFIdentityUser = `-- name: ResolveBFFIdentityUser :one
-INSERT INTO users (identity_issuer, identity_subject, email, email_verified, name)
-VALUES ($1, $2, $3, TRUE, $4)
+INSERT INTO users (identity_issuer, identity_subject, email, name)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
 SET
     email = EXCLUDED.email,
-    email_verified = TRUE,
     name = EXCLUDED.name,
     updated_at = NOW()
 WHERE users.disabled_at IS NULL
-RETURNING id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+RETURNING id, email, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 `
 
 type ResolveBFFIdentityUserParams struct {
@@ -130,7 +65,6 @@ func (q *Queries) ResolveBFFIdentityUser(ctx context.Context, arg ResolveBFFIden
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.EmailVerified,
 		&i.Name,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,

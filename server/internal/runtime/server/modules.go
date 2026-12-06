@@ -153,7 +153,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 	resolver := authn.NewResolver(
 		identityVerifier,
-		identityModule.Users.Service,
+		identityModule.Users,
 		tenancyModule.Credentials.Service,
 	)
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)

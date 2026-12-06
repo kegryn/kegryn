@@ -26,7 +26,6 @@ type Claims struct {
 	Subject       string `json:"sub"`
 	SessionID     string `json:"sid"`
 	Email         string `json:"email"`
-	EmailVerified bool   `json:"email_verified"`
 	Name          string `json:"name"`
 	IssuedAt      int64  `json:"iat"`
 	ExpiresAt     int64  `json:"exp"`
@@ -141,7 +140,6 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		strings.TrimSpace(claims.SessionID) == "" ||
 		strings.TrimSpace(claims.TokenID) == "" ||
 		strings.TrimSpace(claims.Email) == "" ||
-		!claims.EmailVerified ||
 		claims.IssuedAt <= 0 ||
 		claims.ExpiresAt <= claims.IssuedAt ||
 		expiresAt.Sub(issuedAt) > maxAssertionAge ||

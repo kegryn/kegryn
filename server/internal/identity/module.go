@@ -6,24 +6,10 @@ import (
 )
 
 type Module struct {
-	Users UsersModule
-}
-
-type UsersModule struct {
-	Repository *users.Repository
-	Service    *users.Service
-	Handler    *users.Handler
+	Users *users.Service
 }
 
 func New(queries *sqlc.Queries) *Module {
-	usersRepository := users.NewRepository(queries)
-	usersService := users.NewService(usersRepository)
-
-	return &Module{
-		Users: UsersModule{
-			Repository: usersRepository,
-			Service:    usersService,
-			Handler:    users.NewHandler(usersService),
-		},
-	}
+	repository := users.NewRepository(queries)
+	return &Module{Users: users.NewService(repository)}
 }

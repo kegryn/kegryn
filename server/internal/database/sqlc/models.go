@@ -412,7 +412,6 @@ type TrunkSourceIp struct {
 type User struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	Email           string             `db:"email" json:"email"`
-	EmailVerified   bool               `db:"email_verified" json:"email_verified"`
 	Name            *string            `db:"name" json:"name"`
 	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
 	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`

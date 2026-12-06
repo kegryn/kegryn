@@ -209,8 +209,8 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}
 
 	user, err := queries.GetUserByID(ctx, userID)
-	if err != nil || !user.EmailVerified || user.DisabledAt.Valid || !strings.EqualFold(user.Email, invitation.Email) {
-		return apperror.NewForbidden("invited verified email required")
+	if err != nil || user.DisabledAt.Valid || !strings.EqualFold(user.Email, invitation.Email) {
+		return apperror.NewForbidden("invited account email required")
 	}
 
 	// The conditional update serializes concurrent acceptance and revocation.

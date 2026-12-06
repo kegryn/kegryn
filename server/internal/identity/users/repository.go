@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -22,12 +21,4 @@ func (r *Repository) ResolveBFFIdentity(ctx context.Context, issuer, subject, em
 		Email:           email,
 		Name:            name,
 	})
-}
-
-func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (sqlc.User, error) {
-	return r.queries.GetUserByID(ctx, id)
-}
-
-func (r *Repository) Disable(ctx context.Context, id uuid.UUID) error {
-	return r.queries.DisableUser(ctx, id)
 }

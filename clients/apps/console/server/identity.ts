@@ -17,7 +17,6 @@ type IdentityClaims = {
   sub: string;
   sid: string;
   email: string;
-  email_verified: boolean;
   name: string;
   iat: number;
   exp: number;
@@ -63,11 +62,10 @@ export function createIdentityAssertion(
   subject: string,
   sessionId: string,
   email: string,
-  emailVerified: boolean,
   name: string
 ): string {
-  if (!subject || !sessionId || !email || !emailVerified) {
-    throw new Error("A verified authenticated user and session are required.");
+  if (!subject || !sessionId || !email) {
+    throw new Error("An authenticated user and session are required.");
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -85,7 +83,6 @@ export function createIdentityAssertion(
     sub: subject,
     sid: sessionId,
     email,
-    email_verified: emailVerified,
     name,
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,

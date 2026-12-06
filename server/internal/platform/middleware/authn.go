@@ -14,22 +14,27 @@ type AuthnMiddleware struct {
 }
 
 func NewAuthnMiddleware(resolver *authn.Resolver) *AuthnMiddleware {
-	return &AuthnMiddleware{
-		resolver: resolver,
-	}
+	return &AuthnMiddleware{resolver: resolver}
 }
 
 func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		principal, bearerAttempted, ok := m.resolveBearerToken(r)
-		if bearerAttempted && !ok {
+		token, ok := bearerToken(r)
+		if !ok {
 			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
 			return
 		}
-		if !ok {
-			principal, ok = m.resolveSessionCookie(r)
+
+		credentialType := authn.CredentialOrganizationToken
+		if strings.Count(token, ".") == 2 {
+			credentialType = authn.CredentialBFFAssertion
 		}
-		if !ok {
+
+		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
+			Type: credentialType,
+			Value: token,
+		})
+		if err != nil {
 			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
 			return
 		}
@@ -41,8 +46,17 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 
 func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		principal, _, ok := m.resolveBearerToken(r)
-		if !ok {
+		token, ok := bearerToken(r)
+		if !ok || strings.Count(token, ".") == 2 {
+			httputil.Error(w, apperror.NewUnauthorized("organization token required"))
+			return
+		}
+
+		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
+			Type: authn.CredentialOrganizationToken,
+			Value: token,
+		})
+		if err != nil {
 			httputil.Error(w, apperror.NewUnauthorized("organization token required"))
 			return
 		}
@@ -52,11 +66,20 @@ func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handl
 	})
 }
 
-func (m *AuthnMiddleware) RequireSession(next http.Handler) http.Handler {
+func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		principal, ok := m.resolveSessionCookie(r)
-		if !ok {
-			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
+		token, ok := bearerToken(r)
+		if !ok || strings.Count(token, ".") != 2 {
+			httputil.Error(w, apperror.NewUnauthorized("authenticated user required"))
+			return
+		}
+
+		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
+			Type: authn.CredentialBFFAssertion,
+			Value: token,
+		})
+		if err != nil {
+			httputil.Error(w, apperror.NewUnauthorized("authenticated user required"))
 			return
 		}
 
@@ -65,46 +88,17 @@ func (m *AuthnMiddleware) RequireSession(next http.Handler) http.Handler {
 	})
 }
 
-func (m *AuthnMiddleware) resolveSessionCookie(r *http.Request) (authn.Principal, bool) {
-	cookie, err := r.Cookie(authn.SessionCookieName)
-	if err != nil || cookie.Value == "" {
-		return authn.Principal{}, false
-	}
-
-	principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-		Type:  authn.CredentialSession,
-		Value: cookie.Value,
-	})
-	if err != nil {
-		return authn.Principal{}, false
-	}
-
-	return principal, true
-}
-
-func (m *AuthnMiddleware) resolveBearerToken(r *http.Request) (authn.Principal, bool, bool) {
+func bearerToken(r *http.Request) (string, bool) {
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	if header == "" {
-		return authn.Principal{}, false, false
+		return "", false
 	}
 
 	scheme, token, ok := strings.Cut(header, " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
-		return authn.Principal{}, false, false
+		return "", false
 	}
 
 	token = strings.TrimSpace(token)
-	if token == "" {
-		return authn.Principal{}, true, false
-	}
-
-	principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-		Type:  authn.CredentialOrganizationToken,
-		Value: token,
-	})
-	if err != nil {
-		return authn.Principal{}, true, false
-	}
-
-	return principal, true, true
+	return token, token != ""
 }

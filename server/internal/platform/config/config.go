@@ -8,14 +8,12 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
-	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
 )
 
 type Config struct {
-	Kinde kinde.Config `envPrefix:"KINDE_"`
-
 	AppEnv                string   `env:"APP_ENV" envDefault:"development"`
 	FrontendURL           string   `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
+	BFFIdentityPublicKeys string   `env:"BFF_IDENTITY_PUBLIC_KEYS"`
 	BackendURL            string   `env:"BACKEND_URL" envDefault:"http://localhost:8080"`
 	Domain                string   `env:"DOMAIN"`
 	DatabaseURL           string   `env:"DATABASE_URL"`
@@ -57,6 +55,7 @@ func (c *Config) normalize() {
 	c.AppEnv = strings.TrimSpace(c.AppEnv)
 	c.Domain = strings.TrimSpace(c.Domain)
 	c.FrontendURL = strings.TrimRight(strings.TrimSpace(c.FrontendURL), "/")
+	c.BFFIdentityPublicKeys = strings.TrimSpace(c.BFFIdentityPublicKeys)
 	c.BackendURL = strings.TrimRight(strings.TrimSpace(c.BackendURL), "/")
 	c.DatabaseURL = strings.TrimSpace(c.DatabaseURL)
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)

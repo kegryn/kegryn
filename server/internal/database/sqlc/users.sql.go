@@ -145,3 +145,45 @@ func (q *Queries) UpsertIdentityUser(ctx context.Context, arg UpsertIdentityUser
 	)
 	return i, err
 }
+
+const resolveBFFIdentityUser = `-- name: ResolveBFFIdentityUser :one
+INSERT INTO users (identity_issuer, identity_subject, email, email_verified, name)
+VALUES ($1, $2, $3, TRUE, $4)
+ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
+SET
+    email = EXCLUDED.email,
+    email_verified = TRUE,
+    name = EXCLUDED.name,
+    updated_at = NOW()
+WHERE users.disabled_at IS NULL
+RETURNING id, email, email_verified, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+`
+
+type ResolveBFFIdentityUserParams struct {
+	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
+	Email           string  `db:"email" json:"email"`
+	Name            *string `db:"name" json:"name"`
+}
+
+func (q *Queries) ResolveBFFIdentityUser(ctx context.Context, arg ResolveBFFIdentityUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, resolveBFFIdentityUser,
+		arg.IdentityIssuer,
+		arg.IdentitySubject,
+		arg.Email,
+		arg.Name,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailVerified,
+		&i.Name,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

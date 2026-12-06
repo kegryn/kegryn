@@ -34,6 +34,7 @@ const ALLOWED_METHODS = new Set([
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_REQUEST_SIZE_BYTES = 10 * 1024 * 1024;
+const TRUSTED_ORIGIN = new URL(env.BETTER_AUTH_URL).origin;
 
 type RouteContext = {
   params: Promise<{
@@ -81,22 +82,8 @@ function getValidatedPath(path: string[]): string | null {
   return path.map((segment) => encodeURIComponent(segment)).join("/");
 }
 
-function getBackendURL(request: NextRequest, path: string): URL {
-  if (!env.BACKEND_URL) {
-    throw new Error("Backend URL is not configured.");
-  }
-
-  const backendURL = new URL(env.BACKEND_URL);
-
-  if (backendURL.username || backendURL.password || backendURL.search || backendURL.hash) {
-    throw new Error("BACKEND_URL must be an origin without credentials, query, or fragment.");
-  }
-
-  if (process.env.NODE_ENV === "production" && backendURL.protocol !== "https:") {
-    throw new Error("BACKEND_URL must use HTTPS in production.");
-  }
-
-  const upstreamURL = new URL(`/v1/${path}`, backendURL);
+function buildBackendURL(request: NextRequest, path: string): URL {
+  const upstreamURL = new URL(`/v1/${path}`, env.BACKEND_URL);
   upstreamURL.search = request.nextUrl.search;
 
   return upstreamURL;
@@ -120,7 +107,7 @@ function validateBrowserRequest(request: NextRequest): boolean {
   }
 
   try {
-    return new URL(origin).origin === new URL(env.BETTER_AUTH_URL).origin;
+    return new URL(origin).origin === TRUSTED_ORIGIN;
   } catch {
     return false;
   }
@@ -252,7 +239,7 @@ export async function proxyRequest(
       session.user.email,
       session.user.name
     );
-    const upstreamURL = getBackendURL(request, validatedPath);
+    const upstreamURL = buildBackendURL(request, validatedPath);
     const hasBody = !SAFE_METHODS.has(request.method);
     const body = hasBody ? await readRequestBody(request) : undefined;
 

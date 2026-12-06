@@ -16,12 +16,12 @@ import (
 )
 
 type Dependencies struct {
-	DB                *pgxpool.Pool
-	Queries           *sqlc.Queries
-	OpenSIPS          *opensipsintegration.Client
-	CredentialCipher  *encryption.Cipher
-	WebRTCService     *webrtc.Service
-	RecordingStorage  *rustfs.Client
+	DB               *pgxpool.Pool
+	Queries          *sqlc.Queries
+	OpenSIPS         *opensipsintegration.Client
+	CredentialCipher *encryption.Cipher
+	WebRTCService    *webrtc.Service
+	RecordingStorage *rustfs.Client
 }
 
 type Module struct {

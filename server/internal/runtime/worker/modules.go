@@ -21,17 +21,17 @@ import (
 )
 
 type modules struct {
-	postgres                    *postgres.Client
-	valkey                       *valkeyintegration.Client
-	nats                        *natsintegration.Client
-	outbox                      *outbox.PublisherJob
-	webhookConsumer             *webhooks.Consumer
-	webhookDelivery             *webhooks.DeliveryJob
-	recordingReconciliation     *recordings.ReconciliationJob
-	recordingIngestion          *recordings.IngestionJob
-	idempotencyCleanup          *idempotency.CleanupJob
-	retentionCleanup            *retention.CleanupJob
-	trunkHealth                 *trunks.HealthCheckJob
+	postgres                *postgres.Client
+	valkey                  *valkeyintegration.Client
+	nats                    *natsintegration.Client
+	outbox                  *outbox.PublisherJob
+	webhookConsumer         *webhooks.Consumer
+	webhookDelivery         *webhooks.DeliveryJob
+	recordingReconciliation *recordings.ReconciliationJob
+	recordingIngestion      *recordings.IngestionJob
+	idempotencyCleanup      *idempotency.CleanupJob
+	retentionCleanup        *retention.CleanupJob
+	trunkHealth             *trunks.HealthCheckJob
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
@@ -155,17 +155,17 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
-		postgres:                    postgresClient,
-		valkey:                       valkeyClient,
-		nats:                        natsClient,
-		outbox:                      outboxJob,
-		webhookConsumer:             webhooks.NewConsumer(natsClient, webhookService),
-		webhookDelivery:             webhookDeliveryJob,
-		recordingReconciliation:     recordingReconciliation,
-		recordingIngestion:          recordingIngestion,
-		idempotencyCleanup:          idempotencyCleanup,
-		retentionCleanup:            retentionCleanup,
-		trunkHealth:                 trunkHealth,
+		postgres:                postgresClient,
+		valkey:                  valkeyClient,
+		nats:                    natsClient,
+		outbox:                  outboxJob,
+		webhookConsumer:         webhooks.NewConsumer(natsClient, webhookService),
+		webhookDelivery:         webhookDeliveryJob,
+		recordingReconciliation: recordingReconciliation,
+		recordingIngestion:      recordingIngestion,
+		idempotencyCleanup:      idempotencyCleanup,
+		retentionCleanup:        retentionCleanup,
+		trunkHealth:             trunkHealth,
 	}, nil
 }
 

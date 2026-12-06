@@ -41,8 +41,6 @@ func (q *Queries) ClearTrunkOutboundAuth(ctx context.Context, arg ClearTrunkOutb
 	return err
 }
 
-
-
 const createTrunk = `-- name: CreateTrunk :one
 INSERT INTO trunks (
     id,

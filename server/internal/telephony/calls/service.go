@@ -15,10 +15,10 @@ import (
 )
 
 type Service struct {
-	repo                *Repository
-	router              *routing.Service
-	opensips             *opensipsintegration.Client
-	egressPolicy        egress.Policy
+	repo         *Repository
+	router       *routing.Service
+	opensips     *opensipsintegration.Client
+	egressPolicy egress.Policy
 }
 
 func NewService(
@@ -291,4 +291,3 @@ func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.
 	}
 	return call, nil
 }
-

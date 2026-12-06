@@ -176,8 +176,6 @@ func (q *Queries) ListOrganizationsByUserID(ctx context.Context, userID uuid.UUI
 	return items, nil
 }
 
-
-
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organizations
 SET

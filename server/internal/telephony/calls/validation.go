@@ -110,5 +110,3 @@ func validateFilters(req ListRequest) error {
 	}
 	return listquery.Range(req.CreatedFrom, req.CreatedBefore)
 }
-
-

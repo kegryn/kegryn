@@ -3,10 +3,10 @@ package routing
 import "github.com/google/uuid"
 
 type InboundRequest struct {
-	OrganizationID      uuid.UUID
-	PhoneNumberID       uuid.UUID
-	TrunkID             uuid.UUID
-	CalledNumber        string
+	OrganizationID uuid.UUID
+	PhoneNumberID  uuid.UUID
+	TrunkID        uuid.UUID
+	CalledNumber   string
 }
 
 type Limits struct {

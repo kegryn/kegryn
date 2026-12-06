@@ -7,7 +7,7 @@ import (
 )
 
 type Command struct {
-	Name string
+	Name   string
 	Params any
 }
 
@@ -20,19 +20,17 @@ func (c Command) Validate() error {
 
 type rpcRequest struct {
 	JSONRPC string `json:"jsonrpc"`
-	Method string `json:"method"`
-	Params any `json:"params,omitempty"`
-	ID uint64 `json:"id"`
+	Method  string `json:"method"`
+	Params  any    `json:"params,omitempty"`
+	ID      uint64 `json:"id"`
 }
 
 type Response struct {
-	JSONRPC string `json:"jsonrpc"`
-	ID any `json:"id"`
-	Result any `json:"result,omitempty"`
-	Error *RPCError `json:"error,omitempty"`
+	JSONRPC string    `json:"jsonrpc"`
+	ID      any       `json:"id"`
+	Result  any       `json:"result,omitempty"`
+	Error   *RPCError `json:"error,omitempty"`
 }
-
-
 
 func (r Response) Validate() error {
 	if r.JSONRPC != "2.0" {
@@ -45,29 +43,29 @@ func (r Response) Validate() error {
 }
 
 type Event struct {
-	Name string
+	Name      string
 	Timestamp time.Time
-	Params map[string]string
+	Params    map[string]string
 }
 
 type Dialog struct {
-	ID string `json:"ID,omitempty"`
-	CallID string `json:"callid,omitempty"`
-	FromTag string `json:"from_tag,omitempty"`
-	ToTag string `json:"to_tag,omitempty"`
-	State string `json:"state,omitempty"`
-	Duration int64 `json:"duration,omitempty"`
+	ID       string `json:"ID,omitempty"`
+	CallID   string `json:"callid,omitempty"`
+	FromTag  string `json:"from_tag,omitempty"`
+	ToTag    string `json:"to_tag,omitempty"`
+	State    string `json:"state,omitempty"`
+	Duration int64  `json:"duration,omitempty"`
 }
 
 type DialogList struct {
-	Count int `json:"count"`
+	Count   int      `json:"count"`
 	Dialogs []Dialog `json:"Dialogs"`
 }
 
 type Statistics struct {
-	ActiveDialogs int64
-	EarlyDialogs int64
+	ActiveDialogs    int64
+	EarlyDialogs     int64
 	ProcessedDialogs int64
-	ExpiredDialogs int64
-	FailedDialogs int64
+	ExpiredDialogs   int64
+	FailedDialogs    int64
 }

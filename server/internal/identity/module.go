@@ -11,8 +11,8 @@ type Module struct {
 
 type UsersModule struct {
 	Repository *users.Repository
-	Service *users.Service
-	Handler *users.Handler
+	Service    *users.Service
+	Handler    *users.Handler
 }
 
 func New(queries *sqlc.Queries) *Module {
@@ -22,8 +22,8 @@ func New(queries *sqlc.Queries) *Module {
 	return &Module{
 		Users: UsersModule{
 			Repository: usersRepository,
-			Service: usersService,
-			Handler: users.NewHandler(usersService),
+			Service:    usersService,
+			Handler:    users.NewHandler(usersService),
 		},
 	}
 }

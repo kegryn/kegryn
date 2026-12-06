@@ -16,6 +16,9 @@ type IdentityClaims = {
   aud: string;
   sub: string;
   sid: string;
+  email: string;
+  email_verified: boolean;
+  name: string;
   iat: number;
   exp: number;
   jti: string;
@@ -58,9 +61,12 @@ function getSigningKey(): SigningKey {
 
 export function createIdentityAssertion(
   subject: string,
-  sessionId: string
+  sessionId: string,
+  email: string,
+  emailVerified: boolean,
+  name: string | null
 ): string {
-  if (!subject || !sessionId) {
+  if (!subject || !sessionId || !email || !emailVerified) {
     throw new Error("An authenticated user and session are required.");
   }
 
@@ -78,6 +84,9 @@ export function createIdentityAssertion(
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,
+    email,
+    email_verified: emailVerified,
+    name: name ?? "",
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,
     jti: randomUUID()

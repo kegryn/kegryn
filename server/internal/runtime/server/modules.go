@@ -41,7 +41,6 @@ type modules struct {
 	queries              *sqlc.Queries
 	credentialCipher     *encryption.Cipher
 	opensipsEvents       *opensipsintegration.EventListener
-	sessionRevocations   *bffidentity.RevocationHandler
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
@@ -152,22 +151,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)
 	}
-	sessionRevocationStore, err := valkeyClient.NewSessionRevocations()
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize BFF session revocations: %w", err)
-	}
-	revocationVerifier, err := bffidentity.NewRevocationVerifier(cfg.FrontendURL, cfg.BFFIdentityPublicKeys)
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize BFF session revocation verifier: %w", err)
-	}
-	revocationHandler := bffidentity.NewRevocationHandler(revocationVerifier, sessionRevocationStore)
 	resolver := authn.NewResolver(
 		identityVerifier,
 		identityModule.Users.Service,
 		tenancyModule.Credentials.Service,
-		sessionRevocationStore,
 	)
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
@@ -198,7 +185,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries:              queries,
 		credentialCipher:     credentialCipher,
 		opensipsEvents:       opensipsEvents,
-		sessionRevocations:   revocationHandler,
 	}, nil
 }
 

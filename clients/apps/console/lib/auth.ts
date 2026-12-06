@@ -43,7 +43,14 @@ export const auth = betterAuth({
     session: {
       delete: {
         after: async (session) => {
-          await propagateSessionRevocation(session.id);
+          try {
+            await propagateSessionRevocation(session.id);
+          } catch (error) {
+            console.error(
+              "Failed to propagate Better Auth session revocation to the Go backend.",
+              error
+            );
+          }
         }
       }
     }

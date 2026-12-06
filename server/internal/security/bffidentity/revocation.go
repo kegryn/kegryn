@@ -3,17 +3,14 @@ package bffidentity
 import (
 	"crypto/ed25519"
 	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 )
 
 const (
-	revocationAudience = "kegryn-session-revocation"
-	revocationLifetime = 30 * time.Second
+	revocationAudience  = "kegryn-session-revocation"
+	revocationLifetime  = 30 * time.Second
 	revocationClockSkew = 30 * time.Second
 )
 
@@ -135,7 +132,3 @@ func (v *RevocationVerifier) Verify(token string) (RevocationClaims, error) {
 
 	return claims, nil
 }
-
-var _ = errors.Is
-var _ = io.EOF
-var _ = json.Valid

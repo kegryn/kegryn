@@ -44,7 +44,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 	sessionOrganizationAccess := func(resource string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler {
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
-			return modules.authn.RequireSession(
+			return modules.authn.RequireUser(
 				modules.organizationsContext.Require(
 					modules.platform.Networking.Middleware.Enforce(
 						modules.rateLimit.Handle(requireAccess(next)),
@@ -69,12 +69,12 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 
 		r.Group(func(r chi.Router) {
 			r.Use(modules.rateLimit.HandleAuth)
-			identity.RegisterRoutes(r, modules.identity, modules.authn.RequireSession)
+			identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
 		})
 		tenancy.RegisterRoutes(
 			r,
 			modules.tenancy,
-			modules.authn.RequireSession,
+			modules.authn.RequireUser,
 			organizationContextAccess,
 			sessionOrganizationAccess,
 		)

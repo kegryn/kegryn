@@ -29,7 +29,7 @@ import (
 type modules struct {
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
-	valkey                *valkeyintegration.Client
+	valkey               *valkeyintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -169,7 +169,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	return &modules{
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
-		valkey:                valkeyClient,
+		valkey:               valkeyClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,

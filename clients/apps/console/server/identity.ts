@@ -1,10 +1,10 @@
 import "server-only";
 
 import {
+  type KeyObject,
   createPrivateKey,
   randomUUID,
   sign as signBytes,
-  type KeyObject,
 } from "node:crypto";
 
 import { env } from "@/env";
@@ -24,7 +24,7 @@ type IdentityClaims = {
 };
 
 const signingKey: { key: KeyObject; keyId: string } = (() => {
-  const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\n/g, "\n");
+  const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\\\n/g, "\\n");
   const key = createPrivateKey(pem);
 
   if (key.asymmetricKeyType !== "ed25519") {
@@ -60,7 +60,7 @@ export function createIdentityAssertion(
   };
 
   const claims: IdentityClaims = {
-    iss: env.BETTER_AUTH_URL.replace(/\/+$/, ""),
+    iss: env.BETTER_AUTH_URL.replace(/\\/+$/, ""),
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,

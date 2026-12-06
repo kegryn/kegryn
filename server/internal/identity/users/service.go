@@ -17,6 +17,20 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
+func (s *Service) ResolveBFFIdentity(ctx context.Context, issuer, subject, email, name string) (uuid.UUID, error) {
+	var profileName *string
+	if name != "" {
+		profileName = &name
+	}
+
+	user, err := s.repo.ResolveBFFIdentity(ctx, issuer, subject, email, profileName)
+	if err != nil {
+		return uuid.Nil, apperror.NewUnauthorized("identity could not be resolved")
+	}
+
+	return user.ID, nil
+}
+
 func (s *Service) Get(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
 	if err := validateUserID(userID); err != nil {
 		return sqlc.User{}, err

@@ -9,13 +9,13 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 const adapter = new PrismaPg({
-  connectionString: env.DATABASE_URL
+  connectionString: env.DATABASE_URL,
 });
 
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    adapter
+    adapter,
   });
 
 if (process.env.NODE_ENV !== "production") {

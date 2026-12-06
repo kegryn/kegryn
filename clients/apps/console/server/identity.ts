@@ -24,7 +24,7 @@ type IdentityClaims = {
 };
 
 const signingKey: { key: KeyObject; keyId: string } = (() => {
-  const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\\\n/g, "\\n");
+  const pem = env.BFF_IDENTITY_PRIVATE_KEY.replace(/\\n/g, "\n");
   const key = createPrivateKey(pem);
 
   if (key.asymmetricKeyType !== "ed25519") {

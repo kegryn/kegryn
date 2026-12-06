@@ -249,7 +249,10 @@ export async function proxyRequest(
 
     const assertion = createIdentityAssertion(
       session.user.id,
-      session.session.id
+      session.session.id,
+      session.user.email,
+      session.user.emailVerified,
+      session.user.name
     );
     const upstreamURL = getBackendURL(request, validatedPath);
     const hasBody = !SAFE_METHODS.has(request.method);

@@ -21,6 +21,15 @@ type IdentityClaims = {
   jti: string;
 };
 
+type RevocationClaims = {
+  iss: string;
+  aud: "kegryn-session-revocation";
+  sid: string;
+  iat: number;
+  exp: number;
+  jti: string;
+};
+
 type SigningKey = {
   key: KeyObject;
   keyId: string;
@@ -56,12 +65,45 @@ function getSigningKey(): SigningKey {
   return signingKey;
 }
 
+export function createSessionRevocationAssertion(sessionId: string): string {
+  if (!sessionId) {
+    throw new Error("A Better Auth session ID is required.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const { key, keyId } = getSigningKey();
+  const header = {
+    alg: "EdDSA",
+    typ: "JWT",
+    kid: keyId
+  };
+  const claims: RevocationClaims = {
+    iss: env.BETTER_AUTH_URL,
+    aud: "kegryn-session-revocation",
+    sid: sessionId,
+    email,
+    email_verified: emailVerified,
+    name,
+    iat: now,
+    exp: now + 30,
+    jti: randomUUID()
+  };
+
+  const signingInput = `${encode(JSON.stringify(header))}.${encode(JSON.stringify(claims))}`;
+  const signature = signBytes(null, Buffer.from(signingInput), key);
+
+  return `${signingInput}.${encode(signature)}`;
+}
+
 export function createIdentityAssertion(
   subject: string,
-  sessionId: string
+  sessionId: string,
+  email: string,
+  emailVerified: boolean,
+  name: string
 ): string {
-  if (!subject || !sessionId) {
-    throw new Error("An authenticated user and session are required.");
+  if (!subject || !sessionId || !email || !emailVerified) {
+    throw new Error("A verified authenticated user and session are required.");
   }
 
   const now = Math.floor(Date.now() / 1000);

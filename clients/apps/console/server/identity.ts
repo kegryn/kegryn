@@ -84,9 +84,6 @@ export function createSessionRevocationAssertion(sessionId: string): string {
     iss: env.BETTER_AUTH_URL,
     aud: "kegryn-session-revocation",
     sid: sessionId,
-    email,
-    email_verified: emailVerified,
-    name,
     iat: now,
     exp: now + 30,
     jti: randomUUID()
@@ -123,6 +120,9 @@ export function createIdentityAssertion(
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,
+    email,
+    email_verified: emailVerified,
+    name,
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,
     jti: randomUUID()

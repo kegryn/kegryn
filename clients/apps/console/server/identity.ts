@@ -16,6 +16,9 @@ type IdentityClaims = {
   aud: string;
   sub: string;
   sid: string;
+  email: string;
+  email_verified: boolean;
+  name: string;
   iat: number;
   exp: number;
   jti: string;

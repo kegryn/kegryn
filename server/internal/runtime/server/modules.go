@@ -8,9 +8,9 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
-	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -104,7 +104,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 	)
-	
+
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
 		AccessKey: cfg.RustFSAccessKey,

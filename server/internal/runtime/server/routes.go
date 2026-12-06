@@ -41,7 +41,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			)
 		}
 	}
-	sessionOrganizationAccess := func(resource string) func(http.Handler) http.Handler {
+	userOrganizationAccess := func(resource string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler {
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
 			return modules.authn.RequireUser(
@@ -76,7 +76,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			modules.tenancy,
 			modules.authn.RequireUser,
 			organizationContextAccess,
-			sessionOrganizationAccess,
+			userOrganizationAccess,
 		)
 		platform.RegisterRoutes(
 			r,

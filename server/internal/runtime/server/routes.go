@@ -29,7 +29,6 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 
 	registerHealthRoutes(router, modules)
 	router.Handle("/metrics", metrics.Handler(modules.metrics))
-	router.Post("/internal/auth/session-revocations", modules.sessionRevocations.ServeHTTP)
 
 	organizationAccess := func(resource string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler {

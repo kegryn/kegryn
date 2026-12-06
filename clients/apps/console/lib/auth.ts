@@ -46,6 +46,7 @@ export const auth = betterAuth({
           try {
             await propagateSessionRevocation(session.id);
           } catch (error) {
+            // The session is already deleted; outstanding BFF assertions are short-lived.
             console.error(
               "Failed to propagate Better Auth session revocation to the Go backend.",
               error

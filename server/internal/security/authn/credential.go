@@ -6,12 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const SessionCookieName = "leamout-session"
-
 type CredentialType string
 
 const (
-	CredentialSession           CredentialType = "session"
+	CredentialBFFAssertion      CredentialType = "bff_identity_assertion"
 	CredentialOrganizationToken CredentialType = "organization_token"
 )
 
@@ -31,7 +29,7 @@ func (c CredentialInput) Validate() error {
 	}
 
 	switch c.Type {
-	case CredentialSession, CredentialOrganizationToken:
+	case CredentialBFFAssertion, CredentialOrganizationToken:
 		return nil
 	default:
 		return errors.New("invalid credential")

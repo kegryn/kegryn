@@ -8,10 +8,9 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
-	"github.com/kegryn/kegryn/server/internal/integrations/kinde"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
-	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -20,6 +19,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
@@ -29,7 +29,7 @@ import (
 type modules struct {
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
-	valkey                *valkeyintegration.Client
+	valkey               *valkeyintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -90,12 +90,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
-	kindeClient, err := kinde.New(ctx, cfg.Kinde, cfg.FrontendURL+"/api/v1/auth/callback", cfg.IsDevelopment())
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize Kinde: %w", err)
-	}
-	identityModule := identity.New(queries, cfg.IsDevelopment(), postgresClient.Pool(), kindeClient, credentialCipher, cfg.FrontendURL)
+	identityModule := identity.New(queries)
 	tenancyModule := tenancy.New(queries)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
 	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
@@ -109,7 +104,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 	)
-	
+
 	recordingStorage, err := rustfs.New(rustfs.Config{
 		Endpoint:  cfg.RustFSEndpoint,
 		AccessKey: cfg.RustFSAccessKey,
@@ -127,12 +122,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
-		DB:                postgresClient.Pool(),
-		Queries:           queries,
-		OpenSIPS:          opensipsClient,
-		CredentialCipher:  credentialCipher,
-		WebRTCService:     turnService,
-		RecordingStorage:  recordingStorage,
+		DB:               postgresClient.Pool(),
+		Queries:          queries,
+		OpenSIPS:         opensipsClient,
+		CredentialCipher: credentialCipher,
+		WebRTCService:    turnService,
+		RecordingStorage: recordingStorage,
 	})
 	if err != nil {
 		closeDependencies()
@@ -151,7 +146,16 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	resolver := authn.NewResolver(identityModule.Session.Service, tenancyModule.Credentials.Service)
+	identityVerifier, err := bffidentity.NewVerifier(cfg.FrontendURL, cfg.BFFIdentityPublicKeys)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)
+	}
+	resolver := authn.NewResolver(
+		identityVerifier,
+		identityModule.Users,
+		tenancyModule.Credentials.Service,
+	)
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 
@@ -169,7 +173,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	return &modules{
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
-		valkey:                valkeyClient,
+		valkey:               valkeyClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,

@@ -16,6 +16,8 @@ type IdentityClaims = {
   aud: string;
   sub: string;
   sid: string;
+  email: string;
+  name: string;
   iat: number;
   exp: number;
   jti: string;
@@ -58,9 +60,11 @@ function getSigningKey(): SigningKey {
 
 export function createIdentityAssertion(
   subject: string,
-  sessionId: string
+  sessionId: string,
+  email: string,
+  name: string
 ): string {
-  if (!subject || !sessionId) {
+  if (!subject || !sessionId || !email) {
     throw new Error("An authenticated user and session are required.");
   }
 
@@ -74,10 +78,12 @@ export function createIdentityAssertion(
   };
 
   const claims: IdentityClaims = {
-    iss: env.BETTER_AUTH_URL,
+    iss: env.BETTER_AUTH_URL.replace(/\/+$/, ""),
     aud: "kegryn-api",
     sub: subject,
     sid: sessionId,
+    email,
+    name,
     iat: now,
     exp: now + ASSERTION_LIFETIME_SECONDS,
     jti: randomUUID()

@@ -38,6 +38,8 @@ services:
             rustfs:
                 condition: service_healthy
         environment:
+            FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
+            BFF_IDENTITY_PUBLIC_KEYS: ${BFF_IDENTITY_PUBLIC_KEYS:?BFF_IDENTITY_PUBLIC_KEYS is required}
             RUSTFS_ENDPOINT: http://rustfs:9000
             RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
             RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}

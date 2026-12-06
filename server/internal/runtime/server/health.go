@@ -23,7 +23,7 @@ func registerHealthRoutes(router chi.Router, modules *modules) {
 			http.Error(w, "postgres unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if err := modules.redis.Ping(ctx); err != nil {
+		if err := modules.valkey.Ping(ctx); err != nil {
 			http.Error(w, "Valkey unavailable", http.StatusServiceUnavailable)
 			return
 		}

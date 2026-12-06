@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
@@ -41,10 +40,10 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			)
 		}
 	}
-	sessionOrganizationAccess := func(resource string) func(http.Handler) http.Handler {
+	userOrganizationAccess := func(resource string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler {
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
-			return modules.authn.RequireSession(
+			return modules.authn.RequireUser(
 				modules.organizationsContext.Require(
 					modules.platform.Networking.Middleware.Enforce(
 						modules.rateLimit.Handle(requireAccess(next)),
@@ -67,16 +66,12 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 	router.Route("/v1", func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
 
-		r.Group(func(r chi.Router) {
-			r.Use(modules.rateLimit.HandleAuth)
-			identity.RegisterRoutes(r, modules.identity, modules.authn.RequireSession)
-		})
 		tenancy.RegisterRoutes(
 			r,
 			modules.tenancy,
-			modules.authn.RequireSession,
+			modules.authn.RequireUser,
 			organizationContextAccess,
-			sessionOrganizationAccess,
+			userOrganizationAccess,
 		)
 		platform.RegisterRoutes(
 			r,

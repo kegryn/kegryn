@@ -15,25 +15,25 @@ func (c Config) Validate() error {
 
 func (c Config) ValidateForServer() error {
 	return requireSettings(map[string]string{
-		"DATABASE_URL":        c.DatabaseURL,
-		"VALKEY_ADDRESS":      c.ValkeyAddress,
-		"TURN_AUTH_SECRET":    c.TURNAuthSecret,
-		"KINDE_CLIENT_SECRET": c.Kinde.ClientSecret,
-		"RUSTFS_ACCESS_KEY":   c.RustFSAccessKey,
-		"RUSTFS_SECRET_KEY":   c.RustFSSecretKey,
-		"RUSTFS_BUCKET":       c.RustFSBucket,
+		"DATABASE_URL":             c.DatabaseURL,
+		"VALKEY_ADDRESS":           c.ValkeyAddress,
+		"TURN_AUTH_SECRET":         c.TURNAuthSecret,
+		"BFF_IDENTITY_PUBLIC_KEYS": c.BFFIdentityPublicKeys,
+		"RUSTFS_ACCESS_KEY":        c.RustFSAccessKey,
+		"RUSTFS_SECRET_KEY":        c.RustFSSecretKey,
+		"RUSTFS_BUCKET":            c.RustFSBucket,
 	})
 }
 
 func (c Config) ValidateForWorker() error {
 	return requireSettings(map[string]string{
-		"DATABASE_URL":        c.DatabaseURL,
-		"VALKEY_ADDRESS":      c.ValkeyAddress,
-		"NATS_URL":            c.NATSURL,
-		"ENCRYPTION_KEY":      c.EncryptionKey,
-		"RUSTFS_ACCESS_KEY":   c.RustFSAccessKey,
-		"RUSTFS_SECRET_KEY":   c.RustFSSecretKey,
-		"RUSTFS_BUCKET":       c.RustFSBucket,
+		"DATABASE_URL":      c.DatabaseURL,
+		"VALKEY_ADDRESS":    c.ValkeyAddress,
+		"NATS_URL":          c.NATSURL,
+		"ENCRYPTION_KEY":    c.EncryptionKey,
+		"RUSTFS_ACCESS_KEY": c.RustFSAccessKey,
+		"RUSTFS_SECRET_KEY": c.RustFSSecretKey,
+		"RUSTFS_BUCKET":     c.RustFSBucket,
 	})
 }
 
@@ -44,7 +44,7 @@ func requireSettings(values map[string]string) error {
 		"NATS_URL",
 		"ENCRYPTION_KEY",
 		"TURN_AUTH_SECRET",
-		"KINDE_CLIENT_SECRET",
+		"BFF_IDENTITY_PUBLIC_KEYS",
 		"RUSTFS_ACCESS_KEY",
 		"RUSTFS_SECRET_KEY",
 		"RUSTFS_BUCKET",

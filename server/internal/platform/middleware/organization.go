@@ -39,7 +39,7 @@ func NewOrganizationMiddleware(memberships ...membershipReader) *OrganizationMid
 	return &OrganizationMiddleware{memberships: reader}
 }
 
-// RequireAuthenticated returns middleware that accepts either a session cookie
+// RequireAuthenticated returns middleware that accepts either a BFF identity assertion
 // paired with X-Organization-ID or an organization bearer token.
 func (m *OrganizationMiddleware) RequireAuthenticated(authnMiddleware *AuthnMiddleware) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -70,7 +70,7 @@ func (m *OrganizationMiddleware) Require(next http.Handler) http.Handler {
 	})
 }
 
-// RequireAccess restricts organization routes by membership role for sessions
+// RequireAccess restricts organization routes by membership role for BFF assertions
 // and by credential scope for organization tokens. GET and HEAD are reads; all
 // other methods require write access.
 func (m *OrganizationMiddleware) RequireAccess(resource string) func(http.Handler) http.Handler {

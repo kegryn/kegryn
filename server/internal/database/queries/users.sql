@@ -1,17 +1,18 @@
--- name: UpsertIdentityUser :one
--- Signed suspension/deletion events are durable local tombstones, including
--- when Kinde delivers a webhook before the user's first Leamout sign-in.
-INSERT INTO users (identity_issuer, identity_subject, name, email, email_verified)
-SELECT sqlc.arg(identity_issuer), sqlc.arg(identity_subject), sqlc.narg(name), sqlc.arg(email), TRUE
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM kinde_identity_events AS e
-    WHERE e.issuer = sqlc.arg(identity_issuer)
-      AND e.subject = sqlc.arg(identity_subject)
-      AND e.disable_user = TRUE
+-- name: ResolveBFFIdentityUser :one
+-- Resolve the external identity using the immutable issuer and subject.
+-- Email remains profile metadata and uniqueness conflicts fail closed.
+INSERT INTO users (identity_issuer, identity_subject, email, name)
+VALUES (
+    sqlc.arg(identity_issuer),
+    sqlc.arg(identity_subject),
+    sqlc.arg(email),
+    sqlc.narg(name)
 )
 ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
-SET name = EXCLUDED.name, email = EXCLUDED.email, email_verified = TRUE, updated_at = NOW()
+SET
+    email = EXCLUDED.email,
+    name = EXCLUDED.name,
+    updated_at = NOW()
 WHERE users.disabled_at IS NULL
 RETURNING *;
 
@@ -21,28 +22,3 @@ FROM users
 WHERE id = sqlc.arg(id)
   AND disabled_at IS NULL
 LIMIT 1;
-
-
--- name: GetUserByEmail :one
-SELECT *
-FROM users
-WHERE email = sqlc.arg(email)
-  AND disabled_at IS NULL
-LIMIT 1;
-
-
--- name: GetUserByEmailIncludingDisabled :one
-SELECT *
-FROM users
-WHERE email = sqlc.arg(email)
-LIMIT 1;
-
-
--- name: DisableUser :exec
-UPDATE users
-SET
-    disabled_at = NOW(),
-    updated_at = NOW()
-WHERE id = sqlc.arg(id)
-  AND disabled_at IS NULL;
-

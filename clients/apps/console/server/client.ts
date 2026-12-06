@@ -67,7 +67,10 @@ function getValidatedPath(path: string[]): string | null {
       segment.includes("/") ||
       segment.includes("\\") ||
       segment.includes("%") ||
-      /[\u0000-\u001f\u007f]/.test(segment)
+      segment.split("").some((character) => {
+        const code = character.charCodeAt(0);
+        return code <= 0x1f || code === 0x7f;
+      })
     ) {
       return null;
     }

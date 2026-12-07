@@ -12,280 +12,694 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type recordingScanner interface {
-	Scan(...any) error
-}
-
-func scanRecording(row recordingScanner) (Recording, error) {
-	var value Recording
-	err := row.Scan(
-		&value.ID,
-		&value.OrganizationID,
-		&value.CallID,
-		&value.Status,
-		&value.StorageKey,
-		&value.SourcePath,
-		&value.StoppedAt,
-		&value.UploadAttempts,
-		&value.NextUploadAt,
-		&value.UploadError,
-		&value.FileSizeBytes,
-		&value.Format,
-		&value.DurationSeconds,
-		&value.StartedAt,
-		&value.CompletedAt,
-		&value.CreatedAt,
-		&value.UpdatedAt,
-	)
-	return value, err
-}
-
-const recordingColumns = `id, organization_id, call_id, status, storage_key,
-source_path, stopped_at, upload_attempts, next_upload_at, upload_error,
-file_size_bytes, format, duration_seconds, started_at, completed_at,
-created_at, updated_at`
-
-type CreateRecordingParams struct {
-	OrganizationID uuid.UUID
-	CallID         uuid.UUID
-	Status         interface{}
-	StorageKey     *string
-	SourcePath     *string
-	FileSizeBytes  *int64
-	Format         *string
-	StartedAt      interface{}
-}
-
-func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) (Recording, error) {
-	query := `INSERT INTO recordings (
-		organization_id, call_id, status, storage_key, source_path,
-		file_size_bytes, format, started_at
-	) VALUES ($1, $2, COALESCE($3, 'recording'), $4, $5, $6, $7, COALESCE($8, NOW()))
-	RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query,
-		arg.OrganizationID, arg.CallID, arg.Status, arg.StorageKey,
-		arg.SourcePath, arg.FileSizeBytes, arg.Format, arg.StartedAt,
-	))
-}
-
-type GetRecordingParams struct {
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
-}
-
-func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Recording, error) {
-	query := `SELECT ` + recordingColumns + ` FROM recordings
-	WHERE organization_id = $1 AND id = $2 AND status <> 'deleted' LIMIT 1`
-	return scanRecording(q.db.QueryRow(ctx, query, arg.OrganizationID, arg.ID))
-}
-
-type GetRecordingIncludingDeletedParams struct {
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
-}
-
-func (q *Queries) GetRecordingIncludingDeleted(ctx context.Context, arg GetRecordingIncludingDeletedParams) (Recording, error) {
-	query := `SELECT ` + recordingColumns + ` FROM recordings
-	WHERE organization_id = $1 AND id = $2 LIMIT 1`
-	return scanRecording(q.db.QueryRow(ctx, query, arg.OrganizationID, arg.ID))
-}
-
-type GetRecordingByCallStorageKeyParams struct {
-	CallID     uuid.UUID
-	SourcePath *string
-}
-
-func (q *Queries) GetRecordingByCallStorageKey(ctx context.Context, arg GetRecordingByCallStorageKeyParams) (Recording, error) {
-	query := `SELECT ` + recordingColumns + ` FROM recordings
-	WHERE call_id = $1 AND source_path = $2 LIMIT 1`
-	return scanRecording(q.db.QueryRow(ctx, query, arg.CallID, arg.SourcePath))
-}
-
-type MarkRecordingReadyForUploadParams struct {
-	StoppedAt      pgtype.Timestamptz
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
-}
-
-func (q *Queries) MarkRecordingReadyForUpload(ctx context.Context, arg MarkRecordingReadyForUploadParams) (Recording, error) {
-	query := `UPDATE recordings SET status = 'uploading',
-	stopped_at = COALESCE(stopped_at, $1), next_upload_at = NOW(),
-	upload_error = NULL, updated_at = NOW()
-	WHERE organization_id = $2 AND id = $3 AND status = 'recording'
-	RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query, arg.StoppedAt, arg.OrganizationID, arg.ID))
-}
-
-type ListRecordingsForUploadParams struct {
-	ClaimedAt        pgtype.Timestamptz
-	BatchSize        int32
-	UploadLeaseUntil pgtype.Timestamptz
-}
-
-func (q *Queries) ListRecordingsForUpload(ctx context.Context, arg ListRecordingsForUploadParams) ([]Recording, error) {
-	query := `WITH due AS (
-		SELECT id FROM recordings
-		WHERE status = 'uploading' AND source_path IS NOT NULL
-		AND COALESCE(next_upload_at, NOW()) <= $1
-		ORDER BY COALESCE(next_upload_at, updated_at), updated_at
-		LIMIT $2 FOR UPDATE SKIP LOCKED
-	)
-	UPDATE recordings AS r SET next_upload_at = $3, updated_at = NOW()
-	FROM due WHERE r.id = due.id
-	RETURNING r.*`
-	rows, err := q.db.Query(ctx, query, arg.ClaimedAt, arg.BatchSize, arg.UploadLeaseUntil)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]Recording, 0)
-	for rows.Next() {
-		value, err := scanRecording(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, value)
-	}
-	return items, rows.Err()
-}
-
-type RetryRecordingUploadParams struct {
-	UploadError  *string
-	NextUploadAt pgtype.Timestamptz
-	ID           uuid.UUID
-}
-
-func (q *Queries) RetryRecordingUpload(ctx context.Context, arg RetryRecordingUploadParams) (Recording, error) {
-	query := `UPDATE recordings SET upload_attempts = upload_attempts + 1,
-	upload_error = $1, next_upload_at = $2, updated_at = NOW()
-	WHERE id = $3 AND status = 'uploading' RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query, arg.UploadError, arg.NextUploadAt, arg.ID))
-}
-
-type PinRecordingUploadParams struct {
-	StorageKey     *string
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
-}
-
-func (q *Queries) PinRecordingUpload(ctx context.Context, arg PinRecordingUploadParams) (Recording, error) {
-	query := `UPDATE recordings SET storage_key = $1, updated_at = NOW()
-	WHERE organization_id = $2 AND id = $3 AND status = 'uploading'
-	AND storage_key IS NULL AND length(btrim($1::text)) > 0
-	RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query, arg.StorageKey, arg.OrganizationID, arg.ID))
-}
+const completeRecording = `-- name: CompleteRecording :one
+UPDATE recordings
+SET
+    status = 'completed',
+    file_size_bytes = COALESCE($1, file_size_bytes),
+    format = COALESCE($2, format),
+    duration_seconds = COALESCE($3, duration_seconds),
+    upload_error = NULL,
+    next_upload_at = NULL,
+    completed_at = COALESCE(completed_at, NOW()),
+    updated_at = NOW()
+WHERE organization_id = $4
+  AND id = $5
+  AND status = 'uploading'
+  AND storage_key IS NOT NULL
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
 
 type CompleteRecordingParams struct {
-	FileSizeBytes   *int64
-	Format          *string
-	DurationSeconds *int32
-	OrganizationID  uuid.UUID
-	ID              uuid.UUID
+	FileSizeBytes   *int64    `db:"file_size_bytes" json:"file_size_bytes"`
+	Format          *string   `db:"format" json:"format"`
+	DurationSeconds *int32    `db:"duration_seconds" json:"duration_seconds"`
+	OrganizationID  uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID              uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) CompleteRecording(ctx context.Context, arg CompleteRecordingParams) (Recording, error) {
-	query := `UPDATE recordings SET status = 'completed',
-	file_size_bytes = COALESCE($1, file_size_bytes),
-	format = COALESCE($2, format),
-	duration_seconds = COALESCE($3, duration_seconds),
-	upload_error = NULL, next_upload_at = NULL,
-	completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
-	WHERE organization_id = $4 AND id = $5 AND status = 'uploading'
-	AND storage_key IS NOT NULL RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query,
-		arg.FileSizeBytes, arg.Format, arg.DurationSeconds,
-		arg.OrganizationID, arg.ID,
-	))
+	row := q.db.QueryRow(ctx, completeRecording,
+		arg.FileSizeBytes,
+		arg.Format,
+		arg.DurationSeconds,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
+const createRecording = `-- name: CreateRecording :one
+INSERT INTO recordings (
+    organization_id,
+    call_id,
+    status,
+    storage_key,
+    source_path,
+    file_size_bytes,
+    format,
+    started_at
+) VALUES (
+    $1,
+    $2,
+    COALESCE($3, 'recording'),
+    $4,
+    $5,
+    $6,
+    $7,
+    COALESCE($8, NOW())
+)
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type CreateRecordingParams struct {
+	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
+	CallID         uuid.UUID   `db:"call_id" json:"call_id"`
+	Status         interface{} `db:"status" json:"status"`
+	StorageKey     *string     `db:"storage_key" json:"storage_key"`
+	SourcePath     *string     `db:"source_path" json:"source_path"`
+	FileSizeBytes  *int64      `db:"file_size_bytes" json:"file_size_bytes"`
+	Format         *string     `db:"format" json:"format"`
+	StartedAt      interface{} `db:"started_at" json:"started_at"`
+}
+
+func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, createRecording,
+		arg.OrganizationID,
+		arg.CallID,
+		arg.Status,
+		arg.StorageKey,
+		arg.SourcePath,
+		arg.FileSizeBytes,
+		arg.Format,
+		arg.StartedAt,
+	)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteRecording = `-- name: DeleteRecording :one
+UPDATE recordings
+SET
+    status = 'deleted',
+    updated_at = NOW()
+WHERE organization_id = $1
+  AND id = $2
+  AND status <> 'deleted'
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type DeleteRecordingParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) DeleteRecording(ctx context.Context, arg DeleteRecordingParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, deleteRecording, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const failRecording = `-- name: FailRecording :one
+UPDATE recordings
+SET
+    status = 'failed',
+    completed_at = COALESCE(completed_at, NOW()),
+    updated_at = NOW()
+WHERE organization_id = $1
+  AND id = $2
+  AND status IN ('recording', 'uploading')
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
 type FailRecordingParams struct {
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) FailRecording(ctx context.Context, arg FailRecordingParams) (Recording, error) {
-	query := `UPDATE recordings SET status = 'failed',
-	completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
-	WHERE organization_id = $1 AND id = $2
-	AND status IN ('recording', 'uploading') RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query, arg.OrganizationID, arg.ID))
+	row := q.db.QueryRow(ctx, failRecording, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
+const getRecording = `-- name: GetRecording :one
+SELECT id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+FROM recordings
+WHERE organization_id = $1
+  AND id = $2
+  AND status <> 'deleted'
+LIMIT 1
+`
+
+type GetRecordingParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, getRecording, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRecordingByCallStorageKey = `-- name: GetRecordingByCallStorageKey :one
+SELECT id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+FROM recordings
+WHERE call_id = $1
+  AND source_path = $2
+LIMIT 1
+`
+
+type GetRecordingByCallStorageKeyParams struct {
+	CallID     uuid.UUID `db:"call_id" json:"call_id"`
+	SourcePath *string   `db:"source_path" json:"source_path"`
+}
+
+func (q *Queries) GetRecordingByCallStorageKey(ctx context.Context, arg GetRecordingByCallStorageKeyParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, getRecordingByCallStorageKey, arg.CallID, arg.SourcePath)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRecordingIncludingDeleted = `-- name: GetRecordingIncludingDeleted :one
+SELECT id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+FROM recordings
+WHERE organization_id = $1
+  AND id = $2
+LIMIT 1
+`
+
+type GetRecordingIncludingDeletedParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetRecordingIncludingDeleted(ctx context.Context, arg GetRecordingIncludingDeletedParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, getRecordingIncludingDeleted, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listCallRecordings = `-- name: ListCallRecordings :many
+SELECT id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+FROM recordings
+WHERE organization_id = $1
+  AND call_id = $2
+  AND status <> 'deleted'
+ORDER BY created_at DESC
+`
+
+type ListCallRecordingsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	CallID         uuid.UUID `db:"call_id" json:"call_id"`
+}
+
+func (q *Queries) ListCallRecordings(ctx context.Context, arg ListCallRecordingsParams) ([]Recording, error) {
+	rows, err := q.db.Query(ctx, listCallRecordings, arg.OrganizationID, arg.CallID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Recording{}
+	for rows.Next() {
+		var i Recording
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CallID,
+			&i.Status,
+			&i.StorageKey,
+			&i.SourcePath,
+			&i.StoppedAt,
+			&i.UploadAttempts,
+			&i.NextUploadAt,
+			&i.UploadError,
+			&i.FileSizeBytes,
+			&i.Format,
+			&i.DurationSeconds,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordings = `-- name: ListRecordings :many
+SELECT id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+FROM recordings
+WHERE organization_id = $1
+  AND status <> 'deleted'
+  AND ($2::text IS NULL OR status = $2::text)
+  AND ($3::uuid IS NULL OR call_id = $3::uuid)
+  AND ($4::timestamptz IS NULL OR created_at >= $4::timestamptz)
+  AND ($5::timestamptz IS NULL OR created_at < $5::timestamptz)
+ORDER BY created_at DESC, id DESC
+LIMIT $7
+OFFSET $6
+`
+
 type ListRecordingsParams struct {
-	OrganizationID uuid.UUID
-	PageOffset     int32
-	PageLimit      int32
-	Status         *string
-	CallID         *uuid.UUID
-	CreatedFrom    pgtype.Timestamptz
-	CreatedBefore  pgtype.Timestamptz
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Status         *string            `db:"status" json:"status"`
+	CallID         *uuid.UUID         `db:"call_id" json:"call_id"`
+	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
+	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListRecordings(ctx context.Context, arg ListRecordingsParams) ([]Recording, error) {
-	query := `SELECT ` + recordingColumns + ` FROM recordings
-	WHERE organization_id = $1 AND status <> 'deleted'
-	AND ($2::text IS NULL OR status = $2)
-	AND ($3::uuid IS NULL OR call_id = $3)
-	AND ($4::timestamptz IS NULL OR created_at >= $4)
-	AND ($5::timestamptz IS NULL OR created_at < $5)
-	ORDER BY created_at DESC, id DESC LIMIT $6 OFFSET $7`
-	rows, err := q.db.Query(ctx, query,
-		arg.OrganizationID, arg.Status, arg.CallID,
-		arg.CreatedFrom, arg.CreatedBefore,
-		arg.PageLimit, arg.PageOffset,
+	rows, err := q.db.Query(ctx, listRecordings,
+		arg.OrganizationID,
+		arg.Status,
+		arg.CallID,
+		arg.CreatedFrom,
+		arg.CreatedBefore,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]Recording, 0)
+	items := []Recording{}
 	for rows.Next() {
-		value, err := scanRecording(rows)
-		if err != nil {
+		var i Recording
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CallID,
+			&i.Status,
+			&i.StorageKey,
+			&i.SourcePath,
+			&i.StoppedAt,
+			&i.UploadAttempts,
+			&i.NextUploadAt,
+			&i.UploadError,
+			&i.FileSizeBytes,
+			&i.Format,
+			&i.DurationSeconds,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, value)
+		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
+const listRecordingsForReconciliation = `-- name: ListRecordingsForReconciliation :many
+SELECT r.id, r.organization_id, r.call_id, r.status, r.storage_key, r.source_path, r.stopped_at, r.upload_attempts, r.next_upload_at, r.upload_error, r.file_size_bytes, r.format, r.duration_seconds, r.started_at, r.completed_at, r.created_at, r.updated_at
+FROM recordings r
+JOIN calls c ON c.id = r.call_id
+WHERE r.status = 'recording'
+  AND c.state IN ('completed', 'failed', 'cancelled')
+  AND r.updated_at <= $1
+ORDER BY r.updated_at ASC
+LIMIT $2
+`
+
 type ListRecordingsForReconciliationParams struct {
-	UpdatedBefore pgtype.Timestamptz
-	BatchSize     int32
+	UpdatedBefore pgtype.Timestamptz `db:"updated_before" json:"updated_before"`
+	BatchSize     int32              `db:"batch_size" json:"batch_size"`
 }
 
 func (q *Queries) ListRecordingsForReconciliation(ctx context.Context, arg ListRecordingsForReconciliationParams) ([]Recording, error) {
-	query := `SELECT r.* FROM recordings r
-	JOIN calls c ON c.id = r.call_id
-	WHERE r.status = 'recording'
-	AND c.state IN ('completed', 'failed', 'cancelled')
-	AND r.updated_at <= $1
-	ORDER BY r.updated_at ASC LIMIT $2`
-	rows, err := q.db.Query(ctx, query, arg.UpdatedBefore, arg.BatchSize)
+	rows, err := q.db.Query(ctx, listRecordingsForReconciliation, arg.UpdatedBefore, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]Recording, 0)
+	items := []Recording{}
 	for rows.Next() {
-		value, err := scanRecording(rows)
-		if err != nil {
+		var i Recording
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CallID,
+			&i.Status,
+			&i.StorageKey,
+			&i.SourcePath,
+			&i.StoppedAt,
+			&i.UploadAttempts,
+			&i.NextUploadAt,
+			&i.UploadError,
+			&i.FileSizeBytes,
+			&i.Format,
+			&i.DurationSeconds,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, value)
+		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-type DeleteRecordingParams struct {
-	OrganizationID uuid.UUID
-	ID             uuid.UUID
+const listRecordingsForUpload = `-- name: ListRecordingsForUpload :many
+WITH due AS (
+    SELECT id
+    FROM recordings
+    WHERE status = 'uploading'
+      AND source_path IS NOT NULL
+      AND COALESCE(recordings.next_upload_at, NOW()) <= $2
+    ORDER BY COALESCE(recordings.next_upload_at, recordings.updated_at), recordings.updated_at
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE recordings AS r
+SET next_upload_at = $1,
+    updated_at = NOW()
+FROM due
+WHERE r.id = due.id
+RETURNING r.id, r.organization_id, r.call_id, r.status, r.storage_key, r.source_path, r.stopped_at, r.upload_attempts, r.next_upload_at, r.upload_error, r.file_size_bytes, r.format, r.duration_seconds, r.started_at, r.completed_at, r.created_at, r.updated_at
+`
+
+type ListRecordingsForUploadParams struct {
+	UploadLeaseUntil pgtype.Timestamptz `db:"upload_lease_until" json:"upload_lease_until"`
+	ClaimedAt        pgtype.Timestamptz `db:"claimed_at" json:"claimed_at"`
+	BatchSize        int32              `db:"batch_size" json:"batch_size"`
 }
 
-func (q *Queries) DeleteRecording(ctx context.Context, arg DeleteRecordingParams) (Recording, error) {
-	query := `UPDATE recordings SET status = 'deleted', updated_at = NOW()
-	WHERE organization_id = $1 AND id = $2 AND status <> 'deleted'
-	RETURNING ` + recordingColumns
-	return scanRecording(q.db.QueryRow(ctx, query, arg.OrganizationID, arg.ID))
+func (q *Queries) ListRecordingsForUpload(ctx context.Context, arg ListRecordingsForUploadParams) ([]Recording, error) {
+	rows, err := q.db.Query(ctx, listRecordingsForUpload, arg.UploadLeaseUntil, arg.ClaimedAt, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Recording{}
+	for rows.Next() {
+		var i Recording
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CallID,
+			&i.Status,
+			&i.StorageKey,
+			&i.SourcePath,
+			&i.StoppedAt,
+			&i.UploadAttempts,
+			&i.NextUploadAt,
+			&i.UploadError,
+			&i.FileSizeBytes,
+			&i.Format,
+			&i.DurationSeconds,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markRecordingReadyForUpload = `-- name: MarkRecordingReadyForUpload :one
+UPDATE recordings
+SET status = 'uploading',
+    stopped_at = COALESCE(stopped_at, $1),
+    next_upload_at = NOW(),
+    upload_error = NULL,
+    updated_at = NOW()
+WHERE organization_id = $2
+  AND id = $3
+  AND status = 'recording'
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type MarkRecordingReadyForUploadParams struct {
+	StoppedAt      pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+}
+
+func (q *Queries) MarkRecordingReadyForUpload(ctx context.Context, arg MarkRecordingReadyForUploadParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, markRecordingReadyForUpload, arg.StoppedAt, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const pinRecordingUpload = `-- name: PinRecordingUpload :one
+UPDATE recordings
+SET
+    storage_key = $1,
+    updated_at = NOW()
+WHERE organization_id = $2
+  AND id = $3
+  AND status = 'uploading'
+  AND storage_key IS NULL
+  AND length(btrim($1::text)) > 0
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type PinRecordingUploadParams struct {
+	StorageKey     *string   `db:"storage_key" json:"storage_key"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) PinRecordingUpload(ctx context.Context, arg PinRecordingUploadParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, pinRecordingUpload, arg.StorageKey, arg.OrganizationID, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const retryRecordingUpload = `-- name: RetryRecordingUpload :one
+UPDATE recordings
+SET upload_attempts = upload_attempts + 1,
+    upload_error = $1,
+    next_upload_at = $2,
+    updated_at = NOW()
+WHERE id = $3
+  AND status = 'uploading'
+RETURNING id, organization_id, call_id, status, storage_key, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type RetryRecordingUploadParams struct {
+	UploadError  *string            `db:"upload_error" json:"upload_error"`
+	NextUploadAt pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
+	ID           uuid.UUID          `db:"id" json:"id"`
+}
+
+func (q *Queries) RetryRecordingUpload(ctx context.Context, arg RetryRecordingUploadParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, retryRecordingUpload, arg.UploadError, arg.NextUploadAt, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

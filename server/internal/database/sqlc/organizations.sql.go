@@ -18,8 +18,12 @@ VALUES ($1)
 RETURNING id, name, status, created_at, updated_at, deleted_at
 `
 
-func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organization, error) {
-	row := q.db.QueryRow(ctx, createOrganization, name)
+type CreateOrganizationParams struct {
+	Name string `db:"name" json:"name"`
+}
+
+func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, createOrganization, arg.Name)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
@@ -97,8 +101,12 @@ WHERE id = $1
 AND deleted_at IS NULL
 `
 
-func (q *Queries) DeleteOrganization(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrganization, id)
+type DeleteOrganizationParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) DeleteOrganization(ctx context.Context, arg DeleteOrganizationParams) error {
+	_, err := q.db.Exec(ctx, deleteOrganization, arg.ID)
 	return err
 }
 
@@ -111,8 +119,12 @@ AND deleted_at IS NULL
 LIMIT 1
 `
 
-func (q *Queries) GetOrganizationByID(ctx context.Context, id uuid.UUID) (Organization, error) {
-	row := q.db.QueryRow(ctx, getOrganizationByID, id)
+type GetOrganizationByIDParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetOrganizationByID(ctx context.Context, arg GetOrganizationByIDParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, getOrganizationByID, arg.ID)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
@@ -138,6 +150,10 @@ AND t.deleted_at IS NULL
 ORDER BY t.created_at DESC
 `
 
+type ListOrganizationsByUserIDParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
 type ListOrganizationsByUserIDRow struct {
 	ID         uuid.UUID          `db:"id" json:"id"`
 	Name       string             `db:"name" json:"name"`
@@ -148,8 +164,8 @@ type ListOrganizationsByUserIDRow struct {
 	MemberRole string             `db:"member_role" json:"member_role"`
 }
 
-func (q *Queries) ListOrganizationsByUserID(ctx context.Context, userID uuid.UUID) ([]ListOrganizationsByUserIDRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizationsByUserID, userID)
+func (q *Queries) ListOrganizationsByUserID(ctx context.Context, arg ListOrganizationsByUserIDParams) ([]ListOrganizationsByUserIDRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationsByUserID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

@@ -19,8 +19,12 @@ WHERE id = $1
 LIMIT 1
 `
 
-func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByID, id)
+type GetUserByIDParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByID, arg.ID)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -37,7 +41,12 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 
 const resolveBFFIdentityUser = `-- name: ResolveBFFIdentityUser :one
 INSERT INTO users (identity_issuer, identity_subject, email, name)
-VALUES ($1, $2, $3, $4)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4
+)
 ON CONFLICT (identity_issuer, identity_subject) DO UPDATE
 SET
     email = EXCLUDED.email,
@@ -54,6 +63,8 @@ type ResolveBFFIdentityUserParams struct {
 	Name            *string `db:"name" json:"name"`
 }
 
+// Resolve the external identity using the immutable issuer and subject.
+// Email remains profile metadata and uniqueness conflicts fail closed.
 func (q *Queries) ResolveBFFIdentityUser(ctx context.Context, arg ResolveBFFIdentityUserParams) (User, error) {
 	row := q.db.QueryRow(ctx, resolveBFFIdentityUser,
 		arg.IdentityIssuer,

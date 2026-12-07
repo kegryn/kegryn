@@ -77,8 +77,12 @@ WHERE published_at IS NOT NULL
 AND published_at < NOW() - ($1::integer * INTERVAL '1 day')
 `
 
-func (q *Queries) DeleteOldPublishedEvents(ctx context.Context, retentionDays int32) error {
-	_, err := q.db.Exec(ctx, deleteOldPublishedEvents, retentionDays)
+type DeleteOldPublishedEventsParams struct {
+	RetentionDays int32 `db:"retention_days" json:"retention_days"`
+}
+
+func (q *Queries) DeleteOldPublishedEvents(ctx context.Context, arg DeleteOldPublishedEventsParams) error {
+	_, err := q.db.Exec(ctx, deleteOldPublishedEvents, arg.RetentionDays)
 	return err
 }
 
@@ -89,8 +93,12 @@ WHERE id = $1
 LIMIT 1
 `
 
-func (q *Queries) GetEventByID(ctx context.Context, id uuid.UUID) (OutboxEvent, error) {
-	row := q.db.QueryRow(ctx, getEventByID, id)
+type GetEventByIDParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetEventByID(ctx context.Context, arg GetEventByIDParams) (OutboxEvent, error) {
+	row := q.db.QueryRow(ctx, getEventByID, arg.ID)
 	var i OutboxEvent
 	err := row.Scan(
 		&i.ID,
@@ -199,8 +207,12 @@ ORDER BY available_at, created_at
 LIMIT $1::integer
 `
 
-func (q *Queries) ListPendingEvents(ctx context.Context, limitCount int32) ([]OutboxEvent, error) {
-	rows, err := q.db.Query(ctx, listPendingEvents, limitCount)
+type ListPendingEventsParams struct {
+	LimitCount int32 `db:"limit_count" json:"limit_count"`
+}
+
+func (q *Queries) ListPendingEvents(ctx context.Context, arg ListPendingEventsParams) ([]OutboxEvent, error) {
+	rows, err := q.db.Query(ctx, listPendingEvents, arg.LimitCount)
 	if err != nil {
 		return nil, err
 	}
@@ -293,8 +305,12 @@ WHERE id = $1
 AND published_at IS NULL
 `
 
-func (q *Queries) MarkEventPublished(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markEventPublished, id)
+type MarkEventPublishedParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) MarkEventPublished(ctx context.Context, arg MarkEventPublishedParams) error {
+	_, err := q.db.Exec(ctx, markEventPublished, arg.ID)
 	return err
 }
 
@@ -309,7 +325,11 @@ AND locked_at IS NOT NULL
 AND locked_at < NOW() - ($1::integer * INTERVAL '1 second')
 `
 
-func (q *Queries) ReleaseStaleLocks(ctx context.Context, lockTimeoutSeconds int32) error {
-	_, err := q.db.Exec(ctx, releaseStaleLocks, lockTimeoutSeconds)
+type ReleaseStaleLocksParams struct {
+	LockTimeoutSeconds int32 `db:"lock_timeout_seconds" json:"lock_timeout_seconds"`
+}
+
+func (q *Queries) ReleaseStaleLocks(ctx context.Context, arg ReleaseStaleLocksParams) error {
+	_, err := q.db.Exec(ctx, releaseStaleLocks, arg.LockTimeoutSeconds)
 	return err
 }

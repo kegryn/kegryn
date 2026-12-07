@@ -908,8 +908,8 @@ const setTrunkInboundDigestAuth = `-- name: SetTrunkInboundDigestAuth :exec
 WITH updated AS (
     UPDATE trunks AS t
     SET inbound_auth_method = 'digest',
-        inbound_username = $1,
-        inbound_realm = $2,
+        inbound_username = $2,
+        inbound_realm = $3,
         inbound_secret_ciphertext = $4,
         updated_at = NOW()
     WHERE t.id = $5
@@ -926,7 +926,7 @@ SELECT
     updated.id,
     updated.organization_id,
     'inbound',
-    $3
+    $1
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
@@ -935,9 +935,9 @@ DO UPDATE SET
 `
 
 type SetTrunkInboundDigestAuthParams struct {
+	InboundHa1Md5           *string   `db:"inbound_ha1_md5" json:"inbound_ha1_md5"`
 	InboundUsername         *string   `db:"inbound_username" json:"inbound_username"`
 	InboundRealm            *string   `db:"inbound_realm" json:"inbound_realm"`
-	InboundHa1Md5           *string   `db:"inbound_ha1_md5" json:"inbound_ha1_md5"`
 	InboundSecretCiphertext *string   `db:"inbound_secret_ciphertext" json:"inbound_secret_ciphertext"`
 	ID                      uuid.UUID `db:"id" json:"id"`
 	OrganizationID          uuid.UUID `db:"organization_id" json:"organization_id"`
@@ -945,9 +945,9 @@ type SetTrunkInboundDigestAuthParams struct {
 
 func (q *Queries) SetTrunkInboundDigestAuth(ctx context.Context, arg SetTrunkInboundDigestAuthParams) error {
 	_, err := q.db.Exec(ctx, setTrunkInboundDigestAuth,
+		arg.InboundHa1Md5,
 		arg.InboundUsername,
 		arg.InboundRealm,
-		arg.InboundHa1Md5,
 		arg.InboundSecretCiphertext,
 		arg.ID,
 		arg.OrganizationID,
@@ -987,8 +987,8 @@ const setTrunkOutboundDigestAuth = `-- name: SetTrunkOutboundDigestAuth :exec
 WITH updated AS (
     UPDATE trunks AS t
     SET outbound_auth_method = 'digest',
-        auth_username = $1,
-        auth_realm = $2,
+        auth_username = $2,
+        auth_realm = $3,
         auth_secret_ciphertext = $4,
         updated_at = NOW()
     WHERE t.id = $5
@@ -1005,7 +1005,7 @@ SELECT
     updated.id,
     updated.organization_id,
     'outbound',
-    $3
+    $1
 FROM updated
 ON CONFLICT (trunk_id, direction)
 DO UPDATE SET
@@ -1014,9 +1014,9 @@ DO UPDATE SET
 `
 
 type SetTrunkOutboundDigestAuthParams struct {
+	AuthHa1Md5           *string   `db:"auth_ha1_md5" json:"auth_ha1_md5"`
 	AuthUsername         *string   `db:"auth_username" json:"auth_username"`
 	AuthRealm            *string   `db:"auth_realm" json:"auth_realm"`
-	AuthHa1Md5           *string   `db:"auth_ha1_md5" json:"auth_ha1_md5"`
 	AuthSecretCiphertext *string   `db:"auth_secret_ciphertext" json:"auth_secret_ciphertext"`
 	ID                   uuid.UUID `db:"id" json:"id"`
 	OrganizationID       uuid.UUID `db:"organization_id" json:"organization_id"`
@@ -1024,9 +1024,9 @@ type SetTrunkOutboundDigestAuthParams struct {
 
 func (q *Queries) SetTrunkOutboundDigestAuth(ctx context.Context, arg SetTrunkOutboundDigestAuthParams) error {
 	_, err := q.db.Exec(ctx, setTrunkOutboundDigestAuth,
+		arg.AuthHa1Md5,
 		arg.AuthUsername,
 		arg.AuthRealm,
-		arg.AuthHa1Md5,
 		arg.AuthSecretCiphertext,
 		arg.ID,
 		arg.OrganizationID,

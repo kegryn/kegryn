@@ -24,8 +24,12 @@ WHERE
     AND status IN ('pending', 'sending')
 `
 
-func (q *Queries) CancelEmailDeliveries(ctx context.Context, cancellationKey *string) error {
-	_, err := q.db.Exec(ctx, cancelEmailDeliveries, cancellationKey)
+type CancelEmailDeliveriesParams struct {
+	CancellationKey *string `db:"cancellation_key" json:"cancellation_key"`
+}
+
+func (q *Queries) CancelEmailDeliveries(ctx context.Context, arg CancelEmailDeliveriesParams) error {
+	_, err := q.db.Exec(ctx, cancelEmailDeliveries, arg.CancellationKey)
 	return err
 }
 
@@ -58,8 +62,12 @@ WHERE d.id = candidate.id
 RETURNING d.id, d.recipient, d.template, d.encrypted_data, d.cancellation_key, d.status, d.attempts, d.available_at, d.locked_at, d.lock_token, d.expires_at, d.provider_message_id, d.last_error_code, d.created_at, d.sent_at
 `
 
-func (q *Queries) ClaimEmailDelivery(ctx context.Context, lockToken *uuid.UUID) (EmailDelivery, error) {
-	row := q.db.QueryRow(ctx, claimEmailDelivery, lockToken)
+type ClaimEmailDeliveryParams struct {
+	LockToken *uuid.UUID `db:"lock_token" json:"lock_token"`
+}
+
+func (q *Queries) ClaimEmailDelivery(ctx context.Context, arg ClaimEmailDeliveryParams) (EmailDelivery, error) {
+	row := q.db.QueryRow(ctx, claimEmailDelivery, arg.LockToken)
 	var i EmailDelivery
 	err := row.Scan(
 		&i.ID,

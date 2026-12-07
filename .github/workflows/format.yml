@@ -35,6 +35,10 @@ jobs:
           cache: true
           cache-dependency-path: server/go.sum
 
+      - name: Tidy Go modules
+        working-directory: server
+        run: go mod tidy
+
       - name: Format Go sources
         working-directory: server
         run: find . -type f -name '*.go' -print0 | xargs -0 gofmt -w
@@ -54,12 +58,12 @@ jobs:
           git add server
 
           if git diff --cached --quiet; then
-            echo "No formatting or generated artifact changes."
+            echo "No module, formatting, or generated artifact changes."
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          git commit -m "chore(server): format Go and regenerate sqlc"
+          git commit -m "chore(server): tidy modules and regenerate sqlc"
           git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 

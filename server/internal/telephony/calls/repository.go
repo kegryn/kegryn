@@ -46,7 +46,6 @@ func (r *Repository) Create(
 	})
 }
 
-
 // BindOutboundSIPCallID records the SIP dialog identity for an outbound call.
 func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, callID uuid.UUID, sipCallID string) error {
 	_, err := r.queries.SetOutboundCallSIPCallID(ctx, sqlc.SetOutboundCallSIPCallIDParams{
@@ -214,7 +213,7 @@ func (r *Repository) mutate(
 	if err != nil {
 		return sqlc.Call{}, err
 	}
-	
+
 	occurredAt := time.Now().UTC()
 	if _, err := outbox.NewRepository(queries).Insert(ctx, outbox.Event{
 		Subject:       eventType,
@@ -241,9 +240,3 @@ func (r *Repository) mutate(
 	}
 	return call, nil
 }
-
-
-
-
-
-

@@ -34,7 +34,6 @@ RETURNING id, organization_id, trunk_id, trunk_endpoint_id, direction, state, me
 type CreateCallParams struct {
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
 	Direction      string      `db:"direction" json:"direction"`
-	Direction      string      `db:"direction" json:"direction"`
 	State          interface{} `db:"state" json:"state"`
 	FromUri        string      `db:"from_uri" json:"from_uri"`
 	ToUri          string      `db:"to_uri" json:"to_uri"`
@@ -146,8 +145,6 @@ func (q *Queries) GetCallBySIPCallID(ctx context.Context, arg GetCallBySIPCallID
 	return i, err
 }
 
-
-
 const getCallLifecycleSnapshot = `-- name: GetCallLifecycleSnapshot :one
 SELECT
     c.organization_id,
@@ -161,6 +158,10 @@ WHERE c.id = $1
 LIMIT 1
 `
 
+type GetCallLifecycleSnapshotParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
 type GetCallLifecycleSnapshotRow struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
@@ -170,8 +171,8 @@ type GetCallLifecycleSnapshotRow struct {
 	AnsweredAt     pgtype.Timestamptz `db:"answered_at" json:"answered_at"`
 }
 
-func (q *Queries) GetCallLifecycleSnapshot(ctx context.Context, id uuid.UUID) (GetCallLifecycleSnapshotRow, error) {
-	row := q.db.QueryRow(ctx, getCallLifecycleSnapshot, id)
+func (q *Queries) GetCallLifecycleSnapshot(ctx context.Context, arg GetCallLifecycleSnapshotParams) (GetCallLifecycleSnapshotRow, error) {
+	row := q.db.QueryRow(ctx, getCallLifecycleSnapshot, arg.ID)
 	var i GetCallLifecycleSnapshotRow
 	err := row.Scan(
 		&i.OrganizationID,
@@ -183,14 +184,6 @@ func (q *Queries) GetCallLifecycleSnapshot(ctx context.Context, id uuid.UUID) (G
 	)
 	return i, err
 }
-
-
-
-
-// Revalidate the DID-derived tenant and route tuple before the call service
-// persists or admits an inbound call.
-
-
 
 const listCalls = `-- name: ListCalls :many
 SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
@@ -223,7 +216,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 		arg.State,
 		arg.Direction,
 		arg.TrunkID,
-				arg.CreatedFrom,
+		arg.CreatedFrom,
 		arg.CreatedBefore,
 		arg.PageOffset,
 		arg.PageLimit,
@@ -238,7 +231,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
-				&i.TrunkID,
+			&i.TrunkID,
 			&i.TrunkEndpointID,
 			&i.Direction,
 			&i.State,
@@ -262,9 +255,6 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 	}
 	return items, nil
 }
-
-
-
 
 const markCallActive = `-- name: MarkCallActive :one
 UPDATE calls
@@ -659,7 +649,7 @@ type SetOutboundCallSIPCallIDParams struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-// Bind the actual FreeSWITCH SIP dialog identity after asynchronous originate.
+// Bind the OpenSIPS SIP dialog identity after asynchronous origination.
 // Replayed events with the same identity are idempotent; a different Call-ID
 // must never overwrite a previously attributed dialog.
 func (q *Queries) SetOutboundCallSIPCallID(ctx context.Context, arg SetOutboundCallSIPCallIDParams) (uuid.UUID, error) {

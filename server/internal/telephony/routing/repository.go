@@ -33,10 +33,10 @@ func (r *Repository) GetInboundContext(
 	row, err := r.queries.GetInboundCallContext(
 		ctx,
 		sqlc.GetInboundCallContextParams{
-			PhoneNumberID:       req.PhoneNumberID,
-			OrganizationID:      req.OrganizationID,
-			CalledNumber:        req.CalledNumber,
-			TrunkID:             &req.TrunkID,
+			PhoneNumberID:  req.PhoneNumberID,
+			OrganizationID: req.OrganizationID,
+			CalledNumber:   req.CalledNumber,
+			TrunkID:        &req.TrunkID,
 		},
 	)
 	if err != nil {

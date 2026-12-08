@@ -11,20 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type AiProviderCredential struct {
-	ID               uuid.UUID          `db:"id" json:"id"`
-	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Provider         string             `db:"provider" json:"provider"`
-	Name             string             `db:"name" json:"name"`
-	SecretCiphertext string             `db:"secret_ciphertext" json:"secret_ciphertext"`
-	ConnectionState  string             `db:"connection_state" json:"connection_state"`
-	VerifiedAt       pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
-	FailureCode      *string            `db:"failure_code" json:"failure_code"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	RotatedAt        pgtype.Timestamptz `db:"rotated_at" json:"rotated_at"`
-	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
 type AuditEvent struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -35,25 +21,6 @@ type AuditEvent struct {
 	TargetID       uuid.UUID          `db:"target_id" json:"target_id"`
 	Metadata       []byte             `db:"metadata" json:"metadata"`
 	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-}
-
-type BillingWebhookEvent struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	Provider       string             `db:"provider" json:"provider"`
-	Environment    string             `db:"environment" json:"environment"`
-	EventID        string             `db:"event_id" json:"event_id"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	EventCreatedAt pgtype.Timestamptz `db:"event_created_at" json:"event_created_at"`
-	Payload        []byte             `db:"payload" json:"payload"`
-	PayloadHash    string             `db:"payload_hash" json:"payload_hash"`
-	Status         string             `db:"status" json:"status"`
-	Attempts       int32              `db:"attempts" json:"attempts"`
-	AvailableAt    pgtype.Timestamptz `db:"available_at" json:"available_at"`
-	LockedAt       pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
-	LeaseToken     *uuid.UUID         `db:"lease_token" json:"lease_token"`
-	ReceivedAt     pgtype.Timestamptz `db:"received_at" json:"received_at"`
-	ProcessedAt    pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
-	LastError      *string            `db:"last_error" json:"last_error"`
 }
 
 type Call struct {
@@ -75,15 +42,6 @@ type Call struct {
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type CallAdmissionCleanup struct {
-	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-
-
 type EmailDelivery struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	Recipient         string             `db:"recipient" json:"recipient"`
@@ -100,14 +58,6 @@ type EmailDelivery struct {
 	LastErrorCode     *string            `db:"last_error_code" json:"last_error_code"`
 	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	SentAt            pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
-}
-
-type Entitlement struct {
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Capability     string             `db:"capability" json:"capability"`
-	Enabled        bool               `db:"enabled" json:"enabled"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type Idempotency struct {
@@ -128,17 +78,6 @@ type Idempotency struct {
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type KindeIdentityEvent struct {
-	ID          uuid.UUID          `db:"id" json:"id"`
-	Issuer      string             `db:"issuer" json:"issuer"`
-	EventID     string             `db:"event_id" json:"event_id"`
-	Subject     string             `db:"subject" json:"subject"`
-	EventType   string             `db:"event_type" json:"event_type"`
-	OccurredAt  pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	DisableUser bool               `db:"disable_user" json:"disable_user"`
-	ReceivedAt  pgtype.Timestamptz `db:"received_at" json:"received_at"`
-}
-
 type NetworkPolicy struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -150,31 +89,19 @@ type NetworkPolicy struct {
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type OidcLoginAttempt struct {
-	StateHash          string             `db:"state_hash" json:"state_hash"`
-	VerifierCiphertext string             `db:"verifier_ciphertext" json:"verifier_ciphertext"`
-	Nonce              string             `db:"nonce" json:"nonce"`
-	ExpiresAt          pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-}
-
-type OidcLogoutEvent struct {
-	TokenID   string             `db:"token_id" json:"token_id"`
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-}
-
 type OpensipsInboundTrunkCredential struct {
 	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Username       string    `db:"username" json:"username"`
-	Domain         string    `db:"domain" json:"domain"`
+	Username       *string   `db:"username" json:"username"`
+	Domain         *string   `db:"domain" json:"domain"`
 	Ha1Md5         string    `db:"ha1_md5" json:"ha1_md5"`
 }
 
 type OpensipsOutboundTrunkCredential struct {
 	TrunkID        uuid.UUID   `db:"trunk_id" json:"trunk_id"`
 	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
-	Username       string      `db:"username" json:"username"`
-	Realm          string      `db:"realm" json:"realm"`
+	Username       *string     `db:"username" json:"username"`
+	Realm          *string     `db:"realm" json:"realm"`
 	Password       interface{} `db:"password" json:"password"`
 }
 
@@ -258,22 +185,6 @@ type PhoneNumber struct {
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type Plan struct {
-	ID              uuid.UUID          `db:"id" json:"id"`
-	Code            string             `db:"code" json:"code"`
-	Name            string             `db:"name" json:"name"`
-	Description     *string            `db:"description" json:"description"`
-	PricingType     string             `db:"pricing_type" json:"pricing_type"`
-	Currency        string             `db:"currency" json:"currency"`
-	AmountMinor     *int64             `db:"amount_minor" json:"amount_minor"`
-	BillingInterval string             `db:"billing_interval" json:"billing_interval"`
-	Entitlements    []byte             `db:"entitlements" json:"entitlements"`
-	Limits          []byte             `db:"limits" json:"limits"`
-	Status          string             `db:"status" json:"status"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
 type ProcessedEvent struct {
 	ConsumerName string             `db:"consumer_name" json:"consumer_name"`
 	EventID      uuid.UUID          `db:"event_id" json:"event_id"`
@@ -308,42 +219,6 @@ type RetentionPolicy struct {
 	Enabled        bool               `db:"enabled" json:"enabled"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type Session struct {
-	ID                uuid.UUID          `db:"id" json:"id"`
-	UserID            uuid.UUID          `db:"user_id" json:"user_id"`
-	TokenHash         string             `db:"token_hash" json:"token_hash"`
-	IdentitySubject   string             `db:"identity_subject" json:"identity_subject"`
-	IdentitySessionID string             `db:"identity_session_id" json:"identity_session_id"`
-	TokensCiphertext  string             `db:"tokens_ciphertext" json:"tokens_ciphertext"`
-	Assurance         string             `db:"assurance" json:"assurance"`
-	IpAddress         *netip.Addr        `db:"ip_address" json:"ip_address"`
-	UserAgent         *string            `db:"user_agent" json:"user_agent"`
-	ExpiresAt         pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	LastSeenAt        pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
-	RevokedAt         pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-type Subscription struct {
-	ID                     uuid.UUID          `db:"id" json:"id"`
-	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
-	PlanID                 uuid.UUID          `db:"plan_id" json:"plan_id"`
-	Status                 string             `db:"status" json:"status"`
-	CurrentPeriodStart     pgtype.Timestamptz `db:"current_period_start" json:"current_period_start"`
-	CurrentPeriodEnd       pgtype.Timestamptz `db:"current_period_end" json:"current_period_end"`
-	TrialEndsAt            pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
-	PastDueAt              pgtype.Timestamptz `db:"past_due_at" json:"past_due_at"`
-	GraceEndsAt            pgtype.Timestamptz `db:"grace_ends_at" json:"grace_ends_at"`
-	CancelAtPeriodEnd      bool               `db:"cancel_at_period_end" json:"cancel_at_period_end"`
-	CanceledAt             pgtype.Timestamptz `db:"canceled_at" json:"canceled_at"`
-	Provider               *string            `db:"provider" json:"provider"`
-	ProviderCustomerID     *string            `db:"provider_customer_id" json:"provider_customer_id"`
-	ProviderSubscriptionID *string            `db:"provider_subscription_id" json:"provider_subscription_id"`
-	ProviderEventCreatedAt pgtype.Timestamptz `db:"provider_event_created_at" json:"provider_event_created_at"`
-	CreatedAt              pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type Trunk struct {

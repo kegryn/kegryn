@@ -164,8 +164,12 @@ AND u.disabled_at IS NULL
 ORDER BY tm.created_at ASC
 `
 
-func (q *Queries) ListMembersByOrganizationID(ctx context.Context, organizationID uuid.UUID) ([]OrganizationMember, error) {
-	rows, err := q.db.Query(ctx, listMembersByOrganizationID, organizationID)
+type ListMembersByOrganizationIDParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ListMembersByOrganizationID(ctx context.Context, arg ListMembersByOrganizationIDParams) ([]OrganizationMember, error) {
+	rows, err := q.db.Query(ctx, listMembersByOrganizationID, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -202,8 +206,12 @@ AND t.deleted_at IS NULL
 ORDER BY tm.created_at ASC
 `
 
-func (q *Queries) ListOrganizationMembershipsByUserID(ctx context.Context, userID uuid.UUID) ([]OrganizationMember, error) {
-	rows, err := q.db.Query(ctx, listOrganizationMembershipsByUserID, userID)
+type ListOrganizationMembershipsByUserIDParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) ListOrganizationMembershipsByUserID(ctx context.Context, arg ListOrganizationMembershipsByUserIDParams) ([]OrganizationMember, error) {
+	rows, err := q.db.Query(ctx, listOrganizationMembershipsByUserID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

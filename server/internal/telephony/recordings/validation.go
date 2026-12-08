@@ -56,4 +56,3 @@ func validateRecordingObjectKey(organizationID uuid.UUID, key string) error {
 	}
 	return nil
 }
-

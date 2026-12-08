@@ -13,7 +13,7 @@ type Config struct {
 
 func DefaultConfig(url string) Config {
 	return Config{
-		URL: strings.TrimSpace(url),
+		URL:            strings.TrimSpace(url),
 		ConnectTimeout: 5 * time.Second,
 		RequestTimeout: 5 * time.Second,
 	}

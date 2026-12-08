@@ -18,10 +18,10 @@ import (
 )
 
 type Service struct {
-	repo           *Repository
-	db             *pgxpool.Pool
-	outbox         *outbox.Repository
-	cipher         *encryption.Cipher
+	repo   *Repository
+	db     *pgxpool.Pool
+	outbox *outbox.Repository
+	cipher *encryption.Cipher
 }
 
 func NewService(

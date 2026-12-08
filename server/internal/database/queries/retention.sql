@@ -51,50 +51,10 @@ ORDER BY created_at
 LIMIT sqlc.arg(batch_size);
 
 -- name: ListEffectiveRecordingRetention :many
-WITH effective_plans AS (
-    SELECT
-        o.id AS organization_id,
-        COALESCE(active_plan.limits, free_plan.limits) AS limits
-    FROM organizations AS o
-    LEFT JOIN subscriptions AS s
-      ON s.organization_id = o.id
-     AND s.current_period_start <= now()
-     AND s.current_period_end > s.current_period_start
-     AND (
-         (
-             s.status IN ('trialing', 'active')
-             AND s.current_period_end > now()
-             AND (s.status <> 'trialing' OR s.trial_ends_at IS NULL OR s.trial_ends_at > now())
-         )
-         OR (
-             s.status = 'past_due'
-             AND s.past_due_at <= now()
-             AND s.grace_ends_at > now()
-         )
-     )
-    LEFT JOIN plans AS active_plan
-      ON active_plan.id = s.plan_id
-    CROSS JOIN plans AS free_plan
-    WHERE free_plan.code = 'free'
-      AND o.status = 'active'
-      AND o.deleted_at IS NULL
-)
 SELECT
-    ep.organization_id,
-    CASE
-        WHEN NULLIF(ep.limits ->> 'retention_days', '') IS NULL
-            THEN rp.retention_days
-        WHEN rp.enabled
-            THEN LEAST(
-                rp.retention_days,
-                (ep.limits ->> 'retention_days')::INTEGER
-            )
-        ELSE (ep.limits ->> 'retention_days')::INTEGER
-    END::INTEGER AS retention_days
-FROM effective_plans AS ep
-LEFT JOIN retention_policies AS rp
-  ON rp.organization_id = ep.organization_id
- AND rp.resource = 'recordings'
-WHERE NULLIF(ep.limits ->> 'retention_days', '') IS NOT NULL
-   OR (rp.enabled AND rp.retention_days IS NOT NULL)
-ORDER BY ep.organization_id;
+    organization_id,
+    retention_days
+FROM retention_policies
+WHERE resource = 'recordings'
+  AND enabled
+ORDER BY organization_id;

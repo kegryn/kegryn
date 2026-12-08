@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"strings"
 	texttemplate "text/template"
-
 )
 
 //go:embed templates/*.html

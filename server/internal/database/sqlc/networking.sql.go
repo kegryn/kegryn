@@ -112,8 +112,12 @@ WHERE organization_id = $1
 ORDER BY created_at DESC
 `
 
-func (q *Queries) ListNetworkPolicies(ctx context.Context, organizationID uuid.UUID) ([]NetworkPolicy, error) {
-	rows, err := q.db.Query(ctx, listNetworkPolicies, organizationID)
+type ListNetworkPoliciesParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ListNetworkPolicies(ctx context.Context, arg ListNetworkPoliciesParams) ([]NetworkPolicy, error) {
+	rows, err := q.db.Query(ctx, listNetworkPolicies, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}

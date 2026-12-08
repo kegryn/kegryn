@@ -1,19 +1,19 @@
 package opensips
 
 import (
-"context"
-"fmt"
-"net"
-"strings"
-"time"
+	"context"
+	"fmt"
+	"net"
+	"strings"
+	"time"
 
-"encoding/json"
-"github.com/google/uuid"
-"net/url"
+	"encoding/json"
+	"github.com/google/uuid"
+	"net/url"
 )
 
 const (
-	CommandListDialogs = "dialog:list"
+	CommandListDialogs     = "dialog:list"
 	CommandTerminateDialog = "dialog:end_dlg"
 )
 
@@ -27,7 +27,7 @@ func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response
 		return Response{}, fmt.Errorf("OpenSIPS dialog ID is required")
 	}
 	return c.Command(ctx, Command{
-		Name: CommandTerminateDialog,
+		Name:   CommandTerminateDialog,
 		Params: map[string]any{"dialog_id": dialogID},
 	})
 }
@@ -56,7 +56,7 @@ func (c *Client) SubscribeEvent(ctx context.Context, name, socket string, expire
 		return fmt.Errorf("valid OpenSIPS event name, listener socket, and expiry are required")
 	}
 	_, err := c.Command(ctx, Command{
-		Name: "evi:subscribe",
+		Name:   "evi:subscribe",
 		Params: []any{name, socket, int64(expires / time.Second)},
 	})
 	if err != nil {
@@ -129,8 +129,8 @@ func (l *EventListener) Close() error {
 }
 
 const (
-	CommandOriginate = "tm:uac_dlg"
-	originationSocket = "udp:127.0.0.1:5069"
+	CommandOriginate   = "tm:uac_dlg"
+	originationSocket  = "udp:127.0.0.1:5069"
 	originationNextHop = "sip:127.0.0.1:5069;transport=udp"
 )
 

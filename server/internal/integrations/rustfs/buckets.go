@@ -1,9 +1,9 @@
 package rustfs
 
 import (
-    "context"
-    "fmt"
-    "net/http"
+	"context"
+	"fmt"
+	"net/http"
 )
 
 func (c *Client) EnsureBucket(ctx context.Context) error {
@@ -38,4 +38,3 @@ func (c *Client) EnsureBucket(ctx context.Context) error {
 	}
 	return responseError("create RustFS bucket", response)
 }
-

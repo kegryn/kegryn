@@ -43,11 +43,11 @@ func (s *Service) ResolveInbound(
 	}
 
 	return InboundDecision{
-		OrganizationID:      req.OrganizationID,
-		PhoneNumberID:       req.PhoneNumberID,
-		TrunkID:             req.TrunkID,
-		CalledNumber:        req.CalledNumber,
-		Limits:              inbound.Limits,
+		OrganizationID: req.OrganizationID,
+		PhoneNumberID:  req.PhoneNumberID,
+		TrunkID:        req.TrunkID,
+		CalledNumber:   req.CalledNumber,
+		Limits:         inbound.Limits,
 	}, nil
 }
 

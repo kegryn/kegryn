@@ -151,8 +151,12 @@ WHERE organization_id = $1
 ORDER BY created_at DESC
 `
 
-func (q *Queries) ListWebhookEndpointsByOrganizationID(ctx context.Context, organizationID uuid.UUID) ([]WebhookEndpoint, error) {
-	rows, err := q.db.Query(ctx, listWebhookEndpointsByOrganizationID, organizationID)
+type ListWebhookEndpointsByOrganizationIDParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ListWebhookEndpointsByOrganizationID(ctx context.Context, arg ListWebhookEndpointsByOrganizationIDParams) ([]WebhookEndpoint, error) {
+	rows, err := q.db.Query(ctx, listWebhookEndpointsByOrganizationID, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}

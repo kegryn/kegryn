@@ -171,8 +171,12 @@ AND o.deleted_at IS NULL
 LIMIT 1
 `
 
-func (q *Queries) GetOrganizationTokenByTokenHash(ctx context.Context, tokenHash string) (OrganizationToken, error) {
-	row := q.db.QueryRow(ctx, getOrganizationTokenByTokenHash, tokenHash)
+type GetOrganizationTokenByTokenHashParams struct {
+	TokenHash string `db:"token_hash" json:"token_hash"`
+}
+
+func (q *Queries) GetOrganizationTokenByTokenHash(ctx context.Context, arg GetOrganizationTokenByTokenHashParams) (OrganizationToken, error) {
+	row := q.db.QueryRow(ctx, getOrganizationTokenByTokenHash, arg.TokenHash)
 	var i OrganizationToken
 	err := row.Scan(
 		&i.ID,
@@ -214,6 +218,10 @@ AND o.deleted_at IS NULL
 ORDER BY ot.created_at DESC
 `
 
+type ListOrganizationTokensByOrganizationIDParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
 type ListOrganizationTokensByOrganizationIDRow struct {
 	ID          uuid.UUID          `db:"id" json:"id"`
 	Name        string             `db:"name" json:"name"`
@@ -227,8 +235,8 @@ type ListOrganizationTokensByOrganizationIDRow struct {
 	CreatedBy   *string            `db:"created_by" json:"created_by"`
 }
 
-func (q *Queries) ListOrganizationTokensByOrganizationID(ctx context.Context, organizationID uuid.UUID) ([]ListOrganizationTokensByOrganizationIDRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizationTokensByOrganizationID, organizationID)
+func (q *Queries) ListOrganizationTokensByOrganizationID(ctx context.Context, arg ListOrganizationTokensByOrganizationIDParams) ([]ListOrganizationTokensByOrganizationIDRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationTokensByOrganizationID, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}

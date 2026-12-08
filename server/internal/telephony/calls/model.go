@@ -56,7 +56,6 @@ type LifecycleEvent struct {
 	HangupReason *string
 }
 
-
 type CreateRequest struct {
 	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
 	FromURI         string     `json:"from_uri"`
@@ -68,12 +67,6 @@ type CreateRequest struct {
 	Direction Direction `json:"-"`
 	SIPCallID *string   `json:"-"`
 }
-
-
-
-
-
-
 
 type ListRequest struct {
 	State         *string

@@ -24,8 +24,12 @@ AND expires_at > NOW()
 RETURNING id, organization_id, invited_by, email, role, token_hash, status, expires_at, accepted_at, declined_at, revoked_at, created_at, updated_at
 `
 
-func (q *Queries) AcceptInvitation(ctx context.Context, id uuid.UUID) (OrganizationInvitation, error) {
-	row := q.db.QueryRow(ctx, acceptInvitation, id)
+type AcceptInvitationParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (OrganizationInvitation, error) {
+	row := q.db.QueryRow(ctx, acceptInvitation, arg.ID)
 	var i OrganizationInvitation
 	err := row.Scan(
 		&i.ID,
@@ -157,8 +161,12 @@ AND status = 'pending'
 RETURNING id, organization_id, invited_by, email, role, token_hash, status, expires_at, accepted_at, declined_at, revoked_at, created_at, updated_at
 `
 
-func (q *Queries) DeclineInvitation(ctx context.Context, id uuid.UUID) (OrganizationInvitation, error) {
-	row := q.db.QueryRow(ctx, declineInvitation, id)
+type DeclineInvitationParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) DeclineInvitation(ctx context.Context, arg DeclineInvitationParams) (OrganizationInvitation, error) {
+	row := q.db.QueryRow(ctx, declineInvitation, arg.ID)
 	var i OrganizationInvitation
 	err := row.Scan(
 		&i.ID,
@@ -204,8 +212,12 @@ AND t.deleted_at IS NULL
 LIMIT 1
 `
 
-func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash string) (OrganizationInvitation, error) {
-	row := q.db.QueryRow(ctx, getInvitationByTokenHash, tokenHash)
+type GetInvitationByTokenHashParams struct {
+	TokenHash string `db:"token_hash" json:"token_hash"`
+}
+
+func (q *Queries) GetInvitationByTokenHash(ctx context.Context, arg GetInvitationByTokenHashParams) (OrganizationInvitation, error) {
+	row := q.db.QueryRow(ctx, getInvitationByTokenHash, arg.TokenHash)
 	var i OrganizationInvitation
 	err := row.Scan(
 		&i.ID,
@@ -273,6 +285,10 @@ AND t.deleted_at IS NULL
 ORDER BY i.created_at DESC
 `
 
+type ListInvitationsForEmailParams struct {
+	Email string `db:"email" json:"email"`
+}
+
 type ListInvitationsForEmailRow struct {
 	ID               uuid.UUID          `db:"id" json:"id"`
 	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -290,8 +306,8 @@ type ListInvitationsForEmailRow struct {
 	OrganizationName string             `db:"organization_name" json:"organization_name"`
 }
 
-func (q *Queries) ListInvitationsForEmail(ctx context.Context, email string) ([]ListInvitationsForEmailRow, error) {
-	rows, err := q.db.Query(ctx, listInvitationsForEmail, email)
+func (q *Queries) ListInvitationsForEmail(ctx context.Context, arg ListInvitationsForEmailParams) ([]ListInvitationsForEmailRow, error) {
+	rows, err := q.db.Query(ctx, listInvitationsForEmail, arg.Email)
 	if err != nil {
 		return nil, err
 	}
@@ -334,8 +350,12 @@ AND i.expires_at > NOW()
 ORDER BY i.created_at DESC
 `
 
-func (q *Queries) ListPendingInvitationsByOrganizationID(ctx context.Context, organizationID uuid.UUID) ([]OrganizationInvitation, error) {
-	rows, err := q.db.Query(ctx, listPendingInvitationsByOrganizationID, organizationID)
+type ListPendingInvitationsByOrganizationIDParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ListPendingInvitationsByOrganizationID(ctx context.Context, arg ListPendingInvitationsByOrganizationIDParams) ([]OrganizationInvitation, error) {
+	rows, err := q.db.Query(ctx, listPendingInvitationsByOrganizationID, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}

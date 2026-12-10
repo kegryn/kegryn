@@ -2,8 +2,8 @@ package worker
 
 import (
 	"context"
-	"log/slog"
 	"fmt"
+	"log/slog"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"

@@ -47,9 +47,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{
-		"network_policies": values,
-	})
+	httputil.OK(w, ListResponse{NetworkPolicies: values})
 }
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())

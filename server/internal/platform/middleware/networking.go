@@ -8,20 +8,17 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/networking"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type networkPolicyEvaluator interface {
-	Allows(context.Context, uuid.UUID, netip.Addr) (bool, error)
-}
-
 type NetworkingMiddleware struct {
-	policies       networkPolicyEvaluator
+	policies       *networking.Service
 	trustedProxies []netip.Prefix
 }
 
-func NewNetworkingMiddleware(policies networkPolicyEvaluator, trustedProxies []netip.Prefix) *NetworkingMiddleware {
+func NewNetworkingMiddleware(policies *networking.Service, trustedProxies []netip.Prefix) *NetworkingMiddleware {
 	return &NetworkingMiddleware{
 		policies:       policies,
 		trustedProxies: append([]netip.Prefix(nil), trustedProxies...),

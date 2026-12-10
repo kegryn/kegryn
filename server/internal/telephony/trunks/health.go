@@ -31,24 +31,14 @@ func DefaultHealthCheckConfig() HealthCheckConfig {
 	return HealthCheckConfig{Interval: 30 * time.Second, EndpointTimeout: 3 * time.Second, FailureThreshold: 3, Cooldown: 2 * time.Minute, BatchSize: 100}
 }
 
-type healthRepository interface {
-	ListForHealthCheck(context.Context, time.Time, time.Time, int32) ([]sqlc.TrunkEndpoint, error)
-	MarkHealthy(context.Context, uuid.UUID, time.Time, int32, int32) error
-	MarkProbeFailed(context.Context, uuid.UUID, time.Time, int32, string, int32, time.Time) error
-}
-
-type EndpointProber interface {
-	Probe(context.Context, sqlc.TrunkEndpoint) (int32, error)
-}
-
 type HealthCheckJob struct {
-	repo   healthRepository
-	prober EndpointProber
+	repo   *Repository
+	prober SIPOptionsProber
 	config HealthCheckConfig
 	now    func() time.Time
 }
 
-func NewHealthCheckJob(repo healthRepository, prober EndpointProber, config HealthCheckConfig) (*HealthCheckJob, error) {
+func NewHealthCheckJob(repo *Repository, prober SIPOptionsProber, config HealthCheckConfig) (*HealthCheckJob, error) {
 	if repo == nil || prober == nil {
 		return nil, fmt.Errorf("trunk health check requires repository and prober")
 	}

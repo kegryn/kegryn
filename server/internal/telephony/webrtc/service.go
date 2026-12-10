@@ -10,25 +10,21 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
+	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 )
 
 // ErrIssueRateLimited indicates that an organization exhausted its shared
 // credential-issuance quota.
 var ErrIssueRateLimited = errors.New("TURN credential issuance rate limit exceeded")
 
-// IssueLimiter coordinates credential quotas across API replicas.
-type IssueLimiter interface {
-	AllowFixedWindow(context.Context, string, int64, time.Duration) (bool, error)
-}
-
 type Service struct {
 	coturn  *coturn.Client
 	now     func() time.Time
 	random  io.Reader
-	limiter IssueLimiter
+	limiter *valkeyintegration.Client
 }
 
-func NewService(coturnClient *coturn.Client, limiter IssueLimiter) (*Service, error) {
+func NewService(coturnClient *coturn.Client, limiter *valkeyintegration.Client) (*Service, error) {
 	if coturnClient == nil {
 		return nil, fmt.Errorf("coturn client is required")
 	}

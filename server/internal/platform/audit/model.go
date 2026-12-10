@@ -39,8 +39,12 @@ func NewEvent(organizationID uuid.UUID, actor Actor, action, targetType string, 
 	if organizationID == uuid.Nil || actor.ID == uuid.Nil || actor.Type == "" || action == "" || targetType == "" || targetID == uuid.Nil {
 		return Event{}, fmt.Errorf("complete audit event attribution is required")
 	}
-	if len(metadata) == 0 { metadata = json.RawMessage("{}") }
-	if !json.Valid(metadata) { return Event{}, fmt.Errorf("audit metadata must contain valid JSON") }
+	if len(metadata) == 0 {
+		metadata = json.RawMessage("{}")
+	}
+	if !json.Valid(metadata) {
+		return Event{}, fmt.Errorf("audit metadata must contain valid JSON")
+	}
 	return Event{OrganizationID: organizationID, ActorType: actor.Type, ActorID: actor.ID, Action: action, TargetType: targetType, TargetID: targetID, Metadata: metadata}, nil
 }
 

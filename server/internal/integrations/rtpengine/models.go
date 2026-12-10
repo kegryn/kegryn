@@ -214,8 +214,8 @@ func (s Session) String() string {
 
 func sessionParams(session Session, sdp string, flags []string) map[string]BencodeValue {
 	params := map[string]BencodeValue{
-		"call-id": bencodeString(session.CallID),
-		"from-tag": bencodeString(session.FromTag),
+		"call-id":    bencodeString(session.CallID),
+		"from-tag":   bencodeString(session.FromTag),
 		"via-branch": bencodeString(session.Branch),
 	}
 	if session.ToTag != "" {

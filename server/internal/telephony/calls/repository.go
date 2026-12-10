@@ -195,11 +195,11 @@ func (r *Repository) MarkCancelled(
 }
 
 type callEventPayload struct {
-	EventType string `json:"event_type"`
+	EventType      string    `json:"event_type"`
 	OrganizationID uuid.UUID `json:"organization_id"`
-	CallID uuid.UUID `json:"call_id"`
-	Resource Response `json:"resource"`
-	OccurredAt time.Time `json:"occurred_at"`
+	CallID         uuid.UUID `json:"call_id"`
+	Resource       Response  `json:"resource"`
+	OccurredAt     time.Time `json:"occurred_at"`
 }
 
 type callMutation func(*sqlc.Queries) (sqlc.Call, error)
@@ -225,7 +225,9 @@ func (r *Repository) mutate(
 
 	occurredAt := time.Now().UTC()
 	payload, err := json.Marshal(callEventPayload{EventType: eventType, OrganizationID: call.OrganizationID, CallID: call.ID, Resource: callResponse(call), OccurredAt: occurredAt})
-	if err != nil { return sqlc.Call{}, fmt.Errorf("marshal call outbox payload: %w", err) }
+	if err != nil {
+		return sqlc.Call{}, fmt.Errorf("marshal call outbox payload: %w", err)
+	}
 	if _, err := outbox.NewRepository(queries).Insert(ctx, outbox.Event{
 		Subject:       eventType,
 		AggregateType: "call",

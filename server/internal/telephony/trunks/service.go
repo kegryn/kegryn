@@ -925,7 +925,9 @@ func (s *Service) insertEvent(
 		EventType: eventType, OrganizationID: trunk.OrganizationID, TrunkID: trunk.ID,
 		EndpointID: endpointID, Resource: resource, OccurredAt: time.Now().UTC(),
 	})
-	if err != nil { return fmt.Errorf("marshal trunk outbox event: %w", err) }
+	if err != nil {
+		return fmt.Errorf("marshal trunk outbox event: %w", err)
+	}
 	if _, err := s.outbox.WithTx(tx).Insert(ctx, outbox.Event{
 		Subject:       string(eventType),
 		AggregateType: "trunk",

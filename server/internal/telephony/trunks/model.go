@@ -87,26 +87,32 @@ const (
 )
 
 type EventResource struct {
-	Trunk *Response
+	Trunk    *Response
 	Endpoint *EndpointResponse
 }
 
 func (r EventResource) MarshalJSON() ([]byte, error) {
-	if r.Trunk != nil && r.Endpoint == nil { return json.Marshal(r.Trunk) }
-	if r.Endpoint != nil && r.Trunk == nil { return json.Marshal(r.Endpoint) }
+	if r.Trunk != nil && r.Endpoint == nil {
+		return json.Marshal(r.Trunk)
+	}
+	if r.Endpoint != nil && r.Trunk == nil {
+		return json.Marshal(r.Endpoint)
+	}
 	return nil, fmt.Errorf("exactly one trunk event resource is required")
 }
 
 func trunkEventResource(value Response) EventResource { return EventResource{Trunk: &value} }
-func endpointEventResource(value EndpointResponse) EventResource { return EventResource{Endpoint: &value} }
+func endpointEventResource(value EndpointResponse) EventResource {
+	return EventResource{Endpoint: &value}
+}
 
 type Event struct {
-	EventType      EventType  `json:"event_type"`
-	OrganizationID uuid.UUID  `json:"organization_id"`
-	TrunkID        uuid.UUID  `json:"trunk_id"`
-	EndpointID     *uuid.UUID `json:"endpoint_id,omitempty"`
+	EventType      EventType     `json:"event_type"`
+	OrganizationID uuid.UUID     `json:"organization_id"`
+	TrunkID        uuid.UUID     `json:"trunk_id"`
+	EndpointID     *uuid.UUID    `json:"endpoint_id,omitempty"`
 	Resource       EventResource `json:"resource"`
-	OccurredAt     time.Time  `json:"occurred_at"`
+	OccurredAt     time.Time     `json:"occurred_at"`
 }
 
 type Response struct {
@@ -162,9 +168,15 @@ type EndpointResponse struct {
 	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
-type TrunkListResponse struct { Trunks []Response `json:"trunks"` }
-type SourceIPListResponse struct { SourceIPs []SourceIPResponse `json:"source_ips"` }
-type EndpointListResponse struct { Endpoints []EndpointResponse `json:"endpoints"` }
+type TrunkListResponse struct {
+	Trunks []Response `json:"trunks"`
+}
+type SourceIPListResponse struct {
+	SourceIPs []SourceIPResponse `json:"source_ips"`
+}
+type EndpointListResponse struct {
+	Endpoints []EndpointResponse `json:"endpoints"`
+}
 
 type ValidationResponse struct {
 	Valid    bool     `json:"valid"`

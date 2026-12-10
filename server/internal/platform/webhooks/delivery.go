@@ -16,12 +16,14 @@ import (
 
 const maxResponseBody = 4096
 
-type webhookTestData struct { Test bool `json:"test"` }
+type webhookTestData struct {
+	Test bool `json:"test"`
+}
 type webhookTestEvent struct {
-	ID string `json:"id"`
-	Type string `json:"type"`
-	OccurredAt time.Time `json:"occurred_at"`
-	Data webhookTestData `json:"data"`
+	ID         string          `json:"id"`
+	Type       string          `json:"type"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Data       webhookTestData `json:"data"`
 }
 
 type HTTPSender struct {

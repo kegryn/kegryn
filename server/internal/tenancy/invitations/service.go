@@ -98,12 +98,12 @@ func (s *Service) Create(ctx context.Context, userID, organizationID uuid.UUID, 
 		return Response{}, err
 	}
 
-	organization, err := queries.GetOrganizationByID(ctx, organizationID)
+	organization, err := queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: organizationID})
 	if err != nil {
 		return Response{}, err
 	}
 
-	inviter, err := queries.GetUserByID(ctx, userID)
+	inviter, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
 	if err != nil {
 		return Response{}, err
 	}
@@ -145,7 +145,7 @@ func (s *Service) List(ctx context.Context, userID, organizationID uuid.UUID) ([
 		return nil, err
 	}
 
-	rows, err := queries.ListPendingInvitationsByOrganizationID(ctx, organizationID)
+	rows, err := queries.ListPendingInvitationsByOrganizationID(ctx, sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID})
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}()
 
 	queries := sqlc.New(tx)
-	invitation, err := queries.GetInvitationByTokenHash(ctx, token.Hash(rawToken))
+	invitation, err := queries.GetInvitationByTokenHash(ctx, sqlc.GetInvitationByTokenHashParams{TokenHash: token.Hash(rawToken)})
 	if err != nil {
 		return apperror.NewNotFound("invitation is invalid or expired")
 	}
@@ -214,7 +214,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}
 
 	// The conditional update serializes concurrent acceptance and revocation.
-	if _, err := queries.AcceptInvitation(ctx, invitation.ID); err != nil {
+	if _, err := queries.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{ID: invitation.ID}); err != nil {
 		return apperror.NewConflict("invitation is no longer pending")
 	}
 

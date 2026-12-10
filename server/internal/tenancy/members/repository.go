@@ -24,7 +24,7 @@ func (r *Repository) Get(ctx context.Context, arg sqlc.GetOrganizationMemberPara
 }
 
 func (r *Repository) ListByOrganizationID(ctx context.Context, organizationID uuid.UUID) ([]sqlc.OrganizationMember, error) {
-	return r.queries.ListMembersByOrganizationID(ctx, organizationID)
+	return r.queries.ListMembersByOrganizationID(ctx, sqlc.ListMembersByOrganizationIDParams{OrganizationID: organizationID})
 }
 
 func (r *Repository) UpdateRole(ctx context.Context, arg sqlc.UpdateMemberRoleParams) (sqlc.OrganizationMember, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/platform/requestcontext"
 	"github.com/kegryn/kegryn/server/internal/security/authz"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -57,7 +58,8 @@ func (m *OrganizationMiddleware) Require(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx := withOrganizationContext(r.Context(), organization)
+		ctx := requestcontext.WithOrganizationID(r.Context(), organization.ID)
+		ctx = withOrganizationContext(ctx, organization)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

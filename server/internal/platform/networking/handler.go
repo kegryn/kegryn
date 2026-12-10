@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/platform/requestcontext"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -19,7 +19,7 @@ func NewHandler(service *Service) *Handler {
 	}
 }
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
+	organizationID, ok := requestcontext.OrganizationIDFromContext(r.Context())
 	if !ok {
 		httputil.Error(w, apperror.NewBadRequest("organization context required"))
 		return

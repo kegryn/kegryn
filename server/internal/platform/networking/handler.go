@@ -37,7 +37,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	httputil.Created(w, value)
 }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
+	organizationID, ok := requestcontext.OrganizationIDFromContext(r.Context())
 	if !ok {
 		httputil.Error(w, apperror.NewBadRequest("organization context required"))
 		return
@@ -50,7 +50,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, ListResponse{NetworkPolicies: values})
 }
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
+	organizationID, ok := requestcontext.OrganizationIDFromContext(r.Context())
 	if !ok {
 		httputil.Error(w, apperror.NewBadRequest("organization context required"))
 		return
@@ -68,7 +68,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
+	organizationID, ok := requestcontext.OrganizationIDFromContext(r.Context())
 	if !ok {
 		httputil.Error(w, apperror.NewBadRequest("organization context required"))
 		return

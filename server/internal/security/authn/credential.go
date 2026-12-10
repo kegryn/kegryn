@@ -6,6 +6,14 @@ import (
 	"github.com/google/uuid"
 )
 
+var ErrInvalidCredential = errors.New("invalid credential")
+
+type OrganizationToken struct {
+	ID uuid.UUID
+	OrganizationID uuid.UUID
+	Scopes []string
+}
+
 type CredentialType string
 
 const (

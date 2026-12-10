@@ -19,7 +19,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/authnresolver"
 	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
@@ -152,7 +152,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)
 	}
-	resolver := authn.NewResolver(
+	resolver := authnresolver.NewResolver(
 		identityVerifier,
 		identityModule.Users,
 		tenancyModule.Credentials.Service,

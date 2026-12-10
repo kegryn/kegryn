@@ -5,12 +5,13 @@ import (
 	"strings"
 
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/authnresolver"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 type AuthnMiddleware struct {
-	resolver *authn.Resolver
+	resolver *authnresolver.Resolver
 }
 
 func NewAuthnMiddleware(resolver *authn.Resolver) *AuthnMiddleware {

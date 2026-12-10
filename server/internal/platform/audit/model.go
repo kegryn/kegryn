@@ -35,15 +35,13 @@ func ActorFromContext(ctx context.Context) (Actor, error) {
 	return Actor{Type: string(principal.Subject.Type), ID: principal.Subject.ID}, nil
 }
 
-func NewEvent(organizationID uuid.UUID, actor Actor, action, targetType string, targetID uuid.UUID, metadata any) (Event, error) {
+func NewEvent(organizationID uuid.UUID, actor Actor, action, targetType string, targetID uuid.UUID, metadata json.RawMessage) (Event, error) {
 	if organizationID == uuid.Nil || actor.ID == uuid.Nil || actor.Type == "" || action == "" || targetType == "" || targetID == uuid.Nil {
 		return Event{}, fmt.Errorf("complete audit event attribution is required")
 	}
-	encoded, err := json.Marshal(metadata)
-	if err != nil {
-		return Event{}, fmt.Errorf("encode audit metadata: %w", err)
-	}
-	return Event{OrganizationID: organizationID, ActorType: actor.Type, ActorID: actor.ID, Action: action, TargetType: targetType, TargetID: targetID, Metadata: encoded}, nil
+	if len(metadata) == 0 { metadata = json.RawMessage("{}") }
+	if !json.Valid(metadata) { return Event{}, fmt.Errorf("audit metadata must contain valid JSON") }
+	return Event{OrganizationID: organizationID, ActorType: actor.Type, ActorID: actor.ID, Action: action, TargetType: targetType, TargetID: targetID, Metadata: metadata}, nil
 }
 
 type ListRequest struct {

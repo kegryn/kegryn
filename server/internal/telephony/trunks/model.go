@@ -1,6 +1,8 @@
 package trunks
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/netip"
 	"time"
 
@@ -84,12 +86,26 @@ const (
 	EventTrunkEndpointDeleted EventType = "trunk.endpoint.deleted"
 )
 
+type EventResource struct {
+	Trunk *Response
+	Endpoint *EndpointResponse
+}
+
+func (r EventResource) MarshalJSON() ([]byte, error) {
+	if r.Trunk != nil && r.Endpoint == nil { return json.Marshal(r.Trunk) }
+	if r.Endpoint != nil && r.Trunk == nil { return json.Marshal(r.Endpoint) }
+	return nil, fmt.Errorf("exactly one trunk event resource is required")
+}
+
+func trunkEventResource(value Response) EventResource { return EventResource{Trunk: &value} }
+func endpointEventResource(value EndpointResponse) EventResource { return EventResource{Endpoint: &value} }
+
 type Event struct {
 	EventType      EventType  `json:"event_type"`
 	OrganizationID uuid.UUID  `json:"organization_id"`
 	TrunkID        uuid.UUID  `json:"trunk_id"`
 	EndpointID     *uuid.UUID `json:"endpoint_id,omitempty"`
-	Resource       any        `json:"resource"`
+	Resource       EventResource `json:"resource"`
 	OccurredAt     time.Time  `json:"occurred_at"`
 }
 

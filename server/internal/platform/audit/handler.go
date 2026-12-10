@@ -48,7 +48,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{"audit_events": items})
+	httputil.OK(w, struct { AuditEvents []Event `json:"audit_events"` }{AuditEvents: items})
 }
 
 func parseFilters(r *http.Request) (ListRequest, error) {

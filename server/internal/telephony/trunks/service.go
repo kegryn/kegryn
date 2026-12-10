@@ -2,6 +2,7 @@ package trunks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -191,7 +192,7 @@ func (s *Service) Create(
 		EventTrunkCreated,
 		item,
 		nil,
-		response(item),
+		trunkEventResource(response(item)),
 	); err != nil {
 		return sqlc.Trunk{}, err
 	}
@@ -898,7 +899,7 @@ func (s *Service) mutateEndpoint(
 		eventType,
 		trunk,
 		&endpointID,
-		endpointResponse(item),
+		endpointEventResource(endpointResponse(item)),
 	); err != nil {
 		return sqlc.TrunkEndpoint{}, err
 	}
@@ -918,20 +919,18 @@ func (s *Service) insertEvent(
 	eventType EventType,
 	trunk sqlc.Trunk,
 	endpointID *uuid.UUID,
-	resource any,
+	resource EventResource,
 ) error {
+	payload, err := json.Marshal(Event{
+		EventType: eventType, OrganizationID: trunk.OrganizationID, TrunkID: trunk.ID,
+		EndpointID: endpointID, Resource: resource, OccurredAt: time.Now().UTC(),
+	})
+	if err != nil { return fmt.Errorf("marshal trunk outbox event: %w", err) }
 	if _, err := s.outbox.WithTx(tx).Insert(ctx, outbox.Event{
 		Subject:       string(eventType),
 		AggregateType: "trunk",
 		AggregateID:   trunk.ID,
-		Payload: Event{
-			EventType:      eventType,
-			OrganizationID: trunk.OrganizationID,
-			TrunkID:        trunk.ID,
-			EndpointID:     endpointID,
-			Resource:       resource,
-			OccurredAt:     time.Now().UTC(),
-		},
+		Payload:       payload,
 		Headers: map[string]string{
 			"event_type":      string(eventType),
 			"organization_id": trunk.OrganizationID.String(),

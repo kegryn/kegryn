@@ -1,5 +1,14 @@
 package credentials
 
+import "github.com/google/uuid"
+
+// OrganizationToken is the authenticated credential context returned to the API layer.
+type OrganizationToken struct {
+	ID uuid.UUID
+	OrganizationID uuid.UUID
+	Scopes []string
+}
+
 import (
 	"time"
 

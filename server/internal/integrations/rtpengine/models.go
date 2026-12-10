@@ -155,17 +155,17 @@ type OfferResponse struct {
 
 type AnswerResponse struct {
 	SDP  string
-	Data map[string]any
+	Data map[string]BencodeValue
 }
 
 type QueryResponse struct {
-	Data map[string]any
+	Data map[string]BencodeValue
 }
 
 type Response struct {
 	Result string
 	Error  string
-	Data   map[string]any
+	Data   map[string]BencodeValue
 }
 
 func (r Response) OK() bool {
@@ -212,11 +212,11 @@ func (s Session) String() string {
 	return fmt.Sprintf("%s/%s/%s/%s", s.CallID, s.FromTag, s.ToTag, s.Branch)
 }
 
-func sessionParams(session Session, sdp string, flags []string) map[string]any {
-	params := map[string]any{
-		"call-id":    session.CallID,
-		"from-tag":   session.FromTag,
-		"via-branch": session.Branch,
+func sessionParams(session Session, sdp string, flags []string) map[string]BencodeValue {
+	params := map[string]BencodeValue{
+		"call-id": bencodeString(session.CallID),
+		"from-tag": bencodeString(session.FromTag),
+		"via-branch": bencodeString(session.Branch),
 	}
 	if session.ToTag != "" {
 		params["to-tag"] = bencodeString(session.ToTag)

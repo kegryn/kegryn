@@ -162,6 +162,10 @@ type EndpointResponse struct {
 	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
+type TrunkListResponse struct { Trunks []Response `json:"trunks"` }
+type SourceIPListResponse struct { SourceIPs []SourceIPResponse `json:"source_ips"` }
+type EndpointListResponse struct { Endpoints []EndpointResponse `json:"endpoints"` }
+
 type ValidationResponse struct {
 	Valid    bool     `json:"valid"`
 	Errors   []string `json:"errors"`

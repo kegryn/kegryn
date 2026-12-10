@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
 
 var ErrInvalidInput = errors.New("invalid credential input")
@@ -150,13 +149,13 @@ func listRowToCredential(row sqlc.ListOrganizationTokensByOrganizationIDRow) (Cr
 }
 
 // ResolveOrganizationToken resolves an organization token for the authentication layer.
-func (s *Service) ResolveOrganizationToken(ctx context.Context, token string) (authn.OrganizationToken, error) {
+func (s *Service) ResolveOrganizationToken(ctx context.Context, token string) (OrganizationToken, error) {
 	credential, err := s.Authenticate(ctx, token)
 	if err != nil {
-		return authn.OrganizationToken{}, err
+		return OrganizationToken{}, err
 	}
 
-	return authn.OrganizationToken{
+	return OrganizationToken{
 		ID:             credential.ID,
 		OrganizationID: credential.OrganizationID,
 		Scopes:         credential.Scopes,

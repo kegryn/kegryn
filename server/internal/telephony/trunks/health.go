@@ -39,7 +39,7 @@ type HealthCheckJob struct {
 }
 
 func NewHealthCheckJob(repo *Repository, prober SIPOptionsProber, config HealthCheckConfig) (*HealthCheckJob, error) {
-	if repo == nil || prober == nil {
+	if repo == nil {
 		return nil, fmt.Errorf("trunk health check requires repository and prober")
 	}
 	defaults := DefaultHealthCheckConfig()

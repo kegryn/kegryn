@@ -63,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		result = append(result, response(item))
 	}
-	httputil.OK(w, map[string]any{"trunks": result})
+	httputil.OK(w, TrunkListResponse{Trunks: result})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +268,7 @@ func (h *Handler) ListSourceIPs(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{"source_ips": items})
+	httputil.OK(w, SourceIPListResponse{SourceIPs: items})
 }
 
 func (h *Handler) DeleteSourceIP(w http.ResponseWriter, r *http.Request) {
@@ -337,7 +337,7 @@ func (h *Handler) ListEndpoints(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		result = append(result, endpointResponse(item))
 	}
-	httputil.OK(w, map[string]any{"endpoints": result})
+	httputil.OK(w, EndpointListResponse{Endpoints: result})
 }
 
 func (h *Handler) GetEndpoint(w http.ResponseWriter, r *http.Request) {

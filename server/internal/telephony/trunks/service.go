@@ -844,7 +844,7 @@ func (s *Service) mutateTrunk(
 		eventType,
 		item,
 		nil,
-		response(item),
+		trunkEventResource(response(item)),
 	); err != nil {
 		return sqlc.Trunk{}, err
 	}

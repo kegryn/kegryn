@@ -42,7 +42,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, recording := range recordings {
 		items = append(items, recordingResponse(recording))
 	}
-	httputil.OK(w, map[string]any{"recordings": items})
+	httputil.OK(w, struct { Recordings []RecordingResponse `json:"recordings"` }{Recordings: items})
 }
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)

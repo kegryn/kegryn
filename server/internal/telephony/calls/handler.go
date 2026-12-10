@@ -65,7 +65,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, call := range items {
 		response = append(response, callResponse(call))
 	}
-	httputil.OK(w, map[string]any{"calls": response})
+	httputil.OK(w, struct { Calls []CallResponse `json:"calls"` }{Calls: response})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +118,7 @@ func requestCallIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 	return organizationID, id, nil
 }
 
-func decodeCallRequest(w http.ResponseWriter, r *http.Request, value any) bool {
+func decodeCallRequest(w http.ResponseWriter, r *http.Request, value *CreateRequest) bool {
 	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return false

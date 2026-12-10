@@ -16,8 +16,12 @@ import (
 
 const maxResponseBody = 4096
 
-type DeliverySender interface {
-	Send(context.Context, sqlc.ClaimWebhookDeliveriesRow) DeliveryAttempt
+type webhookTestData struct { Test bool `json:"test"` }
+type webhookTestEvent struct {
+	ID string `json:"id"`
+	Type string `json:"type"`
+	OccurredAt time.Time `json:"occurred_at"`
+	Data webhookTestData `json:"data"`
 }
 
 type HTTPSender struct {
@@ -82,7 +86,7 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 }
 
 func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
-	body, err := json.Marshal(map[string]any{"id": "test", "type": "webhook.test", "occurred_at": time.Now().UTC(), "data": map[string]bool{"test": true}})
+	body, err := json.Marshal(webhookTestEvent{ID: "test", Type: "webhook.test", OccurredAt: time.Now().UTC(), Data: webhookTestData{Test: true}})
 	if err != nil {
 		return 0, err
 	}

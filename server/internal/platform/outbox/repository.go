@@ -23,10 +23,10 @@ func (r *Repository) WithTx(tx pgx.Tx) *Repository {
 }
 
 func (r *Repository) Insert(ctx context.Context, event Event) (sqlc.OutboxEvent, error) {
-	payload, err := json.Marshal(event.Payload)
-	if err != nil {
-		return sqlc.OutboxEvent{}, fmt.Errorf("marshal outbox payload: %w", err)
+	if !json.Valid(event.Payload) {
+		return sqlc.OutboxEvent{}, fmt.Errorf("outbox payload must contain valid JSON")
 	}
+	payload := event.Payload
 
 	headers, err := json.Marshal(event.Headers)
 	if err != nil {

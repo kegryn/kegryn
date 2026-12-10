@@ -1,6 +1,7 @@
 package opensips
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -8,7 +9,7 @@ import (
 
 type Command struct {
 	Name   string
-	Params any
+	Params json.RawMessage
 }
 
 func (c Command) Validate() error {
@@ -21,14 +22,14 @@ func (c Command) Validate() error {
 type rpcRequest struct {
 	JSONRPC string `json:"jsonrpc"`
 	Method  string `json:"method"`
-	Params  any    `json:"params,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
 	ID      uint64 `json:"id"`
 }
 
 type Response struct {
 	JSONRPC string    `json:"jsonrpc"`
-	ID      any       `json:"id"`
-	Result  any       `json:"result,omitempty"`
+	ID      uint64    `json:"id"`
+	Result  json.RawMessage `json:"result,omitempty"`
 	Error   *RPCError `json:"error,omitempty"`
 }
 

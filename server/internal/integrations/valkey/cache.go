@@ -95,14 +95,24 @@ const telecomMetricsGaugesKey = "kegryn:metrics:telecom:gauges"
 // AllowFixedWindow atomically increments a credential quota counter and sets
 // its expiry on the first request in the window.
 func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, window time.Duration) (bool, error) {
-	if err := c.validateCacheRequest(ctx, key); err != nil { return false, err }
-	if limit <= 0 || window <= 0 { return false, fmt.Errorf("%w: positive rate limit and window are required", ErrInvalidConfig) }
+	if err := c.validateCacheRequest(ctx, key); err != nil {
+		return false, err
+	}
+	if limit <= 0 || window <= 0 {
+		return false, fmt.Errorf("%w: positive rate limit and window are required", ErrInvalidConfig)
+	}
 	count, err := c.client.Do(ctx, c.client.B().Incr().Key(key).Build()).AsInt64()
-	if err != nil { return false, fmt.Errorf("valkey: increment rate limit key %q: %w", key, err) }
+	if err != nil {
+		return false, fmt.Errorf("valkey: increment rate limit key %q: %w", key, err)
+	}
 	if count == 1 {
 		milliseconds := window / time.Millisecond
-		if window%time.Millisecond != 0 { milliseconds++ }
-		if milliseconds < 1 { milliseconds = 1 }
+		if window%time.Millisecond != 0 {
+			milliseconds++
+		}
+		if milliseconds < 1 {
+			milliseconds = 1
+		}
 		if err := c.client.Do(ctx, c.client.B().Pexpire().Key(key).Milliseconds(int64(milliseconds)).Build()).Error(); err != nil {
 			_ = c.client.Do(ctx, c.client.B().Del().Key(key).Build()).Error()
 			return false, fmt.Errorf("valkey: expire rate limit key %q: %w", key, err)
@@ -113,13 +123,21 @@ func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, 
 
 // IncrementMetric increments a bounded-cardinality telecom counter.
 func (c *Client) IncrementMetric(ctx context.Context, field string, maxSeries int64) error {
-	if err := c.validateCacheRequest(ctx, field); err != nil { return err }
+	if err := c.validateCacheRequest(ctx, field); err != nil {
+		return err
+	}
 	exists, err := c.client.Do(ctx, c.client.B().Hexists().Key(telecomMetricsCountersKey).Field(field).Build()).AsBool()
-	if err != nil { return fmt.Errorf("valkey: check telecom metric series: %w", err) }
+	if err != nil {
+		return fmt.Errorf("valkey: check telecom metric series: %w", err)
+	}
 	if !exists && maxSeries > 0 {
 		count, err := c.client.Do(ctx, c.client.B().Hlen().Key(telecomMetricsCountersKey).Build()).AsInt64()
-		if err != nil { return fmt.Errorf("valkey: count telecom metric series: %w", err) }
-		if count >= maxSeries { return nil }
+		if err != nil {
+			return fmt.Errorf("valkey: count telecom metric series: %w", err)
+		}
+		if count >= maxSeries {
+			return nil
+		}
 	}
 	if err := c.client.Do(ctx, c.client.B().Hincrby().Key(telecomMetricsCountersKey).Field(field).Increment(1).Build()).Error(); err != nil {
 		return fmt.Errorf("valkey: increment telecom metric: %w", err)
@@ -129,13 +147,21 @@ func (c *Client) IncrementMetric(ctx context.Context, field string, maxSeries in
 
 // SetMetricGauge stores a telecom gauge value.
 func (c *Client) SetMetricGauge(ctx context.Context, field string, value float64, maxSeries int64) error {
-	if err := c.validateCacheRequest(ctx, field); err != nil { return err }
+	if err := c.validateCacheRequest(ctx, field); err != nil {
+		return err
+	}
 	exists, err := c.client.Do(ctx, c.client.B().Hexists().Key(telecomMetricsGaugesKey).Field(field).Build()).AsBool()
-	if err != nil { return fmt.Errorf("valkey: check telecom gauge series: %w", err) }
+	if err != nil {
+		return fmt.Errorf("valkey: check telecom gauge series: %w", err)
+	}
 	if !exists && maxSeries > 0 {
 		count, err := c.client.Do(ctx, c.client.B().Hlen().Key(telecomMetricsGaugesKey).Build()).AsInt64()
-		if err != nil { return fmt.Errorf("valkey: count telecom gauge series: %w", err) }
-		if count >= maxSeries { return nil }
+		if err != nil {
+			return fmt.Errorf("valkey: count telecom gauge series: %w", err)
+		}
+		if count >= maxSeries {
+			return nil
+		}
 	}
 	encoded := strconv.FormatFloat(value, 'g', -1, 64)
 	if err := c.client.Do(ctx, c.client.B().Hset().Key(telecomMetricsGaugesKey).FieldValue().FieldValue(field, encoded).Build()).Error(); err != nil {
@@ -146,10 +172,16 @@ func (c *Client) SetMetricGauge(ctx context.Context, field string, value float64
 
 // TelecomMetrics returns the current telecom counters and gauges.
 func (c *Client) TelecomMetrics(ctx context.Context) (map[string]string, map[string]string, error) {
-	if err := c.validateCacheRequest(ctx, telecomMetricsCountersKey); err != nil { return nil, nil, err }
+	if err := c.validateCacheRequest(ctx, telecomMetricsCountersKey); err != nil {
+		return nil, nil, err
+	}
 	counters, err := c.client.Do(ctx, c.client.B().Hgetall().Key(telecomMetricsCountersKey).Build()).AsStrMap()
-	if err != nil { return nil, nil, fmt.Errorf("valkey: read telecom counters: %w", err) }
+	if err != nil {
+		return nil, nil, fmt.Errorf("valkey: read telecom counters: %w", err)
+	}
 	gauges, err := c.client.Do(ctx, c.client.B().Hgetall().Key(telecomMetricsGaugesKey).Build()).AsStrMap()
-	if err != nil { return nil, nil, fmt.Errorf("valkey: read telecom gauges: %w", err) }
+	if err != nil {
+		return nil, nil, fmt.Errorf("valkey: read telecom gauges: %w", err)
+	}
 	return counters, gauges, nil
 }

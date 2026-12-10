@@ -14,7 +14,9 @@ const (
 	StatusDisabled = "disabled"
 )
 
-type ListResponse struct { NetworkPolicies []Policy `json:"network_policies"` }
+type ListResponse struct {
+	NetworkPolicies []Policy `json:"network_policies"`
+}
 
 type Policy struct {
 	ID             uuid.UUID    `json:"id"`

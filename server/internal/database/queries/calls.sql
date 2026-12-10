@@ -1,3 +1,22 @@
+-- name: GetInboundCallContext :one
+SELECT
+    t.max_cps,
+    t.max_concurrent_calls
+FROM phone_numbers AS pn
+JOIN trunks AS t
+  ON t.id = pn.trunk_id
+ AND t.organization_id = pn.organization_id
+WHERE pn.id = sqlc.arg(phone_number_id)
+  AND pn.organization_id = sqlc.arg(organization_id)
+  AND pn.number = sqlc.arg(called_number)
+  AND pn.trunk_id = sqlc.arg(trunk_id)
+  AND pn.status = 'active'
+  AND pn.voice_enabled = true
+  AND t.status = 'active'
+  AND t.inbound_enabled = true
+  AND t.direction IN ('inbound', 'bidirectional')
+LIMIT 1;
+
 -- name: CreateCall :one
 INSERT INTO calls (
     organization_id,

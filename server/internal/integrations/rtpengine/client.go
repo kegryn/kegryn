@@ -81,7 +81,7 @@ func (c *Client) do(ctx context.Context, command Command, params map[string]Benc
 	)
 }
 
-func (c *Client) doOnce(ctx context.Context, command Command, params map[string]any) (Response, error) {
+func (c *Client) doOnce(ctx context.Context, command Command, params map[string]BencodeValue) (Response, error) {
 	conn, err := c.dialer.DialContext(ctx, "udp", c.address)
 	if err != nil {
 		return Response{}, fmt.Errorf("dial RTPEngine: %w", err)

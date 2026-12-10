@@ -102,7 +102,7 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		return Claims{}, ErrInvalidAssertion
 	}
 	var header jwtHeader
-	if err := decodeStrict(headerBytes, &header); err != nil {
+	if err := decodeStrictHeader(headerBytes, &header); err != nil {
 		return Claims{}, ErrInvalidAssertion
 	}
 	if header.Algorithm != "EdDSA" || header.Type != "JWT" || header.KeyID == "" {
@@ -127,7 +127,7 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		return Claims{}, ErrInvalidAssertion
 	}
 	var claims Claims
-	if err := decodeStrict(payload, &claims); err != nil {
+	if err := decodeStrictClaims(payload, &claims); err != nil {
 		return Claims{}, ErrInvalidAssertion
 	}
 
@@ -151,14 +151,20 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 	return claims, nil
 }
 
-func decodeStrict(data []byte, destination any) error {
+func decodeStrictHeader(data []byte, destination *jwtHeader) error {
 	decoder := json.NewDecoder(strings.NewReader(string(data)))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return ErrInvalidAssertion
-	}
+	if err := decoder.Decode(destination); err != nil { return err }
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); err != io.EOF { return ErrInvalidAssertion }
+	return nil
+}
+
+func decodeStrictClaims(data []byte, destination *Claims) error {
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil { return err }
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); err != io.EOF { return ErrInvalidAssertion }
 	return nil
 }

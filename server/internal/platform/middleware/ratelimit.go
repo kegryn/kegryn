@@ -9,56 +9,32 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ulule/limiter/v3"
-
+	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-// RateLimitMiddleware enforces shared organization and credential request
-// budgets. It is applied after authentication and organization resolution so
-// callers cannot choose or spoof either rate-limit identity.
 type RateLimitMiddleware struct {
-	store limiter.Store
+	store *valkeyintegration.Client
 }
 
-func NewRateLimitMiddleware(store limiter.Store) (*RateLimitMiddleware, error) {
-	if store == nil {
-		return nil, fmt.Errorf("rate limit store is required")
-	}
-
+func NewRateLimitMiddleware(store *valkeyintegration.Client) (*RateLimitMiddleware, error) {
+	if store == nil { return nil, fmt.Errorf("rate limit Valkey client is required") }
 	return &RateLimitMiddleware{store: store}, nil
 }
 
-// Handle separates ordinary reads and writes into independent budgets.
 func (m *RateLimitMiddleware) Handle(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			m.handle(
-				next,
-				"read",
-				limiter.Rate{Period: time.Minute, Limit: 1200},
-				limiter.Rate{Period: time.Minute, Limit: 600},
-			).ServeHTTP(w, r)
+			m.handle(next, "read", 1200, 600).ServeHTTP(w, r)
 			return
 		}
-
-		m.handle(
-			next,
-			"write",
-			limiter.Rate{Period: time.Minute, Limit: 600},
-			limiter.Rate{Period: time.Minute, Limit: 300},
-		).ServeHTTP(w, r)
+		m.handle(next, "write", 600, 300).ServeHTTP(w, r)
 	})
 }
 
-func (m *RateLimitMiddleware) handle(
-	next http.Handler,
-	class string,
-	organizationRate limiter.Rate,
-	credentialRate limiter.Rate,
-) http.Handler {
+func (m *RateLimitMiddleware) handle(next http.Handler, class string, organizationLimit, credentialLimit int64) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		organizationID, ok := OrganizationIDFromContext(r.Context())
 		if !ok {
@@ -70,61 +46,47 @@ func (m *RateLimitMiddleware) handle(
 			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
 			return
 		}
-
-		organizationLimit, err := limiter.New(m.store, organizationRate).Get(
-			r.Context(),
-			"http:organization:"+organizationID.String()+":"+class,
-		)
+		organizationBudget, err := m.store.ConsumeFixedWindow(r.Context(), "http:organization:"+organizationID.String()+":"+class, organizationLimit, time.Minute)
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
 			return
 		}
-		if organizationLimit.Reached {
-			writeRateLimitResponse(w, organizationLimit, "organization rate limit exceeded")
+		if !organizationBudget.Allowed {
+			writeRateLimitResponse(w, organizationBudget, "organization rate limit exceeded")
 			return
 		}
-
-		credentialLimit, err := limiter.New(m.store, credentialRate).Get(
-			r.Context(),
-			"http:organization:"+organizationID.String()+":credential:"+principal.Credential.ID.String()+":"+class,
-		)
+		credentialBudget, err := m.store.ConsumeFixedWindow(r.Context(), "http:organization:"+organizationID.String()+":credential:"+principal.Credential.ID.String()+":"+class, credentialLimit, time.Minute)
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
 			return
 		}
-		if credentialLimit.Reached {
-			writeRateLimitResponse(w, credentialLimit, "credential rate limit exceeded")
+		if !credentialBudget.Allowed {
+			writeRateLimitResponse(w, credentialBudget, "credential rate limit exceeded")
 			return
 		}
-
-		if credentialLimit.Remaining*organizationLimit.Limit < organizationLimit.Remaining*credentialLimit.Limit {
-			writeRateLimitHeaders(w, credentialLimit)
+		if float64(credentialBudget.Remaining)/float64(credentialBudget.Limit) < float64(organizationBudget.Remaining)/float64(organizationBudget.Limit) {
+			writeRateLimitHeaders(w, credentialBudget)
 		} else {
-			writeRateLimitHeaders(w, organizationLimit)
+			writeRateLimitHeaders(w, organizationBudget)
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
 
-func writeRateLimitResponse(w http.ResponseWriter, limit limiter.Context, message string) {
+func writeRateLimitResponse(w http.ResponseWriter, limit valkeyintegration.FixedWindowDecision, message string) {
 	writeRateLimitHeaders(w, limit)
-	retryAfter := limit.Reset - time.Now().Unix()
-	if retryAfter < 1 {
-		retryAfter = 1
-	}
+	retryAfter := int64(time.Until(limit.ResetAt).Seconds())
+	if retryAfter < 1 { retryAfter = 1 }
 	w.Header().Set("Retry-After", strconv.FormatInt(retryAfter, 10))
 	httputil.Error(w, apperror.NewTooManyRequests(message))
 }
 
-func writeRateLimitHeaders(w http.ResponseWriter, limit limiter.Context) {
+func writeRateLimitHeaders(w http.ResponseWriter, limit valkeyintegration.FixedWindowDecision) {
 	w.Header().Set("X-RateLimit-Limit", strconv.FormatInt(limit.Limit, 10))
 	w.Header().Set("X-RateLimit-Remaining", strconv.FormatInt(limit.Remaining, 10))
-	w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(limit.Reset, 10))
+	w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(limit.ResetAt.Unix(), 10))
 }
 
-// HandleAuth limits public authentication endpoints before a principal exists.
-// Use the socket peer; deployments behind a proxy should enforce per-client limits there too.
 func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/v1/auth/") {
@@ -132,15 +94,13 @@ func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 			return
 		}
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+host)
+		if err != nil { host = r.RemoteAddr }
+		budget, err := m.store.ConsumeFixedWindow(r.Context(), "http:auth:peer:"+host, 30, time.Minute)
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
 			return
 		}
-		if budget.Reached {
+		if !budget.Allowed {
 			writeRateLimitResponse(w, budget, "authentication rate limit exceeded")
 			return
 		}

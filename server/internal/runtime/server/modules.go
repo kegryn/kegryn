@@ -50,7 +50,9 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyConfig := valkeyintegration.DefaultConfig()
+	valkeyConfig.Address = cfg.ValkeyAddress
+	valkeyClient, err := valkeyintegration.New(ctx, valkeyConfig)
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
@@ -165,7 +167,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit store: %w", err)
 	}
-	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(rateLimitStore)
+	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(valkeyClient)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)

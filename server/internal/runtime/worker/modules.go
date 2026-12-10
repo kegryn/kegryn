@@ -41,7 +41,9 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyConfig := valkeyintegration.DefaultConfig()
+	valkeyConfig.Address = cfg.ValkeyAddress
+	valkeyClient, err := valkeyintegration.New(ctx, valkeyConfig)
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)

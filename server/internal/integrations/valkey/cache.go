@@ -92,18 +92,25 @@ func (c *Client) validateCacheRequest(ctx context.Context, key string) error {
 const telecomMetricsCountersKey = "kegryn:metrics:telecom:counters"
 const telecomMetricsGaugesKey = "kegryn:metrics:telecom:gauges"
 
-// AllowFixedWindow atomically increments a credential quota counter and sets
-// its expiry on the first request in the window.
-func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, window time.Duration) (bool, error) {
+// FixedWindowDecision describes the result of consuming one fixed-window quota slot.
+type FixedWindowDecision struct {
+	Allowed bool
+	Limit int64
+	Remaining int64
+	ResetAt time.Time
+}
+
+// ConsumeFixedWindow increments a quota counter and sets its expiry on the first request in the window.
+func (c *Client) ConsumeFixedWindow(ctx context.Context, key string, limit int64, window time.Duration) (FixedWindowDecision, error) {
 	if err := c.validateCacheRequest(ctx, key); err != nil {
-		return false, err
+		return FixedWindowDecision{}, err
 	}
 	if limit <= 0 || window <= 0 {
-		return false, fmt.Errorf("%w: positive rate limit and window are required", ErrInvalidConfig)
+		return FixedWindowDecision{}, fmt.Errorf("%w: positive rate limit and window are required", ErrInvalidConfig)
 	}
 	count, err := c.client.Do(ctx, c.client.B().Incr().Key(key).Build()).AsInt64()
 	if err != nil {
-		return false, fmt.Errorf("valkey: increment rate limit key %q: %w", key, err)
+		return FixedWindowDecision{}, fmt.Errorf("valkey: increment rate limit key %q: %w", key, err)
 	}
 	if count == 1 {
 		milliseconds := window / time.Millisecond
@@ -115,10 +122,20 @@ func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, 
 		}
 		if err := c.client.Do(ctx, c.client.B().Pexpire().Key(key).Milliseconds(int64(milliseconds)).Build()).Error(); err != nil {
 			_ = c.client.Do(ctx, c.client.B().Del().Key(key).Build()).Error()
-			return false, fmt.Errorf("valkey: expire rate limit key %q: %w", key, err)
+			return FixedWindowDecision{}, fmt.Errorf("valkey: expire rate limit key %q: %w", key, err)
 		}
 	}
-	return count <= limit, nil
+	ttl, err := c.client.Do(ctx, c.client.B().Pttl().Key(key).Build()).AsInt64()
+	if err != nil { return FixedWindowDecision{}, fmt.Errorf("valkey: read rate limit TTL for %q: %w", key, err) }
+	if ttl < 0 { return FixedWindowDecision{}, fmt.Errorf("valkey: rate limit key %q has no expiry", key) }
+	remaining := limit - count
+	if remaining < 0 { remaining = 0 }
+	return FixedWindowDecision{Allowed: count <= limit, Limit: limit, Remaining: remaining, ResetAt: time.Now().Add(time.Duration(ttl) * time.Millisecond)}, nil
+}
+
+func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, window time.Duration) (bool, error) {
+	decision, err := c.ConsumeFixedWindow(ctx, key, limit, window)
+	return decision.Allowed, err
 }
 
 // IncrementMetric increments a bounded-cardinality telecom counter.

@@ -8,30 +8,19 @@ import (
 	"sync/atomic"
 
 	"github.com/google/uuid"
+	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 )
 
 const maxTelecomSeries int64 = 10_000
 
-type sharedStore interface {
-	IncrementMetric(context.Context, string, int64) error
-	SetMetricGauge(context.Context, string, float64, int64) error
-	TelecomMetrics(
-		context.Context,
-	) (map[string]string, map[string]string, error)
-}
-
 type Registry struct {
 	requests atomic.Uint64
 	errors   atomic.Uint64
-	store    sharedStore
+	store    *valkeyintegration.Client
 }
 
-func New(store ...sharedStore) *Registry {
-	registry := &Registry{}
-	if len(store) > 0 {
-		registry.store = store[0]
-	}
-	return registry
+func New(store *valkeyintegration.Client) *Registry {
+	return &Registry{store: store}
 }
 
 func (r *Registry) IncRequests() {

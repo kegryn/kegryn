@@ -31,6 +31,7 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
+// HealthCheck verifies that RTPEngine responds to a control command.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	if ctx == nil {
 		return errors.New("RTPEngine context is required")
@@ -42,6 +43,7 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 	return nil
 }
 
+// Close is a no-op because each command owns its UDP connection.
 func (c *Client) Close() error {
 	return nil
 }

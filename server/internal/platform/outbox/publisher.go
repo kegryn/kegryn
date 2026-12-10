@@ -16,15 +16,11 @@ const (
 	headerAggregateID   = "X-Leamout-Aggregate-ID"
 )
 
-type messagePublisher interface {
-	PublishWithOptions(context.Context, string, []byte, map[string]string, string) error
-}
-
 type Publisher struct {
-	client messagePublisher
+	client *natsintegration.Client
 }
 
-func NewPublisher(client messagePublisher) *Publisher {
+func NewPublisher(client *natsintegration.Client) *Publisher {
 	return &Publisher{client: client}
 }
 

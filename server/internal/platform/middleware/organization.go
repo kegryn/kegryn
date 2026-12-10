@@ -23,20 +23,12 @@ type organizationContext struct {
 	Role authz.Role
 }
 
-type membershipReader interface {
-	GetOrganizationMember(context.Context, sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error)
-}
-
 type OrganizationMiddleware struct {
-	memberships membershipReader
+	queries *sqlc.Queries
 }
 
-func NewOrganizationMiddleware(memberships ...membershipReader) *OrganizationMiddleware {
-	var reader membershipReader
-	if len(memberships) > 0 {
-		reader = memberships[0]
-	}
-	return &OrganizationMiddleware{memberships: reader}
+func NewOrganizationMiddleware(queries *sqlc.Queries) *OrganizationMiddleware {
+	return &OrganizationMiddleware{queries: queries}
 }
 
 // RequireAuthenticated returns middleware that accepts either a BFF identity assertion
@@ -118,10 +110,10 @@ func (m *OrganizationMiddleware) resolveOrganization(r *http.Request, principal 
 		return organizationContext{ID: organizationID}, nil
 	}
 	userID, ok := principal.UserID()
-	if !ok || m.memberships == nil {
+	if !ok || m.queries == nil {
 		return organizationContext{}, apperror.NewUnauthorized("authentication required")
 	}
-	membership, err := m.memberships.GetOrganizationMember(r.Context(), sqlc.GetOrganizationMemberParams{
+	membership, err := m.queries.GetOrganizationMember(r.Context(), sqlc.GetOrganizationMemberParams{
 		OrganizationID: organizationID,
 		UserID:         userID,
 	})

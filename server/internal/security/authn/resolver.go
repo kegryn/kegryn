@@ -5,22 +5,12 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/identity/users"
 	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
+	"github.com/kegryn/kegryn/server/internal/tenancy/credentials"
 )
 
 var ErrInvalidCredential = errors.New("invalid credential")
-
-type BFFAssertionVerifier interface {
-	Verify(token string) (bffidentity.Claims, error)
-}
-
-type BFFIdentityUserResolver interface {
-	ResolveBFFIdentity(ctx context.Context, issuer, subject, email, name string) (uuid.UUID, error)
-}
-
-type OrganizationTokenResolver interface {
-	ResolveOrganizationToken(ctx context.Context, key string) (OrganizationToken, error)
-}
 
 type OrganizationToken struct {
 	ID             uuid.UUID
@@ -29,15 +19,15 @@ type OrganizationToken struct {
 }
 
 type Resolver struct {
-	assertions         BFFAssertionVerifier
-	users              BFFIdentityUserResolver
-	organizationTokens OrganizationTokenResolver
+	assertions         *bffidentity.Verifier
+	users              *users.Service
+	organizationTokens *credentials.Service
 }
 
 func NewResolver(
-	assertions BFFAssertionVerifier,
-	users BFFIdentityUserResolver,
-	organizationTokens OrganizationTokenResolver,
+	assertions *bffidentity.Verifier,
+	users *users.Service,
+	organizationTokens *credentials.Service,
 ) *Resolver {
 	return &Resolver{
 		assertions:         assertions,

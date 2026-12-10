@@ -10,17 +10,7 @@ import (
 	"time"
 )
 
-// MediaProxy defines the contract for RTPEngine operations.
-type MediaProxy interface {
-	HealthCheck(ctx context.Context) error
-	Close() error
-	Offer(ctx context.Context, request OfferRequest) (OfferResponse, error)
-	Answer(ctx context.Context, request AnswerRequest) (AnswerResponse, error)
-	Delete(ctx context.Context, request DeleteRequest) error
-	Query(ctx context.Context, session Session) (QueryResponse, error)
-}
-
-// Client implements MediaProxy using RTPEngine's UDP control protocol.
+// Client implements RTPEngine's UDP control protocol.
 type Client struct {
 	address  string
 	timeout  time.Duration
@@ -41,7 +31,6 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
-// HealthCheck verifies that RTPEngine responds to a control command.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	if ctx == nil {
 		return errors.New("RTPEngine context is required")
@@ -53,7 +42,6 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 	return nil
 }
 
-// Close is a no-op because each command owns its UDP connection.
 func (c *Client) Close() error {
 	return nil
 }

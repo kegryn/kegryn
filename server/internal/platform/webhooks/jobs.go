@@ -32,11 +32,11 @@ func DefaultDeliveryJobConfig(workerID string) DeliveryJobConfig {
 
 type DeliveryJob struct {
 	repo   *Repository
-	sender DeliverySender
+	sender *HTTPSender
 	config DeliveryJobConfig
 }
 
-func NewDeliveryJob(repo *Repository, sender DeliverySender, config DeliveryJobConfig) (*DeliveryJob, error) {
+func NewDeliveryJob(repo *Repository, sender *HTTPSender, config DeliveryJobConfig) (*DeliveryJob, error) {
 	if repo == nil {
 		return nil, fmt.Errorf("webhook repository is required")
 	}

@@ -14,7 +14,7 @@ type AuthnMiddleware struct {
 	resolver *authnresolver.Resolver
 }
 
-func NewAuthnMiddleware(resolver *authn.Resolver) *AuthnMiddleware {
+func NewAuthnMiddleware(resolver *authnresolver.Resolver) *AuthnMiddleware {
 	return &AuthnMiddleware{resolver: resolver}
 }
 

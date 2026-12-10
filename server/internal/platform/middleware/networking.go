@@ -1,13 +1,11 @@
 package middleware
 
 import (
-	"context"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/platform/networking"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"

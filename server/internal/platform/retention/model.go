@@ -21,6 +21,10 @@ type Policy struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+type ListResponse struct {
+	RetentionPolicies []Policy `json:"retention_policies"`
+}
+
 type UpsertRequest struct {
 	RetentionDays int32 `json:"retention_days"`
 	Enabled       bool  `json:"enabled"`

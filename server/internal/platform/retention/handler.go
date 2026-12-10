@@ -29,9 +29,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{
-		"retention_policies": values,
-	})
+	httputil.OK(w, ListResponse{RetentionPolicies: values})
 }
 func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 	id, err := organizationID(r)

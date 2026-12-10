@@ -31,7 +31,7 @@ type modules struct {
 	recordingReconciliation *recordings.ReconciliationJob
 	recordingIngestion      *recordings.IngestionJob
 	idempotencyCleanup      *idempotency.CleanupJob
-	retentionCleanup        *retention.CleanupJob
+	retentionCleanup        *RetentionCleanupJob
 	trunkHealth             *trunks.HealthCheckJob
 }
 
@@ -99,7 +99,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize recording reconciliation: %w", err)
 	}
-	retentionCleanup, err := retention.NewCleanupJob(
+	retentionCleanup, err := NewRetentionCleanupJob(
 		retention.NewRepository(queries),
 		recordingsService,
 		retention.DefaultCleanupJobConfig(),

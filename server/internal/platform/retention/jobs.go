@@ -3,7 +3,7 @@ package retention
 import "time"
 
 type CleanupJobConfig struct {
-	Interval time.Duration
+	Interval  time.Duration
 	BatchSize int32
 }
 

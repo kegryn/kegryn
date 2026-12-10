@@ -44,12 +44,18 @@ type DeliveryAttempt struct {
 }
 
 type WebhookSecretResponse struct {
-	Webhook EndpointResponse `json:"webhook"`
-	SigningSecret string `json:"signing_secret"`
+	Webhook       EndpointResponse `json:"webhook"`
+	SigningSecret string           `json:"signing_secret"`
 }
-type EndpointListResponse struct { Webhooks []EndpointResponse `json:"webhooks"` }
-type DeliveryListResponse struct { Deliveries []DeliveryResponse `json:"deliveries"` }
-type TestResponse struct { ResponseStatus int `json:"response_status"` }
+type EndpointListResponse struct {
+	Webhooks []EndpointResponse `json:"webhooks"`
+}
+type DeliveryListResponse struct {
+	Deliveries []DeliveryResponse `json:"deliveries"`
+}
+type TestResponse struct {
+	ResponseStatus int `json:"response_status"`
+}
 
 type EndpointResponse struct {
 	ID                  uuid.UUID  `json:"id"`

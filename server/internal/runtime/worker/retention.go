@@ -10,10 +10,10 @@ import (
 )
 
 type RetentionCleanupJob struct {
-	repo *retention.Repository
+	repo       *retention.Repository
 	recordings *recordings.Service
-	config retention.CleanupJobConfig
-	now func() time.Time
+	config     retention.CleanupJobConfig
+	now        func() time.Time
 }
 
 func NewRetentionCleanupJob(repo *retention.Repository, recordingService *recordings.Service, config retention.CleanupJobConfig) (*RetentionCleanupJob, error) {
@@ -27,7 +27,9 @@ func NewRetentionCleanupJob(repo *retention.Repository, recordingService *record
 }
 
 func (j *RetentionCleanupJob) Run(ctx context.Context) error {
-	if err := j.runOnce(ctx); err != nil { return err }
+	if err := j.runOnce(ctx); err != nil {
+		return err
+	}
 	ticker := time.NewTicker(j.config.Interval)
 	defer ticker.Stop()
 	for {
@@ -35,25 +37,33 @@ func (j *RetentionCleanupJob) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			if err := j.runOnce(ctx); err != nil { return err }
+			if err := j.runOnce(ctx); err != nil {
+				return err
+			}
 		}
 	}
 }
 
 func (j *RetentionCleanupJob) runOnce(ctx context.Context) error {
 	policies, err := j.repo.ListEffectiveRecordingRetention(ctx)
-	if err != nil { return fmt.Errorf("list effective recording retention: %w", err) }
+	if err != nil {
+		return fmt.Errorf("list effective recording retention: %w", err)
+	}
 	for _, policy := range policies {
 		cutoff := j.now().UTC().AddDate(0, 0, -int(policy.RetentionDays))
 		for {
 			ids, err := j.repo.ListExpiredRecordings(ctx, policy.OrganizationID, cutoff, j.config.BatchSize)
-			if err != nil { return fmt.Errorf("list expired recordings for organization %s: %w", policy.OrganizationID, err) }
+			if err != nil {
+				return fmt.Errorf("list expired recordings for organization %s: %w", policy.OrganizationID, err)
+			}
 			for _, id := range ids {
 				if err := j.recordings.Delete(ctx, policy.OrganizationID, id); err != nil {
 					return fmt.Errorf("delete retained recording %s: %w", id, err)
 				}
 			}
-			if len(ids) < int(j.config.BatchSize) { break }
+			if len(ids) < int(j.config.BatchSize) {
+				break
+			}
 		}
 	}
 	return nil

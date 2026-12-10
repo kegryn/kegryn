@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"log/slog"
 	"fmt"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
@@ -9,7 +10,7 @@ import (
 )
 
 func Run(ctx context.Context) error {
-	logger := logging.New().With("process", "worker")
+	logger := logging.New().With(slog.String("process", "worker"))
 
 	cfg, err := config.Load()
 	if err != nil {

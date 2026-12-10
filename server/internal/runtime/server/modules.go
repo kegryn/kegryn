@@ -192,17 +192,17 @@ func (m *modules) close(logger *logging.Logger) {
 	}
 	if m.opensipsEvents != nil {
 		if err := m.opensipsEvents.Close(); err != nil {
-			logger.Warn(context.Background(), "close OpenSIPS event listener", slog.Any("error", err))
+			logger.Warn(context.Background(), "close OpenSIPS event listener", slog.Any(slog.Any("error", err)))
 		}
 	}
 	if m.opensips != nil {
 		if err := m.opensips.Close(); err != nil {
-			logger.Warn(context.Background(), "close OpenSIPS MI", "error", err)
+			logger.Warn(context.Background(), "close OpenSIPS MI", slog.Any("error", err))
 		}
 	}
 	if m.valkey != nil {
 		if err := m.valkey.Close(); err != nil {
-			logger.Warn(context.Background(), "close Valkey", "error", err)
+			logger.Warn(context.Background(), "close Valkey", slog.Any("error", err))
 		}
 	}
 	if m.postgres != nil {
@@ -235,14 +235,14 @@ func (m *modules) startOpenSIPSEvents(ctx context.Context, logger *logging.Logge
 				return
 			case <-ticker.C:
 				if err := subscribe(); err != nil {
-					logger.Warn(ctx, "renew OpenSIPS event subscriptions", "error", err)
+					logger.Warn(ctx, "renew OpenSIPS event subscriptions", slog.Any("error", err))
 				}
 			}
 		}
 	}()
 	go func() {
 		if err := m.opensipsEvents.Serve(ctx); err != nil {
-			logger.Warn(context.Background(), "OpenSIPS event listener stopped", "error", err)
+			logger.Warn(context.Background(), "OpenSIPS event listener stopped", slog.Any("error", err))
 		}
 	}()
 	return nil

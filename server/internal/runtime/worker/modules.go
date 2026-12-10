@@ -178,12 +178,12 @@ func (m *modules) close(logger *logging.Logger) {
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {
-			logger.Warn(context.Background(), "close NATS", slog.Any("error", err))
+			logger.Warn(context.Background(), "close NATS", slog.Any(slog.Any("error", err)))
 		}
 	}
 	if m.valkey != nil {
 		if err := m.valkey.Close(); err != nil {
-			logger.Warn(context.Background(), "close Valkey", "error", err)
+			logger.Warn(context.Background(), "close Valkey", slog.Any("error", err))
 		}
 	}
 	if m.postgres != nil {

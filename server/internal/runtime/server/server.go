@@ -13,7 +13,7 @@ import (
 )
 
 func Run(ctx context.Context) error {
-	logger := logging.New().With("process", "server")
+	logger := logging.New().With(slog.String("process", "server"))
 
 	cfg, err := config.Load()
 	if err != nil {

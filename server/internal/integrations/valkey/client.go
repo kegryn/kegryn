@@ -78,21 +78,33 @@ func NewClient(config Config) (*Client, error) {
 	}
 
 	adapter, ok := valkeycompat.NewAdapter(client).(*valkeycompat.Compat)
-	if !ok { client.Close(); return nil, fmt.Errorf("valkey: initialize compatibility adapter") }
+	if !ok {
+		client.Close()
+		return nil, fmt.Errorf("valkey: initialize compatibility adapter")
+	}
 	return &Client{client: client, compat: adapter}, nil
 }
 
 // New creates a Valkey client and verifies connectivity before returning it.
 func New(ctx context.Context, config Config) (*Client, error) {
-	if ctx == nil { return nil, fmt.Errorf("%w: context is required", ErrInvalidConfig) }
+	if ctx == nil {
+		return nil, fmt.Errorf("%w: context is required", ErrInvalidConfig)
+	}
 	client, err := NewClient(config)
-	if err != nil { return nil, err }
-	if err := client.Ping(ctx); err != nil { client.Close(); return nil, err }
+	if err != nil {
+		return nil, err
+	}
+	if err := client.Ping(ctx); err != nil {
+		client.Close()
+		return nil, err
+	}
 	return client, nil
 }
 
 func (c *Client) validate() error {
-	if c == nil || c.client == nil { return ErrClientClosed }
+	if c == nil || c.client == nil {
+		return ErrClientClosed
+	}
 	return nil
 }
 
@@ -121,7 +133,9 @@ func (c *Client) Ping(ctx context.Context) error {
 
 // Close closes the Valkey client and releases its resources.
 func (c *Client) Close() error {
-	if c == nil || c.client == nil { return nil }
+	if c == nil || c.client == nil {
+		return nil
+	}
 	c.client.Close()
 	c.client = nil
 	c.compat = nil

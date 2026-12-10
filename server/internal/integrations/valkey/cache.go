@@ -94,10 +94,10 @@ const telecomMetricsGaugesKey = "kegryn:metrics:telecom:gauges"
 
 // FixedWindowDecision describes the result of consuming one fixed-window quota slot.
 type FixedWindowDecision struct {
-	Allowed bool
-	Limit int64
+	Allowed   bool
+	Limit     int64
 	Remaining int64
-	ResetAt time.Time
+	ResetAt   time.Time
 }
 
 // ConsumeFixedWindow increments a quota counter and sets its expiry on the first request in the window.
@@ -126,10 +126,16 @@ func (c *Client) ConsumeFixedWindow(ctx context.Context, key string, limit int64
 		}
 	}
 	ttl, err := c.client.Do(ctx, c.client.B().Pttl().Key(key).Build()).AsInt64()
-	if err != nil { return FixedWindowDecision{}, fmt.Errorf("valkey: read rate limit TTL for %q: %w", key, err) }
-	if ttl < 0 { return FixedWindowDecision{}, fmt.Errorf("valkey: rate limit key %q has no expiry", key) }
+	if err != nil {
+		return FixedWindowDecision{}, fmt.Errorf("valkey: read rate limit TTL for %q: %w", key, err)
+	}
+	if ttl < 0 {
+		return FixedWindowDecision{}, fmt.Errorf("valkey: rate limit key %q has no expiry", key)
+	}
 	remaining := limit - count
-	if remaining < 0 { remaining = 0 }
+	if remaining < 0 {
+		remaining = 0
+	}
 	return FixedWindowDecision{Allowed: count <= limit, Limit: limit, Remaining: remaining, ResetAt: time.Now().Add(time.Duration(ttl) * time.Millisecond)}, nil
 }
 

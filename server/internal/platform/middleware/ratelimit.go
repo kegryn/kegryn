@@ -20,7 +20,9 @@ type RateLimitMiddleware struct {
 }
 
 func NewRateLimitMiddleware(store *valkeyintegration.Client) (*RateLimitMiddleware, error) {
-	if store == nil { return nil, fmt.Errorf("rate limit Valkey client is required") }
+	if store == nil {
+		return nil, fmt.Errorf("rate limit Valkey client is required")
+	}
 	return &RateLimitMiddleware{store: store}, nil
 }
 
@@ -76,7 +78,9 @@ func (m *RateLimitMiddleware) handle(next http.Handler, class string, organizati
 func writeRateLimitResponse(w http.ResponseWriter, limit valkeyintegration.FixedWindowDecision, message string) {
 	writeRateLimitHeaders(w, limit)
 	retryAfter := int64(time.Until(limit.ResetAt).Seconds())
-	if retryAfter < 1 { retryAfter = 1 }
+	if retryAfter < 1 {
+		retryAfter = 1
+	}
 	w.Header().Set("Retry-After", strconv.FormatInt(retryAfter, 10))
 	httputil.Error(w, apperror.NewTooManyRequests(message))
 }
@@ -94,7 +98,9 @@ func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 			return
 		}
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil { host = r.RemoteAddr }
+		if err != nil {
+			host = r.RemoteAddr
+		}
 		budget, err := m.store.ConsumeFixedWindow(r.Context(), "http:auth:peer:"+host, 30, time.Minute)
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))

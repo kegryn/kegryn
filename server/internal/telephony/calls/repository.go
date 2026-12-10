@@ -195,11 +195,11 @@ func (r *Repository) MarkCancelled(
 }
 
 type callEventPayload struct {
-	EventType      string    `json:"event_type"`
-	OrganizationID uuid.UUID `json:"organization_id"`
-	CallID         uuid.UUID `json:"call_id"`
+	EventType      string       `json:"event_type"`
+	OrganizationID uuid.UUID    `json:"organization_id"`
+	CallID         uuid.UUID    `json:"call_id"`
 	Resource       CallResponse `json:"resource"`
-	OccurredAt     time.Time `json:"occurred_at"`
+	OccurredAt     time.Time    `json:"occurred_at"`
 }
 
 type callMutation func(*sqlc.Queries) (sqlc.Call, error)

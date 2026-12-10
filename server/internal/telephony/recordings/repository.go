@@ -283,7 +283,9 @@ func (r *Repository) mutate(
 
 	occurredAt := time.Now().UTC()
 	payload, err := json.Marshal(Event{EventType: eventType, OrganizationID: recording.OrganizationID, RecordingID: recording.ID, CallID: recording.CallID, Resource: recordingResponse(recording), OccurredAt: occurredAt})
-	if err != nil { return sqlc.Recording{}, fmt.Errorf("marshal recording outbox payload: %w", err) }
+	if err != nil {
+		return sqlc.Recording{}, fmt.Errorf("marshal recording outbox payload: %w", err)
+	}
 	if _, err := repo.outbox.Insert(ctx, outbox.Event{
 		Subject:       string(eventType),
 		AggregateType: "recording",

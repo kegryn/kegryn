@@ -28,7 +28,7 @@ func (r *Repository) Claim(ctx context.Context, lease uuid.UUID) (Delivery, erro
 		return Delivery{}, err
 	}
 
-	row, err := r.queries.ClaimEmailDelivery(ctx, &lease)
+	row, err := r.queries.ClaimEmailDelivery(ctx, sqlc.ClaimEmailDeliveryParams{LockToken: &lease})
 	if err != nil {
 		return Delivery{}, err
 	}

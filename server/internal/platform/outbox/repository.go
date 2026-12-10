@@ -51,7 +51,7 @@ func (r *Repository) ClaimPending(ctx context.Context, workerID string, batchSiz
 }
 
 func (r *Repository) MarkPublished(ctx context.Context, id uuid.UUID) error {
-	return r.queries.MarkEventPublished(ctx, id)
+	return r.queries.MarkEventPublished(ctx, sqlc.MarkEventPublishedParams{ID: id})
 }
 
 func (r *Repository) MarkFailed(ctx context.Context, id uuid.UUID, cause error, retryDelaySeconds int32) error {
@@ -67,5 +67,5 @@ func (r *Repository) MarkFailed(ctx context.Context, id uuid.UUID, cause error, 
 }
 
 func (r *Repository) ReleaseStaleLocks(ctx context.Context, lockTimeoutSeconds int32) error {
-	return r.queries.ReleaseStaleLocks(ctx, lockTimeoutSeconds)
+	return r.queries.ReleaseStaleLocks(ctx, sqlc.ReleaseStaleLocksParams{LockTimeoutSeconds: lockTimeoutSeconds})
 }

@@ -11,7 +11,7 @@ import (
 // Response is the standard JSON envelope for API responses.
 type Response struct {
 	Success bool      `json:"success"`
-	Data    any       `json:"data,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
 	Error   *ErrorObj `json:"error,omitempty"`
 }
 
@@ -22,15 +22,15 @@ type ErrorObj struct {
 }
 
 // OK sends a 200 response with data.
-func OK(w http.ResponseWriter, data any) {
+func OK[T any](w http.ResponseWriter, data T) {
 	JSON(w, http.StatusOK, Response{
 		Success: true,
-		Data:    data,
+		Data:    marshalData(data),
 	})
 }
 
 // Created sends a 201 response with data.
-func Created(w http.ResponseWriter, data any) {
+func Created[T any](w http.ResponseWriter, data T) {
 	JSON(w, http.StatusCreated, Response{
 		Success: true,
 		Data:    data,
@@ -38,7 +38,7 @@ func Created(w http.ResponseWriter, data any) {
 }
 
 // Accepted sends a 202 response for work accepted for asynchronous processing.
-func Accepted(w http.ResponseWriter, data any) {
+func Accepted[T any](w http.ResponseWriter, data T) {
 	JSON(w, http.StatusAccepted, Response{
 		Success: true,
 		Data:    data,
@@ -46,10 +46,10 @@ func Accepted(w http.ResponseWriter, data any) {
 }
 
 // Partial sends a response that includes committed data plus an error.
-func Partial(
+func Partial[T any](
 	w http.ResponseWriter,
 	status int,
-	data any,
+	data T,
 	err error,
 ) {
 	errObj := &ErrorObj{
@@ -90,11 +90,17 @@ func Error(w http.ResponseWriter, err error) {
 	})
 }
 
+func marshalData[T any](data T) json.RawMessage {
+	encoded, err := json.Marshal(data)
+	if err != nil { return nil }
+	return encoded
+}
+
 // JSON writes a JSON response.
-func JSON(
+func JSON[T any](
 	w http.ResponseWriter,
 	status int,
-	data any,
+	data T,
 ) {
 	w.Header().Set(
 		"Content-Type",

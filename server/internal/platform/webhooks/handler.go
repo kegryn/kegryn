@@ -98,7 +98,7 @@ func (h *Handler) RotateSecret(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.OK(w, map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)})
+	httputil.OK(w, WebhookSecretResponse{Webhook: endpointResponse(v), SigningSecret: encodeSecret(secret)})
 }
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)

@@ -65,7 +65,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, call := range items {
 		response = append(response, callResponse(call))
 	}
-	httputil.OK(w, struct { Calls []CallResponse `json:"calls"` }{Calls: response})
+	httputil.OK(w, struct {
+		Calls []CallResponse `json:"calls"`
+	}{Calls: response})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {

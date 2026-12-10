@@ -14,8 +14,8 @@ import (
 var ErrInvalidCredential = errors.New("invalid credential")
 
 type Resolver struct {
-	assertions *bffidentity.Verifier
-	users *users.Service
+	assertions         *bffidentity.Verifier
+	users              *users.Service
 	organizationTokens *credentials.Service
 }
 
@@ -24,7 +24,9 @@ func NewResolver(assertions *bffidentity.Verifier, users *users.Service, organiz
 }
 
 func (r *Resolver) Resolve(ctx context.Context, input authn.CredentialInput) (authn.Principal, error) {
-	if err := input.Validate(); err != nil { return authn.Principal{}, err }
+	if err := input.Validate(); err != nil {
+		return authn.Principal{}, err
+	}
 	switch input.Type {
 	case authn.CredentialBFFAssertion:
 		return r.resolveBFFAssertion(ctx, input.Value)
@@ -36,28 +38,38 @@ func (r *Resolver) Resolve(ctx context.Context, input authn.CredentialInput) (au
 }
 
 func (r *Resolver) resolveBFFAssertion(ctx context.Context, token string) (authn.Principal, error) {
-	if r.assertions == nil || r.users == nil { return authn.Principal{}, ErrInvalidCredential }
+	if r.assertions == nil || r.users == nil {
+		return authn.Principal{}, ErrInvalidCredential
+	}
 	claims, err := r.assertions.Verify(token)
-	if err != nil { return authn.Principal{}, ErrInvalidCredential }
+	if err != nil {
+		return authn.Principal{}, ErrInvalidCredential
+	}
 	userID, err := r.users.ResolveBFFIdentity(ctx, claims.Issuer, claims.Subject, claims.Email, claims.Name)
-	if err != nil || userID == uuid.Nil { return authn.Principal{}, ErrInvalidCredential }
+	if err != nil || userID == uuid.Nil {
+		return authn.Principal{}, ErrInvalidCredential
+	}
 	credentialID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("kegryn:bff-session:"+claims.SessionID))
 	return authn.Principal{
-		Subject: authn.Subject{ID: userID, Type: authn.SubjectUser},
+		Subject:    authn.Subject{ID: userID, Type: authn.SubjectUser},
 		Credential: authn.Credential{ID: credentialID, Type: authn.CredentialBFFAssertion},
-		Assurance: authn.AssuranceUnknown,
+		Assurance:  authn.AssuranceUnknown,
 	}, nil
 }
 
 func (r *Resolver) resolveOrganizationToken(ctx context.Context, token string) (authn.Principal, error) {
-	if r.organizationTokens == nil { return authn.Principal{}, ErrInvalidCredential }
+	if r.organizationTokens == nil {
+		return authn.Principal{}, ErrInvalidCredential
+	}
 	organizationToken, err := r.organizationTokens.ResolveOrganizationToken(ctx, token)
-	if err != nil { return authn.Principal{}, ErrInvalidCredential }
+	if err != nil {
+		return authn.Principal{}, ErrInvalidCredential
+	}
 	return authn.Principal{
-		Subject: authn.Subject{ID: organizationToken.ID, Type: authn.SubjectOrganizationToken},
-		Credential: authn.Credential{ID: organizationToken.ID, Type: authn.CredentialOrganizationToken},
+		Subject:        authn.Subject{ID: organizationToken.ID, Type: authn.SubjectOrganizationToken},
+		Credential:     authn.Credential{ID: organizationToken.ID, Type: authn.CredentialOrganizationToken},
 		OrganizationID: organizationToken.OrganizationID,
-		Scopes: organizationToken.Scopes,
-		Assurance: authn.AssuranceUnknown,
+		Scopes:         organizationToken.Scopes,
+		Assurance:      authn.AssuranceUnknown,
 	}, nil
 }

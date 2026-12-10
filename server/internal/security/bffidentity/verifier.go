@@ -154,17 +154,25 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 func decodeStrictHeader(data []byte, destination *jwtHeader) error {
 	decoder := json.NewDecoder(strings.NewReader(string(data)))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil { return err }
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
 	var trailing json.RawMessage
-	if err := decoder.Decode(&trailing); err != io.EOF { return ErrInvalidAssertion }
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return ErrInvalidAssertion
+	}
 	return nil
 }
 
 func decodeStrictClaims(data []byte, destination *Claims) error {
 	decoder := json.NewDecoder(strings.NewReader(string(data)))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil { return err }
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
 	var trailing json.RawMessage
-	if err := decoder.Decode(&trailing); err != io.EOF { return ErrInvalidAssertion }
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return ErrInvalidAssertion
+	}
 	return nil
 }

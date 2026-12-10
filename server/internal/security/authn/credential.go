@@ -9,9 +9,9 @@ import (
 var ErrInvalidCredential = errors.New("invalid credential")
 
 type OrganizationToken struct {
-	ID uuid.UUID
+	ID             uuid.UUID
 	OrganizationID uuid.UUID
-	Scopes []string
+	Scopes         []string
 }
 
 type CredentialType string

@@ -21,7 +21,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req CreateRequest
-	if !decode(w, r, &req) {
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 	v, secret, e := h.service.Create(r.Context(), org, req)
@@ -29,7 +30,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.Created(w, map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)})
+	httputil.Created(w, WebhookSecretResponse{Webhook: endpointResponse(v), SigningSecret: encodeSecret(secret)})
 }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	org, ok := organization(w, r)
@@ -45,7 +46,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, x := range v {
 		items = append(items, endpointResponse(x))
 	}
-	httputil.OK(w, map[string]any{"webhooks": items})
+	httputil.OK(w, EndpointListResponse{Webhooks: items})
 }
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
@@ -65,7 +66,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req UpdateRequest
-	if !decode(w, r, &req) {
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 	v, e := h.service.Update(r.Context(), org, id, req)
@@ -108,7 +110,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.OK(w, map[string]int{"response_status": status})
+	httputil.OK(w, TestResponse{ResponseStatus: status})
 }
 func (h *Handler) ListDeliveries(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
@@ -129,7 +131,7 @@ func (h *Handler) ListDeliveries(w http.ResponseWriter, r *http.Request) {
 	for _, x := range v {
 		items = append(items, deliveryResponse(x))
 	}
-	httputil.OK(w, map[string]any{"deliveries": items})
+	httputil.OK(w, DeliveryListResponse{Deliveries: items})
 }
 func (h *Handler) GetDelivery(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
@@ -191,13 +193,6 @@ func ids(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
 		return uuid.Nil, uuid.Nil, false
 	}
 	return org, id, true
-}
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if json.NewDecoder(r.Body).Decode(v) != nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
-		return false
-	}
-	return true
 }
 func page(r *http.Request) (int32, int32, error) {
 	limit := int32(50)

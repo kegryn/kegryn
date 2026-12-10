@@ -10,9 +10,9 @@ import (
 
 // Response is the standard JSON envelope for API responses.
 type Response struct {
-	Success bool      `json:"success"`
+	Success bool            `json:"success"`
 	Data    json.RawMessage `json:"data,omitempty"`
-	Error   *ErrorObj `json:"error,omitempty"`
+	Error   *ErrorObj       `json:"error,omitempty"`
 }
 
 // ErrorObj describes an API error.
@@ -92,7 +92,9 @@ func Error(w http.ResponseWriter, err error) {
 
 func marshalData[T any](data T) json.RawMessage {
 	encoded, err := json.Marshal(data)
-	if err != nil { return nil }
+	if err != nil {
+		return nil
+	}
 	return encoded
 }
 

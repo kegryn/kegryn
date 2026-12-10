@@ -21,6 +21,8 @@ func (c *Client) ListDialogs(ctx context.Context) (Response, error) {
 	return c.Command(ctx, Command{Name: CommandListDialogs})
 }
 
+func mustJSON(value string) string { encoded, _ := json.Marshal(value); return string(encoded) }
+
 func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response, error) {
 	dialogID = strings.TrimSpace(dialogID)
 	if dialogID == "" {
@@ -28,7 +30,7 @@ func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response
 	}
 	return c.Command(ctx, Command{
 		Name:   CommandTerminateDialog,
-		Params: map[string]any{"dialog_id": dialogID},
+		Params: json.RawMessage(fmt.Sprintf("{\"dialog_id\":%q}", dialogID)),
 	})
 }
 
@@ -57,7 +59,7 @@ func (c *Client) SubscribeEvent(ctx context.Context, name, socket string, expire
 	}
 	_, err := c.Command(ctx, Command{
 		Name:   "evi:subscribe",
-		Params: []any{name, socket, int64(expires / time.Second)},
+		Params: json.RawMessage(fmt.Sprintf("[%s,%s,%d]", mustJSON(name), mustJSON(socket), int64(expires/time.Second))),
 	})
 	if err != nil {
 		return fmt.Errorf("subscribe to OpenSIPS event %q: %w", name, err)
@@ -99,7 +101,7 @@ func (l *EventListener) Serve(ctx context.Context) error {
 		}
 		var notification struct {
 			Method string         `json:"method"`
-			Params map[string]any `json:"params"`
+			Params map[string]json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(buffer[:n], &notification); err != nil {
 			return fmt.Errorf("decode OpenSIPS event notification: %w", err)
@@ -110,7 +112,12 @@ func (l *EventListener) Serve(ctx context.Context) error {
 			Params:    make(map[string]string, len(notification.Params)),
 		}
 		for key, value := range notification.Params {
-			event.Params[key] = fmt.Sprint(value)
+			var text string
+			if err := json.Unmarshal(value, &text); err == nil {
+				event.Params[key] = text
+			} else {
+				event.Params[key] = string(value)
+			}
 		}
 		if err := event.Validate(); err != nil {
 			return err
@@ -201,13 +208,7 @@ func (c *Client) Originate(ctx context.Context, req OriginateRequest) (Originate
 
 	_, err = c.Command(ctx, Command{
 		Name: CommandOriginate,
-		Params: map[string]any{
-			"method":   "INVITE",
-			"ruri":     toURI,
-			"headers":  headers,
-			"next_hop": originationNextHop,
-			"socket":   originationSocket,
-		},
+		Params: json.RawMessage(fmt.Sprintf("{\"method\":%q,\"ruri\":%q,\"headers\":%q,\"next_hop\":%q,\"socket\":%q}", "INVITE", toURI, headers, originationNextHop, originationSocket)),
 	})
 	if err != nil {
 		return OriginateResult{}, fmt.Errorf("submit outbound INVITE to OpenSIPS: %w", err)

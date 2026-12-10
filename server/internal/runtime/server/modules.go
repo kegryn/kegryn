@@ -162,11 +162,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 
-	rateLimitStore, err := valkeyClient.NewRateLimitStore()
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize rate limit store: %w", err)
-	}
 	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(valkeyClient)
 	if err != nil {
 		closeDependencies()

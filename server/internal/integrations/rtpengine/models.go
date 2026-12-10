@@ -110,9 +110,37 @@ func (r DeleteRequest) Validate() error {
 	return r.Session.Validate()
 }
 
+type BencodeKind uint8
+
+const (
+	BencodeBytes BencodeKind = iota + 1
+	BencodeInteger
+	BencodeList
+	BencodeDictionary
+)
+
+type BencodeValue struct {
+	Kind BencodeKind
+	Bytes []byte
+	Integer int64
+	List []BencodeValue
+	Dictionary map[string]BencodeValue
+}
+
+func bencodeBytes(value []byte) BencodeValue { return BencodeValue{Kind: BencodeBytes, Bytes: append([]byte(nil), value...)} }
+func bencodeString(value string) BencodeValue { return bencodeBytes([]byte(value)) }
+func bencodeInteger(value int64) BencodeValue { return BencodeValue{Kind: BencodeInteger, Integer: value} }
+func bencodeList(value []BencodeValue) BencodeValue { return BencodeValue{Kind: BencodeList, List: value} }
+func bencodeDictionary(value map[string]BencodeValue) BencodeValue { return BencodeValue{Kind: BencodeDictionary, Dictionary: value} }
+
+func (v BencodeValue) String() string {
+	if v.Kind != BencodeBytes { return "" }
+	return string(v.Bytes)
+}
+
 type OfferResponse struct {
 	SDP  string
-	Data map[string]any
+	Data map[string]BencodeValue
 }
 
 type AnswerResponse struct {
@@ -135,8 +163,7 @@ func (r Response) OK() bool {
 }
 
 func (r Response) String(key string) string {
-	value, _ := r.Data[key].(string)
-	return value
+	return r.Data[key].String()
 }
 
 func (r Response) RequiredString(key string) (string, error) {
@@ -182,13 +209,15 @@ func sessionParams(session Session, sdp string, flags []string) map[string]any {
 		"via-branch": session.Branch,
 	}
 	if session.ToTag != "" {
-		params["to-tag"] = session.ToTag
+		params["to-tag"] = bencodeString(session.ToTag)
 	}
 	if sdp != "" {
-		params["sdp"] = sdp
+		params["sdp"] = bencodeString(sdp)
 	}
 	if len(flags) > 0 {
-		params["flags"] = append([]string(nil), flags...)
+		items := make([]BencodeValue, 0, len(flags))
+		for _, flag := range flags { items = append(items, bencodeString(flag)) }
+		params["flags"] = bencodeList(items)
 	}
 	return params
 }

@@ -1,9 +1,7 @@
 package rtpengine
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -48,7 +46,7 @@ func (c *Client) Close() error {
 	return nil
 }
 
-func (c *Client) do(ctx context.Context, command Command, params map[string]any) (Response, error) {
+func (c *Client) do(ctx context.Context, command Command, params map[string]BencodeValue) (Response, error) {
 	if ctx == nil {
 		return Response{}, errors.New("RTPEngine context is required")
 	}

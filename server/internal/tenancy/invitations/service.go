@@ -208,7 +208,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return apperror.NewNotFound("invitation is invalid or expired")
 	}
 
-	user, err := queries.GetUserByID(ctx, userID)
+	user, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
 	if err != nil || user.DisabledAt.Valid || !strings.EqualFold(user.Email, invitation.Email) {
 		return apperror.NewForbidden("invited account email required")
 	}

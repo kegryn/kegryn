@@ -16,10 +16,7 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 }
 
 func (r *Repository) Create(ctx context.Context, name string) (sqlc.Organization, error) {
-	row, err := r.queries.CreateOrganization(
-		ctx,
-		name,
-	)
+	row, err := r.queries.CreateOrganization(ctx, sqlc.CreateOrganizationParams{Name: name})
 	if err != nil {
 		return sqlc.Organization{}, err
 	}

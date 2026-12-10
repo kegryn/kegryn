@@ -120,21 +120,31 @@ const (
 )
 
 type BencodeValue struct {
-	Kind BencodeKind
-	Bytes []byte
-	Integer int64
-	List []BencodeValue
+	Kind       BencodeKind
+	Bytes      []byte
+	Integer    int64
+	List       []BencodeValue
 	Dictionary map[string]BencodeValue
 }
 
-func bencodeBytes(value []byte) BencodeValue { return BencodeValue{Kind: BencodeBytes, Bytes: append([]byte(nil), value...)} }
+func bencodeBytes(value []byte) BencodeValue {
+	return BencodeValue{Kind: BencodeBytes, Bytes: append([]byte(nil), value...)}
+}
 func bencodeString(value string) BencodeValue { return bencodeBytes([]byte(value)) }
-func bencodeInteger(value int64) BencodeValue { return BencodeValue{Kind: BencodeInteger, Integer: value} }
-func bencodeList(value []BencodeValue) BencodeValue { return BencodeValue{Kind: BencodeList, List: value} }
-func bencodeDictionary(value map[string]BencodeValue) BencodeValue { return BencodeValue{Kind: BencodeDictionary, Dictionary: value} }
+func bencodeInteger(value int64) BencodeValue {
+	return BencodeValue{Kind: BencodeInteger, Integer: value}
+}
+func bencodeList(value []BencodeValue) BencodeValue {
+	return BencodeValue{Kind: BencodeList, List: value}
+}
+func bencodeDictionary(value map[string]BencodeValue) BencodeValue {
+	return BencodeValue{Kind: BencodeDictionary, Dictionary: value}
+}
 
 func (v BencodeValue) String() string {
-	if v.Kind != BencodeBytes { return "" }
+	if v.Kind != BencodeBytes {
+		return ""
+	}
 	return string(v.Bytes)
 }
 
@@ -216,7 +226,9 @@ func sessionParams(session Session, sdp string, flags []string) map[string]any {
 	}
 	if len(flags) > 0 {
 		items := make([]BencodeValue, 0, len(flags))
-		for _, flag := range flags { items = append(items, bencodeString(flag)) }
+		for _, flag := range flags {
+			items = append(items, bencodeString(flag))
+		}
 		params["flags"] = bencodeList(items)
 	}
 	return params

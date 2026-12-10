@@ -20,17 +20,17 @@ func (c Command) Validate() error {
 }
 
 type rpcRequest struct {
-	JSONRPC string `json:"jsonrpc"`
-	Method  string `json:"method"`
+	JSONRPC string          `json:"jsonrpc"`
+	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
-	ID      uint64 `json:"id"`
+	ID      uint64          `json:"id"`
 }
 
 type Response struct {
-	JSONRPC string    `json:"jsonrpc"`
-	ID      uint64    `json:"id"`
+	JSONRPC string          `json:"jsonrpc"`
+	ID      uint64          `json:"id"`
 	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *RPCError `json:"error,omitempty"`
+	Error   *RPCError       `json:"error,omitempty"`
 }
 
 func (r Response) Validate() error {

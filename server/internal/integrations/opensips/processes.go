@@ -100,7 +100,7 @@ func (l *EventListener) Serve(ctx context.Context) error {
 			return fmt.Errorf("read OpenSIPS event datagram: %w", err)
 		}
 		var notification struct {
-			Method string         `json:"method"`
+			Method string                     `json:"method"`
 			Params map[string]json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(buffer[:n], &notification); err != nil {
@@ -207,7 +207,7 @@ func (c *Client) Originate(ctx context.Context, req OriginateRequest) (Originate
 	}, "\r\n") + "\r\n"
 
 	_, err = c.Command(ctx, Command{
-		Name: CommandOriginate,
+		Name:   CommandOriginate,
 		Params: json.RawMessage(fmt.Sprintf("{\"method\":%q,\"ruri\":%q,\"headers\":%q,\"next_hop\":%q,\"socket\":%q}", "INVITE", toURI, headers, originationNextHop, originationSocket)),
 	})
 	if err != nil {

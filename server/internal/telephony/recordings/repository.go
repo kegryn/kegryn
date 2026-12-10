@@ -2,6 +2,7 @@ package recordings
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -132,7 +133,7 @@ func (r *Repository) GetCallOrganizationID(
 	ctx context.Context,
 	callID uuid.UUID,
 ) (uuid.UUID, error) {
-	row, err := r.queries.GetBackofficeCall(ctx, callID)
+	row, err := r.queries.GetCallLifecycleSnapshot(ctx, sqlc.GetCallLifecycleSnapshotParams{ID: callID})
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -281,18 +282,13 @@ func (r *Repository) mutate(
 	}
 
 	occurredAt := time.Now().UTC()
+	payload, err := json.Marshal(Event{EventType: eventType, OrganizationID: recording.OrganizationID, RecordingID: recording.ID, CallID: recording.CallID, Resource: recordingResponse(recording), OccurredAt: occurredAt})
+	if err != nil { return sqlc.Recording{}, fmt.Errorf("marshal recording outbox payload: %w", err) }
 	if _, err := repo.outbox.Insert(ctx, outbox.Event{
 		Subject:       string(eventType),
 		AggregateType: "recording",
 		AggregateID:   recording.ID,
-		Payload: Event{
-			EventType:      eventType,
-			OrganizationID: recording.OrganizationID,
-			RecordingID:    recording.ID,
-			CallID:         recording.CallID,
-			Resource:       recordingResponse(recording),
-			OccurredAt:     occurredAt,
-		},
+		Payload:       payload,
 		Headers: map[string]string{
 			"event_type":      string(eventType),
 			"organization_id": recording.OrganizationID.String(),

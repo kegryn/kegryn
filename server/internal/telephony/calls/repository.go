@@ -71,7 +71,7 @@ func (r *Repository) GetLifecycleSnapshot(
 	ctx context.Context,
 	id uuid.UUID,
 ) (LifecycleSnapshot, error) {
-	return r.queries.GetCallLifecycleSnapshot(ctx, id)
+	return r.queries.GetCallLifecycleSnapshot(ctx, sqlc.GetCallLifecycleSnapshotParams{ID: id})
 }
 
 func (r *Repository) List(

@@ -26,7 +26,7 @@ func (r *Repository) Create(c context.Context, org uuid.UUID, req CreateRequest,
 	return r.queries.CreateWebhookEndpoint(c, sqlc.CreateWebhookEndpointParams{OrganizationID: org, Url: req.URL, SigningSecret: secret, SubscribedEvents: req.SubscribedEvents, Enabled: req.Enabled})
 }
 func (r *Repository) List(c context.Context, org uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
-	return r.queries.ListWebhookEndpointsByOrganizationID(c, org)
+	return r.queries.ListWebhookEndpointsByOrganizationID(c, sqlc.ListWebhookEndpointsByOrganizationIDParams{OrganizationID: org})
 }
 func (r *Repository) Get(c context.Context, org, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
 	return r.queries.GetWebhookEndpointByID(c, sqlc.GetWebhookEndpointByIDParams{ID: id, OrganizationID: org})

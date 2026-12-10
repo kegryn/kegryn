@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -40,7 +41,7 @@ func Run(ctx context.Context) error {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		logger.Info(ctx, "server listening", "address", httpServer.Addr)
+		logger.Info(ctx, "server listening", slog.String("address", httpServer.Addr))
 		err := httpServer.ListenAndServe()
 		if errors.Is(err, http.ErrServerClosed) {
 			err = nil

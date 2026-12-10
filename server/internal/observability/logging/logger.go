@@ -34,26 +34,26 @@ func (l *Logger) Slog() *slog.Logger {
 }
 
 // With returns a logger with the supplied attributes attached to every entry.
-func (l *Logger) With(args ...any) *Logger {
-	return &Logger{logger: l.logger.With(args...)}
+func (l *Logger) With(attrs ...slog.Attr) *Logger {
+	return &Logger{logger: slog.New(l.logger.Handler().WithAttrs(attrs))}
 }
 
 // Debug logs a debug-level message.
-func (l *Logger) Debug(ctx context.Context, msg string, args ...any) {
-	l.logger.DebugContext(ctx, msg, args...)
+func (l *Logger) Debug(ctx context.Context, msg string, attrs ...slog.Attr) {
+	l.logger.LogAttrs(ctx, slog.LevelDebug, msg, attrs...)
 }
 
 // Info logs an informational message.
-func (l *Logger) Info(ctx context.Context, msg string, args ...any) {
-	l.logger.InfoContext(ctx, msg, args...)
+func (l *Logger) Info(ctx context.Context, msg string, attrs ...slog.Attr) {
+	l.logger.LogAttrs(ctx, slog.LevelInfo, msg, attrs...)
 }
 
 // Warn logs a warning-level message.
-func (l *Logger) Warn(ctx context.Context, msg string, args ...any) {
-	l.logger.WarnContext(ctx, msg, args...)
+func (l *Logger) Warn(ctx context.Context, msg string, attrs ...slog.Attr) {
+	l.logger.LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 }
 
 // Error logs an error-level message.
-func (l *Logger) Error(ctx context.Context, msg string, args ...any) {
-	l.logger.ErrorContext(ctx, msg, args...)
+func (l *Logger) Error(ctx context.Context, msg string, attrs ...slog.Attr) {
+	l.logger.LogAttrs(ctx, slog.LevelError, msg, attrs...)
 }

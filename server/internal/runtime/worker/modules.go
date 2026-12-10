@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -175,7 +176,7 @@ func (m *modules) close(logger *logging.Logger) {
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {
-			logger.Warn(context.Background(), "close NATS", "error", err)
+			logger.Warn(context.Background(), "close NATS", slog.Any("error", err))
 		}
 	}
 	if m.valkey != nil {

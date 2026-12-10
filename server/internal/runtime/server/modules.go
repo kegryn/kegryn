@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -194,7 +195,7 @@ func (m *modules) close(logger *logging.Logger) {
 	}
 	if m.opensipsEvents != nil {
 		if err := m.opensipsEvents.Close(); err != nil {
-			logger.Warn(context.Background(), "close OpenSIPS event listener", "error", err)
+			logger.Warn(context.Background(), "close OpenSIPS event listener", slog.Any("error", err))
 		}
 	}
 	if m.opensips != nil {

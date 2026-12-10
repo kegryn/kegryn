@@ -10,15 +10,12 @@ import (
 
 type Service struct {
 	repo   *Repository
-	policy Policy
+	policy DefaultPolicy
 }
 
-func NewService(repo *Repository, policy Policy) *Service {
+func NewService(repo *Repository, policy DefaultPolicy) *Service {
 	if repo == nil {
 		panic("routing: repository is required")
-	}
-	if policy == nil {
-		policy = DefaultPolicy{}
 	}
 	return &Service{repo: repo, policy: policy}
 }

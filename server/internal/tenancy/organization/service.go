@@ -15,19 +15,10 @@ const (
 )
 
 type Service struct {
-	repo serviceRepository
+	repo *Repository
 }
 
-type serviceRepository interface {
-	CreateWithOwner(context.Context, string, uuid.UUID) (sqlc.Organization, error)
-	GetByID(context.Context, uuid.UUID) (sqlc.Organization, error)
-	GetMember(context.Context, sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	Update(context.Context, sqlc.UpdateOrganizationParams) (sqlc.Organization, error)
-	Delete(context.Context, uuid.UUID) error
-	ListByUserID(context.Context, uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error)
-}
-
-func NewService(repo serviceRepository) *Service {
+func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 

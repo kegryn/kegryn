@@ -12,18 +12,10 @@ import (
 )
 
 type Service struct {
-	repo serviceRepository
+	repo *Repository
 }
 
-type serviceRepository interface {
-	Add(context.Context, sqlc.AddOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	Get(context.Context, sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	ListByOrganizationID(context.Context, uuid.UUID) ([]sqlc.OrganizationMember, error)
-	UpdateRole(context.Context, sqlc.UpdateMemberRoleParams) (sqlc.OrganizationMember, error)
-	Disable(context.Context, sqlc.DisableOrganizationMemberParams) error
-}
-
-func NewService(repo serviceRepository) *Service {
+func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 

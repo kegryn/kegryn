@@ -33,7 +33,7 @@ func OK[T any](w http.ResponseWriter, data T) {
 func Created[T any](w http.ResponseWriter, data T) {
 	JSON(w, http.StatusCreated, Response{
 		Success: true,
-		Data:    data,
+		Data:    marshalData(data),
 	})
 }
 
@@ -41,7 +41,7 @@ func Created[T any](w http.ResponseWriter, data T) {
 func Accepted[T any](w http.ResponseWriter, data T) {
 	JSON(w, http.StatusAccepted, Response{
 		Success: true,
-		Data:    data,
+		Data:    marshalData(data),
 	})
 }
 
@@ -64,7 +64,7 @@ func Partial[T any](
 
 	JSON(w, status, Response{
 		Success: false,
-		Data:    data,
+		Data:    marshalData(data),
 		Error:   errObj,
 	})
 }

@@ -198,7 +198,7 @@ type callEventPayload struct {
 	EventType      string    `json:"event_type"`
 	OrganizationID uuid.UUID `json:"organization_id"`
 	CallID         uuid.UUID `json:"call_id"`
-	Resource       Response  `json:"resource"`
+	Resource       CallResponse `json:"resource"`
 	OccurredAt     time.Time `json:"occurred_at"`
 }
 

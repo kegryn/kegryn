@@ -12,7 +12,7 @@ Configure these server-side variables:
 - `RELOOP_KEY`: Reloop API key.
 - `RELOOP_FROM`: sender address on a verified Reloop sending domain.
 - `BACKEND_URL`: trusted Go API origin, without a path, query, or fragment.
-- `BFF_IDENTITY_PRIVATE_KEY`: Ed25519 private key in PKCS#8 PEM format. Newlines may be supplied as `\\n`.
+- `BFF_IDENTITY_PRIVATE_KEY`: ML-DSA-65 private key in PKCS#8 PEM format. Newlines may be supplied as `\\n`.
 - `BFF_IDENTITY_KEY_ID`: key identifier sent in the JWT `kid` header.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: optional Google OAuth credentials.
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: optional GitHub OAuth credentials.
@@ -44,7 +44,14 @@ Magic-link emails are sent through the shared server-only Reloop client in `lib/
 
 ## Go API BFF
 
-Browser API requests use `/api/v1/*`. The catch-all Route Handler validates the current Better Auth session, signs a 10-second Ed25519 identity assertion, and forwards the request to the configured backend origin.
+Browser API requests use `/api/v1/*`. The catch-all Route Handler validates the current Better Auth session, signs a 10-second ML-DSA-65 identity assertion, and forwards the request to the configured backend origin.
+
+The Console requires Node.js 24 for ML-DSA-65 signing. Configure
+`BFF_IDENTITY_PRIVATE_KEY` with the PKCS#8 PEM and
+`BFF_IDENTITY_PUBLIC_KEYS` on Go with `kid=base64(SPKI DER)`. The `kid` must
+match the Console's `BFF_IDENTITY_KEY_ID`. Deploy the signer and verifier with
+matching ML-DSA-65 keys together. For future key rotations, add the new public
+key alongside the old one before switching the Console.
 
 The assertion contains the Better Auth user subject and session ID (`sid`), but no organization IDs, roles, or permissions. Go must verify the signature, issuer, audience, expiry, and key ID, then resolve the user and authorize the operation using Go-owned organization and permission data.
 
@@ -53,24 +60,3 @@ The short assertion lifetime bounds the time an already-issued assertion can rem
 The proxy only exposes route groups explicitly listed in `server/client.ts`. It constructs the upstream URL from the fixed `BACKEND_URL` origin and validated path segments, never follows redirects, and does not forward browser cookies, authorization headers, identity headers, forwarding headers, or the browser Origin. Only explicitly selected request and response headers are forwarded.
 
 API-key authentication remains a direct Go API concern. The Console BFF does not handle or exchange API keys. Go remains authoritative for internal user mapping, organizations, memberships, API keys, scopes, and resource authorization.
-
-### Hybrid BFF assertions
-
-Better Auth still validates the browser session. With
-`BFF_IDENTITY_ML_DSA_PRIVATE_KEY` set, the BFF signs the same 10-second assertion
-with Ed25519 and ML-DSA-65. The private key is a PKCS#8 PEM supported by Node.js
-24. Both signatures use the same `BFF_IDENTITY_KEY_ID` and must verify.
-
-1. Add the matching ML-DSA-65 public key to the Go server's
-   `BFF_IDENTITY_ML_DSA_PUBLIC_KEYS` setting as `kid=base64(SPKI DER)`. Keep the
-   matching Ed25519 entry in `BFF_IDENTITY_PUBLIC_KEYS`. The server accepts
-   comma-separated key pairs for rotation.
-2. Enable ML-DSA signing on the Console and verify authenticated API calls.
-3. Set `BFF_IDENTITY_REQUIRE_HYBRID=true` on Go after all Console instances
-   emit hybrid assertions. This rejects single-signature BFF assertions.
-
-The bearer format is `hybrid.` followed by base64url-encoded JWS General JSON.
-The hybrid protected headers carry the distinct `kegryn-bff+jwt` type. Check
-request-header limits at each proxy with actual assertions before enforcing
-the new format. This setting covers BFF assertions. TLS negotiation and
-Better Auth session configuration have their own deployment settings.

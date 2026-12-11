@@ -3,6 +3,7 @@ package calls
 import (
 	"context"
 	"fmt"
+	"net"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -79,7 +80,7 @@ func (s *Service) Create(
 		EndpointHost:    route.Host,
 		EndpointPort:    route.Port,
 		Transport:       route.Transport,
-		PinnedIP:        addresses[0],
+		PinnedIP:        net.IP(addresses[0].AsSlice()),
 	})
 	if err != nil {
 		reason := "originate_submission_failed"

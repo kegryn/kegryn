@@ -30,7 +30,7 @@ func (r *Repository) Create(ctx context.Context, organizationID uuid.UUID, req C
 	return fromRow(row), nil
 }
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Policy, error) {
-	rows, err := r.queries.ListNetworkPolicies(ctx, organizationID)
+	rows, err := r.queries.ListNetworkPolicies(ctx, sqlc.ListNetworkPoliciesParams{OrganizationID: organizationID})
 	if err != nil {
 		return nil, err
 	}

@@ -70,5 +70,5 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 
 // CancelTx cancels jobs belonging to the caller's opaque business reference.
 func (s *Service) CancelTx(ctx context.Context, tx pgx.Tx, key string) error {
-	return sqlc.New(tx).CancelEmailDeliveries(ctx, &key)
+	return sqlc.New(tx).CancelEmailDeliveries(ctx, sqlc.CancelEmailDeliveriesParams{CancellationKey: &key})
 }

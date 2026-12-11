@@ -18,7 +18,7 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 func (r *Repository) Create(ctx context.Context, name string) (sqlc.Organization, error) {
 	row, err := r.queries.CreateOrganization(
 		ctx,
-		name,
+		sqlc.CreateOrganizationParams{Name: name},
 	)
 	if err != nil {
 		return sqlc.Organization{}, err
@@ -43,7 +43,7 @@ func (r *Repository) AddMember(ctx context.Context, arg sqlc.AddOrganizationMemb
 }
 
 func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (sqlc.Organization, error) {
-	return r.queries.GetOrganizationByID(ctx, id)
+	return r.queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: id})
 }
 
 func (r *Repository) GetMember(ctx context.Context, arg sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error) {
@@ -55,9 +55,9 @@ func (r *Repository) Update(ctx context.Context, arg sqlc.UpdateOrganizationPara
 }
 
 func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.queries.DeleteOrganization(ctx, id)
+	return r.queries.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})
 }
 
 func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {
-	return r.queries.ListOrganizationsByUserID(ctx, userID)
+	return r.queries.ListOrganizationsByUserID(ctx, sqlc.ListOrganizationsByUserIDParams{UserID: userID})
 }

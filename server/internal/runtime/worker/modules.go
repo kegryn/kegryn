@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
@@ -13,7 +14,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
-	"github.com/kegryn/kegryn/server/internal/platform/retention"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"

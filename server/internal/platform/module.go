@@ -6,11 +6,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/audit"
+	"github.com/kegryn/kegryn/server/internal/governance/auditlog"
+	"github.com/kegryn/kegryn/server/internal/governance/networking"
+	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/internal/platform/networking"
-	"github.com/kegryn/kegryn/server/internal/platform/retention"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -26,9 +26,9 @@ type Module struct {
 }
 
 type AuditModule struct {
-	Repository *audit.Repository
-	Service    *audit.Service
-	Handler    *audit.Handler
+	Repository *auditlog.Repository
+	Service    *auditlog.Service
+	Handler    *auditlog.Handler
 }
 
 type IdempotencyModule struct {
@@ -67,8 +67,8 @@ func New(
 	trustedProxies []netip.Prefix,
 	cipher *encryption.Cipher,
 ) *Module {
-	auditRepository := audit.NewRepository(db)
-	auditService := audit.NewService(auditRepository)
+	auditRepository := auditlog.NewRepository(db)
+	auditService := auditlog.NewService(auditRepository)
 
 	idempotencyRepository := idempotency.NewRepository(queries)
 	idempotencyService := idempotency.NewService(
@@ -91,7 +91,7 @@ func New(
 		Audit: AuditModule{
 			Repository: auditRepository,
 			Service:    auditService,
-			Handler:    audit.NewHandler(auditService),
+			Handler:    auditlog.NewHandler(auditService),
 		},
 		Idempotency: IdempotencyModule{
 			Repository: idempotencyRepository,

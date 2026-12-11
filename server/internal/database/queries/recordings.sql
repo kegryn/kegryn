@@ -3,7 +3,6 @@ INSERT INTO recordings (
     organization_id,
     call_id,
     status,
-    storage_key,
     source_path,
     file_size_bytes,
     format,
@@ -12,7 +11,6 @@ INSERT INTO recordings (
     sqlc.arg(organization_id),
     sqlc.arg(call_id),
     COALESCE(sqlc.narg(status), 'recording'),
-    sqlc.narg(storage_key),
     sqlc.narg(source_path),
     sqlc.narg(file_size_bytes),
     sqlc.narg(format),
@@ -101,16 +99,20 @@ WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: PinRecordingUpload :one
-UPDATE recordings
-SET
-    storage_key = sqlc.arg(storage_key),
+UPDATE recordings AS r
+SET storage_key = sqlc.arg(storage_key),
+    storage_integration_id = s.id,
     updated_at = NOW()
-WHERE organization_id = sqlc.arg(organization_id)
-  AND id = sqlc.arg(id)
-  AND status = 'uploading'
-  AND storage_key IS NULL
+FROM storage_integrations AS s
+WHERE r.organization_id = sqlc.arg(organization_id)
+  AND r.id = sqlc.arg(id)
+  AND r.status = 'uploading'
+  AND r.storage_integration_id IS NULL
+  AND r.storage_key IS NULL
+  AND s.organization_id = r.organization_id
+  AND s.status = 'active'
   AND length(btrim(sqlc.arg(storage_key)::text)) > 0
-RETURNING *;
+RETURNING r.*;
 
 -- name: CompleteRecording :one
 UPDATE recordings

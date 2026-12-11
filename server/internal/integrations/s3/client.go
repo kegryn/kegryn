@@ -1,4 +1,4 @@
-package rustfs
+package s3
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -21,15 +22,23 @@ func (c *Client) newRequest(
 	contentType string,
 ) (*http.Request, error) {
 	objectURL := *c.endpoint
-	objectPath := c.bucket
-	if key != "" {
-		objectPath += "/" + key
+	if c.objectPrefix != "" {
+		key = c.objectPrefix + "/" + key
 	}
-	objectURL.Path = strings.TrimRight(objectURL.Path, "/") + "/" + objectPath
-	objectURL.RawPath = ""
+	if c.usePathStyle {
+		key = c.bucket + "/" + key
+	} else {
+		host := c.bucket + "." + objectURL.Hostname()
+		if port := objectURL.Port(); port != "" {
+			host = net.JoinHostPort(host, port)
+		}
+		objectURL.Host = host
+	}
+	objectURL.Path = "/" + key
+	objectURL.RawPath = escapePath(objectURL.Path)
 	request, err := http.NewRequestWithContext(ctx, method, objectURL.String(), body)
 	if err != nil {
-		return nil, fmt.Errorf("create RustFS request: %w", err)
+		return nil, fmt.Errorf("create S3 request: %w", err)
 	}
 
 	now := c.now().UTC()
@@ -59,7 +68,7 @@ func (c *Client) newRequest(
 		signedHeaders,
 		payloadHash,
 	}, "\n")
-	scope := date + "/" + region + "/s3/aws4_request"
+	scope := date + "/" + c.region + "/s3/aws4_request"
 	stringToSign := strings.Join([]string{
 		"AWS4-HMAC-SHA256",
 		timestamp,
@@ -78,24 +87,23 @@ func (c *Client) newRequest(
 func (c *Client) do(request *http.Request) error {
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("send RustFS request: %w", err)
+		return fmt.Errorf("send S3 request: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return responseError("RustFS request", response)
+		return responseError("S3 request", response)
 	}
 	_, _ = io.Copy(io.Discard, response.Body)
 	return nil
 }
 
 func responseError(operation string, response *http.Response) error {
-	message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-	return fmt.Errorf("%s returned %s: %s", operation, response.Status, strings.TrimSpace(string(message)))
+	return fmt.Errorf("%s returned HTTP %d", operation, response.StatusCode)
 }
 
 func (c *Client) signature(date, stringToSign string) string {
 	dateKey := hmacSHA256([]byte("AWS4"+c.secret), date)
-	regionKey := hmacSHA256(dateKey, region)
+	regionKey := hmacSHA256(dateKey, c.region)
 	serviceKey := hmacSHA256(regionKey, "s3")
 	signingKey := hmacSHA256(serviceKey, "aws4_request")
 	return hex.EncodeToString(hmacSHA256(signingKey, stringToSign))
@@ -122,18 +130,18 @@ func canonicalURI(value *url.URL) string {
 func escapePath(value string) string {
 	parts := strings.Split(value, "/")
 	for i := range parts {
-		parts[i] = url.PathEscape(parts[i])
+		parts[i] = strings.ReplaceAll(url.QueryEscape(parts[i]), "+", "%20")
 	}
 	return strings.Join(parts, "/")
 }
 
 func validateKey(key string) error {
 	if key == "" || strings.HasPrefix(key, "/") || strings.Contains(key, "\\") {
-		return fmt.Errorf("RustFS object key is invalid")
+		return fmt.Errorf("S3 object key is invalid")
 	}
 	for _, part := range strings.Split(key, "/") {
 		if part == "" || part == "." || part == ".." {
-			return fmt.Errorf("RustFS object key is invalid")
+			return fmt.Errorf("S3 object key is invalid")
 		}
 	}
 	return nil

@@ -10,7 +10,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -105,22 +104,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		postgresClient.Pool(),
 		queries,
 		trustedProxies,
+		credentialCipher,
 	)
-
-	recordingStorage, err := rustfs.New(rustfs.Config{
-		Endpoint:  cfg.RustFSEndpoint,
-		AccessKey: cfg.RustFSAccessKey,
-		SecretKey: cfg.RustFSSecretKey,
-		Bucket:    cfg.RustFSBucket,
-	})
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize RustFS: %w", err)
-	}
-	if err := recordingStorage.EnsureBucket(ctx); err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("ensure RustFS recording bucket: %w", err)
-	}
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
@@ -129,7 +114,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		OpenSIPS:         opensipsClient,
 		CredentialCipher: credentialCipher,
 		WebRTCService:    turnService,
-		RecordingStorage: recordingStorage,
+		RecordingStorage: platformModule.Storage.Service,
 	})
 	if err != nil {
 		closeDependencies()

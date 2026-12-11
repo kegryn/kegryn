@@ -19,10 +19,6 @@ type Config struct {
 	DatabaseURL           string   `env:"DATABASE_URL"`
 	ValkeyAddress         string   `env:"VALKEY_ADDRESS" envDefault:"valkey:6379"`
 	NATSURL               string   `env:"NATS_URL"`
-	RustFSEndpoint        string   `env:"RUSTFS_ENDPOINT" envDefault:"http://rustfs:9000"`
-	RustFSAccessKey       string   `env:"RUSTFS_ACCESS_KEY"`
-	RustFSSecretKey       string   `env:"RUSTFS_SECRET_KEY"`
-	RustFSBucket          string   `env:"RUSTFS_BUCKET" envDefault:"kegryn-recordings"`
 	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
@@ -62,10 +58,6 @@ func (c *Config) normalize() {
 	c.DatabaseURL = strings.TrimSpace(c.DatabaseURL)
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
-	c.RustFSEndpoint = strings.TrimRight(strings.TrimSpace(c.RustFSEndpoint), "/")
-	c.RustFSAccessKey = strings.TrimSpace(c.RustFSAccessKey)
-	c.RustFSSecretKey = strings.TrimSpace(c.RustFSSecretKey)
-	c.RustFSBucket = strings.TrimSpace(c.RustFSBucket)
 	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)

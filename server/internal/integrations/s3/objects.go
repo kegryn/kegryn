@@ -1,4 +1,4 @@
-package rustfs
+package s3
 
 import (
 	"context"
@@ -20,15 +20,15 @@ func (c *Client) PutObject(
 		return err
 	}
 	if body == nil || size <= 0 {
-		return fmt.Errorf("RustFS object body and positive size are required")
+		return fmt.Errorf("S3 object body and positive size are required")
 	}
 
 	hash := sha256.New()
 	if _, err := io.Copy(hash, body); err != nil {
-		return fmt.Errorf("hash RustFS object: %w", err)
+		return fmt.Errorf("hash S3 object: %w", err)
 	}
 	if _, err := body.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("rewind RustFS object: %w", err)
+		return fmt.Errorf("rewind S3 object: %w", err)
 	}
 
 	payloadHash := hex.EncodeToString(hash.Sum(nil))
@@ -61,11 +61,11 @@ func (c *Client) GetObject(ctx context.Context, key string) (*http.Response, err
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("get RustFS object: %w", err)
+		return nil, fmt.Errorf("get S3 object: %w", err)
 	}
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
-		return nil, responseError("get RustFS object", response)
+		return nil, responseError("get S3 object", response)
 	}
 	return response, nil
 }

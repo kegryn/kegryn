@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 )
 
 type Status string
@@ -111,7 +111,7 @@ type IngestionConfig struct {
 
 type IngestionJob struct {
 	repo    *Repository
-	storage *rustfs.Client
+	storage *storage.Service
 	config  IngestionConfig
 	now     func() time.Time
 }

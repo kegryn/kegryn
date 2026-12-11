@@ -5,7 +5,7 @@ import (
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
 	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
@@ -21,7 +21,7 @@ type Dependencies struct {
 	OpenSIPS         *opensipsintegration.Client
 	CredentialCipher *encryption.Cipher
 	WebRTCService    *webrtc.Service
-	RecordingStorage *rustfs.Client
+	RecordingStorage *storage.Service
 }
 
 type Module struct {

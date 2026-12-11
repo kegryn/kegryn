@@ -10,16 +10,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
 	repo    *Repository
-	storage *rustfs.Client
+	storage *storage.Service
 }
 
-func NewService(repo *Repository, storage *rustfs.Client) *Service {
+func NewService(repo *Repository, storage *storage.Service) *Service {
 	if repo == nil {
 		panic("recordings: repository is required")
 	}
@@ -129,11 +129,14 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 	if recording.Status != string(StatusCompleted) {
 		return PlaybackResponse{}, apperror.NewConflict("recording is not available for playback")
 	}
-	if s.storage == nil {
+	if s.storage == nil || recording.StorageIntegrationID == nil {
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
 	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
+	}
+	if _, err := s.storage.ForRecording(ctx, recording.OrganizationID, recording.StorageIntegrationID); err != nil {
+		return PlaybackResponse{}, apperror.NewServiceUnavailable("recording storage is unavailable", err)
 	}
 	return PlaybackResponse{URL: "/v1/recordings/" + recording.ID.String() + "/playback/content"}, nil
 }
@@ -149,13 +152,17 @@ func (s *Service) OpenPlayback(
 	if recording.Status != string(StatusCompleted) {
 		return nil, apperror.NewConflict("recording is not available for playback")
 	}
-	if s.storage == nil {
+	if s.storage == nil || recording.StorageIntegrationID == nil {
 		return nil, apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
 	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return nil, apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	object, err := s.storage.GetObject(ctx, *recording.StorageKey)
+	client, err := s.storage.ForRecording(ctx, recording.OrganizationID, recording.StorageIntegrationID)
+	if err != nil {
+		return nil, apperror.NewServiceUnavailable("recording storage is unavailable", err)
+	}
+	object, err := client.GetObject(ctx, *recording.StorageKey)
 	if err != nil {
 		return nil, apperror.NewServiceUnavailable("open recording object", err)
 	}
@@ -180,13 +187,17 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if recording.Status == string(StatusRecording) || recording.Status == string(StatusUploading) {
 		return apperror.NewConflict("recording cannot be deleted before upload completes")
 	}
-	if s.storage == nil {
+	if s.storage == nil || recording.StorageIntegrationID == nil {
 		return apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
 	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
-	if err := s.storage.DeleteObject(ctx, *recording.StorageKey); err != nil {
+	client, err := s.storage.ForRecording(ctx, recording.OrganizationID, recording.StorageIntegrationID)
+	if err != nil {
+		return apperror.NewServiceUnavailable("recording storage is unavailable", err)
+	}
+	if err := client.DeleteObject(ctx, *recording.StorageKey); err != nil {
 		return apperror.NewServiceUnavailable("delete recording object", err)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/audit"
 	"github.com/kegryn/kegryn/server/internal/platform/networking"
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 )
 
@@ -27,6 +28,7 @@ func RegisterRoutes(
 		module.Networking.Handler,
 		organizationAccess("networking"),
 	)
+	storage.RegisterRoutes(router, module.Storage.Handler, organizationAccess("storage"))
 	retention.RegisterRoutes(
 		router,
 		module.Retention.Handler,

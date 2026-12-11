@@ -11,7 +11,9 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/platform/networking"
 	"github.com/kegryn/kegryn/server/internal/platform/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
 type Module struct {
@@ -19,6 +21,7 @@ type Module struct {
 	Idempotency IdempotencyModule
 	Networking  NetworkingModule
 	Retention   RetentionModule
+	Storage     StorageModule
 	Webhooks    WebhooksModule
 }
 
@@ -47,6 +50,11 @@ type RetentionModule struct {
 	Handler    *retention.Handler
 }
 
+type StorageModule struct {
+	Service *storage.Service
+	Handler *storage.Handler
+}
+
 type WebhooksModule struct {
 	Repository *webhooks.Repository
 	Service    *webhooks.Service
@@ -57,6 +65,7 @@ func New(
 	db *pgxpool.Pool,
 	queries *sqlc.Queries,
 	trustedProxies []netip.Prefix,
+	cipher *encryption.Cipher,
 ) *Module {
 	auditRepository := audit.NewRepository(db)
 	auditService := audit.NewService(auditRepository)
@@ -75,6 +84,8 @@ func New(
 
 	webhooksRepository := webhooks.NewRepository(queries)
 	webhooksService := webhooks.NewService(webhooksRepository)
+
+	storageService := storage.NewService(storage.NewRepository(db), cipher)
 
 	return &Module{
 		Audit: AuditModule{
@@ -101,6 +112,7 @@ func New(
 			Service:    retentionService,
 			Handler:    retention.NewHandler(retentionService),
 		},
+		Storage: StorageModule{Service: storageService, Handler: storage.NewHandler(storageService)},
 		Webhooks: WebhooksModule{
 			Repository: webhooksRepository,
 			Service:    webhooksService,

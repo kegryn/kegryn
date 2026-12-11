@@ -19,6 +19,7 @@ const ALLOWED_ROUTE_GROUPS = new Set([
   "calls",
   "numbers",
   "recordings",
+  "storage",
   "trunks",
   "webrtc",
 ]);
@@ -160,6 +161,7 @@ function getForwardedHeaders(request: NextRequest, assertion: string): Headers {
     "if-none-match",
     "idempotency-key",
     "prefer",
+    "x-organization-id",
   ]) {
     const value = request.headers.get(name);
 
@@ -180,9 +182,11 @@ function getResponseHeaders(upstream: Response): Headers {
   for (const name of [
     "cache-control",
     "content-type",
+    "content-disposition",
     "etag",
     "last-modified",
     "retry-after",
+    "x-content-type-options",
   ]) {
     const value = upstream.headers.get(name);
 

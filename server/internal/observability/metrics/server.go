@@ -23,18 +23,18 @@ func Handler(registry *Registry) http.Handler {
 		}
 
 		_, _ = fmt.Fprintf(w,
-			"# HELP leamout_http_requests_total Total number of HTTP requests recorded.\n"+
-				"# TYPE leamout_http_requests_total counter\n"+
-				"leamout_http_requests_total %d\n"+
-				"# HELP leamout_http_errors_total Total number of HTTP errors recorded.\n"+
-				"# TYPE leamout_http_errors_total counter\n"+
-				"leamout_http_errors_total %d\n"+
-				"# HELP leamout_process_uptime_seconds Process uptime in seconds.\n"+
-				"# TYPE leamout_process_uptime_seconds gauge\n"+
-				"leamout_process_uptime_seconds %f\n"+
-				"# HELP leamout_process_goroutines Current number of goroutines.\n"+
-				"# TYPE leamout_process_goroutines gauge\n"+
-				"leamout_process_goroutines %d\n",
+			"# HELP kegryn_http_requests_total Total number of HTTP requests recorded.\n"+
+				"# TYPE kegryn_http_requests_total counter\n"+
+				"kegryn_http_requests_total %d\n"+
+				"# HELP kegryn_http_errors_total Total number of HTTP errors recorded.\n"+
+				"# TYPE kegryn_http_errors_total counter\n"+
+				"kegryn_http_errors_total %d\n"+
+				"# HELP kegryn_process_uptime_seconds Process uptime in seconds.\n"+
+				"# TYPE kegryn_process_uptime_seconds gauge\n"+
+				"kegryn_process_uptime_seconds %f\n"+
+				"# HELP kegryn_process_goroutines Current number of goroutines.\n"+
+				"# TYPE kegryn_process_goroutines gauge\n"+
+				"kegryn_process_goroutines %d\n",
 			registry.Requests(),
 			registry.Errors(),
 			time.Since(startTime).Seconds(),
@@ -62,10 +62,10 @@ func writeTelecom(w http.ResponseWriter, values map[string]string, metricType st
 			continue
 		}
 		if _, ok := declared[name]; !ok {
-			_, _ = fmt.Fprintf(w, "# TYPE leamout_%s %s\n", name, metricType)
+			_, _ = fmt.Fprintf(w, "# TYPE kegryn_%s %s\n", name, metricType)
 			declared[name] = struct{}{}
 		}
-		_, _ = fmt.Fprintf(w, "leamout_%s%s %s\n", name, prometheusLabels(labels), value)
+		_, _ = fmt.Fprintf(w, "kegryn_%s%s %s\n", name, prometheusLabels(labels), value)
 	}
 }
 

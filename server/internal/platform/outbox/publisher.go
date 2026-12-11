@@ -10,12 +10,6 @@ import (
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 )
 
-const (
-	headerEventID       = "X-Leamout-Event-ID"
-	headerAggregateType = "X-Leamout-Aggregate-Type"
-	headerAggregateID   = "X-Leamout-Aggregate-ID"
-)
-
 type messagePublisher interface {
 	PublishWithOptions(context.Context, string, []byte, map[string]string, string) error
 }
@@ -44,9 +38,9 @@ func (p *Publisher) Publish(ctx context.Context, event sqlc.OutboxEvent) error {
 			return fmt.Errorf("decode outbox event %s headers: %w", event.ID, err)
 		}
 	}
-	headers[headerEventID] = event.ID.String()
-	headers[headerAggregateType] = event.AggregateType
-	headers[headerAggregateID] = event.AggregateID.String()
+	headers[natsintegration.EventIDHeader] = event.ID.String()
+	headers[natsintegration.AggregateTypeHeader] = event.AggregateType
+	headers[natsintegration.AggregateIDHeader] = event.AggregateID.String()
 
 	if err := p.client.PublishWithOptions(ctx, subject, event.Payload, headers, event.ID.String()); err != nil {
 		return fmt.Errorf("publish outbox event %s: %w", event.ID, err)

@@ -11,9 +11,11 @@ import (
 	"strings"
 )
 
-type Cipher struct{ aead cipher.AEAD }
+type Cipher struct {
+	aead cipher.AEAD
+}
 
-const scopedEnvelopeVersion = "v1"
+const scopedEnvelopeVersion = "v2"
 
 func New(encodedKey string) (*Cipher, error) {
 	key, err := base64.RawURLEncoding.DecodeString(encodedKey)
@@ -49,7 +51,7 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 // identifiers (for example, organization, resource, and credential direction).
 // A ciphertext copied to another tenant or field will then fail authentication.
 func (c *Cipher) EncryptForScope(scope, plaintext string) (string, error) {
-	associatedData, err := scopedAssociatedData(scope)
+	associatedData, err := scopedAssociatedData(scopedEnvelopeVersion, scope)
 	if err != nil {
 		return "", err
 	}
@@ -66,13 +68,13 @@ func (c *Cipher) EncryptForScope(scope, plaintext string) (string, error) {
 // encryption is supplied. It intentionally rejects legacy, unscoped values so
 // security-sensitive callers cannot silently lose tenant binding.
 func (c *Cipher) DecryptForScope(scope, encoded string) (string, error) {
-	associatedData, err := scopedAssociatedData(scope)
+	version, payload, ok := strings.Cut(encoded, ".")
+	if !ok {
+		return "", fmt.Errorf("unsupported scoped credential envelope")
+	}
+	associatedData, err := scopedAssociatedData(version, scope)
 	if err != nil {
 		return "", err
-	}
-	version, payload, ok := strings.Cut(encoded, ".")
-	if !ok || version != scopedEnvelopeVersion {
-		return "", fmt.Errorf("unsupported scoped credential envelope")
 	}
 	return c.decrypt(payload, associatedData)
 }
@@ -93,10 +95,18 @@ func (c *Cipher) decrypt(encoded string, associatedData []byte) (string, error) 
 	return string(plaintext), nil
 }
 
-func scopedAssociatedData(scope string) ([]byte, error) {
+func scopedAssociatedData(version, scope string) ([]byte, error) {
 	scope = strings.TrimSpace(scope)
 	if scope == "" {
 		return nil, fmt.Errorf("credential encryption scope is required")
 	}
-	return []byte("leamout:credential:" + scopedEnvelopeVersion + ":" + scope), nil
+	switch version {
+	case scopedEnvelopeVersion:
+		return []byte("kegryn:credential:" + version + ":" + scope), nil
+	case "v1":
+		// Keep the original authenticated data for credentials already stored.
+		return []byte("leamout:credential:v1:" + scope), nil
+	default:
+		return nil, fmt.Errorf("unsupported scoped credential envelope")
+	}
 }

@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/google/uuid"
 	"net/url"
+
+	"github.com/google/uuid"
 )
 
 const (

@@ -59,10 +59,10 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 	}
 	now := time.Now().UTC()
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Leamout-Webhooks/1.0")
-	req.Header.Set("X-Leamout-Event", delivery.EventType)
-	req.Header.Set("X-Leamout-Event-ID", delivery.EventID.String())
-	req.Header.Set("X-Leamout-Timestamp", fmt.Sprintf("%d", now.Unix()))
+	req.Header.Set("User-Agent", "Kegryn-Webhooks/1.0")
+	req.Header.Set("X-Kegryn-Event", delivery.EventType)
+	req.Header.Set("X-Kegryn-Event-ID", delivery.EventID.String())
+	req.Header.Set("X-Kegryn-Timestamp", fmt.Sprintf("%d", now.Unix()))
 	req.Header.Set(signatureHeader, sign(delivery.SigningSecret, body, now))
 
 	resp, err := s.client.Do(req)
@@ -96,9 +96,9 @@ func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
 	}
 	now := time.Now().UTC()
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Leamout-Webhooks/1.0")
-	req.Header.Set("X-Leamout-Event", "webhook.test")
-	req.Header.Set("X-Leamout-Timestamp", fmt.Sprintf("%d", now.Unix()))
+	req.Header.Set("User-Agent", "Kegryn-Webhooks/1.0")
+	req.Header.Set("X-Kegryn-Event", "webhook.test")
+	req.Header.Set("X-Kegryn-Timestamp", fmt.Sprintf("%d", now.Unix()))
 	req.Header.Set(signatureHeader, sign(endpoint.SigningSecret, body, now))
 	resp, err := newWebhookClient().Do(req)
 	if err != nil {

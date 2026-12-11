@@ -9,13 +9,13 @@ import (
 
 const InstrumentationName = "github.com/kegryn/kegryn/server/server"
 
-// Tracer provides Leamout's application-facing tracing API.
+// Tracer provides Kegryn's application-facing tracing API.
 type Tracer struct {
 	tracer trace.Tracer
 }
 
 // New creates a tracer using the supplied instrumentation name. If name is
-// empty, Leamout's standard instrumentation name is used.
+// empty, Kegryn's standard instrumentation name is used.
 func New(name string) *Tracer {
 	if name == "" {
 		name = InstrumentationName

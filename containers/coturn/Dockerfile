@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Keep the runtime on the upstream release previously used by Leamout.
 ARG COTURN_REF=4.6.3
 
 FROM debian:trixie-slim AS build
@@ -44,19 +43,19 @@ RUN apt-get update \
     && groupadd --system coturn \
     && useradd --system --gid coturn --home-dir /var/lib/coturn \
         --shell /usr/sbin/nologin coturn \
-    && mkdir -p /var/lib/coturn /run/leamout-coturn \
+    && mkdir -p /var/lib/coturn /run/kegryn-coturn \
     && chown coturn:coturn /var/lib/coturn \
-    && chmod 0700 /run/leamout-coturn
+    && chmod 0700 /run/kegryn-coturn
 
 COPY --from=build /out/ /
 COPY turnserver.conf /etc/coturn/turnserver.conf
-COPY entrypoint.sh /usr/local/bin/leamout-coturn-entrypoint
+COPY entrypoint.sh /usr/local/bin/kegryn-coturn-entrypoint
 
-RUN chmod 0755 /usr/local/bin/leamout-coturn-entrypoint \
+RUN chmod 0755 /usr/local/bin/kegryn-coturn-entrypoint \
     && test -x /usr/bin/turnserver
 
 EXPOSE 3478/tcp 3478/udp 5349/tcp 5349/udp
 
 # The entrypoint briefly runs as root to copy root-readable TLS mounts to
 # private runtime files, then drops privileges before executing turnserver.
-ENTRYPOINT ["/usr/local/bin/leamout-coturn-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/kegryn-coturn-entrypoint"]

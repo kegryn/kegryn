@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	natsgo "github.com/nats-io/nats.go"
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
@@ -56,7 +57,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 
 func inboundEventFromMessage(message natsjs.Msg) (InboundEvent, error) {
 	headers := message.Headers()
-	eventID, err := uuid.Parse(strings.TrimSpace(headers.Get("X-Leamout-Event-ID")))
+	eventID, err := uuid.Parse(eventHeader(headers, natsintegration.EventIDHeader, "X-Leamout-Event-ID"))
 	if err != nil {
 		return InboundEvent{}, fmt.Errorf("invalid webhook event id: %w", err)
 	}
@@ -69,13 +70,13 @@ func inboundEventFromMessage(message natsjs.Msg) (InboundEvent, error) {
 	if eventType == "" {
 		eventType = strings.TrimPrefix(message.Subject(), natsintegration.EventsSubjectPrefix)
 	}
-	objectType := strings.TrimSpace(headers.Get("X-Leamout-Aggregate-Type"))
+	objectType := eventHeader(headers, natsintegration.AggregateTypeHeader, "X-Leamout-Aggregate-Type")
 	if eventType == "" || objectType == "" {
 		return InboundEvent{}, fmt.Errorf("webhook event metadata is incomplete")
 	}
 
 	var objectID *uuid.UUID
-	if value := strings.TrimSpace(headers.Get("X-Leamout-Aggregate-ID")); value != "" {
+	if value := eventHeader(headers, natsintegration.AggregateIDHeader, "X-Leamout-Aggregate-ID"); value != "" {
 		parsed, err := uuid.Parse(value)
 		if err != nil {
 			return InboundEvent{}, fmt.Errorf("invalid webhook object id: %w", err)
@@ -100,4 +101,12 @@ func inboundEventFromMessage(message natsjs.Msg) (InboundEvent, error) {
 		Payload:        payload,
 		OccurredAt:     metadata.OccurredAt,
 	}, nil
+}
+
+func eventHeader(headers natsgo.Header, name, legacyName string) string {
+	if value := headers.Get(name); value != "" {
+		return strings.TrimSpace(value)
+	}
+	// Read the original headers from events already persisted in JetStream.
+	return strings.TrimSpace(headers.Get(legacyName))
 }

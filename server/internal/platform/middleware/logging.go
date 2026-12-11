@@ -9,7 +9,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 )
 
-// Logging records structured HTTP request logs using Leamout's platform logger.
+// Logging records structured HTTP request logs using Kegryn's platform logger.
 // HTTP-specific instrumentation stays at the runtime boundary while the
 // platform owns logger configuration.
 func Logging(logger *logging.Logger) func(http.Handler) http.Handler {

@@ -64,7 +64,7 @@ services:
         build:
             context: ../..
             dockerfile: server/Dockerfile
-        command: ["/leamout/worker"]
+        command: ["/kegryn/worker"]
         restart: unless-stopped
         depends_on:
             postgres:

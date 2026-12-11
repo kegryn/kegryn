@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const signatureHeader = "X-Leamout-Signature"
+const signatureHeader = "X-Kegryn-Signature"
 
 func newSigningSecret() ([]byte, error) {
 	b := make([]byte, 32)

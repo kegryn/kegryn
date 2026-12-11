@@ -9,6 +9,7 @@ export const env = createEnv({
     RELOOP_KEY: z.string().min(1),
     RELOOP_FROM: z.string().min(1),
     BACKEND_URL: z.url(),
+    BFF_IDENTITY_ML_DSA_PRIVATE_KEY: z.string().min(1),
     BFF_IDENTITY_PRIVATE_KEY: z.string().min(1),
     BFF_IDENTITY_KEY_ID: z.string().min(1),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),

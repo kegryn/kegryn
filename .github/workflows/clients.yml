@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -33,5 +36,11 @@ jobs:
         run: |
           BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           BFF_IDENTITY_PRIVATE_KEY="$(openssl genpkey -algorithm ED25519)"
-          export BETTER_AUTH_SECRET BFF_IDENTITY_PRIVATE_KEY
+          BFF_IDENTITY_ML_DSA_PRIVATE_KEY="$(node <<'JS'
+          const { generateKeyPairSync } = require("node:crypto");
+          const { privateKey } = generateKeyPairSync("ml-dsa-65");
+          process.stdout.write(privateKey.export({ type: "pkcs8", format: "pem" }));
+          JS
+          )"
+          export BETTER_AUTH_SECRET BFF_IDENTITY_PRIVATE_KEY BFF_IDENTITY_ML_DSA_PRIVATE_KEY
           bun run build

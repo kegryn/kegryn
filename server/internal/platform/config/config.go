@@ -30,6 +30,8 @@ type Config struct {
 	CORSOrigins           []string `env:"CORS_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://127.0.0.1:3000"`
 	TrustedProxyCIDRs     []string `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
 	SIPAllowedEgressIPs   []string `env:"SIP_ALLOWED_EGRESS_IPS" envSeparator:","`
+
+	BFFIdentityMLDSAPublicKeys string `env:"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS"`
 }
 
 func Load() (Config, error) {

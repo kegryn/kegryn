@@ -2,6 +2,7 @@ package bffidentity
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,7 @@ type Claims struct {
 type Verifier struct {
 	issuer string
 	keys   map[string]ed25519.PublicKey
+	mlKeys map[string]*mldsa.PublicKey
 	now    func() time.Time
 }
 
@@ -44,43 +46,40 @@ type jwtHeader struct {
 	KeyID     string `json:"kid"`
 }
 
-func NewVerifier(issuer, encodedKeys string) (*Verifier, error) {
+func NewVerifier(issuer, encodedKeys, encodedMLKeys string) (*Verifier, error) {
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
 	if issuer == "" {
 		return nil, fmt.Errorf("%w: issuer is required", ErrInvalidAssertion)
 	}
 
-	keys := make(map[string]ed25519.PublicKey)
-	for _, entry := range strings.Split(encodedKeys, ",") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
+	keys, err := parsePublicKeys(encodedKeys, func(encoded []byte) (ed25519.PublicKey, error) {
+		if len(encoded) != ed25519.PublicKeySize {
+			return nil, ErrInvalidAssertion
 		}
-
-		keyID, encodedKey, ok := strings.Cut(entry, "=")
-		if !ok || strings.TrimSpace(keyID) == "" {
-			return nil, fmt.Errorf("%w: malformed public key entry", ErrInvalidAssertion)
-		}
-
-		decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encodedKey))
-		if err != nil {
-			decoded, err = base64.RawStdEncoding.DecodeString(strings.TrimSpace(encodedKey))
-		}
-		if err != nil || len(decoded) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("%w: invalid Ed25519 public key for kid %q", ErrInvalidAssertion, keyID)
-		}
-
-		keyID = strings.TrimSpace(keyID)
-		if _, exists := keys[keyID]; exists {
-			return nil, fmt.Errorf("%w: duplicate key ID %q", ErrInvalidAssertion, keyID)
-		}
-		keys[keyID] = ed25519.PublicKey(decoded)
+		return ed25519.PublicKey(encoded), nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("Ed25519 public keys: %w", err)
 	}
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("%w: at least one public key is required", ErrInvalidAssertion)
+		return nil, fmt.Errorf("%w: at least one Ed25519 public key is required", ErrInvalidAssertion)
+	}
+
+	mlKeys, err := parsePublicKeys(encodedMLKeys, parseMLDSA65Key)
+	if err != nil {
+		return nil, fmt.Errorf("ML-DSA-65 public keys: %w", err)
+	}
+	if len(mlKeys) != len(keys) {
+		return nil, fmt.Errorf("%w: Ed25519 and ML-DSA-65 key IDs must match", ErrInvalidAssertion)
+	}
+	for kid := range keys {
+		if _, exists := mlKeys[kid]; !exists {
+			return nil, fmt.Errorf("%w: Ed25519 key %q has no ML-DSA-65 partner", ErrInvalidAssertion, kid)
+		}
 	}
 
 	return &Verifier{
+		mlKeys: mlKeys,
 		issuer: issuer,
 		keys:   keys,
 		now:    time.Now,
@@ -92,37 +91,16 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		return Claims{}, ErrInvalidAssertion
 	}
 
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return Claims{}, ErrInvalidAssertion
-	}
-
-	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
-		return Claims{}, ErrInvalidAssertion
-	}
-	var header jwtHeader
-	if err := decodeStrict(headerBytes, &header); err != nil {
-		return Claims{}, ErrInvalidAssertion
-	}
-	if header.Algorithm != "EdDSA" || header.Type != "JWT" || header.KeyID == "" {
-		return Claims{}, ErrInvalidAssertion
-	}
-
-	publicKey, ok := v.keys[header.KeyID]
+	envelope, ok := strings.CutPrefix(token, hybridPrefix)
 	if !ok {
 		return Claims{}, ErrInvalidAssertion
 	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil || len(signature) != ed25519.SignatureSize {
-		return Claims{}, ErrInvalidAssertion
-	}
-	signingInput := parts[0] + "." + parts[1]
-	if !ed25519.Verify(publicKey, []byte(signingInput), signature) {
+	encodedPayload, err := v.verifyHybrid(envelope)
+	if err != nil {
 		return Claims{}, ErrInvalidAssertion
 	}
 
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	payload, err := base64.RawURLEncoding.DecodeString(encodedPayload)
 	if err != nil {
 		return Claims{}, ErrInvalidAssertion
 	}
@@ -149,6 +127,44 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 	}
 
 	return claims, nil
+}
+
+// IsAssertion classifies a bearer credential before verification.
+func IsAssertion(token string) bool {
+	return strings.HasPrefix(token, hybridPrefix)
+}
+
+func parsePublicKeys[T any](entries string, parse func([]byte) (T, error)) (map[string]T, error) {
+	keys := make(map[string]T)
+	for entry := range strings.SplitSeq(entries, ",") {
+		if strings.TrimSpace(entry) == "" {
+			continue
+		}
+
+		kid, encoded, ok := strings.Cut(entry, "=")
+		kid = strings.TrimSpace(kid)
+		if !ok || kid == "" {
+			return nil, fmt.Errorf("%w: malformed public key entry", ErrInvalidAssertion)
+		}
+		if _, exists := keys[kid]; exists {
+			return nil, fmt.Errorf("%w: duplicate key ID %q", ErrInvalidAssertion, kid)
+		}
+
+		encoded = strings.TrimSpace(encoded)
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			decoded, err = base64.RawStdEncoding.DecodeString(encoded)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid base64 for kid %q", ErrInvalidAssertion, kid)
+		}
+		key, err := parse(decoded)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid public key for kid %q", ErrInvalidAssertion, kid)
+		}
+		keys[kid] = key
+	}
+	return keys, nil
 }
 
 func decodeStrict(data []byte, destination any) error {

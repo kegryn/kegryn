@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -26,7 +27,7 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 		}
 
 		credentialType := authn.CredentialOrganizationToken
-		if strings.Count(token, ".") == 2 {
+		if bffidentity.IsAssertion(token) {
 			credentialType = authn.CredentialBFFAssertion
 		}
 
@@ -47,7 +48,7 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerToken(r)
-		if !ok || strings.Count(token, ".") == 2 {
+		if !ok || bffidentity.IsAssertion(token) {
 			httputil.Error(w, apperror.NewUnauthorized("organization token required"))
 			return
 		}
@@ -69,7 +70,7 @@ func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handl
 func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerToken(r)
-		if !ok || strings.Count(token, ".") != 2 {
+		if !ok || !bffidentity.IsAssertion(token) {
 			httputil.Error(w, apperror.NewUnauthorized("authenticated user required"))
 			return
 		}

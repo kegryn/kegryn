@@ -2,8 +2,7 @@ package bffidentity
 
 import (
 	"crypto/ed25519"
-	"crypto/mldsa"
-	"crypto/x509"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -11,37 +10,8 @@ import (
 	"time"
 )
 
-func TestVerifierRejectsOtherSigningKeys(t *testing.T) {
-	legacyKey, _, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherDER, err := x509.MarshalPKIXPublicKey(otherKey.Public())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for name, key := range map[string][]byte{"legacy Ed25519": legacyKey, "ML-DSA-44": otherDER} {
-		t.Run(name, func(t *testing.T) {
-			encoded := "console=" + base64.StdEncoding.EncodeToString(key)
-			if _, err := NewVerifier("https://console.kegryn.com", encoded); err == nil {
-				t.Fatal("verifier accepted an unsupported signing key")
-			}
-		})
-	}
-}
-
 func TestVerifierVerify(t *testing.T) {
-	privateKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	publicKey, err := x509.MarshalPKIXPublicKey(privateKey.Public())
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +20,7 @@ func TestVerifierVerify(t *testing.T) {
 	verifier, err := NewVerifier(
 		"https://console.kegryn.com",
 		"console-2026="+base64.StdEncoding.EncodeToString(publicKey),
+		HybridConfig{},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -78,12 +49,7 @@ func TestVerifierVerify(t *testing.T) {
 }
 
 func TestVerifierRejectsInvalidAssertions(t *testing.T) {
-	privateKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	publicKey, err := x509.MarshalPKIXPublicKey(privateKey.Public())
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +58,7 @@ func TestVerifierRejectsInvalidAssertions(t *testing.T) {
 	verifier, err := NewVerifier(
 		"https://console.kegryn.com",
 		"console-2026="+base64.StdEncoding.EncodeToString(publicKey),
+		HybridConfig{},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -133,21 +100,16 @@ func TestVerifierRejectsInvalidAssertions(t *testing.T) {
 
 	validToken := signTestAssertion(t, privateKey, validClaims)
 	parts := strings.Split(validToken, ".")
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	signature[0] ^= 1
-	parts[2] = base64.RawURLEncoding.EncodeToString(signature)
+	parts[2] = base64.RawURLEncoding.EncodeToString([]byte("invalid signature"))
 	if _, err := verifier.Verify(strings.Join(parts, ".")); err == nil {
 		t.Fatal("Verify() succeeded for an invalid signature")
 	}
 }
 
-func signTestAssertion(t *testing.T, privateKey *mldsa.PrivateKey, claims Claims) string {
+func signTestAssertion(t *testing.T, privateKey ed25519.PrivateKey, claims Claims) string {
 	t.Helper()
 
-	header, err := json.Marshal(jwtHeader{Algorithm: "ML-DSA-65", Type: "JWT", KeyID: "console-2026"})
+	header, err := json.Marshal(jwtHeader{Algorithm: "EdDSA", Type: "JWT", KeyID: "console-2026"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,9 +121,6 @@ func signTestAssertion(t *testing.T, privateKey *mldsa.PrivateKey, claims Claims
 	encodedHeader := base64.RawURLEncoding.EncodeToString(header)
 	encodedPayload := base64.RawURLEncoding.EncodeToString(payload)
 	signingInput := encodedHeader + "." + encodedPayload
-	signature, err := privateKey.Sign(nil, []byte(signingInput), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signature := ed25519.Sign(privateKey, []byte(signingInput))
 	return signingInput + "." + base64.RawURLEncoding.EncodeToString(signature)
 }

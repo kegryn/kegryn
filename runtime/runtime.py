@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
@@ -335,6 +336,13 @@ class Runtime:
         agents = tuple(self._agents.values())
         failures: list[BaseException] = []
 
+        @contextmanager
+        def collect_cleanup_failure() -> Iterator[None]:
+            try:
+                yield
+            except BaseException as error:
+                failures.append(error)
+
         for task in tuple(self._audio_tasks):
             task.cancel()
         if self._audio_tasks:
@@ -348,24 +356,18 @@ class Runtime:
         self._audio_tasks.clear()
 
         if self._audio_ingress is not None:
-            try:
+            with collect_cleanup_failure():
                 await self._audio_ingress.stop_accepting()
-            except BaseException as error:
-                failures.append(error)
 
         for item in agents:
-            try:
+            with collect_cleanup_failure():
                 await item.sessions.close_all()
-            except BaseException as error:
-                failures.append(error)
 
         await self._process_idle.wait()
 
         if self._audio_ingress is not None:
-            try:
+            with collect_cleanup_failure():
                 await self._audio_ingress.close()
-            except BaseException as error:
-                failures.append(error)
 
         async with self._lock:
             self._sessions.clear()
@@ -373,19 +375,13 @@ class Runtime:
             self._active_sessions.set(0)
 
         for item in agents:
-            try:
+            with collect_cleanup_failure():
                 await item.pipeline.close()
-            except BaseException as error:
-                failures.append(error)
-            try:
+            with collect_cleanup_failure():
                 item.agent.stop()
-            except BaseException as error:
-                failures.append(error)
 
-        try:
+        with collect_cleanup_failure():
             await self._workers.stop()
-        except BaseException as error:
-            failures.append(error)
 
         self._closed = True
         if failures:

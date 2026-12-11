@@ -937,6 +937,9 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+codegen = [
+    { name = "grpcio-tools" },
+]
 dev = [
     { name = "grpcio-tools" },
     { name = "mypy" },
@@ -965,6 +968,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+codegen = [{ name = "grpcio-tools", specifier = ">=1.76.0" }]
 dev = [
     { name = "grpcio-tools", specifier = ">=1.76.0" },
     { name = "mypy", specifier = ">=2.4.1" },

@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+
 FROM python:3.12-slim AS builder
 
 ENV PATH="/server/runtime/.venv/bin:$PATH" \
@@ -7,11 +9,14 @@ ENV PATH="/server/runtime/.venv/bin:$PATH" \
 
 WORKDIR /server
 
-RUN python -m pip install --no-cache-dir --upgrade pip uv
+COPY --from=uv /uv /usr/local/bin/uv
 
 COPY runtime/pyproject.toml runtime/uv.lock /server/runtime/
-RUN uv sync --locked --project /server/runtime --no-dev \
-    && uv pip install --python /server/runtime/.venv/bin/python "grpcio-tools>=1.76.0"
+RUN --mount=type=secret,id=ca_bundle \
+    if [ -f /run/secrets/ca_bundle ]; then \
+        export SSL_CERT_FILE=/run/secrets/ca_bundle; \
+    fi; \
+    uv sync --locked --project /server/runtime --no-dev --group codegen
 
 COPY proto /server/proto
 
@@ -19,7 +24,8 @@ RUN python -m grpc_tools.protoc \
     -I /server/proto \
     --python_out=/server \
     --grpc_python_out=/server \
-    /server/proto/kegryn/runtime/runtime.proto
+    /server/proto/kegryn/runtime/runtime.proto \
+    && uv sync --locked --offline --project /server/runtime --no-dev
 
 FROM python:3.12-slim AS runtime
 
@@ -34,7 +40,7 @@ RUN groupadd --system --gid 10001 kegryn \
 
 COPY --from=builder /server/runtime/.venv /server/runtime/.venv
 COPY --from=builder /server/kegryn /server/kegryn
-COPY runtime /server/runtime
+COPY --chmod=u=rwX,go=rX runtime /server/runtime
 
 USER 10001:10001
 

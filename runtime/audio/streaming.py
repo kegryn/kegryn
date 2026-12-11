@@ -6,14 +6,11 @@ import asyncio
 from dataclasses import dataclass
 
 import numpy as np
-from numpy.typing import NDArray
 
 from .codecs import decode_pcm, encode_pcm
 from .formats import AudioFormat, SampleFormat
 from .resampling import StreamingResampler
-from .vad import SileroVAD, VADResult
-
-FloatAudio = NDArray[np.float32]
+from .vad import VAD_WINDOW_SAMPLES, SileroVAD, VADResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +40,7 @@ class StreamingAudioProcessor:
         source_format: AudioFormat | None = None,
         target_sample_rate: int = 16000,
     ) -> None:
-        if target_sample_rate not in (8000, 16000):
+        if target_sample_rate not in VAD_WINDOW_SAMPLES:
             raise ValueError("target_sample_rate must be 8000 or 16000")
         self.vad = vad
         self.source_format = source_format or AudioFormat(16000, 1, SampleFormat.PCM_S16LE)

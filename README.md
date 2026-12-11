@@ -6,7 +6,7 @@ Kegryn is a carrier-grade runtime for deploying autonomous voice agents, elimina
 
 | Path          | Purpose                                                                      |
 | ------------- | ---------------------------------------------------------------------------- |
-| `runtime/`    | Python voice-agent runtime (Python 3.14+, managed with uv)                   |
+| `runtime/`    | Python voice-agent runtime (Python 3.12, managed with uv)                    |
 | `server/`     | Go control plane and HTTP API                                                |
 | `proto/`      | Protocol Buffer contracts                                                    |
 | `clients/`    | Bun/Turborepo workspace for the Vercel-deployed web and console applications |

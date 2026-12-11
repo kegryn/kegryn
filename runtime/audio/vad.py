@@ -13,6 +13,7 @@ import onnxruntime as ort
 from numpy.typing import NDArray
 
 FloatAudio = NDArray[np.float32]
+VAD_WINDOW_SAMPLES = {8000: 256, 16000: 512}
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +39,6 @@ class SileroVAD:
     The model is supplied by the deployer; startup never downloads model artifacts.
     """
 
-    _WINDOWS = {8000: 256, 16000: 512}
     _CONTEXT = {8000: 32, 16000: 64}
 
     def __init__(
@@ -88,7 +88,7 @@ class SileroVAD:
         probability per input row, so the windows still run one ONNX inference at
         a time, in order, sharing this session's state.
         """
-        if sample_rate not in self._WINDOWS:
+        if sample_rate not in VAD_WINDOW_SAMPLES:
             raise ValueError("Silero VAD supports 8000 Hz and 16000 Hz audio")
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if audio.size == 0:
@@ -98,7 +98,7 @@ class SileroVAD:
         state = await self._state_for(session_id, sample_rate)
         async with state.lock:
             state.pending = np.concatenate((state.pending, audio))
-            window, context_size = self._WINDOWS[sample_rate], self._CONTEXT[sample_rate]
+            window, context_size = VAD_WINDOW_SAMPLES[sample_rate], self._CONTEXT[sample_rate]
             model_inputs: list[FloatAudio] = []
             while state.pending.size >= window:
                 chunk = state.pending[:window]

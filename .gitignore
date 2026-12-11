@@ -55,6 +55,8 @@ Thumbs.db
 !.vscode/settings.json
 
 # Python Runtime
+/kegryn/runtime/runtime_pb2.py
+/kegryn/runtime/runtime_pb2_grpc.py
 .venv/
 __pycache__/
 *.py[cod]

@@ -1,13 +1,18 @@
-"""Shared HTTP, SSE, and provider error handling for adapters."""
+"""Shared HTTP, SSE, WebSocket, and provider error handling for adapters."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
+
+if TYPE_CHECKING:
+    from websockets.asyncio.client import ClientConnection
 
 
 class ProviderError(RuntimeError):
@@ -75,3 +80,36 @@ async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
                 raise ProviderError("provider returned malformed SSE JSON") from error
             if isinstance(decoded, dict):
                 yield decoded
+
+
+@asynccontextmanager
+async def stream_websocket_audio(
+    websocket: ClientConnection,
+    audio: AsyncIterator[bytes],
+    end_message: str,
+    *,
+    provider: str,
+) -> AsyncIterator[None]:
+    """Send audio while the caller receives events, then join the sender."""
+
+    async def send_audio() -> None:
+        try:
+            async for chunk in audio:
+                if chunk:
+                    await websocket.send(chunk)
+            await websocket.send(end_message)
+        except BaseException:
+            # Closing wakes the receiver when the audio source or sender fails.
+            with suppress(Exception):
+                await websocket.close()
+            raise
+
+    sender = asyncio.create_task(send_audio())
+    try:
+        yield
+    finally:
+        if not sender.done():
+            sender.cancel()
+        (result,) = await asyncio.gather(sender, return_exceptions=True)
+        if isinstance(result, Exception):
+            raise ProviderError(f"{provider} audio source or sender failed") from result

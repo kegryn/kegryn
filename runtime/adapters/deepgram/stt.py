@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import AsyncIterator
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
-from ..common import ProviderError
+from ..common import ProviderError, stream_websocket_audio
 from ..events import TranscriptEvent
 from .client import DeepgramConfig
 
@@ -40,22 +39,12 @@ class DeepgramSpeechRecognizer:
                 close_timeout=5,
                 max_size=None,
             ) as websocket:
-
-                async def send_audio() -> None:
-                    try:
-                        async for chunk in audio:
-                            if chunk:
-                                await websocket.send(chunk)
-                        await websocket.send(json.dumps({"type": "CloseStream"}))
-                    except BaseException:
-                        try:
-                            await websocket.close()
-                        except Exception:
-                            pass
-                        raise
-
-                sender = asyncio.create_task(send_audio())
-                try:
+                async with stream_websocket_audio(
+                    websocket,
+                    audio,
+                    json.dumps({"type": "CloseStream"}),
+                    provider="Deepgram",
+                ):
                     async for message in websocket:
                         if not isinstance(message, str):
                             continue
@@ -78,12 +67,6 @@ class DeepgramSpeechRecognizer:
                             is_final=bool(payload.get("is_final", False)),
                             speech_final=bool(payload.get("speech_final", False)),
                         )
-                finally:
-                    if not sender.done():
-                        sender.cancel()
-                    result = await asyncio.gather(sender, return_exceptions=True)
-                    if isinstance(result[0], Exception):
-                        raise ProviderError("Deepgram audio source or sender failed") from result[0]
         except (WebSocketException, OSError, json.JSONDecodeError) as error:
             raise ProviderError("Deepgram streaming transcription failed") from error
 

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS agents (
     CONSTRAINT chk_agents_status CHECK (status IN ('active', 'disabled'))
 );
 
-CREATE INDEX idx_agents_organization_created
+CREATE INDEX IF NOT EXISTS idx_agents_organization_created
     ON agents (organization_id, created_at DESC);
 
 CREATE TRIGGER set_agents_updated_at

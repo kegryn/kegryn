@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from time import monotonic
 
-from ..audio.vad import VADResult
+from ..audio.vad import VAD_WINDOW_SAMPLES, VADResult
 from ..frames.control import ControlFrame
 from ..telemetry.metrics import MetricRegistry
 from .detection import TurnEventType
@@ -56,8 +56,7 @@ class TurnCoordinator:
         self._vad_speech.increment(sum(1 for item in detections if item.is_speech))
 
         manager = self._managers.setdefault(session_id, TurnManager())
-        window_samples = {8000: 256, 16000: 512}[sample_rate]
-        window_duration = window_samples / sample_rate
+        window_duration = VAD_WINDOW_SAMPLES[sample_rate] / sample_rate
         timestamp = max(monotonic(), self._timestamps.get(session_id, 0.0))
         completed_turns = 0
 

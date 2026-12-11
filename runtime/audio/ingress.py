@@ -17,7 +17,6 @@ LOGGER = logging.getLogger(__name__)
 
 SessionActive = Callable[[str], Awaitable[bool]]
 ProcessNextFrame = Callable[[str, Callable[[int], AudioFrame | ControlFrame]], Awaitable[object]]
-ProcessFrame = Callable[[str, AudioFrame | ControlFrame], Awaitable[object]]
 
 
 class AudioIngress:

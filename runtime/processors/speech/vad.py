@@ -5,28 +5,25 @@ from __future__ import annotations
 import time
 
 from ...audio.streaming import StreamingAudioProcessor
+from ...audio.vad import VAD_WINDOW_SAMPLES
 from ...frames.audio import AudioFrame
 from ...frames.base import Frame
 from ...frames.control import ControlFrame
 from ...pipeline.context import PipelineContext
 from ...turns.detection import TurnEventType
 from ...turns.manager import TurnManager
-from ..base import Processor
+from .audio import AudioProcessor
 
 
-class VADProcessor(Processor):
+class VADProcessor(AudioProcessor):
     """Normalize audio, run VAD, and emit user-turn control frames."""
-
-    _WINDOW_SAMPLES = {8000: 256, 16000: 512}
 
     def __init__(self, audio: StreamingAudioProcessor) -> None:
         self._audio = audio
         self._turns: dict[str, TurnManager] = {}
         self._last_timestamps: dict[str, float] = {}
 
-    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
-        if not isinstance(frame, AudioFrame):
-            return (frame,)
+    async def process_audio(self, frame: AudioFrame, context: PipelineContext) -> tuple[Frame, ...]:
         if frame.sample_rate != self._audio.source_format.sample_rate:
             raise ValueError("audio frame sample rate does not match configured source format")
         if frame.channels != self._audio.source_format.channels:
@@ -36,7 +33,7 @@ class VADProcessor(Processor):
         turn_manager = self._turns.setdefault(context.session_id, TurnManager())
         events: list[ControlFrame] = []
         turn_ended = False
-        window_duration = self._WINDOW_SAMPLES[result.sample_rate] / result.sample_rate
+        window_duration = VAD_WINDOW_SAMPLES[result.sample_rate] / result.sample_rate
         timestamp = max(
             time.monotonic(),
             self._last_timestamps.get(context.session_id, 0.0),

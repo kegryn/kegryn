@@ -105,11 +105,18 @@ Build the runtime container from the repository root:
 docker build -f runtime/Dockerfile -t kegryn/runtime .
 ```
 
-Run the runtime test suite:
+If your build uses an HTTPS proxy with a custom CA, add
+`--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem` to the Docker command.
+
+Generate the gRPC bindings and run the runtime tests from the repository root:
 
 ```sh
-cd runtime
-uv run --locked pytest
+uv run --locked --project runtime python -m grpc_tools.protoc \
+  -I proto \
+  --python_out=. \
+  --grpc_python_out=. \
+  proto/kegryn/runtime/runtime.proto
+uv run --locked --project runtime python -m pytest runtime/tests
 ```
 
 Run lint and formatting checks from the repository root:

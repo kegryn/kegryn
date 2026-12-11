@@ -1,0 +1,11 @@
+**
+!server/
+!server/**
+!proto/
+!proto/**
+server/.env
+server/.env.*
+server/gen/
+**/*.key
+**/*.pem
+**/*.crt

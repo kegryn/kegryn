@@ -42,12 +42,16 @@ func New(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("load runtime client certificate: %w", err)
 	}
 
-	conn, err := grpc.NewClient(cfg.Address, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+	tlsConfig := &tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		RootCAs:      roots,
 		Certificates: []tls.Certificate{cert},
 		ServerName:   cfg.ServerName,
-	})))
+	}
+	conn, err := grpc.NewClient(cfg.Address,
+		grpc.WithNoProxy(),
+		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("initialize runtime connection: %w", err)
 	}

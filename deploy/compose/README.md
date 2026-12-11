@@ -29,14 +29,15 @@ until SIP authentication, tenant admission, and carrier routing are implemented.
 Create the Coturn shared secret file:
 
 ```sh
-mkdir -p deploy/compose/secrets
+install -d -m 700 deploy/compose/secrets
 openssl rand -hex 32 > deploy/compose/secrets/turn_shared_secret
-chmod 600 deploy/compose/secrets/turn_shared_secret
+chmod 444 deploy/compose/secrets/turn_shared_secret
 ```
 
-The secret is mounted into Coturn at `/run/secrets/turn_shared_secret`.
-It is deliberately not supplied through an environment variable and must
-never be committed.
+Compose mounts the file into Coturn and the Go server at
+`/run/secrets/turn_shared_secret`. Keep the host directory private. The file
+is readable by both container users through their individual mounts and must
+stay out of version control.
 
 Optional Coturn TLS certificates can be mounted at:
 
@@ -46,6 +47,31 @@ Optional Coturn TLS certificates can be mounted at:
 When both files exist, Coturn enables its TLS listener on TCP 5349. Without
 both files, TLS is disabled. Provision and renew certificates outside the
 container.
+
+## Python runtime certificates
+
+Provision a CA dedicated to this connection and place the following files
+under `deploy/compose/secrets/runtime-mtls/`:
+
+| File | Purpose |
+| --- | --- |
+| `ca.crt` | CA certificate used by both services |
+| `server.crt`, `server.key` | Python listener. Use DNS SAN `runtime` and the `serverAuth` extended key usage. |
+| `client.crt`, `client.key` | Go client. Use the `clientAuth` extended key usage. |
+| `probe.crt`, `probe.key` | Python container health probe. Use the `clientAuth` extended key usage. |
+
+Use PEM files and keep the CA private key outside the deployment. Keep
+the secrets directory accessible only to the deployment operator and Docker.
+Compose mounts each file read-only. Set ownership and permissions so that
+the corresponding non-root container user can read the mounted file. For a
+local deployment with a mode-0700 parent directory, mode 0444 on the
+individual mounted files lets both containers read their assigned secrets
+without opening the host directory to other users.
+
+After replacing certificates, recreate the Go server and Python runtime
+containers so they reload the files. The runtime's Compose health check and
+Go's `/readyz` verify the status RPC over mTLS. Voice readiness additionally
+requires the voice pipeline and media bridge.
 
 ## Start
 
@@ -63,6 +89,7 @@ docker compose --env-file .env \
 | RTPengine | UDP 30000-39999 | Public media relay |
 | Coturn | UDP/TCP 3478, TCP 5349 (TLS), UDP 49160-49200 | Public TURN |
 | RTPengine NG | UDP 2223 | Private SIP-control network only |
+| Python runtime gRPC | TCP 8090 | Private runtime-control network only |
 | PostgreSQL | TCP 5432 | Private data network only |
 | Valkey | TCP 6379 | Private data network only |
 | NATS | TCP 4222/8222 | Private events network only |
@@ -77,6 +104,7 @@ and must remain aligned with the published Compose ranges.
 - `egress`: outbound connectivity for the API server.
 - `data`: API, PostgreSQL, and Valkey.
 - `events`: API and NATS.
+- `runtime_control`: private Go-to-Python gRPC path.
 - `sip_control`: OpenSIPS and RTPengine NG control.
 - `media`: RTPengine and Coturn media traffic.
 

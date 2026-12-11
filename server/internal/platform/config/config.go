@@ -22,10 +22,17 @@ type Config struct {
 	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
+	TURNAuthSecretFile    string   `env:"TURN_AUTH_SECRET_FILE"`
 	TURNPublicURLs        []string `env:"TURN_PUBLIC_URLS" envSeparator:"," envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"`
 	CORSOrigins           []string `env:"CORS_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://127.0.0.1:3000"`
 	TrustedProxyCIDRs     []string `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
 	SIPAllowedEgressIPs   []string `env:"SIP_ALLOWED_EGRESS_IPS" envSeparator:","`
+
+	RuntimeGRPCAddress   string `env:"RUNTIME_GRPC_ADDRESS"`
+	RuntimeTLSServerName string `env:"RUNTIME_TLS_SERVER_NAME"`
+	RuntimeTLSCAFile     string `env:"RUNTIME_TLS_CA_FILE"`
+	RuntimeTLSCertFile   string `env:"RUNTIME_TLS_CERT_FILE"`
+	RuntimeTLSKeyFile    string `env:"RUNTIME_TLS_KEY_FILE"`
 
 	BFFIdentityMLDSAPublicKeys string `env:"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS"`
 }
@@ -37,6 +44,13 @@ func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return Config{}, fmt.Errorf("parse environment: %w", err)
+	}
+	if path := strings.TrimSpace(cfg.TURNAuthSecretFile); path != "" {
+		secret, err := os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("read TURN_AUTH_SECRET_FILE: %w", err)
+		}
+		cfg.TURNAuthSecret = string(secret)
 	}
 	cfg.normalize()
 	if err := cfg.Validate(); err != nil {
@@ -59,6 +73,11 @@ func (c *Config) normalize() {
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
 	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
+	c.RuntimeGRPCAddress = strings.TrimSpace(c.RuntimeGRPCAddress)
+	c.RuntimeTLSServerName = strings.TrimSpace(c.RuntimeTLSServerName)
+	c.RuntimeTLSCAFile = strings.TrimSpace(c.RuntimeTLSCAFile)
+	c.RuntimeTLSCertFile = strings.TrimSpace(c.RuntimeTLSCertFile)
+	c.RuntimeTLSKeyFile = strings.TrimSpace(c.RuntimeTLSKeyFile)
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)
 	c.TURNPublicURLs = normalizeStrings(c.TURNPublicURLs)

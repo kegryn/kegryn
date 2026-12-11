@@ -25,8 +25,8 @@ services:
     # Kegryn API/control plane. Uses outbound egress to reach configured providers.
     server:
         build:
-            context: ../../server
-            dockerfile: Dockerfile
+            context: ../..
+            dockerfile: server/Dockerfile
             target: runtime
         restart: unless-stopped
         depends_on:
@@ -43,6 +43,17 @@ services:
             BFF_IDENTITY_PUBLIC_KEYS: ${BFF_IDENTITY_PUBLIC_KEYS:?BFF_IDENTITY_PUBLIC_KEYS is required}
             BFF_IDENTITY_ML_DSA_PUBLIC_KEYS: ${BFF_IDENTITY_ML_DSA_PUBLIC_KEYS:?BFF_IDENTITY_ML_DSA_PUBLIC_KEYS is required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
+            TURN_AUTH_SECRET_FILE: /run/secrets/turn_shared_secret
+            RUNTIME_GRPC_ADDRESS: runtime:8090
+            RUNTIME_TLS_SERVER_NAME: runtime
+            RUNTIME_TLS_CA_FILE: /run/secrets/runtime_ca
+            RUNTIME_TLS_CERT_FILE: /run/secrets/runtime_client_cert
+            RUNTIME_TLS_KEY_FILE: /run/secrets/runtime_client_key
+        secrets:
+            - turn_shared_secret
+            - runtime_ca
+            - runtime_client_cert
+            - runtime_client_key
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
@@ -59,8 +70,8 @@ services:
     # Background jobs, including recording uploads to organization storage.
     worker:
         build:
-            context: ../../server
-            dockerfile: Dockerfile
+            context: ../..
+            dockerfile: server/Dockerfile
             target: runtime
         command: ["/kegryn/worker"]
         restart: unless-stopped
@@ -77,13 +88,10 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
-            MEDIA_CONTROL_URL: http://runtime:8090
-            MEDIA_CONTROL_TOKEN: ${MEDIA_CONTROL_TOKEN:?MEDIA_CONTROL_TOKEN is required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
         networks:
             - data
             - events
-            - runtime_control
             - opensips_control
             - egress
 
@@ -93,14 +101,21 @@ services:
             context: ../..
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
+        environment:
+            RUNTIME_TLS_CA_FILE: /run/secrets/runtime_ca
+            RUNTIME_TLS_CERT_FILE: /run/secrets/runtime_server_cert
+            RUNTIME_TLS_KEY_FILE: /run/secrets/runtime_server_key
+            RUNTIME_PROBE_ADDRESS: runtime:8090
+            RUNTIME_PROBE_CERT_FILE: /run/secrets/runtime_probe_cert
+            RUNTIME_PROBE_KEY_FILE: /run/secrets/runtime_probe_key
+        secrets:
+            - runtime_ca
+            - runtime_server_cert
+            - runtime_server_key
+            - runtime_probe_cert
+            - runtime_probe_key
         healthcheck:
-            test:
-                [
-                    "CMD",
-                    "python",
-                    "-c",
-                    "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; c=grpc.insecure_channel('127.0.0.1:8090'); r=health_pb2_grpc.HealthStub(c).Check(health_pb2.HealthCheckRequest(), timeout=2); assert r.status == health_pb2.HealthCheckResponse.SERVING",
-                ]
+            test: ["CMD", "python", "-m", "runtime.probe"]
             interval: 5s
             timeout: 3s
             retries: 5
@@ -231,6 +246,20 @@ volumes:
 secrets:
     turn_shared_secret:
         file: ./secrets/turn_shared_secret
+    runtime_ca:
+        file: ./secrets/runtime-mtls/ca.crt
+    runtime_server_cert:
+        file: ./secrets/runtime-mtls/server.crt
+    runtime_server_key:
+        file: ./secrets/runtime-mtls/server.key
+    runtime_client_cert:
+        file: ./secrets/runtime-mtls/client.crt
+    runtime_client_key:
+        file: ./secrets/runtime-mtls/client.key
+    runtime_probe_cert:
+        file: ./secrets/runtime-mtls/probe.crt
+    runtime_probe_key:
+        file: ./secrets/runtime-mtls/probe.key
 
 networks:
     # Public-facing network for Caddy and outbound ACME certificate traffic.

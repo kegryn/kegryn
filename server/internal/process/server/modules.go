@@ -10,6 +10,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -29,6 +30,7 @@ type modules struct {
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
+	runtime              *runtimeintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -57,12 +59,21 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	var opensipsClient *opensipsintegration.Client
+	var runtimeClient *runtimeintegration.Client
 	closeDependencies := func() {
+		if runtimeClient != nil {
+			_ = runtimeClient.Close()
+		}
 		if opensipsClient != nil {
 			_ = opensipsClient.Close()
 		}
 		valkeyClient.Close()
 		postgresClient.Close()
+	}
+	runtimeClient, err = newRuntimeClient(cfg)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize Python runtime integration: %w", err)
 	}
 	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
 	if err != nil {
@@ -165,6 +176,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
 		valkey:               valkeyClient,
+		runtime:              runtimeClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
@@ -179,9 +191,27 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}, nil
 }
 
+func newRuntimeClient(cfg config.Config) (*runtimeintegration.Client, error) {
+	if cfg.RuntimeGRPCAddress == "" && cfg.RuntimeTLSServerName == "" &&
+		cfg.RuntimeTLSCAFile == "" && cfg.RuntimeTLSCertFile == "" && cfg.RuntimeTLSKeyFile == "" {
+		return nil, nil
+	}
+	clientConfig := runtimeintegration.DefaultConfig(cfg.RuntimeGRPCAddress)
+	clientConfig.ServerName = cfg.RuntimeTLSServerName
+	clientConfig.CAFile = cfg.RuntimeTLSCAFile
+	clientConfig.CertFile = cfg.RuntimeTLSCertFile
+	clientConfig.KeyFile = cfg.RuntimeTLSKeyFile
+	return runtimeintegration.New(clientConfig)
+}
+
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.runtime != nil {
+		if err := m.runtime.Close(); err != nil {
+			logger.Warn(context.Background(), "close Python runtime client", "error", err)
+		}
 	}
 	if m.opensipsEvents != nil {
 		if err := m.opensipsEvents.Close(); err != nil {

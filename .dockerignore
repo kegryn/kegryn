@@ -6,3 +6,9 @@
 **/.venv/
 **/*.py[cod]
 runtime/tests/
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/*.crt
+deploy/compose/secrets/

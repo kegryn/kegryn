@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from time import monotonic
@@ -55,8 +54,6 @@ class AudioIngress:
 
             try:
                 await self._process_chunk(chunk)
-            except asyncio.CancelledError:
-                raise
             except Exception as error:
                 self._failed.increment()
                 self._discarded.increment()

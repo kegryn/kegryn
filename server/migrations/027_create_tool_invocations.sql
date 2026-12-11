@@ -28,7 +28,11 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     CONSTRAINT chk_tool_invocations_authorization_timestamps CHECK ((authorized_at IS NULL) = (expires_at IS NULL)),
     CONSTRAINT chk_tool_invocations_expiry CHECK (expires_at IS NULL OR expires_at > authorized_at),
     CONSTRAINT chk_tool_invocations_consumption CHECK (
-        consumed_at IS NULL OR (authorized_at IS NOT NULL AND consumed_at >= authorized_at AND consumed_at < expires_at)
+        consumed_at IS NULL OR (
+            authorized_at IS NOT NULL
+            AND consumed_at >= authorized_at
+            AND consumed_at < expires_at
+        )
     ),
     CONSTRAINT chk_tool_invocations_authorized_state CHECK (
         state NOT IN ('authorized', 'executing', 'succeeded', 'failed', 'expired') OR authorized_at IS NOT NULL
@@ -51,7 +55,8 @@ CREATE INDEX IF NOT EXISTS idx_tool_invocations_organization_created
     ON tool_invocations (organization_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_tool_invocations_expiry
-    ON tool_invocations (expires_at) WHERE state = 'authorized';
+    ON tool_invocations (expires_at)
+    WHERE state = 'authorized';
 
 CREATE TRIGGER set_tool_invocations_updated_at
 BEFORE UPDATE ON tool_invocations

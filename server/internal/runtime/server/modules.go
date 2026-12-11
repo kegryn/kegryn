@@ -49,7 +49,9 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyConfig := valkeyintegration.DefaultConfig()
+	valkeyConfig.Address = cfg.ValkeyAddress
+	valkeyClient, err := valkeyintegration.NewClient(valkeyConfig)
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
@@ -60,7 +62,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		if opensipsClient != nil {
 			_ = opensipsClient.Close()
 		}
-		_ = valkeyClient.Close()
+		valkeyClient.Close()
 		postgresClient.Close()
 	}
 	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
@@ -203,9 +205,7 @@ func (m *modules) close(logger *logging.Logger) {
 		}
 	}
 	if m.valkey != nil {
-		if err := m.valkey.Close(); err != nil {
-			logger.Warn(context.Background(), "close Valkey", "error", err)
-		}
+		m.valkey.Close()
 	}
 	if m.postgres != nil {
 		m.postgres.Close()

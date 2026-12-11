@@ -10,7 +10,7 @@ import (
 
 // Generate returns sizeBytes of cryptographically secure random material as a
 // hexadecimal token. Hex encoding preserves the format used by existing
-// Leamout session tokens.
+// Kegryn session tokens.
 func Generate(sizeBytes int) (string, error) {
 	if sizeBytes <= 0 {
 		return "", fmt.Errorf("token size must be positive")

@@ -1,11 +1,11 @@
 variable "database_url" {
   type    = string
-  default = "postgres://postgres:postgres@localhost:5432/leamout?sslmode=disable&search_path=public"
+  default = "postgres://postgres:postgres@localhost:5432/kegryn?sslmode=disable&search_path=public"
 }
 
 variable "dev_database_url" {
   type    = string
-  default = "postgres://postgres:postgres@localhost:5432/leamout_atlas_dev?sslmode=disable"
+  default = "postgres://postgres:postgres@localhost:5432/kegryn_atlas_dev?sslmode=disable"
 }
 
 env "local" {

@@ -12,4 +12,8 @@ const (
 	JobsSubject   = JobsSubjectPrefix + ">"
 	EventsSubject = EventsSubjectPrefix + ">"
 	DLQSubject    = DLQSubjectPrefix + ">"
+
+	EventIDHeader       = "X-Kegryn-Event-ID"
+	AggregateTypeHeader = "X-Kegryn-Aggregate-Type"
+	AggregateIDHeader   = "X-Kegryn-Aggregate-ID"
 )

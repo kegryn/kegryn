@@ -6,9 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"github.com/google/uuid"
 	"io"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {

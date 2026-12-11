@@ -49,10 +49,10 @@ esac
 }
 
 umask 077
-install -d -o coturn -g coturn -m 0700 /run/leamout-coturn
-cp "$TURN_TLS_CERT_FILE" /run/leamout-coturn/fullchain.pem
-cp "$TURN_TLS_KEY_FILE" /run/leamout-coturn/privkey.pem
-cp /etc/coturn/turnserver.conf /run/leamout-coturn/turnserver.conf
+install -d -o coturn -g coturn -m 0700 /run/kegryn-coturn
+cp "$TURN_TLS_CERT_FILE" /run/kegryn-coturn/fullchain.pem
+cp "$TURN_TLS_KEY_FILE" /run/kegryn-coturn/privkey.pem
+cp /etc/coturn/turnserver.conf /run/kegryn-coturn/turnserver.conf
 
 {
     printf 'realm=%s\n' "$TURN_REALM"
@@ -60,15 +60,15 @@ cp /etc/coturn/turnserver.conf /run/leamout-coturn/turnserver.conf
     printf 'external-ip=%s\n' "$TURN_EXTERNAL_IP"
     printf 'min-port=%s\n' "$TURN_MIN_PORT"
     printf 'max-port=%s\n' "$TURN_MAX_PORT"
-    printf 'cert=/run/leamout-coturn/fullchain.pem\n'
-    printf 'pkey=/run/leamout-coturn/privkey.pem\n'
-} >> /run/leamout-coturn/turnserver.conf
+    printf 'cert=/run/kegryn-coturn/fullchain.pem\n'
+    printf 'pkey=/run/kegryn-coturn/privkey.pem\n'
+} >> /run/kegryn-coturn/turnserver.conf
 unset turn_secret
 
-chown coturn:coturn /run/leamout-coturn/fullchain.pem \
-    /run/leamout-coturn/privkey.pem /run/leamout-coturn/turnserver.conf
-chmod 0600 /run/leamout-coturn/fullchain.pem \
-    /run/leamout-coturn/privkey.pem /run/leamout-coturn/turnserver.conf
+chown coturn:coturn /run/kegryn-coturn/fullchain.pem \
+    /run/kegryn-coturn/privkey.pem /run/kegryn-coturn/turnserver.conf
+chmod 0600 /run/kegryn-coturn/fullchain.pem \
+    /run/kegryn-coturn/privkey.pem /run/kegryn-coturn/turnserver.conf
 
 exec gosu coturn:coturn /usr/bin/turnserver \
-    -c /run/leamout-coturn/turnserver.conf
+    -c /run/kegryn-coturn/turnserver.conf

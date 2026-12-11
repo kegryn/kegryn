@@ -44,11 +44,11 @@ func (r *Repository) GetByID(ctx context.Context, organizationID, id uuid.UUID) 
 }
 
 func (r *Repository) GetByTokenHash(ctx context.Context, tokenHash string) (sqlc.OrganizationToken, error) {
-	return r.queries.GetOrganizationTokenByTokenHash(ctx, tokenHash)
+	return r.queries.GetOrganizationTokenByTokenHash(ctx, sqlc.GetOrganizationTokenByTokenHashParams{TokenHash: tokenHash})
 }
 
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
-	return r.queries.ListOrganizationTokensByOrganizationID(ctx, organizationID)
+	return r.queries.ListOrganizationTokensByOrganizationID(ctx, sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID})
 }
 
 func (r *Repository) Update(ctx context.Context, input UpdateInput, actorID uuid.UUID) (sqlc.OrganizationToken, error) {

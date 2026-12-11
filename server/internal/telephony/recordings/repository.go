@@ -132,7 +132,7 @@ func (r *Repository) GetCallOrganizationID(
 	ctx context.Context,
 	callID uuid.UUID,
 ) (uuid.UUID, error) {
-	row, err := r.queries.GetBackofficeCall(ctx, callID)
+	row, err := r.queries.GetCallLifecycleSnapshot(ctx, sqlc.GetCallLifecycleSnapshotParams{ID: callID})
 	if err != nil {
 		return uuid.Nil, err
 	}

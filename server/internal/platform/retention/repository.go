@@ -29,7 +29,7 @@ func NewRepositoryForDeployment(queries *sqlc.Queries, selfHosted bool) *Reposit
 }
 
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Policy, error) {
-	rows, err := r.queries.ListRetentionPolicies(ctx, organizationID)
+	rows, err := r.queries.ListRetentionPolicies(ctx, sqlc.ListRetentionPoliciesParams{OrganizationID: organizationID})
 	if err != nil {
 		return nil, err
 	}

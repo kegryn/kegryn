@@ -30,7 +30,7 @@ func NewProvider(ctx context.Context, cfg ExporterConfig) (*sdktrace.TracerProvi
 	}
 
 	if cfg.ServiceName == "" {
-		cfg.ServiceName = "leamout-server"
+		cfg.ServiceName = "kegryn-server"
 	}
 
 	exporterOptions := []otlptracegrpc.Option{

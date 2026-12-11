@@ -40,7 +40,9 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
 	}
 
-	valkeyClient, err := valkeyintegration.New(ctx, valkeyintegration.DefaultConfig(cfg.ValkeyAddress))
+	valkeyConfig := valkeyintegration.DefaultConfig()
+	valkeyConfig.Address = cfg.ValkeyAddress
+	valkeyClient, err := valkeyintegration.NewClient(valkeyConfig)
 	if err != nil {
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize Valkey: %w", err)
@@ -48,20 +50,20 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	natsClient, err := natsintegration.New(ctx, natsintegration.DefaultConfig(cfg.NATSURL))
 	if err != nil {
-		_ = valkeyClient.Close()
+		valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("initialize NATS: %w", err)
 	}
 	if err := natsClient.Provision(ctx, natsintegration.DefaultStreamLimits()); err != nil {
 		_ = natsClient.Close()
-		_ = valkeyClient.Close()
+		valkeyClient.Close()
 		postgresClient.Close()
 		return nil, fmt.Errorf("provision NATS streams: %w", err)
 	}
 
 	closeDependencies := func() {
 		_ = natsClient.Close()
-		_ = valkeyClient.Close()
+		valkeyClient.Close()
 		postgresClient.Close()
 	}
 	queries := sqlc.New(postgresClient.Pool())
@@ -179,9 +181,7 @@ func (m *modules) close(logger *logging.Logger) {
 		}
 	}
 	if m.valkey != nil {
-		if err := m.valkey.Close(); err != nil {
-			logger.Warn(context.Background(), "close Valkey", "error", err)
-		}
+		m.valkey.Close()
 	}
 	if m.postgres != nil {
 		m.postgres.Close()

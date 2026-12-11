@@ -3,15 +3,13 @@ package valkey
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 )
 
 func (c *Client) ScanKeys(ctx context.Context, pattern string) ([]string, error) {
-	if err := c.validate(); err != nil {
+	if err := c.validateCacheRequest(ctx, pattern); err != nil {
 		return nil, err
-	}
-	if ctx == nil || pattern == "" {
-		return nil, fmt.Errorf("Valkey scan context and pattern are required")
 	}
 
 	var (
@@ -19,12 +17,13 @@ func (c *Client) ScanKeys(ctx context.Context, pattern string) ([]string, error)
 		keys   []string
 	)
 	for {
-		batch, next, err := c.compat.Scan(ctx, cursor, pattern, 100).Result()
+		command := c.client.B().Scan().Cursor(cursor).Match(pattern).Count(100).Build()
+		batch, err := c.client.Do(ctx, command).AsScanEntry()
 		if err != nil {
 			return nil, fmt.Errorf("scan Valkey keys: %w", err)
 		}
-		keys = append(keys, batch...)
-		cursor = next
+		keys = append(keys, batch.Elements...)
+		cursor = batch.Cursor
 		if cursor == 0 {
 			break
 		}
@@ -43,8 +42,11 @@ func (c *Client) AcquireMediaLease(
 	capacity int64,
 	ttl time.Duration,
 ) (bool, string, error) {
-	if ctx == nil || nodeID == "" || sessionID == "" || capacity <= 0 || ttl <= 0 {
-		return false, "", fmt.Errorf("valid media lease context, ids, capacity, and TTL are required")
+	if err := c.validateCacheRequest(ctx, nodeKey); err != nil {
+		return false, "", err
+	}
+	if nodeID == "" || sessionID == "" || capacity <= 0 || ttl <= 0 {
+		return false, "", fmt.Errorf("valid media lease ids, capacity, and TTL are required")
 	}
 
 	const script = `
@@ -79,17 +81,12 @@ return 'ok'
 
 	now := time.Now()
 	expiry := now.Add(ttl)
-	reason, err := c.compat.Eval(
-		ctx,
-		script,
-		[]string{nodeKey, drainingKey, leasesKey, ownerKey},
-		nodeID,
-		sessionID,
-		expiry.UnixMilli(),
-		ttl.Milliseconds(),
-		now.UnixMilli(),
-		capacity,
-	).Text()
+	command := c.client.B().Eval().Script(script).Numkeys(4).
+		Key(nodeKey, drainingKey, leasesKey, ownerKey).
+		Arg(nodeID, sessionID, strconv.FormatInt(expiry.UnixMilli(), 10),
+			strconv.FormatInt(ttl.Milliseconds(), 10), strconv.FormatInt(now.UnixMilli(), 10),
+			strconv.FormatInt(capacity, 10)).Build()
+	reason, err := c.client.Do(ctx, command).ToString()
 	if err != nil {
 		return false, "", fmt.Errorf("acquire Valkey media lease: %w", err)
 	}
@@ -105,8 +102,11 @@ func (c *Client) RefreshMediaLease(
 	sessionID string,
 	ttl time.Duration,
 ) error {
-	if ctx == nil || nodeID == "" || sessionID == "" || ttl <= 0 {
-		return fmt.Errorf("valid media lease refresh context, ids, and TTL are required")
+	if err := c.validateCacheRequest(ctx, nodeKey); err != nil {
+		return err
+	}
+	if nodeID == "" || sessionID == "" || ttl <= 0 {
+		return fmt.Errorf("valid media lease refresh ids and TTL are required")
 	}
 
 	const script = `
@@ -122,19 +122,15 @@ redis.call('PEXPIRE', KEYS[2], ARGV[4])
 redis.call('PEXPIRE', KEYS[3], ARGV[4])
 return 1
 `
-	ok, err := c.compat.Eval(
-		ctx,
-		script,
-		[]string{nodeKey, leasesKey, ownerKey},
-		nodeID,
-		sessionID,
-		time.Now().Add(ttl).UnixMilli(),
-		ttl.Milliseconds(),
-	).Bool()
+	command := c.client.B().Eval().Script(script).Numkeys(3).
+		Key(nodeKey, leasesKey, ownerKey).
+		Arg(nodeID, sessionID, strconv.FormatInt(time.Now().Add(ttl).UnixMilli(), 10),
+			strconv.FormatInt(ttl.Milliseconds(), 10)).Build()
+	refreshed, err := c.client.Do(ctx, command).AsInt64()
 	if err != nil {
 		return fmt.Errorf("refresh Valkey media lease: %w", err)
 	}
-	if !ok {
+	if refreshed != 1 {
 		return fmt.Errorf("media session ownership is unavailable")
 	}
 	return nil
@@ -147,8 +143,11 @@ func (c *Client) ReleaseMediaLease(
 	nodeID string,
 	sessionID string,
 ) error {
-	if ctx == nil || nodeID == "" || sessionID == "" {
-		return fmt.Errorf("valid media lease release context and ids are required")
+	if err := c.validateCacheRequest(ctx, leasesKey); err != nil {
+		return err
+	}
+	if nodeID == "" || sessionID == "" {
+		return fmt.Errorf("valid media lease release ids are required")
 	}
 
 	const script = `
@@ -159,13 +158,9 @@ if owner and owner == ARGV[1] then
 end
 return 1
 `
-	if err := c.compat.Eval(
-		ctx,
-		script,
-		[]string{leasesKey, ownerKey},
-		nodeID,
-		sessionID,
-	).Err(); err != nil {
+	command := c.client.B().Eval().Script(script).Numkeys(2).
+		Key(leasesKey, ownerKey).Arg(nodeID, sessionID).Build()
+	if err := c.client.Do(ctx, command).Error(); err != nil {
 		return fmt.Errorf("release Valkey media lease: %w", err)
 	}
 	return nil
@@ -175,14 +170,15 @@ func (c *Client) CountMediaLeases(
 	ctx context.Context,
 	leasesKey string,
 ) (int64, error) {
-	if ctx == nil || leasesKey == "" {
-		return 0, fmt.Errorf("media lease count context and key are required")
+	if err := c.validateCacheRequest(ctx, leasesKey); err != nil {
+		return 0, err
 	}
 	now := time.Now().UnixMilli()
-	if err := c.compat.ZRemRangeByScore(ctx, leasesKey, "-inf", fmt.Sprintf("%d", now)).Err(); err != nil {
+	prune := c.client.B().Zremrangebyscore().Key(leasesKey).Min("-inf").Max(strconv.FormatInt(now, 10)).Build()
+	if err := c.client.Do(ctx, prune).Error(); err != nil {
 		return 0, fmt.Errorf("prune Valkey media leases: %w", err)
 	}
-	count, err := c.compat.ZCard(ctx, leasesKey).Result()
+	count, err := c.client.Do(ctx, c.client.B().Zcard().Key(leasesKey).Build()).AsInt64()
 	if err != nil {
 		return 0, fmt.Errorf("count Valkey media leases: %w", err)
 	}

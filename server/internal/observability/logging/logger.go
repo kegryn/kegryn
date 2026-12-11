@@ -6,7 +6,7 @@ import (
 	"os"
 )
 
-// Logger is Leamout's application logging facade.
+// Logger is Kegryn's application logging facade.
 //
 // Keep application code dependent on this type rather than constructing
 // sloggers throughout the codebase. The implementation can evolve without

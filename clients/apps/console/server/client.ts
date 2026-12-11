@@ -112,7 +112,7 @@ function validateBrowserRequest(request: NextRequest): boolean {
 
 async function readRequestBody(
   request: NextRequest,
-): Promise<Uint8Array | undefined> {
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
   if (!request.body) {
     return undefined;
   }

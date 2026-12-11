@@ -35,6 +35,12 @@ jobs:
           cache: true
           cache-dependency-path: server/go.sum
 
+      - name: Set up Buf
+        uses: bufbuild/buf-setup-action@v1
+
+      - name: Generate Go protobuf bindings
+        run: buf generate proto --template proto/buf.gen.yaml
+
       - name: Tidy Go modules
         working-directory: server
         run: go mod tidy

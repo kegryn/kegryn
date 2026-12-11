@@ -7,7 +7,7 @@ FROM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends protobuf-compiler \
+    && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/go.mod server/go.sum ./
@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=ca_bundle \
 COPY proto /proto
 COPY server/ .
 RUN mkdir -p gen \
-    && protoc -I /proto \
+    && protoc -I /proto -I /usr/include \
         --go_out=gen --go_opt=paths=source_relative \
         --go-grpc_out=gen --go-grpc_opt=paths=source_relative \
         /proto/kegryn/runtime/runtime.proto

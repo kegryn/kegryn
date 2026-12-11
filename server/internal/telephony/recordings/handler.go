@@ -87,14 +87,14 @@ func (h *Handler) PlaybackContent(w http.ResponseWriter, r *http.Request) {
 
 	// The storage provider controls object metadata. Never serve active
 	// content types through the authenticated application origin.
-	contentType, _, _ := mime.ParseMediaType(object.Header.Get("Content-Type"))
+	contentType, _, _ := mime.ParseMediaType(object.ContentType)
 	if !strings.HasPrefix(contentType, "audio/") {
 		contentType = "application/octet-stream"
 		w.Header().Set("Content-Disposition", "attachment")
 	}
 	w.Header().Set("Content-Type", contentType)
-	if value := object.Header.Get("Content-Length"); value != "" {
-		w.Header().Set("Content-Length", value)
+	if object.ContentLength != nil {
+		w.Header().Set("Content-Length", strconv.FormatInt(*object.ContentLength, 10))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

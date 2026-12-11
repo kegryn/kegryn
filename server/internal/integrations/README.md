@@ -14,7 +14,7 @@ call orchestration, tenant policy, persistence workflows, or runtime authorizati
 | `nats` | NATS JetStream streams, publishing and durable consumption |
 | `valkey` | Ephemeral coordination, cache, rate limits and media leases |
 | `postgres` | PostgreSQL pool and transaction boundary; application SQL remains in sqlc |
-| `s3` | Customer-provided S3-compatible recording object storage |
+| `s3` | Customer-provided S3-compatible recording storage via AWS SDK for Go v2 |
 
 Paddle and Reloop are provider integrations and should remain separate packages
 when their API contracts and webhook verification are implemented. They must not

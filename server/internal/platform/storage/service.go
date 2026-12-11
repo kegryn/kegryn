@@ -37,9 +37,14 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 	}
 	credentials := req.Credentials
 	row := sqlc.StorageIntegration{
-		ID: uuid.New(), OrganizationID: org, Name: name, EndpointUrl: strings.TrimSpace(req.EndpointURL),
-		Region: region, Bucket: strings.TrimSpace(req.Bucket), ObjectPrefix: strings.TrimSpace(req.ObjectPrefix),
-		UsePathStyle: req.UsePathStyle,
+		ID:             uuid.New(),
+		OrganizationID: org,
+		Name:           name,
+		EndpointUrl:    strings.TrimSpace(req.EndpointURL),
+		Region:         region,
+		Bucket:         strings.TrimSpace(req.Bucket),
+		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
+		UsePathStyle:   req.UsePathStyle,
 	}
 	if _, err := clientFor(row, credentials); err != nil {
 		return Integration{}, apperror.NewBadRequest(err.Error())
@@ -49,9 +54,16 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		return Integration{}, apperror.NewInternal("encrypt S3 credentials", err)
 	}
 	saved, err := s.repo.queries.CreateStorageIntegration(ctx, sqlc.CreateStorageIntegrationParams{
-		ID: row.ID, OrganizationID: org, Name: row.Name, EndpointUrl: row.EndpointUrl, Region: row.Region,
-		Bucket: row.Bucket, ObjectPrefix: row.ObjectPrefix, UsePathStyle: row.UsePathStyle,
-		AccessKeyID: credentials.AccessKeyID, SecretAccessKeyCiphertext: sealed,
+		ID:                        row.ID,
+		OrganizationID:            org,
+		Name:                      row.Name,
+		EndpointUrl:               row.EndpointUrl,
+		Region:                    row.Region,
+		Bucket:                    row.Bucket,
+		ObjectPrefix:              row.ObjectPrefix,
+		UsePathStyle:              row.UsePathStyle,
+		AccessKeyID:               credentials.AccessKeyID,
+		SecretAccessKeyCiphertext: sealed,
 	})
 	if err != nil {
 		return Integration{}, apperror.NewInternal("create storage integration", err)
@@ -60,7 +72,9 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 }
 
 func (s *Service) List(ctx context.Context, org uuid.UUID) ([]sqlc.ListStorageIntegrationsRow, error) {
-	rows, err := s.repo.queries.ListStorageIntegrations(ctx, sqlc.ListStorageIntegrationsParams{OrganizationID: org})
+	rows, err := s.repo.queries.ListStorageIntegrations(ctx, sqlc.ListStorageIntegrationsParams{
+		OrganizationID: org,
+	})
 	if err != nil {
 		return nil, apperror.NewInternal("list storage integrations", err)
 	}
@@ -79,8 +93,7 @@ func (s *Service) Activate(ctx context.Context, org, id uuid.UUID) error {
 	if err := verifyBucket(ctx, client, org); err != nil {
 		return apperror.NewServiceUnavailable("could not verify S3 bucket access", err)
 	}
-	err = s.repo.activate(ctx, row)
-	return changeError(err, "activate storage integration")
+	return changeError(s.repo.activate(ctx, row), "activate storage integration")
 }
 
 func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, credentials Credentials) error {
@@ -100,14 +113,20 @@ func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, cred
 		return apperror.NewInternal("encrypt S3 credentials", err)
 	}
 	_, err = s.repo.queries.RotateStorageIntegrationCredentials(ctx, sqlc.RotateStorageIntegrationCredentialsParams{
-		OrganizationID: org, ID: id, ExpectedUpdatedAt: row.UpdatedAt,
-		AccessKeyID: credentials.AccessKeyID, SecretAccessKeyCiphertext: sealed,
+		OrganizationID:            org,
+		ID:                        id,
+		ExpectedUpdatedAt:         row.UpdatedAt,
+		AccessKeyID:               credentials.AccessKeyID,
+		SecretAccessKeyCiphertext: sealed,
 	})
 	return changeError(err, "rotate storage integration credentials")
 }
 
 func (s *Service) Disable(ctx context.Context, org, id uuid.UUID) error {
-	_, err := s.repo.queries.DisableStorageIntegration(ctx, sqlc.DisableStorageIntegrationParams{OrganizationID: org, ID: id})
+	_, err := s.repo.queries.DisableStorageIntegration(ctx, sqlc.DisableStorageIntegrationParams{
+		OrganizationID: org,
+		ID:             id,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperror.NewNotFound("storage integration not found")
 	}
@@ -129,7 +148,10 @@ func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID
 }
 
 func (s *Service) get(ctx context.Context, org, id uuid.UUID) (sqlc.StorageIntegration, error) {
-	row, err := s.repo.queries.GetStorageIntegration(ctx, sqlc.GetStorageIntegrationParams{OrganizationID: org, ID: id})
+	row, err := s.repo.queries.GetStorageIntegration(ctx, sqlc.GetStorageIntegrationParams{
+		OrganizationID: org,
+		ID:             id,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sqlc.StorageIntegration{}, apperror.NewNotFound("storage integration not found")
 	}
@@ -153,8 +175,13 @@ func credentialScope(row sqlc.StorageIntegration) string {
 
 func clientFor(row sqlc.StorageIntegration, credentials Credentials) (*s3.Client, error) {
 	return s3.New(s3.Config{
-		Endpoint: row.EndpointUrl, Region: row.Region, Bucket: row.Bucket, ObjectPrefix: row.ObjectPrefix,
-		UsePathStyle: row.UsePathStyle, AccessKey: credentials.AccessKeyID, SecretKey: credentials.SecretAccessKey,
+		Endpoint:     row.EndpointUrl,
+		Region:       row.Region,
+		Bucket:       row.Bucket,
+		ObjectPrefix: row.ObjectPrefix,
+		UsePathStyle: row.UsePathStyle,
+		AccessKey:    credentials.AccessKeyID,
+		SecretKey:    credentials.SecretAccessKey,
 	})
 }
 

@@ -10,6 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
@@ -21,18 +25,6 @@ type Config struct {
 	Bucket       string
 	ObjectPrefix string
 	UsePathStyle bool
-}
-
-type Client struct {
-	endpoint     *url.URL
-	access       string
-	secret       string
-	bucket       string
-	region       string
-	objectPrefix string
-	usePathStyle bool
-	http         *http.Client
-	now          func() time.Time
 }
 
 var (
@@ -50,42 +42,64 @@ var (
 )
 
 func New(config Config) (*Client, error) {
+	return newClient(config, httpClient)
+}
+
+func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
+	if err := validateConfig(config); err != nil {
+		return nil, err
+	}
+
+	sdk := awss3.New(awss3.Options{
+		BaseEndpoint:               aws.String(config.Endpoint),
+		Region:                     config.Region,
+		UsePathStyle:               config.UsePathStyle,
+		HTTPClient:                 transport,
+		Credentials:                credentials.NewStaticCredentialsProvider(config.AccessKey, config.SecretKey, ""),
+		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
+	})
+
+	return &Client{
+		sdk:          sdk,
+		bucket:       config.Bucket,
+		objectPrefix: config.ObjectPrefix,
+	}, nil
+}
+
+func validateConfig(config Config) error {
 	endpoint, err := url.Parse(config.Endpoint)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" ||
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" ||
 		(endpoint.Path != "" && endpoint.Path != "/") {
-		return nil, fmt.Errorf("S3 endpoint must be an HTTPS origin")
+		return fmt.Errorf("S3 endpoint must be an HTTPS origin")
 	}
 	if ip, err := netip.ParseAddr(endpoint.Hostname()); err == nil {
 		if !config.UsePathStyle {
-			return nil, fmt.Errorf("S3 IP endpoints require path-style addressing")
+			return fmt.Errorf("S3 IP endpoints require path-style addressing")
 		}
 		if err := egress.ValidateAddress(ip); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if !regionName.MatchString(config.Region) {
-		return nil, fmt.Errorf("invalid S3 region")
+		return fmt.Errorf("invalid S3 region")
 	}
 	if !bucketName.MatchString(config.Bucket) || strings.Contains(config.Bucket, "..") || net.ParseIP(config.Bucket) != nil {
-		return nil, fmt.Errorf("invalid S3 bucket name")
+		return fmt.Errorf("invalid S3 bucket name")
 	}
 	if !accessKeyID.MatchString(config.AccessKey) || strings.TrimSpace(config.SecretKey) == "" || len(config.SecretKey) > 1024 {
-		return nil, fmt.Errorf("invalid S3 credentials")
+		return fmt.Errorf("invalid S3 credentials")
 	}
 	if config.ObjectPrefix != "" {
 		if len(config.ObjectPrefix) > 256 {
-			return nil, fmt.Errorf("S3 object prefix is too long")
+			return fmt.Errorf("S3 object prefix is too long")
 		}
 		for _, part := range strings.Split(config.ObjectPrefix, "/") {
 			if part == "." || part == ".." || !pathSegment.MatchString(part) {
-				return nil, fmt.Errorf("invalid S3 object prefix")
+				return fmt.Errorf("invalid S3 object prefix")
 			}
 		}
 	}
-	return &Client{
-		endpoint: endpoint, region: config.Region, access: config.AccessKey, secret: config.SecretKey,
-		bucket: config.Bucket, objectPrefix: config.ObjectPrefix, usePathStyle: config.UsePathStyle,
-		http: httpClient, now: time.Now,
-	}, nil
+	return nil
 }

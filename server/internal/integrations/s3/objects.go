@@ -2,12 +2,18 @@ package s3
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
-	"net/http"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 )
+
+type Object struct {
+	Body          io.ReadCloser
+	ContentType   string
+	ContentLength *int64
+}
 
 func (c *Client) PutObject(
 	ctx context.Context,
@@ -16,56 +22,57 @@ func (c *Client) PutObject(
 	body io.ReadSeeker,
 	size int64,
 ) error {
-	if err := validateKey(key); err != nil {
+	objectKey, err := c.objectKey(key)
+	if err != nil {
 		return err
 	}
 	if body == nil || size <= 0 {
 		return fmt.Errorf("S3 object body and positive size are required")
 	}
 
-	hash := sha256.New()
-	if _, err := io.Copy(hash, body); err != nil {
-		return fmt.Errorf("hash S3 object: %w", err)
-	}
-	if _, err := body.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("rewind S3 object: %w", err)
-	}
-
-	payloadHash := hex.EncodeToString(hash.Sum(nil))
-	request, err := c.newRequest(ctx, http.MethodPut, key, body, payloadHash, contentType)
+	_, err = c.sdk.PutObject(ctx, &awss3.PutObjectInput{
+		Bucket:        aws.String(c.bucket),
+		Key:           aws.String(objectKey),
+		ContentType:   aws.String(contentType),
+		ContentLength: aws.Int64(size),
+		Body:          body,
+	})
 	if err != nil {
-		return err
+		return operationError(ctx, "put S3 object", err)
 	}
-	request.ContentLength = size
-	return c.do(request)
+	return nil
 }
 
 func (c *Client) DeleteObject(ctx context.Context, key string) error {
-	if err := validateKey(key); err != nil {
-		return err
-	}
-	request, err := c.newRequest(ctx, http.MethodDelete, key, nil, emptySHA256, "")
+	objectKey, err := c.objectKey(key)
 	if err != nil {
 		return err
 	}
-	return c.do(request)
+	_, err = c.sdk.DeleteObject(ctx, &awss3.DeleteObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(objectKey),
+	})
+	if err != nil {
+		return operationError(ctx, "delete S3 object", err)
+	}
+	return nil
 }
 
-func (c *Client) GetObject(ctx context.Context, key string) (*http.Response, error) {
-	if err := validateKey(key); err != nil {
-		return nil, err
-	}
-	request, err := c.newRequest(ctx, http.MethodGet, key, nil, emptySHA256, "")
+func (c *Client) GetObject(ctx context.Context, key string) (*Object, error) {
+	objectKey, err := c.objectKey(key)
 	if err != nil {
 		return nil, err
 	}
-	response, err := c.http.Do(request)
+	out, err := c.sdk.GetObject(ctx, &awss3.GetObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(objectKey),
+	})
 	if err != nil {
-		return nil, fmt.Errorf("get S3 object: %w", err)
+		return nil, operationError(ctx, "get S3 object", err)
 	}
-	if response.StatusCode != http.StatusOK {
-		defer response.Body.Close()
-		return nil, responseError("get S3 object", response)
-	}
-	return response, nil
+	return &Object{
+		Body:          out.Body,
+		ContentType:   aws.ToString(out.ContentType),
+		ContentLength: out.ContentLength,
+	}, nil
 }

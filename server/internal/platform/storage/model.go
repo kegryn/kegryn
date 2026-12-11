@@ -37,8 +37,15 @@ type Integration struct {
 
 func fromRow(row sqlc.StorageIntegration) Integration {
 	return Integration{
-		ID: row.ID, Name: row.Name, EndpointURL: row.EndpointUrl, Region: row.Region,
-		Bucket: row.Bucket, ObjectPrefix: row.ObjectPrefix, UsePathStyle: row.UsePathStyle,
-		Status: row.Status, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		ID:           row.ID,
+		Name:         row.Name,
+		EndpointURL:  row.EndpointUrl,
+		Region:       row.Region,
+		Bucket:       row.Bucket,
+		ObjectPrefix: row.ObjectPrefix,
+		UsePathStyle: row.UsePathStyle,
+		Status:       row.Status,
+		CreatedAt:    row.CreatedAt.Time,
+		UpdatedAt:    row.UpdatedAt.Time,
 	}
 }

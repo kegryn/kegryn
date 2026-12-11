@@ -3,13 +3,13 @@ package recordings
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/s3"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
@@ -144,7 +144,7 @@ func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (P
 func (s *Service) OpenPlayback(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-) (*http.Response, error) {
+) (*s3.Object, error) {
 	recording, err := s.Get(ctx, organizationID, id)
 	if err != nil {
 		return nil, err

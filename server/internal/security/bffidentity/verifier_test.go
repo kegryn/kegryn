@@ -20,6 +20,7 @@ func TestVerifierVerify(t *testing.T) {
 	verifier, err := NewVerifier(
 		"https://console.kegryn.com",
 		"console-2026="+base64.StdEncoding.EncodeToString(publicKey),
+		HybridConfig{},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +58,7 @@ func TestVerifierRejectsInvalidAssertions(t *testing.T) {
 	verifier, err := NewVerifier(
 		"https://console.kegryn.com",
 		"console-2026="+base64.StdEncoding.EncodeToString(publicKey),
+		HybridConfig{},
 	)
 	if err != nil {
 		t.Fatal(err)

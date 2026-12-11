@@ -53,3 +53,24 @@ The short assertion lifetime bounds the time an already-issued assertion can rem
 The proxy only exposes route groups explicitly listed in `server/client.ts`. It constructs the upstream URL from the fixed `BACKEND_URL` origin and validated path segments, never follows redirects, and does not forward browser cookies, authorization headers, identity headers, forwarding headers, or the browser Origin. Only explicitly selected request and response headers are forwarded.
 
 API-key authentication remains a direct Go API concern. The Console BFF does not handle or exchange API keys. Go remains authoritative for internal user mapping, organizations, memberships, API keys, scopes, and resource authorization.
+
+### Hybrid BFF assertions
+
+Better Auth still validates the browser session. With
+`BFF_IDENTITY_ML_DSA_PRIVATE_KEY` set, the BFF signs the same 10-second assertion
+with Ed25519 and ML-DSA-65. The private key is a PKCS#8 PEM supported by Node.js
+24. Both signatures use the same `BFF_IDENTITY_KEY_ID` and must verify.
+
+1. Add the matching ML-DSA-65 public key to the Go server's
+   `BFF_IDENTITY_ML_DSA_PUBLIC_KEYS` setting as `kid=base64(SPKI DER)`. Keep the
+   matching Ed25519 entry in `BFF_IDENTITY_PUBLIC_KEYS`. The server accepts
+   comma-separated key pairs for rotation.
+2. Enable ML-DSA signing on the Console and verify authenticated API calls.
+3. Set `BFF_IDENTITY_REQUIRE_HYBRID=true` on Go after all Console instances
+   emit hybrid assertions. This rejects single-signature BFF assertions.
+
+The bearer format is `hybrid.` followed by base64url-encoded JWS General JSON.
+The hybrid protected headers carry the distinct `kegryn-bff+jwt` type. Check
+request-header limits at each proxy with actual assertions before enforcing
+the new format. This setting covers BFF assertions. TLS negotiation and
+Better Auth session configuration have their own deployment settings.

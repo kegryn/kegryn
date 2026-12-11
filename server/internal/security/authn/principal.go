@@ -19,7 +19,6 @@ type Principal struct {
 	Credential     Credential
 	OrganizationID uuid.UUID
 	Scopes         []string
-	Assurance      AssuranceLevel
 }
 
 func (p Principal) IsValid() bool {

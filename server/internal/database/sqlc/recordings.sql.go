@@ -88,6 +88,7 @@ INSERT INTO recordings (
     $6,
     COALESCE($7, NOW())
 )
+ON CONFLICT (call_id, source_path) WHERE source_path IS NOT NULL DO NOTHING
 RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
 `
 
@@ -260,7 +261,7 @@ func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Rec
 	return i, err
 }
 
-const getRecordingByCallStorageKey = `-- name: GetRecordingByCallStorageKey :one
+const getRecordingBySourcePath = `-- name: GetRecordingBySourcePath :one
 SELECT id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
 FROM recordings
 WHERE call_id = $1
@@ -268,13 +269,13 @@ WHERE call_id = $1
 LIMIT 1
 `
 
-type GetRecordingByCallStorageKeyParams struct {
+type GetRecordingBySourcePathParams struct {
 	CallID     uuid.UUID `db:"call_id" json:"call_id"`
 	SourcePath *string   `db:"source_path" json:"source_path"`
 }
 
-func (q *Queries) GetRecordingByCallStorageKey(ctx context.Context, arg GetRecordingByCallStorageKeyParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, getRecordingByCallStorageKey, arg.CallID, arg.SourcePath)
+func (q *Queries) GetRecordingBySourcePath(ctx context.Context, arg GetRecordingBySourcePathParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, getRecordingBySourcePath, arg.CallID, arg.SourcePath)
 	var i Recording
 	err := row.Scan(
 		&i.ID,
@@ -336,59 +337,6 @@ func (q *Queries) GetRecordingIncludingDeleted(ctx context.Context, arg GetRecor
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const listCallRecordings = `-- name: ListCallRecordings :many
-SELECT id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
-FROM recordings
-WHERE organization_id = $1
-  AND call_id = $2
-  AND status <> 'deleted'
-ORDER BY created_at DESC
-`
-
-type ListCallRecordingsParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	CallID         uuid.UUID `db:"call_id" json:"call_id"`
-}
-
-func (q *Queries) ListCallRecordings(ctx context.Context, arg ListCallRecordingsParams) ([]Recording, error) {
-	rows, err := q.db.Query(ctx, listCallRecordings, arg.OrganizationID, arg.CallID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Recording{}
-	for rows.Next() {
-		var i Recording
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.CallID,
-			&i.Status,
-			&i.StorageKey,
-			&i.StorageIntegrationID,
-			&i.SourcePath,
-			&i.StoppedAt,
-			&i.UploadAttempts,
-			&i.NextUploadAt,
-			&i.UploadError,
-			&i.FileSizeBytes,
-			&i.Format,
-			&i.DurationSeconds,
-			&i.StartedAt,
-			&i.CompletedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listRecordings = `-- name: ListRecordings :many

@@ -16,6 +16,7 @@ INSERT INTO recordings (
     sqlc.narg(format),
     COALESCE(sqlc.narg(started_at), NOW())
 )
+ON CONFLICT (call_id, source_path) WHERE source_path IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetRecording :one
@@ -33,20 +34,12 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
 LIMIT 1;
 
--- name: GetRecordingByCallStorageKey :one
+-- name: GetRecordingBySourcePath :one
 SELECT *
 FROM recordings
 WHERE call_id = sqlc.arg(call_id)
   AND source_path = sqlc.arg(source_path)
 LIMIT 1;
-
--- name: ListCallRecordings :many
-SELECT *
-FROM recordings
-WHERE organization_id = sqlc.arg(organization_id)
-  AND call_id = sqlc.arg(call_id)
-  AND status <> 'deleted'
-ORDER BY created_at DESC;
 
 -- name: ListRecordingsForReconciliation :many
 SELECT r.*

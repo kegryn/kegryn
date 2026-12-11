@@ -20,8 +20,8 @@ Paddle and Reloop are provider integrations and should remain separate packages
 when their API contracts and webhook verification are implemented. They must not
 be represented by generic placeholder clients.
 
-Stytch Consumer is the identity provider. It is not a telephony integration and
-must not be coupled to call lifecycle or media packages.
+Better Auth manages browser sessions in the Next.js Console. Go verifies the
+BFF identity assertion and resolves organization permissions.
 
 ## Call direction
 

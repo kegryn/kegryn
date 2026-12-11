@@ -3,14 +3,12 @@ package token
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 )
 
 // Generate returns sizeBytes of cryptographically secure random material as a
-// hexadecimal token. Hex encoding preserves the format used by existing
-// Kegryn session tokens.
+// hexadecimal token for organization invitations.
 func Generate(sizeBytes int) (string, error) {
 	if sizeBytes <= 0 {
 		return "", fmt.Errorf("token size must be positive")
@@ -29,10 +27,4 @@ func Generate(sizeBytes int) (string, error) {
 func Hash(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
-}
-
-// Verify compares a presented value with a persisted digest.
-func Verify(value, expectedHash string) bool {
-	actual := Hash(value)
-	return subtle.ConstantTimeCompare([]byte(actual), []byte(expectedHash)) == 1
 }

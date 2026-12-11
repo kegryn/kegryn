@@ -1,4 +1,4 @@
-CREATE TABLE idempotency (
+CREATE TABLE IF NOT EXISTS idempotency (
     scope TEXT NOT NULL,
     idempotency_key TEXT NOT NULL,
     method TEXT NOT NULL,

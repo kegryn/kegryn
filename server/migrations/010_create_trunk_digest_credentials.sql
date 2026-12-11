@@ -1,4 +1,4 @@
-CREATE TABLE trunk_digest_credentials (
+CREATE TABLE IF NOT EXISTS trunk_digest_credentials (
     trunk_id UUID NOT NULL,
     organization_id UUID NOT NULL,
     direction TEXT NOT NULL,

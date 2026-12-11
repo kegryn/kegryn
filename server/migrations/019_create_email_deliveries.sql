@@ -1,4 +1,4 @@
-CREATE TABLE email_deliveries (
+CREATE TABLE IF NOT EXISTS email_deliveries (
     id UUID PRIMARY KEY,
     recipient TEXT NOT NULL,
     template TEXT NOT NULL,

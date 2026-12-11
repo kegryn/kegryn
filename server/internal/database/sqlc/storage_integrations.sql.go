@@ -12,41 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateStorageIntegration = `-- name: ActivateStorageIntegration :one
-UPDATE storage_integrations
-SET status = 'active'
-WHERE organization_id = $1 AND id = $2
-  AND updated_at = $3
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, use_path_style, status, created_at, updated_at
-`
-
-type ActivateStorageIntegrationParams struct {
-	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
-	ID                uuid.UUID          `db:"id" json:"id"`
-	ExpectedUpdatedAt pgtype.Timestamptz `db:"expected_updated_at" json:"expected_updated_at"`
-}
-
-func (q *Queries) ActivateStorageIntegration(ctx context.Context, arg ActivateStorageIntegrationParams) (StorageIntegration, error) {
-	row := q.db.QueryRow(ctx, activateStorageIntegration, arg.OrganizationID, arg.ID, arg.ExpectedUpdatedAt)
-	var i StorageIntegration
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.Name,
-		&i.EndpointUrl,
-		&i.Region,
-		&i.Bucket,
-		&i.ObjectPrefix,
-		&i.AccessKeyID,
-		&i.SecretAccessKeyCiphertext,
-		&i.UsePathStyle,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const createStorageIntegration = `-- name: CreateStorageIntegration :one
 INSERT INTO storage_integrations (
     id, organization_id, name, endpoint_url, region, bucket, object_prefix,
@@ -104,20 +69,19 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 	return i, err
 }
 
-const disableStorageIntegration = `-- name: DisableStorageIntegration :one
-UPDATE storage_integrations
-SET status = 'disabled'
+const deleteStorageIntegration = `-- name: DeleteStorageIntegration :one
+DELETE FROM storage_integrations
 WHERE organization_id = $1 AND id = $2
 RETURNING id
 `
 
-type DisableStorageIntegrationParams struct {
+type DeleteStorageIntegrationParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) DisableStorageIntegration(ctx context.Context, arg DisableStorageIntegrationParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, disableStorageIntegration, arg.OrganizationID, arg.ID)
+func (q *Queries) DeleteStorageIntegration(ctx context.Context, arg DeleteStorageIntegrationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteStorageIntegration, arg.OrganizationID, arg.ID)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -243,27 +207,34 @@ func (q *Queries) RetireActiveStorageIntegration(ctx context.Context, arg Retire
 	return err
 }
 
-const rotateStorageIntegrationCredentials = `-- name: RotateStorageIntegrationCredentials :one
+const updateStorageIntegration = `-- name: UpdateStorageIntegration :one
 UPDATE storage_integrations
-SET access_key_id = $1,
-    secret_access_key_ciphertext = $2
-WHERE organization_id = $3 AND id = $4
-  AND updated_at = $5
+SET name = COALESCE($1, name),
+    access_key_id = COALESCE($2, access_key_id),
+    secret_access_key_ciphertext = COALESCE($3, secret_access_key_ciphertext),
+    status = CASE WHEN $4::boolean THEN 'active' ELSE status END
+WHERE organization_id = $5
+  AND id = $6
+  AND updated_at = $7
 RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, use_path_style, status, created_at, updated_at
 `
 
-type RotateStorageIntegrationCredentialsParams struct {
-	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
-	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
+type UpdateStorageIntegrationParams struct {
+	Name                      *string            `db:"name" json:"name"`
+	AccessKeyID               *string            `db:"access_key_id" json:"access_key_id"`
+	SecretAccessKeyCiphertext *string            `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
+	MakeActive                bool               `db:"make_active" json:"make_active"`
 	OrganizationID            uuid.UUID          `db:"organization_id" json:"organization_id"`
 	ID                        uuid.UUID          `db:"id" json:"id"`
 	ExpectedUpdatedAt         pgtype.Timestamptz `db:"expected_updated_at" json:"expected_updated_at"`
 }
 
-func (q *Queries) RotateStorageIntegrationCredentials(ctx context.Context, arg RotateStorageIntegrationCredentialsParams) (StorageIntegration, error) {
-	row := q.db.QueryRow(ctx, rotateStorageIntegrationCredentials,
+func (q *Queries) UpdateStorageIntegration(ctx context.Context, arg UpdateStorageIntegrationParams) (StorageIntegration, error) {
+	row := q.db.QueryRow(ctx, updateStorageIntegration,
+		arg.Name,
 		arg.AccessKeyID,
 		arg.SecretAccessKeyCiphertext,
+		arg.MakeActive,
 		arg.OrganizationID,
 		arg.ID,
 		arg.ExpectedUpdatedAt,

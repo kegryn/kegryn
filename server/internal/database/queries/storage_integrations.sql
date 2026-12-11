@@ -30,23 +30,18 @@ UPDATE storage_integrations
 SET status = 'retired'
 WHERE organization_id = sqlc.arg(organization_id) AND status = 'active' AND id <> sqlc.arg(id);
 
--- name: ActivateStorageIntegration :one
+-- name: UpdateStorageIntegration :one
 UPDATE storage_integrations
-SET status = 'active'
-WHERE organization_id = sqlc.arg(organization_id) AND id = sqlc.arg(id)
+SET name = COALESCE(sqlc.narg(name), name),
+    access_key_id = COALESCE(sqlc.narg(access_key_id), access_key_id),
+    secret_access_key_ciphertext = COALESCE(sqlc.narg(secret_access_key_ciphertext), secret_access_key_ciphertext),
+    status = CASE WHEN sqlc.arg(make_active)::boolean THEN 'active' ELSE status END
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
   AND updated_at = sqlc.arg(expected_updated_at)
 RETURNING *;
 
--- name: RotateStorageIntegrationCredentials :one
-UPDATE storage_integrations
-SET access_key_id = sqlc.arg(access_key_id),
-    secret_access_key_ciphertext = sqlc.arg(secret_access_key_ciphertext)
-WHERE organization_id = sqlc.arg(organization_id) AND id = sqlc.arg(id)
-  AND updated_at = sqlc.arg(expected_updated_at)
-RETURNING *;
-
--- name: DisableStorageIntegration :one
-UPDATE storage_integrations
-SET status = 'disabled'
+-- name: DeleteStorageIntegration :one
+DELETE FROM storage_integrations
 WHERE organization_id = sqlc.arg(organization_id) AND id = sqlc.arg(id)
 RETURNING id;

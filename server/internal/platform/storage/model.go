@@ -22,6 +22,13 @@ type CreateRequest struct {
 	UsePathStyle bool   `json:"use_path_style"`
 }
 
+type UpdateRequest struct {
+	Name            *string `json:"name"`
+	AccessKeyID     *string `json:"access_key_id"`
+	SecretAccessKey *string `json:"secret_access_key"`
+	Status          *string `json:"status"`
+}
+
 type Integration struct {
 	ID           uuid.UUID `json:"id"`
 	Name         string    `json:"name"`

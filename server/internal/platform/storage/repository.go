@@ -17,25 +17,28 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db, queries: sqlc.New(db)}
 }
 
-func (r *Repository) activate(ctx context.Context, row sqlc.StorageIntegration) error {
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+func (r *Repository) update(ctx context.Context, params sqlc.UpdateStorageIntegrationParams) (sqlc.StorageIntegration, error) {
+	if !params.MakeActive {
+		return r.queries.UpdateStorageIntegration(ctx, params)
+	}
+
+	var updated sqlc.StorageIntegration
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		q := r.queries.WithTx(tx)
 		if _, err := q.LockStorageOrganization(ctx, sqlc.LockStorageOrganizationParams{
-			OrganizationID: row.OrganizationID,
+			OrganizationID: params.OrganizationID,
 		}); err != nil {
 			return err
 		}
 		if err := q.RetireActiveStorageIntegration(ctx, sqlc.RetireActiveStorageIntegrationParams{
-			OrganizationID: row.OrganizationID,
-			ID:             row.ID,
+			OrganizationID: params.OrganizationID,
+			ID:             params.ID,
 		}); err != nil {
 			return err
 		}
-		_, err := q.ActivateStorageIntegration(ctx, sqlc.ActivateStorageIntegrationParams{
-			OrganizationID:    row.OrganizationID,
-			ID:                row.ID,
-			ExpectedUpdatedAt: row.UpdatedAt,
-		})
+		var err error
+		updated, err = q.UpdateStorageIntegration(ctx, params)
 		return err
 	})
+	return updated, err
 }

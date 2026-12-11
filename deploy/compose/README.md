@@ -100,13 +100,18 @@ with the `storage:write` scope.
    defaults to `us-east-1`. Set `use_path_style` if the provider requires it,
    and use `object_prefix` to place the organization's files within a shared
    bucket.
-2. Call `POST /storage/{id}/activate`. Kegryn verifies put, get, and delete
-   access using a temporary object. Grant those operations under
-   `[object_prefix/]organizations/{organization_id}/recordings/`.
-3. Use `GET /storage` to view destination metadata and status. Use
-   `PUT /storage/{id}/credentials` to replace a key pair in place. Use
-   `POST /storage/{id}/disable` to suspend access, including playback and
-   retries that use that destination.
+2. Call `POST /storage/{id}/test` to verify put, get, and delete access with a
+   temporary object. Grant those operations under
+   `[object_prefix/]organizations/{organization_id}/recordings/`. A test
+   does not change the destination's status.
+3. Send `{"status":"active"}` to `PATCH /storage/{id}` to select the
+   destination for new recordings. Kegryn verifies access before switching.
+4. Use `GET /storage` or `GET /storage/{id}` to view metadata and status.
+   To rename a destination or rotate its credentials, use `PATCH /storage/{id}`
+   with `name` or with both `access_key_id` and `secret_access_key`. Create a
+   new destination to change the endpoint, bucket, or prefix.
+5. Use `DELETE /storage/{id}` to remove an unused destination. A destination
+   still referenced by a recording returns HTTP 409.
 
 The endpoint must be a public HTTPS origin reachable by the API and worker.
 Use a DNS name that works with the provider's TLS certificate and bucket

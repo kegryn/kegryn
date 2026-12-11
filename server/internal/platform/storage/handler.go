@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -48,31 +50,53 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, map[string]any{"storage_integrations": rows})
 }
 
-func (h *Handler) Activate(w http.ResponseWriter, r *http.Request) {
-	org, id, err := integrationIDs(r)
-	if err == nil {
-		err = h.service.Activate(r.Context(), org, id)
-	}
-	finishUpdate(w, err)
-}
-
-func (h *Handler) Disable(w http.ResponseWriter, r *http.Request) {
-	org, id, err := integrationIDs(r)
-	if err == nil {
-		err = h.service.Disable(r.Context(), org, id)
-	}
-	finishUpdate(w, err)
-}
-
-func (h *Handler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, err := integrationIDs(r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-	credentials, err := helper.DecodeJSON[Credentials](r)
+	integration, err := h.service.Get(r.Context(), org, id)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, integration)
+}
+
+func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	org, id, err := integrationIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	var input UpdateRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF {
+		httputil.Error(w, apperror.NewBadRequest("invalid storage update body"))
+		return
+	}
+	integration, err := h.service.Update(r.Context(), org, id, input)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, integration)
+}
+
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	org, id, err := integrationIDs(r)
 	if err == nil {
-		err = h.service.RotateCredentials(r.Context(), org, id, credentials)
+		err = h.service.Delete(r.Context(), org, id)
+	}
+	finishUpdate(w, err)
+}
+
+func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
+	org, id, err := integrationIDs(r)
+	if err == nil {
+		err = h.service.Test(r.Context(), org, id)
 	}
 	finishUpdate(w, err)
 }

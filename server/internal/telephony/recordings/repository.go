@@ -64,14 +64,14 @@ func (r *Repository) GetIncludingDeleted(
 	})
 }
 
-func (r *Repository) GetByCallStorageKey(
+func (r *Repository) GetBySourcePath(
 	ctx context.Context,
 	callID uuid.UUID,
-	storageKey string,
+	sourcePath string,
 ) (sqlc.Recording, error) {
-	return r.queries.GetRecordingByCallStorageKey(ctx, sqlc.GetRecordingByCallStorageKeyParams{
+	return r.queries.GetRecordingBySourcePath(ctx, sqlc.GetRecordingBySourcePathParams{
 		CallID:     callID,
-		SourcePath: &storageKey,
+		SourcePath: &sourcePath,
 	})
 }
 
@@ -188,22 +188,6 @@ func (r *Repository) Start(
 					Time:  occurredAt,
 					Valid: true,
 				},
-			})
-		},
-	)
-}
-
-func (r *Repository) Complete(
-	ctx context.Context,
-	recording sqlc.Recording,
-) (sqlc.Recording, error) {
-	return r.mutate(
-		ctx,
-		EventRecordingCompleted,
-		func(repo *Repository) (sqlc.Recording, error) {
-			return repo.queries.CompleteRecording(ctx, sqlc.CompleteRecordingParams{
-				OrganizationID: recording.OrganizationID,
-				ID:             recording.ID,
 			})
 		},
 	)

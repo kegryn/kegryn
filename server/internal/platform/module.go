@@ -6,12 +6,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/audit"
+	"github.com/kegryn/kegryn/server/internal/governance/auditlog"
+	"github.com/kegryn/kegryn/server/internal/governance/networking"
+	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/internal/platform/networking"
-	"github.com/kegryn/kegryn/server/internal/platform/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
 type Module struct {
@@ -19,13 +21,14 @@ type Module struct {
 	Idempotency IdempotencyModule
 	Networking  NetworkingModule
 	Retention   RetentionModule
+	Storage     StorageModule
 	Webhooks    WebhooksModule
 }
 
 type AuditModule struct {
-	Repository *audit.Repository
-	Service    *audit.Service
-	Handler    *audit.Handler
+	Repository *auditlog.Repository
+	Service    *auditlog.Service
+	Handler    *auditlog.Handler
 }
 
 type IdempotencyModule struct {
@@ -47,6 +50,11 @@ type RetentionModule struct {
 	Handler    *retention.Handler
 }
 
+type StorageModule struct {
+	Service *storage.Service
+	Handler *storage.Handler
+}
+
 type WebhooksModule struct {
 	Repository *webhooks.Repository
 	Service    *webhooks.Service
@@ -57,9 +65,10 @@ func New(
 	db *pgxpool.Pool,
 	queries *sqlc.Queries,
 	trustedProxies []netip.Prefix,
+	cipher *encryption.Cipher,
 ) *Module {
-	auditRepository := audit.NewRepository(db)
-	auditService := audit.NewService(auditRepository)
+	auditRepository := auditlog.NewRepository(db)
+	auditService := auditlog.NewService(auditRepository)
 
 	idempotencyRepository := idempotency.NewRepository(queries)
 	idempotencyService := idempotency.NewService(
@@ -76,11 +85,13 @@ func New(
 	webhooksRepository := webhooks.NewRepository(queries)
 	webhooksService := webhooks.NewService(webhooksRepository)
 
+	storageService := storage.NewService(storage.NewRepository(db), cipher)
+
 	return &Module{
 		Audit: AuditModule{
 			Repository: auditRepository,
 			Service:    auditService,
-			Handler:    audit.NewHandler(auditService),
+			Handler:    auditlog.NewHandler(auditService),
 		},
 		Idempotency: IdempotencyModule{
 			Repository: idempotencyRepository,
@@ -101,6 +112,7 @@ func New(
 			Service:    retentionService,
 			Handler:    retention.NewHandler(retentionService),
 		},
+		Storage: StorageModule{Service: storageService, Handler: storage.NewHandler(storageService)},
 		Webhooks: WebhooksModule{
 			Repository: webhooksRepository,
 			Service:    webhooksService,

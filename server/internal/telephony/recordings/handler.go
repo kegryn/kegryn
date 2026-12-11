@@ -2,8 +2,10 @@ package recordings
 
 import (
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -83,11 +85,16 @@ func (h *Handler) PlaybackContent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer object.Body.Close()
 
-	if value := object.Header.Get("Content-Type"); value != "" {
-		w.Header().Set("Content-Type", value)
+	// The storage provider controls object metadata. Never serve active
+	// content types through the authenticated application origin.
+	contentType, _, _ := mime.ParseMediaType(object.ContentType)
+	if !strings.HasPrefix(contentType, "audio/") {
+		contentType = "application/octet-stream"
+		w.Header().Set("Content-Disposition", "attachment")
 	}
-	if value := object.Header.Get("Content-Length"); value != "" {
-		w.Header().Set("Content-Length", value)
+	w.Header().Set("Content-Type", contentType)
+	if object.ContentLength != nil {
+		w.Header().Set("Content-Length", strconv.FormatInt(*object.ContentLength, 10))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

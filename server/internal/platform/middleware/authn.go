@@ -19,10 +19,18 @@ func NewAuthnMiddleware(resolver *authn.Resolver) *AuthnMiddleware {
 }
 
 func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
+	return m.requireCredential(next, "", "authentication required")
+}
+
+func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
+	return m.requireCredential(next, authn.CredentialBFFAssertion, "authenticated user required")
+}
+
+func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.CredentialType, message string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerToken(r)
 		if !ok {
-			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
+			httputil.Error(w, apperror.NewUnauthorized(message))
 			return
 		}
 
@@ -30,57 +38,14 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 		if bffidentity.IsAssertion(token) {
 			credentialType = authn.CredentialBFFAssertion
 		}
+		if required != "" && required != credentialType {
+			httputil.Error(w, apperror.NewUnauthorized(message))
+			return
+		}
 
-		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type:  credentialType,
-			Value: token,
-		})
+		principal, err := m.resolver.Resolve(r.Context(), credentialType, token)
 		if err != nil {
-			httputil.Error(w, apperror.NewUnauthorized("authentication required"))
-			return
-		}
-
-		ctx := authn.WithPrincipal(r.Context(), principal)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
-func (m *AuthnMiddleware) RequireOrganizationToken(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := bearerToken(r)
-		if !ok || bffidentity.IsAssertion(token) {
-			httputil.Error(w, apperror.NewUnauthorized("organization token required"))
-			return
-		}
-
-		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type:  authn.CredentialOrganizationToken,
-			Value: token,
-		})
-		if err != nil {
-			httputil.Error(w, apperror.NewUnauthorized("organization token required"))
-			return
-		}
-
-		ctx := authn.WithPrincipal(r.Context(), principal)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
-func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := bearerToken(r)
-		if !ok || !bffidentity.IsAssertion(token) {
-			httputil.Error(w, apperror.NewUnauthorized("authenticated user required"))
-			return
-		}
-
-		principal, err := m.resolver.Resolve(r.Context(), authn.CredentialInput{
-			Type:  authn.CredentialBFFAssertion,
-			Value: token,
-		})
-		if err != nil {
-			httputil.Error(w, apperror.NewUnauthorized("authenticated user required"))
+			httputil.Error(w, apperror.NewUnauthorized(message))
 			return
 		}
 

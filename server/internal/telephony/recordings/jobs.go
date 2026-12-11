@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 )
 
 func DefaultReconciliationJobConfig() ReconciliationJobConfig {
@@ -109,7 +109,7 @@ func DefaultIngestionConfig(stagingPath string) IngestionConfig {
 
 func NewIngestionJob(
 	repo *Repository,
-	storage *rustfs.Client,
+	storage *storage.Service,
 	config IngestionConfig,
 ) (*IngestionJob, error) {
 	if repo == nil || storage == nil {
@@ -237,7 +237,10 @@ func (j *IngestionJob) ingestOne(
 			return j.retryOrFail(ctx, recording, err)
 		}
 
-		recording, err = j.repo.PinUpload(ctx, recording, key)
+		pinned, err := j.repo.PinUpload(ctx, recording, key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return j.retryOrFail(ctx, recording, fmt.Errorf("no active S3 destination is available for this upload"))
+		}
 		if err != nil {
 			return j.retryOrFail(
 				ctx,
@@ -245,6 +248,7 @@ func (j *IngestionJob) ingestOne(
 				fmt.Errorf("pin recording upload destination: %w", err),
 			)
 		}
+		recording = pinned
 	}
 
 	contentType := mime.TypeByExtension("." + ext)
@@ -252,7 +256,11 @@ func (j *IngestionJob) ingestOne(
 		contentType = "application/octet-stream"
 	}
 
-	if err := j.storage.PutObject(ctx, key, contentType, file, info.Size()); err != nil {
+	client, err := j.storage.ForRecording(ctx, recording.OrganizationID, recording.StorageIntegrationID)
+	if err != nil {
+		return j.retryOrFail(ctx, recording, err)
+	}
+	if err := client.PutObject(ctx, key, contentType, file, info.Size()); err != nil {
 		return j.retryOrFail(ctx, recording, err)
 	}
 	if _, err := j.repo.CompleteUpload(ctx, recording, ext, info.Size()); err != nil {

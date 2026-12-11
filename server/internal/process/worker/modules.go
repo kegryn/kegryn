@@ -6,16 +6,17 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
-	"github.com/kegryn/kegryn/server/internal/integrations/rustfs"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
-	"github.com/kegryn/kegryn/server/internal/platform/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
 )
@@ -68,20 +69,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 	queries := sqlc.New(postgresClient.Pool())
 	recordingsRepository := recordings.NewRepository(postgresClient.Pool())
-	recordingStorage, err := rustfs.New(rustfs.Config{
-		Endpoint:  cfg.RustFSEndpoint,
-		AccessKey: cfg.RustFSAccessKey,
-		SecretKey: cfg.RustFSSecretKey,
-		Bucket:    cfg.RustFSBucket,
-	})
+	cipher, err := encryption.New(cfg.EncryptionKey)
 	if err != nil {
 		closeDependencies()
-		return nil, fmt.Errorf("initialize RustFS: %w", err)
+		return nil, fmt.Errorf("initialize storage credential cipher: %w", err)
 	}
-	if err := recordingStorage.EnsureBucket(ctx); err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("ensure RustFS recording bucket: %w", err)
-	}
+	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,

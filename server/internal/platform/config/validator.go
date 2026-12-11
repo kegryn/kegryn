@@ -18,23 +18,18 @@ func (c Config) ValidateForServer() error {
 		"DATABASE_URL":                    c.DatabaseURL,
 		"VALKEY_ADDRESS":                  c.ValkeyAddress,
 		"TURN_AUTH_SECRET":                c.TURNAuthSecret,
+		"ENCRYPTION_KEY":                  c.EncryptionKey,
 		"BFF_IDENTITY_PUBLIC_KEYS":        c.BFFIdentityPublicKeys,
 		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS": c.BFFIdentityMLDSAPublicKeys,
-		"RUSTFS_ACCESS_KEY":               c.RustFSAccessKey,
-		"RUSTFS_SECRET_KEY":               c.RustFSSecretKey,
-		"RUSTFS_BUCKET":                   c.RustFSBucket,
 	})
 }
 
 func (c Config) ValidateForWorker() error {
 	return requireSettings(map[string]string{
-		"DATABASE_URL":      c.DatabaseURL,
-		"VALKEY_ADDRESS":    c.ValkeyAddress,
-		"NATS_URL":          c.NATSURL,
-		"ENCRYPTION_KEY":    c.EncryptionKey,
-		"RUSTFS_ACCESS_KEY": c.RustFSAccessKey,
-		"RUSTFS_SECRET_KEY": c.RustFSSecretKey,
-		"RUSTFS_BUCKET":     c.RustFSBucket,
+		"DATABASE_URL":   c.DatabaseURL,
+		"VALKEY_ADDRESS": c.ValkeyAddress,
+		"NATS_URL":       c.NATSURL,
+		"ENCRYPTION_KEY": c.EncryptionKey,
 	})
 }
 
@@ -47,9 +42,6 @@ func requireSettings(values map[string]string) error {
 		"TURN_AUTH_SECRET",
 		"BFF_IDENTITY_PUBLIC_KEYS",
 		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS",
-		"RUSTFS_ACCESS_KEY",
-		"RUSTFS_SECRET_KEY",
-		"RUSTFS_BUCKET",
 	} {
 		if value, ok := values[key]; ok && strings.TrimSpace(value) == "" {
 			return fmt.Errorf("%s is required", key)

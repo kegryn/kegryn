@@ -1,4 +1,4 @@
-package audit
+package auditlog
 
 import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"

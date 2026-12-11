@@ -46,16 +46,16 @@ func NewResolver(
 	}
 }
 
-func (r *Resolver) Resolve(ctx context.Context, input CredentialInput) (Principal, error) {
-	if err := input.Validate(); err != nil {
-		return Principal{}, err
+func (r *Resolver) Resolve(ctx context.Context, credentialType CredentialType, token string) (Principal, error) {
+	if token == "" {
+		return Principal{}, ErrInvalidCredential
 	}
 
-	switch input.Type {
+	switch credentialType {
 	case CredentialBFFAssertion:
-		return r.resolveBFFAssertion(ctx, input.Value)
+		return r.resolveBFFAssertion(ctx, token)
 	case CredentialOrganizationToken:
-		return r.resolveOrganizationToken(ctx, input.Value)
+		return r.resolveOrganizationToken(ctx, token)
 	default:
 		return Principal{}, ErrInvalidCredential
 	}
@@ -86,7 +86,6 @@ func (r *Resolver) resolveBFFAssertion(ctx context.Context, token string) (Princ
 	return Principal{
 		Subject:    Subject{ID: userID, Type: SubjectUser},
 		Credential: Credential{ID: credentialID, Type: CredentialBFFAssertion},
-		Assurance:  AssuranceUnknown,
 	}, nil
 }
 
@@ -105,6 +104,5 @@ func (r *Resolver) resolveOrganizationToken(ctx context.Context, token string) (
 		Credential:     Credential{ID: organizationToken.ID, Type: CredentialOrganizationToken},
 		OrganizationID: organizationToken.OrganizationID,
 		Scopes:         organizationToken.Scopes,
-		Assurance:      AssuranceUnknown,
 	}, nil
 }

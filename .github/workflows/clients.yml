@@ -1,0 +1,37 @@
+name: Clients CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  clients:
+    name: Client workspace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+        working-directory: clients
+      - run: bun run lint
+        working-directory: clients
+      - name: Build clients
+        working-directory: clients
+        env:
+          BETTER_AUTH_URL: https://console.example.test
+          DATABASE_URL: postgresql://localhost:5432/kegryn_ci
+          RELOOP_KEY: ci-placeholder
+          RELOOP_FROM: ci@example.test
+          BACKEND_URL: https://api.example.test
+          BFF_IDENTITY_KEY_ID: ci-build
+        run: |
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          BFF_IDENTITY_PRIVATE_KEY="$(openssl genpkey -algorithm ED25519)"
+          export BETTER_AUTH_SECRET BFF_IDENTITY_PRIVATE_KEY
+          bun run build

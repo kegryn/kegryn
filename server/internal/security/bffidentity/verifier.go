@@ -34,16 +34,10 @@ type Claims struct {
 }
 
 type Verifier struct {
-	issuer        string
-	keys          map[string]ed25519.PublicKey
-	mlKeys        map[string]*mldsa.PublicKey
-	requireHybrid bool
-	now           func() time.Time
-}
-
-type HybridConfig struct {
-	PublicKeys string
-	Require    bool
+	issuer string
+	keys   map[string]ed25519.PublicKey
+	mlKeys map[string]*mldsa.PublicKey
+	now    func() time.Time
 }
 
 type jwtHeader struct {
@@ -52,7 +46,7 @@ type jwtHeader struct {
 	KeyID     string `json:"kid"`
 }
 
-func NewVerifier(issuer, encodedKeys string, hybrid HybridConfig) (*Verifier, error) {
+func NewVerifier(issuer, encodedKeys, encodedMLKeys string) (*Verifier, error) {
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
 	if issuer == "" {
 		return nil, fmt.Errorf("%w: issuer is required", ErrInvalidAssertion)
@@ -68,28 +62,27 @@ func NewVerifier(issuer, encodedKeys string, hybrid HybridConfig) (*Verifier, er
 		return nil, fmt.Errorf("Ed25519 public keys: %w", err)
 	}
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("%w: at least one public key is required", ErrInvalidAssertion)
+		return nil, fmt.Errorf("%w: at least one Ed25519 public key is required", ErrInvalidAssertion)
 	}
 
-	mlKeys, err := parsePublicKeys(hybrid.PublicKeys, parseMLDSA65Key)
+	mlKeys, err := parsePublicKeys(encodedMLKeys, parseMLDSA65Key)
 	if err != nil {
 		return nil, fmt.Errorf("ML-DSA-65 public keys: %w", err)
 	}
-	for kid := range mlKeys {
-		if _, exists := keys[kid]; !exists {
-			return nil, fmt.Errorf("%w: ML-DSA-65 key %q has no Ed25519 partner", ErrInvalidAssertion, kid)
-		}
+	if len(mlKeys) != len(keys) {
+		return nil, fmt.Errorf("%w: Ed25519 and ML-DSA-65 key IDs must match", ErrInvalidAssertion)
 	}
-	if hybrid.Require && len(mlKeys) == 0 {
-		return nil, fmt.Errorf("%w: hybrid mode requires a key pair", ErrInvalidAssertion)
+	for kid := range keys {
+		if _, exists := mlKeys[kid]; !exists {
+			return nil, fmt.Errorf("%w: Ed25519 key %q has no ML-DSA-65 partner", ErrInvalidAssertion, kid)
+		}
 	}
 
 	return &Verifier{
-		mlKeys:        mlKeys,
-		requireHybrid: hybrid.Require,
-		issuer:        issuer,
-		keys:          keys,
-		now:           time.Now,
+		mlKeys: mlKeys,
+		issuer: issuer,
+		keys:   keys,
+		now:    time.Now,
 	}, nil
 }
 
@@ -98,15 +91,11 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 		return Claims{}, ErrInvalidAssertion
 	}
 
-	var encodedPayload string
-	var err error
-	if envelope, ok := strings.CutPrefix(token, hybridPrefix); ok {
-		encodedPayload, err = v.verifyHybrid(envelope)
-	} else if !v.requireHybrid {
-		encodedPayload, err = v.verifyLegacy(token)
-	} else {
+	envelope, ok := strings.CutPrefix(token, hybridPrefix)
+	if !ok {
 		return Claims{}, ErrInvalidAssertion
 	}
+	encodedPayload, err := v.verifyHybrid(envelope)
 	if err != nil {
 		return Claims{}, ErrInvalidAssertion
 	}
@@ -142,41 +131,7 @@ func (v *Verifier) Verify(token string) (Claims, error) {
 
 // IsAssertion classifies a bearer credential before verification.
 func IsAssertion(token string) bool {
-	return strings.HasPrefix(token, hybridPrefix) || strings.Count(token, ".") == 2
-}
-
-func (v *Verifier) verifyLegacy(token string) (string, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return "", ErrInvalidAssertion
-	}
-
-	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
-		return "", ErrInvalidAssertion
-	}
-	var header jwtHeader
-	if err := decodeStrict(headerBytes, &header); err != nil {
-		return "", ErrInvalidAssertion
-	}
-	if header.Algorithm != "EdDSA" || header.Type != "JWT" || header.KeyID == "" {
-		return "", ErrInvalidAssertion
-	}
-
-	publicKey, ok := v.keys[header.KeyID]
-	if !ok {
-		return "", ErrInvalidAssertion
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil || len(signature) != ed25519.SignatureSize {
-		return "", ErrInvalidAssertion
-	}
-	signingInput := parts[0] + "." + parts[1]
-	if !ed25519.Verify(publicKey, []byte(signingInput), signature) {
-		return "", ErrInvalidAssertion
-	}
-
-	return parts[1], nil
+	return strings.HasPrefix(token, hybridPrefix)
 }
 
 func parsePublicKeys[T any](entries string, parse func([]byte) (T, error)) (map[string]T, error) {

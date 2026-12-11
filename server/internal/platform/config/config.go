@@ -32,7 +32,6 @@ type Config struct {
 	SIPAllowedEgressIPs   []string `env:"SIP_ALLOWED_EGRESS_IPS" envSeparator:","`
 
 	BFFIdentityMLDSAPublicKeys string `env:"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS"`
-	BFFIdentityRequireHybrid   bool   `env:"BFF_IDENTITY_REQUIRE_HYBRID" envDefault:"false"`
 }
 
 func Load() (Config, error) {

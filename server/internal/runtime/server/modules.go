@@ -148,10 +148,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	identityVerifier, err := bffidentity.NewVerifier(cfg.FrontendURL, cfg.BFFIdentityPublicKeys, bffidentity.HybridConfig{
-		PublicKeys: cfg.BFFIdentityMLDSAPublicKeys,
-		Require:    cfg.BFFIdentityRequireHybrid,
-	})
+	identityVerifier, err := bffidentity.NewVerifier(
+		cfg.FrontendURL,
+		cfg.BFFIdentityPublicKeys,
+		cfg.BFFIdentityMLDSAPublicKeys,
+	)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)

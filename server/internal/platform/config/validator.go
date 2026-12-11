@@ -15,13 +15,14 @@ func (c Config) Validate() error {
 
 func (c Config) ValidateForServer() error {
 	return requireSettings(map[string]string{
-		"DATABASE_URL":             c.DatabaseURL,
-		"VALKEY_ADDRESS":           c.ValkeyAddress,
-		"TURN_AUTH_SECRET":         c.TURNAuthSecret,
-		"BFF_IDENTITY_PUBLIC_KEYS": c.BFFIdentityPublicKeys,
-		"RUSTFS_ACCESS_KEY":        c.RustFSAccessKey,
-		"RUSTFS_SECRET_KEY":        c.RustFSSecretKey,
-		"RUSTFS_BUCKET":            c.RustFSBucket,
+		"DATABASE_URL":                    c.DatabaseURL,
+		"VALKEY_ADDRESS":                  c.ValkeyAddress,
+		"TURN_AUTH_SECRET":                c.TURNAuthSecret,
+		"BFF_IDENTITY_PUBLIC_KEYS":        c.BFFIdentityPublicKeys,
+		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS": c.BFFIdentityMLDSAPublicKeys,
+		"RUSTFS_ACCESS_KEY":               c.RustFSAccessKey,
+		"RUSTFS_SECRET_KEY":               c.RustFSSecretKey,
+		"RUSTFS_BUCKET":                   c.RustFSBucket,
 	})
 }
 
@@ -45,6 +46,7 @@ func requireSettings(values map[string]string) error {
 		"ENCRYPTION_KEY",
 		"TURN_AUTH_SECRET",
 		"BFF_IDENTITY_PUBLIC_KEYS",
+		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS",
 		"RUSTFS_ACCESS_KEY",
 		"RUSTFS_SECRET_KEY",
 		"RUSTFS_BUCKET",

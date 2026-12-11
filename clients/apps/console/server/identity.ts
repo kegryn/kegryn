@@ -32,9 +32,10 @@ function readSigningKey(pem: string, expectedType: string): KeyObject {
 }
 
 const signingKey = readSigningKey(env.BFF_IDENTITY_PRIVATE_KEY, "ed25519");
-const mlDsaSigningKey = env.BFF_IDENTITY_ML_DSA_PRIVATE_KEY
-  ? readSigningKey(env.BFF_IDENTITY_ML_DSA_PRIVATE_KEY, "ml-dsa-65")
-  : undefined;
+const mlDsaSigningKey = readSigningKey(
+  env.BFF_IDENTITY_ML_DSA_PRIVATE_KEY,
+  "ml-dsa-65",
+);
 
 function encode(value: string | Buffer): string {
   return Buffer.from(value).toString("base64url");
@@ -65,28 +66,22 @@ export function createIdentityAssertion(
   };
 
   const payload = encode(JSON.stringify(claims));
-  if (mlDsaSigningKey) {
-    const signatures = [
-      signPayload(payload, "Ed25519", "kegryn-bff+jwt", signingKey),
-      signPayload(payload, "ML-DSA-65", "kegryn-bff+jwt", mlDsaSigningKey),
-    ];
-    return `hybrid.${encode(JSON.stringify({ payload, signatures }))}`;
-  }
-
-  const legacy = signPayload(payload, "EdDSA", "JWT", signingKey);
-  return `${legacy.protected}.${payload}.${legacy.signature}`;
+  const signatures = [
+    signPayload(payload, "Ed25519", signingKey),
+    signPayload(payload, "ML-DSA-65", mlDsaSigningKey),
+  ];
+  return `hybrid.${encode(JSON.stringify({ payload, signatures }))}`;
 }
 
 function signPayload(
   payload: string,
-  algorithm: "EdDSA" | "Ed25519" | "ML-DSA-65",
-  type: "JWT" | "kegryn-bff+jwt",
+  algorithm: "Ed25519" | "ML-DSA-65",
   key: KeyObject,
 ) {
   const protectedHeader = encode(
     JSON.stringify({
       alg: algorithm,
-      typ: type,
+      typ: "kegryn-bff+jwt",
       kid: env.BFF_IDENTITY_KEY_ID,
     }),
   );

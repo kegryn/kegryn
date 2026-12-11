@@ -17,12 +17,8 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db, queries: sqlc.New(db)}
 }
 
-func (r *Repository) update(ctx context.Context, params sqlc.UpdateStorageIntegrationParams) (sqlc.StorageIntegration, error) {
-	if !params.MakeActive {
-		return r.queries.UpdateStorageIntegration(ctx, params)
-	}
-
-	var updated sqlc.StorageIntegration
+func (r *Repository) create(ctx context.Context, params sqlc.CreateStorageIntegrationParams) (sqlc.StorageIntegration, error) {
+	var created sqlc.StorageIntegration
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		q := r.queries.WithTx(tx)
 		if _, err := q.LockStorageOrganization(ctx, sqlc.LockStorageOrganizationParams{
@@ -37,8 +33,8 @@ func (r *Repository) update(ctx context.Context, params sqlc.UpdateStorageIntegr
 			return err
 		}
 		var err error
-		updated, err = q.UpdateStorageIntegration(ctx, params)
+		created, err = q.CreateStorageIntegration(ctx, params)
 		return err
 	})
-	return updated, err
+	return created, err
 }

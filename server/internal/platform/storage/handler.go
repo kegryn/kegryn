@@ -64,33 +64,20 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, integration)
 }
 
-func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
 	org, id, err := integrationIDs(r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-	var input UpdateRequest
+	var input Credentials
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF {
-		httputil.Error(w, apperror.NewBadRequest("invalid storage update body"))
+		httputil.Error(w, apperror.NewBadRequest("invalid storage credentials body"))
 		return
 	}
-	integration, err := h.service.Update(r.Context(), org, id, input)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, integration)
-}
-
-func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	org, id, err := integrationIDs(r)
-	if err == nil {
-		err = h.service.Delete(r.Context(), org, id)
-	}
-	finishUpdate(w, err)
+	finishUpdate(w, h.service.RotateCredentials(r.Context(), org, id, input))
 }
 
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {

@@ -15,11 +15,11 @@ import (
 const createStorageIntegration = `-- name: CreateStorageIntegration :one
 INSERT INTO storage_integrations (
     id, organization_id, name, endpoint_url, region, bucket, object_prefix,
-    access_key_id, secret_access_key_ciphertext, use_path_style
+    access_key_id, secret_access_key_ciphertext, use_path_style, status
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
-    $8, $9, $10
+    $8, $9, $10, 'active'
 )
 RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, use_path_style, status, created_at, updated_at
 `
@@ -67,24 +67,6 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const deleteStorageIntegration = `-- name: DeleteStorageIntegration :one
-DELETE FROM storage_integrations
-WHERE organization_id = $1 AND id = $2
-RETURNING id
-`
-
-type DeleteStorageIntegrationParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) DeleteStorageIntegration(ctx context.Context, arg DeleteStorageIntegrationParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteStorageIntegration, arg.OrganizationID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
 }
 
 const getStorageIntegration = `-- name: GetStorageIntegration :one
@@ -207,53 +189,33 @@ func (q *Queries) RetireActiveStorageIntegration(ctx context.Context, arg Retire
 	return err
 }
 
-const updateStorageIntegration = `-- name: UpdateStorageIntegration :one
+const rotateStorageIntegrationCredentials = `-- name: RotateStorageIntegrationCredentials :one
 UPDATE storage_integrations
-SET name = COALESCE($1, name),
-    access_key_id = COALESCE($2, access_key_id),
-    secret_access_key_ciphertext = COALESCE($3, secret_access_key_ciphertext),
-    status = CASE WHEN $4::boolean THEN 'active' ELSE status END
-WHERE organization_id = $5
-  AND id = $6
-  AND updated_at = $7
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, use_path_style, status, created_at, updated_at
+SET access_key_id = $1,
+    secret_access_key_ciphertext = $2
+WHERE organization_id = $3
+  AND id = $4
+  AND updated_at = $5
+RETURNING id
 `
 
-type UpdateStorageIntegrationParams struct {
-	Name                      *string            `db:"name" json:"name"`
-	AccessKeyID               *string            `db:"access_key_id" json:"access_key_id"`
-	SecretAccessKeyCiphertext *string            `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
-	MakeActive                bool               `db:"make_active" json:"make_active"`
+type RotateStorageIntegrationCredentialsParams struct {
+	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
+	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
 	OrganizationID            uuid.UUID          `db:"organization_id" json:"organization_id"`
 	ID                        uuid.UUID          `db:"id" json:"id"`
 	ExpectedUpdatedAt         pgtype.Timestamptz `db:"expected_updated_at" json:"expected_updated_at"`
 }
 
-func (q *Queries) UpdateStorageIntegration(ctx context.Context, arg UpdateStorageIntegrationParams) (StorageIntegration, error) {
-	row := q.db.QueryRow(ctx, updateStorageIntegration,
-		arg.Name,
+func (q *Queries) RotateStorageIntegrationCredentials(ctx context.Context, arg RotateStorageIntegrationCredentialsParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, rotateStorageIntegrationCredentials,
 		arg.AccessKeyID,
 		arg.SecretAccessKeyCiphertext,
-		arg.MakeActive,
 		arg.OrganizationID,
 		arg.ID,
 		arg.ExpectedUpdatedAt,
 	)
-	var i StorageIntegration
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.Name,
-		&i.EndpointUrl,
-		&i.Region,
-		&i.Bucket,
-		&i.ObjectPrefix,
-		&i.AccessKeyID,
-		&i.SecretAccessKeyCiphertext,
-		&i.UsePathStyle,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }

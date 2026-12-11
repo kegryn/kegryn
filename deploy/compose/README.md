@@ -100,25 +100,23 @@ with the `storage:write` scope.
    defaults to `us-east-1`. Set `use_path_style` if the provider requires it,
    and use `object_prefix` to place the organization's files within a shared
    bucket.
-2. Call `POST /storage/{id}/test` to verify put, get, and delete access with a
-   temporary object. Grant those operations under
-   `[object_prefix/]organizations/{organization_id}/recordings/`. A test
-   does not change the destination's status.
-3. Send `{"status":"active"}` to `PATCH /storage/{id}` to select the
-   destination for new recordings. Kegryn verifies access before switching.
-4. Use `GET /storage` or `GET /storage/{id}` to view metadata and status.
-   To rename a destination or rotate its credentials, use `PATCH /storage/{id}`
-   with `name` or with both `access_key_id` and `secret_access_key`. Create a
-   new destination to change the endpoint, bucket, or prefix.
-5. Use `DELETE /storage/{id}` to remove an unused destination. A destination
-   still referenced by a recording returns HTTP 409.
+2. Kegryn verifies put, get, and delete access before creating the destination
+   and making it active. Grant those operations under
+   `[object_prefix/]organizations/{organization_id}/recordings/`.
+3. Use `GET /storage` or `GET /storage/{id}` to view destination metadata.
+   Call `POST /storage/{id}/test` to recheck the saved credentials without
+   changing the destination's status.
+4. Send both `access_key_id` and `secret_access_key` to
+   `PUT /storage/{id}/credentials` to verify and rotate the key pair in place.
+   Use the original destination ID even if the destination has been retired.
+   To change the endpoint, bucket, or prefix, create a new destination.
 
 The endpoint must be a public HTTPS origin reachable by the API and worker.
 Use a DNS name that works with the provider's TLS certificate and bucket
 addressing mode. Choose the provider's signing region. Bucket versioning and
 lifecycle policies remain under the bucket owner's control.
 
-Activation retires the previous destination. A recording keeps the destination
+Creating a new verified destination retires the previous one. A recording keeps the destination
 assigned on its first upload, so the retired bucket and its credentials must
 remain available for playback, deletion, and retries. Uploads without an active
 destination follow the worker's existing retry policy.

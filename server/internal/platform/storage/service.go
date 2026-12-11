@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/s3"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -47,14 +46,18 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
 		UsePathStyle:   req.UsePathStyle,
 	}
-	if _, err := clientFor(row, credentials); err != nil {
+	client, err := clientFor(row, credentials)
+	if err != nil {
 		return Integration{}, apperror.NewBadRequest(err.Error())
+	}
+	if err := verifyBucket(ctx, client, org); err != nil {
+		return Integration{}, apperror.NewServiceUnavailable("could not verify S3 bucket access", err)
 	}
 	sealed, err := s.cipher.EncryptForScope(credentialScope(row), credentials.SecretAccessKey)
 	if err != nil {
 		return Integration{}, apperror.NewInternal("encrypt S3 credentials", err)
 	}
-	saved, err := s.repo.queries.CreateStorageIntegration(ctx, sqlc.CreateStorageIntegrationParams{
+	saved, err := s.repo.create(ctx, sqlc.CreateStorageIntegrationParams{
 		ID:                        row.ID,
 		OrganizationID:            org,
 		Name:                      row.Name,
@@ -90,75 +93,30 @@ func (s *Service) Get(ctx context.Context, org, id uuid.UUID) (Integration, erro
 	return fromRow(row), nil
 }
 
-func (s *Service) Update(ctx context.Context, org, id uuid.UUID, input UpdateRequest) (Integration, error) {
-	if input.Name == nil && input.Status == nil && input.AccessKeyID == nil && input.SecretAccessKey == nil {
-		return Integration{}, apperror.NewBadRequest("provide a name, credentials, or active status")
-	}
-	if input.Status != nil && *input.Status != "active" {
-		return Integration{}, apperror.NewBadRequest("status must be active")
-	}
-	rotate := input.AccessKeyID != nil && input.SecretAccessKey != nil
-	if (input.AccessKeyID != nil || input.SecretAccessKey != nil) && !rotate {
-		return Integration{}, apperror.NewBadRequest("access_key_id and secret_access_key must be supplied together")
-	}
+func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, credentials Credentials) error {
 	row, err := s.get(ctx, org, id)
 	if err != nil {
-		return Integration{}, err
+		return err
 	}
-	params := sqlc.UpdateStorageIntegrationParams{
-		OrganizationID:    org,
-		ID:                id,
-		ExpectedUpdatedAt: row.UpdatedAt,
-		MakeActive:        input.Status != nil,
-	}
-	if input.Name != nil {
-		name, err := normalizeName(*input.Name)
-		if err != nil {
-			return Integration{}, err
-		}
-		params.Name = &name
-	}
-	if rotate {
-		credentials := Credentials{AccessKeyID: *input.AccessKeyID, SecretAccessKey: *input.SecretAccessKey}
-		client, err := clientFor(row, credentials)
-		if err != nil {
-			return Integration{}, apperror.NewBadRequest(err.Error())
-		}
-		if err := verifyBucket(ctx, client, org); err != nil {
-			return Integration{}, apperror.NewServiceUnavailable("could not verify replacement S3 credentials", err)
-		}
-		sealed, err := s.cipher.EncryptForScope(credentialScope(row), credentials.SecretAccessKey)
-		if err != nil {
-			return Integration{}, apperror.NewInternal("encrypt S3 credentials", err)
-		}
-		params.AccessKeyID = input.AccessKeyID
-		params.SecretAccessKeyCiphertext = &sealed
-	} else if params.MakeActive {
-		if err := s.verify(ctx, row); err != nil {
-			return Integration{}, err
-		}
-	}
-	updated, err := s.repo.update(ctx, params)
+	client, err := clientFor(row, credentials)
 	if err != nil {
-		return Integration{}, changeError(err, "update storage integration")
+		return apperror.NewBadRequest(err.Error())
 	}
-	return fromRow(updated), nil
-}
-
-func (s *Service) Delete(ctx context.Context, org, id uuid.UUID) error {
-	_, err := s.repo.queries.DeleteStorageIntegration(ctx, sqlc.DeleteStorageIntegrationParams{
-		OrganizationID: org,
-		ID:             id,
+	if err := verifyBucket(ctx, client, org); err != nil {
+		return apperror.NewServiceUnavailable("could not verify replacement S3 credentials", err)
+	}
+	sealed, err := s.cipher.EncryptForScope(credentialScope(row), credentials.SecretAccessKey)
+	if err != nil {
+		return apperror.NewInternal("encrypt S3 credentials", err)
+	}
+	_, err = s.repo.queries.RotateStorageIntegrationCredentials(ctx, sqlc.RotateStorageIntegrationCredentialsParams{
+		OrganizationID:            org,
+		ID:                        id,
+		ExpectedUpdatedAt:         row.UpdatedAt,
+		AccessKeyID:               credentials.AccessKeyID,
+		SecretAccessKeyCiphertext: sealed,
 	})
-	var pgErr *pgconn.PgError
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return apperror.NewNotFound("storage integration not found")
-	case errors.As(err, &pgErr) && pgErr.Code == "23503":
-		return apperror.NewConflict("recordings still reference this storage integration")
-	default:
-		return changeError(err, "delete storage integration")
-	}
+	return changeError(err, "rotate storage integration credentials")
 }
 
 func (s *Service) Test(ctx context.Context, org, id uuid.UUID) error {

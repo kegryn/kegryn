@@ -10,7 +10,10 @@ import (
 )
 
 type RuntimeClient interface {
-	StartSession(context.Context, *runtimepb.StartSessionRequest) (*runtimepb.StartSessionResponse, error)
+	StartSession(
+		context.Context,
+		*runtimepb.StartSessionRequest,
+	) (*runtimepb.StartSessionResponse, error)
 	StopSession(context.Context, *runtimepb.StopSessionRequest) (*runtimepb.StopSessionResponse, error)
 }
 
@@ -20,12 +23,20 @@ type Service struct {
 	agents     *agents.Repository
 }
 
-func NewService(repository *Repository, client RuntimeClient, agentRepository *agents.Repository) *Service {
+func NewService(
+	repository *Repository,
+	client RuntimeClient,
+	agentRepository *agents.Repository,
+) *Service {
 	return &Service{repository: repository, client: client, agents: agentRepository}
 }
 
 // Start leaves ambiguous RPC outcomes in starting for reconciliation.
-func (s *Service) Start(ctx context.Context, organizationID, id, instanceID string, relayPort uint32) (*runtimepb.StartSessionResponse, error) {
+func (s *Service) Start(
+	ctx context.Context,
+	organizationID, id, instanceID string,
+	relayPort uint32,
+) (*runtimepb.StartSessionResponse, error) {
 	session, err := s.repository.Get(ctx, organizationID, id)
 	if err != nil {
 		return nil, err
@@ -47,9 +58,16 @@ func (s *Service) Start(ctx context.Context, organizationID, id, instanceID stri
 		return nil, err
 	}
 	ref := func(m agents.ModelReference) *runtimepb.ModelReference {
-		return &runtimepb.ModelReference{Provider: m.Provider, Model: m.Model, CredentialRef: m.CredentialRef}
+		return &runtimepb.ModelReference{
+			Provider:      m.Provider,
+			Model:         m.Model,
+			CredentialRef: m.CredentialRef,
+		}
 	}
-	allowed, err := s.repository.queries.AllowsCallStatus(ctx, sqlc.AllowsCallStatusParams{OrganizationID: org, AgentVersionID: versionID})
+	allowed, err := s.repository.queries.AllowsCallStatus(
+		ctx,
+		sqlc.AllowsCallStatusParams{OrganizationID: org, AgentVersionID: versionID},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -67,17 +85,26 @@ func (s *Service) Start(ctx context.Context, organizationID, id, instanceID stri
 		return nil, ErrConflict
 	}
 	response, err := s.client.StartSession(ctx, &runtimepb.StartSessionRequest{
-		SessionId: session.ID, InstanceId: instanceID, RelayPort: relayPort,
+		SessionId:      session.ID,
+		InstanceId:     instanceID,
+		RelayPort:      relayPort,
 		OrganizationId: session.OrganizationID,
 		CallId:         session.CallID,
 		AgentVersionId: session.AgentVersionID,
 		Generation:     uint64(session.Generation),
-		Agent:          &runtimepb.AgentConfiguration{AllowCallStatus: allowed, Instructions: version.Instructions, Stt: ref(models.STT), Llm: ref(models.LLM), Tts: ref(models.TTS)},
+		Agent: &runtimepb.AgentConfiguration{
+			AllowCallStatus: allowed,
+			Instructions:    version.Instructions,
+			Stt:             ref(models.STT),
+			Llm:             ref(models.LLM),
+			Tts:             ref(models.TTS),
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	if response.GetLocalPort() == 0 || response.GetLocalPort() > 65535 || response.GetGeneration() != uint64(session.Generation) {
+	if response.GetLocalPort() == 0 || response.GetLocalPort() > 65535 ||
+		response.GetGeneration() != uint64(session.Generation) {
 		return nil, ErrConflict
 	}
 	if session.State != "active" {

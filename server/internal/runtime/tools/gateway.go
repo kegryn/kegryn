@@ -22,7 +22,11 @@ func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier) *Gateway
 
 // Consume verifies the capability and exact argument bytes before atomically
 // claiming the invocation. Dispatch must use the returned persisted binding.
-func (g *Gateway) Consume(ctx context.Context, token string, arguments []byte) (sqlc.ConsumeToolInvocationRow, error) {
+func (g *Gateway) Consume(
+	ctx context.Context,
+	token string,
+	arguments []byte,
+) (sqlc.ConsumeToolInvocationRow, error) {
 	if g.verifier == nil || g.queries == nil {
 		return sqlc.ConsumeToolInvocationRow{}, errors.New("gateway unavailable")
 	}

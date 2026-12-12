@@ -44,7 +44,10 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 	var failures []error
 	for _, row := range rows {
 		_, err := j.queries.CancelEndedCallRuntimeSession(ctx, sqlc.CancelEndedCallRuntimeSessionParams{
-			ID: row.ID, OrganizationID: row.OrganizationID, Generation: row.Generation})
+			ID:             row.ID,
+			OrganizationID: row.OrganizationID,
+			Generation:     row.Generation,
+		})
 		if err == nil {
 			continue
 		}
@@ -56,8 +59,10 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 			continue
 		}
 		_, err = j.queries.FenceOrphanedRuntimeSession(ctx, sqlc.FenceOrphanedRuntimeSessionParams{
-			ID: row.ID, OrganizationID: row.OrganizationID,
-			Generation: row.Generation, RuntimeInstanceID: row.RuntimeInstanceID,
+			ID:                row.ID,
+			OrganizationID:    row.OrganizationID,
+			Generation:        row.Generation,
+			RuntimeInstanceID: row.RuntimeInstanceID,
 			ObservedUpdatedAt: row.UpdatedAt,
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

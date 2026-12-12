@@ -61,9 +61,15 @@ func Run(ctx context.Context) error {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			sessions.NewRecoveryJob(modules.queries).Serve(recoveryCtx, func(err error) { logger.Warn(ctx, "runtime recovery failed", "error", err) })
+			job := sessions.NewRecoveryJob(modules.queries)
+			job.Serve(recoveryCtx, func(err error) {
+				logger.Warn(ctx, "runtime recovery failed", "error", err)
+			})
 		}()
-		defer func() { stopRecovery(); <-done }()
+		defer func() {
+			stopRecovery()
+			<-done
+		}()
 		go func() { controlErr <- control.Serve(listener) }()
 	}
 

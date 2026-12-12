@@ -26,7 +26,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer conn.Close()
-	if err = signaling.Serve(ctx, pb.NewMediaControlServiceClient(conn)); err != nil && ctx.Err() == nil {
+
+	controller := pb.NewMediaControlServiceClient(conn)
+	if err := signaling.Serve(ctx, controller); err != nil && ctx.Err() == nil {
 		log.Fatal(err)
 	}
 }

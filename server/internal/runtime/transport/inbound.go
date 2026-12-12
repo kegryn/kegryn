@@ -16,12 +16,19 @@ type txStarter interface {
 
 // Serialize admission on the authenticated trunk before evaluating both
 // limits. Commit the call and pinned pending session before network I/O.
-func (m *mediaServer) OfferInbound(ctx context.Context, r *pb.InboundOffer) (*pb.StartSessionResponse, error) {
-	id, e1 := uuid.Parse(r.Id)
-	trunk, e2 := uuid.Parse(r.TrunkId)
-	if e1 != nil || e2 != nil || id == uuid.Nil || len(r.SipCallId) == 0 || len(r.SipCallId) > 512 || len(r.FromUri) > 1024 || r.RelayPort < 30000 || r.RelayPort > 39999 {
+func (m *mediaServer) OfferInbound(
+	ctx context.Context,
+	r *pb.InboundOffer,
+) (*pb.StartSessionResponse, error) {
+	id, idErr := uuid.Parse(r.Id)
+	trunk, trunkErr := uuid.Parse(r.TrunkId)
+	if idErr != nil || trunkErr != nil || id == uuid.Nil || !validRelayPort(r.RelayPort) {
 		return nil, denied
 	}
+	if len(r.SipCallId) == 0 || len(r.SipCallId) > 512 || len(r.FromUri) > 1024 {
+		return nil, denied
+	}
+
 	tx, err := m.db.Begin(ctx)
 	if err != nil {
 		return nil, unavailable
@@ -35,15 +42,33 @@ func (m *mediaServer) OfferInbound(ctx context.Context, r *pb.InboundOffer) (*pb
 	if err != nil {
 		return nil, denied
 	}
-	err = q.RingVoiceCall(ctx, sqlc.RingVoiceCallParams{ID: id, TrunkID: trunk, OrganizationID: route.OrganizationID, FromUri: r.FromUri, ToUri: "tel:" + r.Number, SipCallID: r.SipCallId})
+	err = q.RingVoiceCall(ctx, sqlc.RingVoiceCallParams{
+		ID:             id,
+		TrunkID:        trunk,
+		OrganizationID: route.OrganizationID,
+		FromUri:        r.FromUri,
+		ToUri:          "tel:" + r.Number,
+		SipCallID:      r.SipCallId,
+	})
 	if err != nil {
 		return nil, denied
 	}
-	err = q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{SessionID: id, CallID: id, OrganizationID: route.OrganizationID, AgentVersionID: route.AgentVersionID})
+	err = q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{
+		SessionID:      id,
+		CallID:         id,
+		OrganizationID: route.OrganizationID,
+		AgentVersionID: route.AgentVersionID,
+	})
 	if err != nil || tx.Commit(ctx) != nil {
 		return nil, unavailable
 	}
-	response, err := m.Attach(ctx, &pb.AttachRequest{SessionId: id.String(), CallId: id.String(), OrganizationId: route.OrganizationID.String(), AgentVersionId: route.AgentVersionID.String(), RelayPort: r.RelayPort})
+	response, err := m.Attach(ctx, &pb.AttachRequest{
+		SessionId:      id.String(),
+		CallId:         id.String(),
+		OrganizationId: route.OrganizationID.String(),
+		AgentVersionId: route.AgentVersionID.String(),
+		RelayPort:      r.RelayPort,
+	})
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
@@ -52,7 +77,10 @@ func (m *mediaServer) OfferInbound(ctx context.Context, r *pb.InboundOffer) (*pb
 	return response, err
 }
 
-func (m *mediaServer) ObserveInbound(ctx context.Context, r *pb.InboundEvent) (*pb.InboundStatus, error) {
+func (m *mediaServer) ObserveInbound(
+	ctx context.Context,
+	r *pb.InboundEvent,
+) (*pb.InboundStatus, error) {
 	id, err := uuid.Parse(r.Id)
 	if err != nil || r.SipCallId == "" {
 		return nil, denied

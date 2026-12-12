@@ -12,7 +12,12 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func authenticate(ctx context.Context, req any, method *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+func authenticate(
+	ctx context.Context,
+	req any,
+	method *grpc.UnaryServerInfo,
+	handler grpc.UnaryHandler,
+) (any, error) {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "workload identity required")
@@ -26,10 +31,15 @@ func authenticate(ctx context.Context, req any, method *grpc.UnaryServerInfo, ha
 	role := "Kegryn Python control client"
 	timeout := 2 * time.Second
 	switch method.FullMethod {
-	case pb.MediaControlService_OfferInbound_FullMethodName, pb.MediaControlService_ObserveInbound_FullMethodName, pb.MediaControlService_Attach_FullMethodName, pb.MediaControlService_Detach_FullMethodName:
+	case pb.MediaControlService_OfferInbound_FullMethodName,
+		pb.MediaControlService_ObserveInbound_FullMethodName,
+		pb.MediaControlService_Attach_FullMethodName,
+		pb.MediaControlService_Detach_FullMethodName:
 		role = "Kegryn media controller"
 		timeout = 12 * time.Second
-	case pb.ControlPlaneService_AuthorizeTool_FullMethodName, pb.ControlPlaneService_ExecuteTool_FullMethodName, pb.ControlPlaneService_RenewSession_FullMethodName:
+	case pb.ControlPlaneService_AuthorizeTool_FullMethodName,
+		pb.ControlPlaneService_ExecuteTool_FullMethodName,
+		pb.ControlPlaneService_RenewSession_FullMethodName:
 	default:
 		return nil, denied
 	}

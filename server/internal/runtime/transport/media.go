@@ -29,7 +29,10 @@ func RegisterMedia(server *grpc.Server, db txStarter, q *sqlc.Queries, clients .
 }
 
 // New calls rotate through healthy endpoints. Retries must find their original boot.
-func (m *mediaServer) selectWorker(ctx context.Context, owner *uuid.UUID) (*integration.Client, uuid.UUID, error) {
+func (m *mediaServer) selectWorker(
+	ctx context.Context,
+	owner *uuid.UUID,
+) (*integration.Client, uuid.UUID, error) {
 	start := m.next.Add(1) - 1
 	for i := range m.clients {
 		client := m.clients[(start+uint64(i))%uint64(len(m.clients))]
@@ -43,7 +46,9 @@ func (m *mediaServer) selectWorker(ctx context.Context, owner *uuid.UUID) (*inte
 		if err != nil || id == uuid.Nil {
 			continue
 		}
-		if owner != nil && *owner == id || owner == nil && worker.Available > 0 {
+		retry := owner != nil && *owner == id
+		newSession := owner == nil && worker.Available > 0
+		if retry || newSession {
 			return client, id, nil
 		}
 	}
@@ -54,29 +59,49 @@ func (m *mediaServer) service(client *integration.Client) *sessions.Service {
 	return sessions.NewService(sessions.NewRepository(m.q), client, agents.NewRepository(m.q))
 }
 
-func (m *mediaServer) Attach(ctx context.Context, r *pb.AttachRequest) (*pb.StartSessionResponse, error) {
-	sid, e1 := uuid.Parse(r.SessionId)
-	org, e2 := uuid.Parse(r.OrganizationId)
-	call, e3 := uuid.Parse(r.CallId)
-	version, e4 := uuid.Parse(r.AgentVersionId)
-	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || sid == uuid.Nil || r.RelayPort < 30000 || r.RelayPort > 39999 {
+func (m *mediaServer) Attach(
+	ctx context.Context,
+	r *pb.AttachRequest,
+) (*pb.StartSessionResponse, error) {
+	sessionID, sessionErr := uuid.Parse(r.SessionId)
+	orgID, orgErr := uuid.Parse(r.OrganizationId)
+	callID, callErr := uuid.Parse(r.CallId)
+	versionID, versionErr := uuid.Parse(r.AgentVersionId)
+	if sessionErr != nil || orgErr != nil || callErr != nil || versionErr != nil {
 		return nil, denied
 	}
-	if err := m.q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{SessionID: sid, OrganizationID: org, CallID: call, AgentVersionID: version}); err != nil {
+	if sessionID == uuid.Nil || !validRelayPort(r.RelayPort) {
+		return nil, denied
+	}
+
+	err := m.q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{
+		SessionID:      sessionID,
+		OrganizationID: orgID,
+		CallID:         callID,
+		AgentVersionID: versionID,
+	})
+	if err != nil {
 		return nil, unavailable
 	}
-	row, err := m.q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{ID: sid, OrganizationID: org})
-	if err != nil || row.AgentVersionID != version || row.CallID != call {
+	row, err := m.q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{ID: sessionID, OrganizationID: orgID})
+	if err != nil || row.AgentVersionID != versionID || row.CallID != callID {
 		return nil, denied
 	}
 	client, instance, err := m.selectWorker(ctx, row.RuntimeInstanceID)
 	if err != nil {
 		return nil, err
 	}
-	if err = m.q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{InstanceID: instance, Identity: instance.String(), Endpoint: client.Endpoint()}); err != nil {
+	err = m.q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{
+		InstanceID: instance,
+		Identity:   instance.String(),
+		Endpoint:   client.Endpoint(),
+	})
+	if err != nil {
 		return nil, unavailable
 	}
-	response, err := m.service(client).Start(ctx, org.String(), sid.String(), instance.String(), r.RelayPort)
+
+	service := m.service(client)
+	response, err := service.Start(ctx, orgID.String(), sessionID.String(), instance.String(), r.RelayPort)
 	if err != nil {
 		return nil, unavailable
 	}
@@ -109,4 +134,9 @@ func (m *mediaServer) Detach(ctx context.Context, r *pb.DetachRequest) (*pb.Stop
 		return nil, unavailable
 	}
 	return &pb.StopSessionResponse{Generation: r.Generation}, nil
+}
+
+// Matches the private RTPengine allocation range in rtpengine.conf.
+func validRelayPort(port uint32) bool {
+	return port >= 30000 && port <= 39999
 }

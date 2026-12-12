@@ -60,7 +60,11 @@ func New(caFile, identityFile string, queries *sqlc.Queries) (*grpc.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{queries: queries, keys: keys, gateway: tools.NewGateway(queries, keys)})
+	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
+		queries:    queries,
+		authorizer: authorization.NewService(queries, keys),
+		gateway:    tools.NewGateway(queries, keys),
+	})
 	return server, nil
 }
 

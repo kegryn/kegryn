@@ -17,7 +17,10 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) Create(ctx context.Context, organizationID, callID, agentVersionID uuid.UUID) (sqlc.RuntimeSession, error) {
+func (r *Repository) Create(
+	ctx context.Context,
+	organizationID, callID, agentVersionID uuid.UUID,
+) (sqlc.RuntimeSession, error) {
 	return r.queries.CreateRuntimeSession(ctx, sqlc.CreateRuntimeSessionParams{
 		OrganizationID: organizationID,
 		CallID:         callID,
@@ -61,7 +64,10 @@ func (r *Repository) Admit(ctx context.Context, s Session) error {
 		return err
 	}
 	_, err = r.queries.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
-		OrganizationID: org, ID: id, Generation: s.Generation, RuntimeInstanceID: &instance,
+		OrganizationID:    org,
+		ID:                id,
+		Generation:        s.Generation,
+		RuntimeInstanceID: &instance,
 	})
 	return conflict(err)
 }
@@ -74,15 +80,24 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 	switch {
 	case from == "starting" && to == "active":
 		_, err = r.queries.ActivateRuntimeSession(ctx, sqlc.ActivateRuntimeSessionParams{
-			OrganizationID: org, ID: id, Generation: s.Generation, RuntimeInstanceID: &instance,
+			OrganizationID:    org,
+			ID:                id,
+			Generation:        s.Generation,
+			RuntimeInstanceID: &instance,
 		})
 	case from == "active" && to == "stopping":
 		_, err = r.queries.StopRuntimeSession(ctx, sqlc.StopRuntimeSessionParams{
-			OrganizationID: org, ID: id, Generation: s.Generation, RuntimeInstanceID: &instance,
+			OrganizationID:    org,
+			ID:                id,
+			Generation:        s.Generation,
+			RuntimeInstanceID: &instance,
 		})
 	case from == "stopping" && to == "completed":
 		_, err = r.queries.CompleteRuntimeSession(ctx, sqlc.CompleteRuntimeSessionParams{
-			OrganizationID: org, ID: id, Generation: s.Generation, RuntimeInstanceID: &instance,
+			OrganizationID:    org,
+			ID:                id,
+			Generation:        s.Generation,
+			RuntimeInstanceID: &instance,
 		})
 	default:
 		return ErrConflict

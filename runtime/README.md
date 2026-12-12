@@ -25,8 +25,21 @@ media networks. A new worker boot has its own ID. Sessions stay on their
 original boot and expire if it stops renewing. Set `RUNTIME_MAX_SESSIONS`
 on each worker to limit admission. The default is 128, pending load testing.
 
-The overlay runs the Go signaling adapter on OpenSIPS loopback. Configure
-an active inbound trunk with PCMU and an active, voice-enabled E.164 number.
+### Why voice-signaling runs separately
+
+The [voice-signaling command](../server/cmd/voice-signaling/main.go) starts
+a SIP endpoint on UDP 127.0.0.1:5070 in the OpenSIPS network namespace.
+Running it there lets OpenSIPS forward authenticated INVITEs without
+publishing another SIP port. The main Go server runs in a different
+network namespace and owns admission, authorization and persistence.
+
+The adapter sends the offer and dialog events to Go over mTLS. It returns
+the Python worker’s media address in the SDP answer. RTPengine exchanges
+audio directly with Python. The adapter never handles audio packets.
+
+### Routing an inbound call
+
+Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
 Insert an approved row into `inbound_voice_versions` with that phone number
 ID, organization ID and immutable agent version ID. Apply migration 029
 before enabling the route. No number receives an automatic default version.

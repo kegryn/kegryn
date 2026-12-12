@@ -8,7 +8,15 @@ func TestAnchoredAudio(t *testing.T) {
 	if port, err := relayPort(peer + media); err != nil || port != 30010 {
 		t.Fatal(port, err)
 	}
-	for _, bad := range []string{media, peer + media + media, peer + "m=audio 30001 RTP/AVP 8", peer + media + "a=ptime:40", peer + media + "c=IN IP4 127.0.0.1", peer + "m=audio 9000 RTP/AVP 0"} {
+	invalidOffers := []string{
+		media,
+		peer + media + media,
+		peer + "m=audio 30001 RTP/AVP 8",
+		peer + media + "a=ptime:40",
+		peer + media + "c=IN IP4 127.0.0.1",
+		peer + "m=audio 9000 RTP/AVP 0",
+	}
+	for _, bad := range invalidOffers {
 		if _, err := relayPort(bad); err == nil {
 			t.Fatalf("accepted incompatible offer %q", bad)
 		}

@@ -189,3 +189,55 @@ def test_audio_input_exposes_backpressure_and_discard_counts() -> None:
         assert audio_input.discarded_count == 1
 
     asyncio.run(scenario())
+
+
+def test_blocked_call_does_not_stall_other_calls_or_leak_audio_on_reuse() -> None:
+    async def scenario() -> None:
+        blocked = asyncio.Event()
+        delivered = asyncio.Event()
+
+        class SlowProcessor(FakeAudioProcessor):
+            async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+                if data == b"slow":
+                    blocked.set()
+                    await asyncio.Event().wait()
+                return await super().process(session_id, data)
+
+        async def output(frame: AudioFrame) -> None:
+            if frame.session_id == "other":
+                delivered.set()
+
+        processor = SlowProcessor()
+        source = AudioInput(processor, max_queue_size=1)  # type: ignore[arg-type]
+        runtime = Runtime(WorkerPool((Worker("worker-0"),)))
+        runtime.attach_audio_input(source)
+        agent = Agent(AgentConfig(agent_id="agent", name="Audio"))
+        await runtime.register_agent(
+            agent, Pipeline((AudioTransform(), AudioOutputProcessor(output)))
+        )
+        await runtime.start()
+        try:
+            for call in ("slow", "other"):
+                await runtime.create_session(call, agent.agent_id)
+                await runtime.set_audio_output(call, output)
+            await source.submit("slow", b"slow")
+            await asyncio.wait_for(blocked.wait(), 1)
+            assert source.try_submit("slow", b"queued")
+            assert not source.try_submit("slow", b"overflow")
+            waiting = asyncio.create_task(source.submit("slow", b"waiting"))
+            assert source.try_submit("other", b"speech")
+            await asyncio.wait_for(delivered.wait(), 1)
+            assert not waiting.done()
+            await asyncio.wait_for(runtime.close_session("slow"), 1)
+            assert isinstance(
+                (await asyncio.gather(waiting, return_exceptions=True))[0], RuntimeError
+            )
+            assert source.discarded_count == 2
+            await runtime.create_session("slow", agent.agent_id)
+            await source.submit("slow", b"fresh")
+            await asyncio.wait_for(source.join(), 1)
+            assert processor.processed == [("other", b"speech"), ("slow", b"fresh")]
+        finally:
+            await runtime.close()
+
+    asyncio.run(scenario())

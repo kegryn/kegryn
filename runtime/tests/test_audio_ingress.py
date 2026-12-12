@@ -178,13 +178,12 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
                 interrupt_session=interrupt_session,
             ),
         )
-        task = asyncio.create_task(ingress.run())
+        ingress.add_session("call-diagnostic")
         try:
             await audio_input.submit("call-diagnostic", b"private-audio-payload")
             await asyncio.wait_for(audio_input.join(), timeout=1)
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            await ingress.stop_accepting()
             await ingress.close()
 
         record = next(

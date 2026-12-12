@@ -58,8 +58,7 @@ class MediaLeg(asyncio.DatagramProtocol):
             packet = self.buffer.pop()
             if self.buffer.started:
                 pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
-                if self.source.queue_depth < 32:
-                    await self.source.submit(self.session_id, pcm)
+                self.source.try_submit(self.session_id, pcm)
             if not self.outgoing.empty():
                 payload = self.outgoing.get_nowait()
                 self.outgoing.task_done()

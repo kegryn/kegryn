@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 
+from ..telemetry.metrics import Gauge, MetricRegistry
 from .streaming import AudioChunkResult, StreamingAudioProcessor
 
 
@@ -15,107 +16,145 @@ class AudioInputChunk:
     speech_started: bool = False
 
 
+class AudioQueue:
+    """One FIFO with cancellable backpressure on Python 3.12."""
+
+    def __init__(self, capacity: int, depth: Gauge) -> None:
+        self.chunks: asyncio.Queue[AudioInputChunk] = asyncio.Queue(capacity)
+        self.depth = depth
+        self.space = asyncio.Event()
+        self.closed = False
+
+    async def put(self, chunk: AudioInputChunk) -> None:
+        while self.chunks.full() and not self.closed:
+            self.space.clear()
+            await self.space.wait()
+        if self.closed:
+            raise RuntimeError("audio input is closed")
+        self.put_nowait(chunk)
+
+    def put_nowait(self, chunk: AudioInputChunk) -> None:
+        self.chunks.put_nowait(chunk)
+        self.depth.add(1)
+
+    async def get(self) -> AudioInputChunk:
+        chunk = await self.chunks.get()
+        self.depth.add(-1)
+        self.space.set()
+        return chunk
+
+    def discard(self) -> int:
+        count = self.chunks.qsize()
+        for _ in range(count):
+            self.chunks.get_nowait()
+            self.chunks.task_done()
+        self.depth.add(-count)
+        self.space.set()
+        return count
+
+
 class AudioInput:
-    """Bounded ingress queue that applies backpressure instead of dropping audio."""
+    """Route audio to a standalone FIFO or one bounded FIFO per admitted call."""
 
     def __init__(self, processor: StreamingAudioProcessor, *, max_queue_size: int = 32) -> None:
         if max_queue_size <= 0:
             raise ValueError("max_queue_size must be positive")
         self.processor = processor
-        self._queue: asyncio.Queue[AudioInputChunk] = asyncio.Queue(maxsize=max_queue_size)
+        self._capacity = max_queue_size
+        self._configure_metrics(MetricRegistry())
+        self._default = AudioQueue(max_queue_size, self._depth)
+        self._queues: dict[str, AudioQueue] = {}
+        self._session_mode = False
         self._closed = False
-        self._closed_event = asyncio.Event()
-        self._backpressure_count = 0
-        self._discarded_count = 0
 
-    @property
-    def queue_depth(self) -> int:
-        return self._queue.qsize()
+    def _configure_metrics(self, metrics: MetricRegistry) -> None:
+        self._depth = metrics.gauge("runtime_audio_queue_depth")
+        self._backpressure = metrics.counter("runtime_audio_backpressure_events_total")
+        self._discarded = metrics.counter("runtime_audio_discarded_chunks_total")
 
     @property
     def backpressure_count(self) -> int:
-        return self._backpressure_count
+        return int(self._backpressure.value)
 
     @property
     def discarded_count(self) -> int:
-        return self._discarded_count
+        return int(self._discarded.value)
 
-    async def submit(
-        self,
-        session_id: str,
-        data: bytes,
-        *,
-        speech_started: bool = False,
-    ) -> None:
-        """Queue audio and optionally signal an upstream speech-start detector."""
+    def bind_sessions(self, metrics: MetricRegistry) -> None:
+        if self._closed or self.queue_depth or self._session_mode:
+            raise RuntimeError("audio input must be idle before attaching")
+        self._configure_metrics(metrics)
+        self._session_mode = True
+
+    def open_session(self, session_id: str) -> AudioQueue:
+        queue = AudioQueue(self._capacity, self._depth)
+        self._queues[session_id] = queue
+        return queue
+
+    def close_session(self, session_id: str) -> None:
+        queue = self._queues.pop(session_id, None)
+        if queue is not None:
+            queue.closed = True
+            self._discarded.increment(queue.discard())
+
+    @property
+    def queue_depth(self) -> int:
+        return int(self._depth.value)
+
+    def _target(self, session_id: str, data: bytes) -> AudioQueue | None:
         if not session_id or not data:
             raise ValueError("session_id and audio data must not be empty")
         if len(data) > 1_048_576:
             raise ValueError("audio chunk exceeds 1 MiB limit")
         if self._closed:
             raise RuntimeError("audio input is closed")
+        queue = self._queues.get(session_id) if self._session_mode else self._default
+        if queue is None:
+            self._discarded.increment()
+        elif queue.chunks.full():
+            self._backpressure.increment()
+        return queue
 
-        if self._queue.full():
-            self._backpressure_count += 1
-        put_task = asyncio.create_task(
-            self._queue.put(AudioInputChunk(session_id, data, speech_started))
-        )
-        closed_task = asyncio.create_task(self._closed_event.wait())
-        try:
-            done, pending = await asyncio.wait(
-                (put_task, closed_task),
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-        except BaseException:
-            put_task.cancel()
-            closed_task.cancel()
-            await asyncio.gather(put_task, closed_task, return_exceptions=True)
-            raise
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        if closed_task in done and self._closed:
-            if not put_task.done():
-                put_task.cancel()
-                await asyncio.gather(put_task, return_exceptions=True)
-            else:
-                self.discard_pending()
-            raise RuntimeError("audio input is closed")
-        await put_task
+    async def submit(self, session_id: str, data: bytes, *, speech_started: bool = False) -> None:
+        queue = self._target(session_id, data)
+        if queue is not None:
+            await queue.put(AudioInputChunk(session_id, data, speech_started))
+
+    def try_submit(self, session_id: str, data: bytes) -> bool:
+        """Keep RTP playout on schedule when this call falls behind."""
+        queue = self._target(session_id, data)
+        if queue is None:
+            return False
+        if queue.chunks.full():
+            self._discarded.increment()
+            return False
+        queue.put_nowait(AudioInputChunk(session_id, data))
+        return True
 
     async def receive_raw(self) -> AudioInputChunk:
-        """Receive one unprocessed chunk for dispatch through the runtime pipeline."""
-        return await self._queue.get()
+        return await self._default.get()
 
     def task_done(self) -> None:
-        """Mark a raw chunk as processed by the runtime dispatcher."""
-        self._queue.task_done()
+        self._default.chunks.task_done()
 
     async def receive(self) -> tuple[AudioInputChunk, AudioChunkResult]:
-        chunk = await self._queue.get()
+        chunk = await self.receive_raw()
         try:
             return chunk, await self.processor.process(chunk.session_id, chunk.data)
         finally:
-            self._queue.task_done()
+            self.task_done()
 
     async def close(self) -> int:
-        """Reject future submissions and discard queued chunks."""
-        self._closed = True
-        self._closed_event.set()
+        self._closed = self._default.closed = True
+        for queue in self._queues.values():
+            queue.closed = True
         return self.discard_pending()
 
     def discard_pending(self) -> int:
-        """Discard queued chunks after runtime admission has stopped."""
-        discarded = 0
-        while True:
-            try:
-                self._queue.get_nowait()
-            except asyncio.QueueEmpty:
-                return discarded
-            else:
-                self._queue.task_done()
-                discarded += 1
-                self._discarded_count += 1
+        discarded = self._default.discard() + sum(q.discard() for q in self._queues.values())
+        self._discarded.increment(discarded)
+        return discarded
 
     async def join(self) -> None:
-        await self._queue.join()
+        await self._default.chunks.join()
+        await asyncio.gather(*(q.chunks.join() for q in self._queues.values()))

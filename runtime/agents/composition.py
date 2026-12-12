@@ -14,14 +14,45 @@ from ..adapters.gemini.llm import GeminiLanguageModel
 from ..adapters.openai.llm import OpenAILanguageModel
 from ..adapters.openai.tts import OpenAISpeechSynthesizer
 from ..bridge.client import ControlPlaneClient
+from ..pipeline.pipeline import Pipeline
 from ..pipeline.voice import build_voice_pipeline
 from ..privacy.processor import PIIAnonymizationProcessor
-from ..processors.contracts import AudioOutput, ToolDefinition
+from ..processors.contracts import (
+    AudioOutput,
+    SpeechSynthesizer,
+    StreamingSpeechRecognizer,
+    ToolDefinition,
+)
 from .agent import Agent
 from .config import AgentConfig
 
 # The resolver must enforce organization ownership and provider purpose.
 CredentialResolver = Callable[[str, str, str], Awaitable[str]]
+
+
+# Each role has its own allowlist and constructor signature.
+_STT: dict[str, Callable[[str, str], StreamingSpeechRecognizer]] = {
+    "deepgram": lambda key, model: DeepgramSpeechRecognizer(
+        DeepgramConfig(api_key=key, model=model)
+    ),
+    "assemblyai": lambda key, model: AssemblyAISpeechRecognizer(
+        AssemblyAIConfig(api_key=key, speech_model=model)
+    ),
+}
+_LLM: dict[str, Callable[[str, str, str], OpenAILanguageModel | GeminiLanguageModel]] = {
+    "openai": lambda key, model, instructions: OpenAILanguageModel(
+        key, model=model, instructions=instructions
+    ),
+    "gemini": lambda key, model, instructions: GeminiLanguageModel(
+        GeminiConfig(api_key=key, model=model), system_instruction=instructions
+    ),
+}
+_TTS: dict[str, Callable[[str, str], SpeechSynthesizer]] = {
+    "openai": lambda key, model: OpenAISpeechSynthesizer(key, model=model),
+    "deepgram": lambda key, model: DeepgramSpeechSynthesizer(
+        DeepgramConfig(api_key=key), voice=model
+    ),
+}
 
 
 class AgentComposer:
@@ -42,7 +73,7 @@ class AgentComposer:
         organization_id: str,
         version_id: str,
         config: runtime_pb2.AgentConfiguration,
-    ):
+    ) -> tuple[Agent, Pipeline]:
         control = self._control if config.allow_call_status else None
         if config.allow_call_status and control is None:
             raise RuntimeError("tool gateway unavailable")
@@ -59,11 +90,10 @@ class AgentComposer:
             else ()
         )
         refs = (config.stt, config.llm, config.tts)
-        if (
-            config.stt.provider not in ("deepgram", "assemblyai")
-            or config.llm.provider not in ("openai", "gemini")
-            or config.tts.provider not in ("openai", "deepgram")
-        ):
+        stt = _STT.get(config.stt.provider)
+        llm = _LLM.get(config.llm.provider)
+        tts = _TTS.get(config.tts.provider)
+        if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
         if not all(ref.model and ref.credential_ref for ref in refs):
             raise ValueError("model and credential reference required")
@@ -72,30 +102,11 @@ class AgentComposer:
         ]
         if not all(keys):
             raise ValueError("provider credential unavailable")
-        if config.stt.provider == "deepgram":
-            recognizer = DeepgramSpeechRecognizer(
-                DeepgramConfig(api_key=keys[0], model=config.stt.model)
-            )
-        else:
-            recognizer = AssemblyAISpeechRecognizer(
-                AssemblyAIConfig(api_key=keys[0], speech_model=config.stt.model)
-            )
-        if config.llm.provider == "openai":
-            model = OpenAILanguageModel(
-                keys[1], model=config.llm.model, instructions=config.instructions
-            )
-        else:
-            model = GeminiLanguageModel(
-                GeminiConfig(api_key=keys[1], model=config.llm.model),
-                system_instruction=config.instructions,
-            )
+        stt_key, llm_key, tts_key = keys
+        recognizer = stt(stt_key, config.stt.model)
+        model = llm(llm_key, config.llm.model, config.instructions)
         try:
-            if config.tts.provider == "openai":
-                synthesizer = OpenAISpeechSynthesizer(keys[2], model=config.tts.model)
-            else:
-                synthesizer = DeepgramSpeechSynthesizer(
-                    DeepgramConfig(api_key=keys[2]), voice=config.tts.model
-                )
+            synthesizer = tts(tts_key, config.tts.model)
         except Exception:
             await model.close()
             raise

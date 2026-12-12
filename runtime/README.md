@@ -137,6 +137,10 @@ not download model artifacts.
 
 - Audio ingress is the sole owner of decoding, normalization, resampling, and
   VAD for the canonical path.
+- Each admitted call has one ordered asyncio consumer and a bounded input
+  queue (32 chunks by default). Producers can await capacity. Paced RTP drops
+  the incoming packet when that call's queue is full so playout can continue.
+  Closing a call discards its backlog and wakes waiting producers.
 - Privacy processing runs after STT and before LLM when required by the
   configured security policy. A privacy-processing failure withholds the
   original transcript.

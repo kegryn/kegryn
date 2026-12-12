@@ -201,3 +201,43 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
         await workers.stop()
 
     asyncio.run(scenario())
+
+
+def test_composer_validates_roles_before_resolving_credentials() -> None:
+    from itertools import product
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
+    from runtime.agents.composition import AgentComposer
+
+    async def scenario() -> None:
+        resolve = AsyncMock(return_value="test-key")
+        composer = AgentComposer(resolve, AsyncMock(), AsyncMock())
+        config = pb.AgentConfiguration(instructions="Answer briefly")
+        for ref in (config.stt, config.llm, config.tts):
+            ref.model = "test-model"
+            ref.credential_ref = "credential"
+        config.stt.provider = "deepgram"
+        config.llm.provider = "openai"
+        config.tts.provider = "assemblyai"
+        with pytest.raises(ValueError, match="unsupported"):
+            await composer.compose("org", "version", config)
+        resolve.assert_not_awaited()
+
+        for stt, llm, tts in product(
+            ("deepgram", "assemblyai"), ("openai", "gemini"), ("openai", "deepgram")
+        ):
+            config.stt.provider, config.llm.provider, config.tts.provider = stt, llm, tts
+            agent, pipeline = await composer.compose("org", "version", config)
+            try:
+                assert agent.agent_id == "version"
+                assert [call.args for call in resolve.await_args_list] == [
+                    ("org", provider, "credential") for provider in (stt, llm, tts)
+                ]
+            finally:
+                resolve.reset_mock()
+                await pipeline.close()
+
+    asyncio.run(scenario())

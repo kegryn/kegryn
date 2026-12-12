@@ -99,3 +99,36 @@ remain NOT_SERVING until the runtime is ready.
 
 A milestone is complete only when its acceptance criteria are checked off and
 the corresponding tests or operational evidence are linked in the pull request.
+
+## Local verification
+
+### Local integration test
+
+Generate both protobuf bindings and install the runtime dev dependencies.
+From `server/`, set `VOICE_TEST_POSTGRES` to a disposable PostgreSQL DSN and
+run `go test ./cmd/runtime-pki -run TestVoiceControl -count=1 -v`. This test
+uses a transaction-scoped schema, managed test certificates, a Python
+subprocess, SIP loopback on port 5070, and UDP media on port 30081.
+It emulates the rewritten RTPengine offer and sends an INVITE, ACK and BYE.
+Set `SILERO_VAD_MODEL` to the absolute path of the [pinned model](../deploy/compose/README.md#deploying-the-audio-runtime) and `VOICE_TEST_PCMU` to a short raw 8 kHz mono
+µ-law speech file to exercise Silero and soxr. Otherwise VAD is simulated.
+STT, language generation and synthesis are deterministic fixtures. The
+test uses real Presidio and a single-use call-status tool.
+
+### Measuring audio latency
+
+From the repository root, run the following with the runtime environment
+active and generated bindings available.
+
+```sh
+python -m pytest -qs runtime/tests/test_audio_decoding.py -k resampling_latency
+SILERO_VAD_MODEL=/path/to/silero_vad.onnx VOICE_TEST_PCMU=/path/to/speech.ulaw \
+  python -m pytest -qs runtime/tests/test_vad_offload.py -k concurrent_telephony_latency
+```
+
+For 20 ms packets, local 8 → 16 kHz conversion first emitted samples on
+packet 1 for QQ, 4 for LQ and 6 for MQ, HQ and VHQ. Native 8 kHz avoids
+conversion and fills a 32 ms Silero window on packet 2. The second benchmark
+feeds 100 batches of 32 synchronized calls. It measures normalization and
+VAD only. Compare batch p95 with the 20 ms packet interval on your hardware
+before selecting concurrency limits.

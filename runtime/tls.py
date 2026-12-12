@@ -8,6 +8,11 @@ from threading import Lock
 import grpc
 
 LOGGER = logging.getLogger(__name__)
+TLS_DIR = Path("/run/kegryn/runtime-tls")
+
+
+def ca_certificate_path() -> Path:
+    return Path(os.environ.get("RUNTIME_TLS_CA_FILE", TLS_DIR / "ca.crt"))
 
 
 def read_certificate_files(cert_file: Path, key_file: Path) -> tuple[bytes, bytes]:
@@ -16,9 +21,9 @@ def read_certificate_files(cert_file: Path, key_file: Path) -> tuple[bytes, byte
 
 
 def server_credentials() -> grpc.ServerCredentials:
-    ca_file = Path(os.environ["RUNTIME_TLS_CA_FILE"])
-    cert_file = Path(os.environ["RUNTIME_TLS_CERT_FILE"])
-    key_file = Path(os.environ["RUNTIME_TLS_KEY_FILE"])
+    ca_file = ca_certificate_path()
+    cert_file = Path(os.environ.get("RUNTIME_TLS_CERT_FILE", TLS_DIR / "server.pem"))
+    key_file = Path(os.environ.get("RUNTIME_TLS_KEY_FILE", cert_file))
 
     def read_material() -> tuple[bytes, bytes, bytes]:
         cert, key = read_certificate_files(cert_file, key_file)

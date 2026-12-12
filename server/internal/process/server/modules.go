@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -194,7 +195,19 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func newRuntimeClient(cfg config.Config) (*runtimeintegration.Client, error) {
 	if cfg.RuntimeGRPCAddress == "" && cfg.RuntimeTLSServerName == "" &&
 		cfg.RuntimeTLSCAFile == "" && cfg.RuntimeTLSCertFile == "" && cfg.RuntimeTLSKeyFile == "" {
-		return nil, nil
+		const tlsDir = "/run/kegryn/runtime-tls"
+		if _, err := os.Stat(tlsDir); os.IsNotExist(err) {
+			return nil, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("check managed runtime TLS directory: %w", err)
+		}
+
+		clientConfig := runtimeintegration.DefaultConfig("runtime:8090")
+		clientConfig.ServerName = "runtime"
+		clientConfig.CAFile = tlsDir + "/ca.crt"
+		clientConfig.CertFile = tlsDir + "/client.pem"
+		clientConfig.KeyFile = clientConfig.CertFile
+		return runtimeintegration.New(clientConfig)
 	}
 	clientConfig := runtimeintegration.DefaultConfig(cfg.RuntimeGRPCAddress)
 	clientConfig.ServerName = cfg.RuntimeTLSServerName

@@ -101,6 +101,9 @@ class Runtime:
                 pipeline=pipeline,
             )
 
+    def has_agent(self, version_id: str) -> bool:
+        return version_id in self._agents
+
     async def load_agent(self, agent: Agent, pipeline: Pipeline) -> None:
         """Admit a composed, version-pinned agent while the runtime is running."""
         async with self._lock:
@@ -123,8 +126,6 @@ class Runtime:
                 raise RuntimeError("runtime is closed")
             if self._started:
                 raise RuntimeError("runtime is already started")
-            if not self._agents:
-                raise RuntimeError("at least one agent must be registered")
 
             await self._workers.start()
             started: list[Agent] = []

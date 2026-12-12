@@ -15,6 +15,7 @@ from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from .runtime import Runtime
+from .agents.composition import AgentComposer
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 TLS_DIR = Path("/run/kegryn/runtime-tls")
@@ -26,8 +27,10 @@ SERVICE_NAME = "kegryn.runtime.RuntimeService"
 class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
     """Implements the protobuf runtime control-plane contract."""
 
-    def __init__(self, runtime: Runtime | None = None) -> None:
+    def __init__(self, runtime: Runtime | None = None, composer: AgentComposer | None = None) -> None:
         self._runtime = runtime
+        self._composer = composer
+        self._agent_bindings: dict[str, tuple[str, bytes]] = {}
         self._lock = asyncio.Lock()
         self._sessions: dict[str, tuple[int, str, str, str, bool]] = {}
 
@@ -53,6 +56,27 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 return runtime_pb2.StartSessionResponse(generation=request.generation)
             if previous is not None:
                 await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session already fenced")
+            config_binding = (
+                request.organization_id, request.agent.SerializeToString(deterministic=True)
+            )
+            known = self._agent_bindings.get(request.agent_version_id)
+            if known is not None and known != config_binding:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent version conflict")
+            if known is None:
+                if self._composer is None or not request.HasField("agent"):
+                    await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
+                try:
+                    agent, pipeline = await self._composer.compose(
+                        request.organization_id, request.agent_version_id, request.agent
+                    )
+                    try:
+                        await self._runtime.load_agent(agent, pipeline)
+                    except BaseException:
+                        await pipeline.close()
+                        raise
+                except Exception:
+                    await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed")
+                self._agent_bindings[request.agent_version_id] = config_binding
             try:
                 session = await self._runtime.create_session(
                     request.session_id, request.agent_version_id
@@ -95,7 +119,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
 
 async def create_server(
-    address: str, credentials: grpc.ServerCredentials, runtime: Runtime | None = None
+    address: str, credentials: grpc.ServerCredentials, runtime: Runtime | None = None,
+    composer: AgentComposer | None = None,
 ) -> tuple[grpc.aio.Server, int]:
     """Register the runtime and its readiness service on an mTLS listener."""
     server = grpc.aio.server(
@@ -104,7 +129,7 @@ async def create_server(
             ("grpc.max_send_message_length", 1024 * 1024),
         )
     )
-    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(runtime), server)
+    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(runtime, composer), server)
 
     health_servicer = health.aio.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)

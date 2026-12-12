@@ -50,6 +50,7 @@ message StartSessionRequest {
   string call_id = 3;
   string agent_version_id = 4;
   uint64 generation = 5;
+  AgentConfiguration agent = 6;
 }
 
 message StartSessionResponse {
@@ -63,4 +64,17 @@ message StopSessionRequest {
 
 message StopSessionResponse {
   uint64 generation = 1;
+}
+
+message ModelReference {
+  string provider = 1;
+  string model = 2;
+  string credential_ref = 3;
+}
+
+message AgentConfiguration {
+  string instructions = 1;
+  ModelReference stt = 2;
+  ModelReference llm = 3;
+  ModelReference tts = 4;
 }

@@ -1,17 +1,22 @@
 """Fail-closed tool authorization and gateway execution stage."""
 
+from __future__ import annotations
+
 import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from time import monotonic
 from typing import Protocol, cast
 
-from ...bridge.protocol import ToolAuthorization
-from ...frames.base import Frame
-from ...frames.tool import ToolCallFrame, ToolResultFrame
-from ...pipeline.context import PipelineContext
-from ..base import Processor
-from ..contracts import AsyncCloseable
+from .contracts import (
+    AsyncCloseable,
+    Frame,
+    PipelineContext,
+    Processor,
+    ToolAuthorization,
+    ToolCallFrame,
+    ToolResultFrame,
+)
 
 
 class ToolAuthorizer(Protocol):

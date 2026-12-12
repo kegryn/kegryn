@@ -8,7 +8,7 @@ reliability are separate milestones.
 
 Kegryn supports exactly one voice execution model:
 
-`Audio Input → Ingress → Session/Worker → STT → Privacy → LLM → Authorized Tools → TTS → Audio Output`
+`Audio Input → Ingress → Session → STT → Privacy → LLM → Authorized Tools → TTS → Audio Output`
 
 The runtime owns this sequence. Provider adapters implement discrete STT,
 LLM, and TTS operations. Realtime speech-to-speech (S2S) execution, provider-
@@ -44,7 +44,7 @@ milestone.
 
 The canonical execution must be proven as one composed path:
 
-`Audio Input → Ingress → Session → Worker → Voice Pipeline → Audio Output`
+`Audio Input → Ingress → Session → Voice Pipeline → Audio Output`
 
 The voice-processing path must preserve the intended sequence:
 
@@ -67,14 +67,13 @@ recording transcription endpoint is one such buffered adapter.
 
 ## Operational
 
-- [ ] Per-session frame sequence allocation is atomic across audio and control
+- [x] Per-session frame sequence allocation is atomic across audio and control
       producers.
 - [x] AudioIngress is the sole normalization and VAD owner in the canonical
       runtime composition; the downstream voice pipeline consumes normalized
       frames and turn controls without a second VAD pass.
-- [ ] Barge-in cancels obsolete generation and synthesis work.
-- [ ] Worker failure cancels and awaits active lanes and operations, then
-      settles queued and pending work.
+- [x] Barge-in cancels obsolete generation and synthesis work.
+- [x] Closing a session cancels active processing and releases waiting producers.
 - [ ] Provider operations have bounded timeouts and defined cancellation.
 - [ ] Disconnect, reconnect, and shutdown release resources according to a
       documented policy.
@@ -85,19 +84,11 @@ recording transcription endpoint is one such buffered adapter.
       shutdown.
 - [ ] Load and soak tests establish supported resource and latency bounds.
 
-## Open implementation findings
+## Remaining deployment verification
 
-These findings must be closed with code changes and regression evidence; this
-document does not imply they are already fixed.
-
-1. **Worker failure cleanup:** active session lanes and operation tasks must be
-   cancelled and awaited, not only queued work.
-2. **Sequence allocation:** concurrent audio and control producers must reserve
-   unique sequence numbers atomically.
-3. **Service composition:** provider construction, production privacy policy,
-   RTPengine media-bridge integration, and session lifecycle RPC wiring remain
-   incomplete. The gRPC health service must remain NOT_SERVING until these
-   dependencies are composed and runtime readiness can be verified.
+Verify provider construction, production privacy policy, RTPengine media
+routing, and session lifecycle RPCs together. The gRPC health service must
+remain NOT_SERVING until the runtime is ready.
 
 ## Delivery order
 

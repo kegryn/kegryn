@@ -1,4 +1,4 @@
-"""Incremental text-to-speech with session-scoped barge-in cleanup."""
+"""Sentence-aware text chunking for incremental speech synthesis."""
 
 from __future__ import annotations
 
@@ -7,20 +7,125 @@ from contextlib import aclosing
 from time import monotonic
 from typing import cast
 
-from ...frames.audio import AudioFrame
-from ...frames.base import Frame
-from ...frames.control import ControlFrame
-from ...frames.text import TextFrame
-from ...pipeline.context import PipelineContext
-from ..base import Processor
-from ..contracts import (
+from .contracts import (
     AsyncCloseable,
+    AudioFrame,
+    AudioOutput,
+    ControlFrame,
+    Frame,
+    PipelineContext,
+    Processor,
     SessionCloseable,
     SpeechSynthesizer,
     StreamingSpeechSynthesizer,
+    TextFrame,
 )
-from .chunking import extract_text_chunks
-from .session import TTSSessionState
+
+
+def extract_text_chunks(
+    text: str,
+    *,
+    final: bool,
+    max_chunk_chars: int,
+) -> tuple[tuple[str, ...], str]:
+    """Split text at sentence boundaries and bound chunks without losing text."""
+    chunks: list[str] = []
+    remaining = text
+
+    while remaining:
+        boundary = next(
+            (
+                index + 1
+                for index, character in enumerate(remaining)
+                if character in ".!?;:"
+                and (index + 1 == len(remaining) or remaining[index + 1].isspace())
+            ),
+            None,
+        )
+        if boundary is not None:
+            chunk = remaining[:boundary].strip()
+            remaining = remaining[boundary:].lstrip()
+            if chunk:
+                chunks.append(chunk)
+            continue
+
+        if len(remaining) > max_chunk_chars:
+            split_at = remaining.rfind(" ", 0, max_chunk_chars)
+            if split_at <= 0:
+                split_at = max_chunk_chars
+            chunk = remaining[:split_at].strip()
+            remaining = remaining[split_at:].lstrip()
+            if chunk:
+                chunks.append(chunk)
+            continue
+
+        break
+
+    if final and remaining.strip():
+        chunks.append(remaining.strip())
+        remaining = ""
+
+    return tuple(chunks), remaining
+
+
+class TTSSessionState:
+    """Store text buffers, audio sequence counters, and active tasks by session."""
+
+    def __init__(self) -> None:
+        self._text_buffers: dict[str, str] = {}
+        self._audio_sequences: dict[str, int] = {}
+        self._active_tasks: dict[str, asyncio.Task[object]] = {}
+
+    def text_buffer(self, session_id: str) -> str:
+        """Return buffered assistant text for a session."""
+        return self._text_buffers.get(session_id, "")
+
+    def set_text_buffer(self, session_id: str, value: str) -> None:
+        """Store non-empty residual text, removing empty buffers."""
+        if value:
+            self._text_buffers[session_id] = value
+        else:
+            self._text_buffers.pop(session_id, None)
+
+    def audio_sequence(self, session_id: str, initial: int) -> int:
+        """Return the next sequence counter, initializing it on first use."""
+        return self._audio_sequences.setdefault(session_id, initial)
+
+    def set_audio_sequence(self, session_id: str, sequence: int) -> None:
+        """Persist the next audio sequence counter."""
+        self._audio_sequences[session_id] = sequence
+
+    def active_task(self, session_id: str) -> asyncio.Task[object] | None:
+        """Return the currently registered synthesis task."""
+        return self._active_tasks.get(session_id)
+
+    def set_active_task(self, session_id: str, task: asyncio.Task[object]) -> None:
+        """Register the task currently synthesizing audio for a session."""
+        self._active_tasks[session_id] = task
+
+    def clear_turn(self, session_id: str) -> None:
+        """Clear buffered text and sequence state at a new user turn."""
+        self._text_buffers.pop(session_id, None)
+        self._audio_sequences.pop(session_id, None)
+
+    def clear_session(self, session_id: str) -> None:
+        """Clear non-task state after a session ends."""
+        self.clear_turn(session_id)
+
+    def clear_all(self) -> None:
+        """Clear all state after processor shutdown."""
+        self._text_buffers.clear()
+        self._audio_sequences.clear()
+        self._active_tasks.clear()
+
+    def clear_active_task(self, session_id: str, task: asyncio.Task[object]) -> None:
+        """Remove a task only when it is still the registered task."""
+        if self._active_tasks.get(session_id) is task:
+            self._active_tasks.pop(session_id, None)
+
+    def active_session_ids(self) -> tuple[str, ...]:
+        """Return sessions with registered synthesis tasks."""
+        return tuple(self._active_tasks)
 
 
 class TTSProcessor(Processor):
@@ -177,3 +282,39 @@ class TTSProcessor(Processor):
             pass
         finally:
             self._session_state.clear_active_task(session_id, task)
+
+
+class AudioOutputProcessor(Processor):
+    """Deliver synthesized audio to the session's configured output callback."""
+
+    def __init__(self, output: AudioOutput) -> None:
+        self._output = output
+
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        if isinstance(frame, ControlFrame) and frame.action == "user_turn_started":
+            flush = context.metadata.get("audio_output_flush")
+            if callable(flush):
+                await flush(context.session_id)
+        if isinstance(frame, AudioFrame):
+            output = context.metadata.get("audio_output", self._output)
+            if not callable(output):
+                raise TypeError("session audio_output must be an async callable")
+            started_at = monotonic()
+            outcome = "success"
+            try:
+                await output(frame)
+            except asyncio.CancelledError:
+                outcome = "cancelled"
+                raise
+            except Exception:
+                outcome = "error"
+                raise
+            finally:
+                if context.metrics is not None:
+                    context.metrics.counter(
+                        "runtime_audio_output_frames_total", {"outcome": outcome}
+                    ).increment()
+                    context.metrics.histogram("runtime_audio_output_delivery_seconds").observe(
+                        monotonic() - started_at
+                    )
+        return (frame,)

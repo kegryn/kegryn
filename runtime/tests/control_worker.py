@@ -6,21 +6,19 @@ from pathlib import Path
 
 import tldextract
 import uvloop
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.formats import AudioFormat
-from runtime.audio.input import AudioInput
-from runtime.audio.streaming import StreamingAudioProcessor
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.codecs import AudioFormat
+from runtime.audio.streaming import AudioInput, StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
 from runtime.bridge.client import ControlPlaneClient
+from runtime.bridge.service import RuntimeService, create_server, server_credentials
+from runtime.pipeline.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.privacy.analyzer import PresidioAnalyzer
 from runtime.privacy.anonymizer import PresidioAnonymizer
 from runtime.privacy.config import PrivacyConfig
 from runtime.privacy.processor import PIIAnonymizationProcessor
-from runtime.processors.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
 from runtime.runtime import Runtime
-from runtime.service import RuntimeService, create_server, server_credentials
 from runtime.tests.test_media_leg import Detector, Providers
 
 
@@ -28,9 +26,7 @@ class Fixture(Providers):
     async def stream_transcribe(self, audio, **kwargs):
         chunks = [chunk async for chunk in audio]
         assert any(any(chunk) for chunk in chunks)
-        yield TranscriptEvent(
-            text="Call status for test@example.com", is_final=True, speech_final=True
-        )
+        yield TranscriptEvent(text="Call status for test@example.com", is_final=True)
 
     async def stream_generate(self, prompt, *, messages, tools, **kwargs):
         assert "test@example.com" not in prompt

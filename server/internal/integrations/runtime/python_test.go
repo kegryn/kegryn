@@ -44,7 +44,7 @@ func TestPythonRuntimeMTLS(t *testing.T) {
 import asyncio
 import sys
 from pathlib import Path
-from runtime.service import create_server, server_credentials
+from runtime.bridge.service import create_server, server_credentials
 
 async def run():
     server, port = await create_server("127.0.0.1:0", server_credentials(*map(Path, sys.argv[1:])))

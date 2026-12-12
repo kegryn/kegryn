@@ -3,14 +3,16 @@
 import asyncio
 
 import pytest
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    Frame,
+    PipelineContext,
+    Processor,
+    TextFrame,
+)
+from runtime.pipeline.llm import LLMGenerationProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.session import RuntimeSession
 
 

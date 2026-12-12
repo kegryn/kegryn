@@ -5,13 +5,12 @@ import json
 import os
 from pathlib import Path
 
-from .agents.composition import AgentComposer
-from .audio.formats import AudioFormat
-from .audio.input import AudioInput
-from .audio.streaming import StreamingAudioProcessor
+from .agent import AgentComposer
+from .audio.codecs import AudioFormat
+from .audio.streaming import AudioInput, StreamingAudioProcessor
 from .audio.vad import SileroVAD
 from .bridge.client import ControlPlaneClient
-from .frames.audio import AudioFrame
+from .pipeline.contracts import AudioFrame
 from .privacy.analyzer import PresidioAnalyzer
 from .privacy.anonymizer import PresidioAnonymizer
 from .privacy.config import PrivacyConfig

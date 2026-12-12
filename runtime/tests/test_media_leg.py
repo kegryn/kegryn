@@ -3,17 +3,13 @@
 import asyncio
 import socket
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.input import AudioInput
-from runtime.audio.leg import MediaLeg
-from runtime.audio.rtp import RTPPacket
-from runtime.audio.rtp_codec import decode_g711
-from runtime.audio.streaming import AudioChunkResult
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.codecs import decode_g711
+from runtime.audio.rtp import MediaLeg, RTPPacket
+from runtime.audio.streaming import AudioChunkResult, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
+from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
-from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
 
 
@@ -41,7 +37,7 @@ class Providers:
     async def stream_transcribe(self, audio, **kwargs):
         chunks = [chunk async for chunk in audio]
         assert chunks[0] == decode_g711(bytes(160), 0)
-        yield TranscriptEvent(text="hello", is_final=True, speech_final=True)
+        yield TranscriptEvent(text="hello", is_final=True)
 
     async def generate(self, prompt, **kwargs):
         assert prompt == "hello"

@@ -4,14 +4,10 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-from runtime.audio.ingress import AudioIngress
-from runtime.audio.input import AudioInput, AudioInputChunk
-from runtime.audio.streaming import AudioChunkResult
+from runtime.audio.streaming import AudioChunkResult, AudioIngress, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
+from runtime.pipeline.contracts import AudioFrame, ControlFrame
 from runtime.telemetry.metrics import MetricRegistry
-from runtime.turns.coordinator import TurnCoordinator
 
 
 class FakeAudioProcessor:
@@ -61,18 +57,13 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         async def session_active(session_id: str) -> bool:
             return True
 
-        coordinator = TurnCoordinator(
-            metrics,
-            process_next_frame=process_next_frame,
-            interrupt_session=interrupt_session,
-        )
         audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
         ingress = AudioIngress(
             audio_input,
             metrics,
             session_active=session_active,
             process_next_frame=process_next_frame,
-            turn_coordinator=coordinator,
+            interrupt_session=interrupt_session,
         )
 
         ingress.add_session("call-1")
@@ -81,6 +72,10 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         await asyncio.wait_for(audio_input.join(), 1)
         await ingress.stop_accepting()
 
+        assert metrics.counter("runtime_vad_windows_total").value == 17
+        assert metrics.counter("runtime_vad_speech_windows_total").value == 1
+        assert metrics.counter("runtime_turn_interruptions_total").value == 1
+        assert metrics.histogram("runtime_turn_duration_seconds").snapshot().count == 1
         assert events == [
             "interrupt",
             "speech",
@@ -123,22 +118,19 @@ def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
         async def session_active(session_id: str) -> bool:
             return True
 
-        coordinator = TurnCoordinator(
-            metrics,
-            process_next_frame=process_next_frame,
-            interrupt_session=interrupt_session,
-        )
+        audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
         ingress = AudioIngress(
-            AudioInput(FakeAudioProcessor()),  # type: ignore[arg-type]
+            audio_input,
             metrics,
             session_active=session_active,
             process_next_frame=process_next_frame,
-            turn_coordinator=coordinator,
+            interrupt_session=interrupt_session,
         )
 
-        await ingress._process_chunk(
-            AudioInputChunk("call-interrupt", b"speech", speech_started=True), playing=False
-        )
+        ingress.add_session("call-interrupt")
+        await audio_input.submit("call-interrupt", b"speech")
+        await asyncio.wait_for(audio_input.join(), 1)
+        await ingress.stop_accepting()
 
         assert [frame.sequence for frame in frames] == [0, 1]
         assert isinstance(frames[0], ControlFrame)
@@ -179,11 +171,7 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
             metrics,
             session_active=session_active,
             process_next_frame=process_next_frame,
-            turn_coordinator=TurnCoordinator(
-                metrics,
-                process_next_frame=process_next_frame,
-                interrupt_session=interrupt_session,
-            ),
+            interrupt_session=interrupt_session,
         )
         ingress.add_session("call-diagnostic")
         try:

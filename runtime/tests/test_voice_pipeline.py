@@ -3,12 +3,14 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    PipelineContext,
+    TextFrame,
+    TranscriptEvent,
+)
 from runtime.pipeline.voice import build_voice_pipeline
-from runtime.processors.contracts import TranscriptEvent
 from runtime.session import RuntimeSession
 
 
@@ -32,11 +34,9 @@ class FakeRecognizer:
             self.first_chunk_received.set()
         assert b"".join(received) == b"microphone"
         self.stream_finished.set()
-        yield TranscriptEvent(
-            text="What is the weather?",
-            is_final=True,
-            speech_final=True,
-        )
+        yield TranscriptEvent("What is", is_final=True)
+        yield TranscriptEvent("a partial guess", is_final=False)
+        yield TranscriptEvent("the weather?", is_final=True)
 
 
 class FakeModel:
@@ -205,7 +205,7 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.agents.composition import AgentComposer
+    from runtime.agent import AgentComposer
 
     async def scenario() -> None:
         resolve = AsyncMock(return_value="test-key")
@@ -244,7 +244,7 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.agents.composition import AgentComposer, ProviderRegistry
+    from runtime.agent import AgentComposer, ProviderRegistry
 
     async def scenario() -> None:
         recognizer = AsyncMock()

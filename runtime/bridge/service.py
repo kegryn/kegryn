@@ -18,12 +18,12 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from .agents.composition import AgentComposer
-from .audio.input import AudioInput
-from .audio.leg import MediaLeg
-from .bootstrap import build
-from .bridge.client import ControlPlaneClient
-from .runtime import Runtime
+from ..agent import AgentComposer
+from ..audio.rtp import MediaLeg
+from ..audio.streaming import AudioInput
+from ..bootstrap import build
+from ..runtime import Runtime
+from .client import ControlPlaneClient
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 TLS_DIR = Path("/run/kegryn/runtime-tls")
@@ -352,5 +352,25 @@ def main() -> None:
         asyncio.run(serve())
 
 
+def probe() -> None:
+    ca = (TLS_DIR / "ca.crt").read_bytes()
+    identity = (TLS_DIR / "probe.pem").read_bytes()
+    credentials = grpc.ssl_channel_credentials(
+        root_certificates=ca,
+        certificate_chain=identity,
+        private_key=identity,
+    )
+    with grpc.secure_channel(
+        RUNTIME_ADDRESS,
+        credentials,
+        options=(("grpc.enable_http_proxy", 0),),
+    ) as channel:
+        stub = runtime_pb2_grpc.RuntimeServiceStub(channel)
+        stub.GetRuntimeStatus(runtime_pb2.GetRuntimeStatusRequest(), timeout=2)
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--probe"]:
+        probe()
+    else:
+        main()

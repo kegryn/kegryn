@@ -80,7 +80,7 @@ remaining implementation work.
 Audio Input
   → AudioIngress
       → decode / normalize / resample / VAD / turn coordination
-  → RuntimeSession / Worker
+  → RuntimeSession
   → Streaming STT
   → Transcript Privacy (when required by policy)
   → Streaming LLM
@@ -93,7 +93,7 @@ Kegryn owns sequencing, interruption, session state, provider orchestration,
 tool authorization, and output delivery. Provider adapters implement discrete
 STT, LLM, and TTS contracts.
 
-The provider registry in `agents/composition.py` selects a constructor for
+The provider registry in `agent.py` selects a constructor for
 each role before resolving organization credentials. Trusted application code
 can inject a registry. Agent configuration supplies approved provider names,
 model IDs, and credential references.
@@ -112,7 +112,13 @@ Each session runs one pipeline operation at a time. Ordinary producers await
 a FIFO asyncio lock. Speech-start controls bypass that wait, cancel the active
 operation, and wait for its cleanup before flushing output.
 
-The audio consumer keeps scoring VAD during responses. At a turn boundary it
+Run the gRPC host with `python -m runtime.bridge.service`. The container
+health check uses the same module with `--probe`.
+
+Each audio consumer uses Silero windows for turn timing. A speech window
+starts a turn and 16 consecutive silent windows (512 ms) end it. Provider
+transcript segments are collected until the local turn ends. The audio
+consumer keeps scoring VAD during responses. At a turn boundary it
 sends the resampler tail before STT finalization. A new speech start can
 therefore interrupt generation while the caller stays on the same media leg.
 
@@ -147,16 +153,16 @@ not download model artifacts.
 | Package | Responsibility |
 | --- | --- |
 | `adapters/` | Discrete provider integrations for STT, LLM, and TTS |
-| `agents/` | Agent identity, configuration, and lifecycle |
+| `agent.py` | Agent identity, configuration, and lifecycle |
 | `audio/` | Audio formats, decoding, resampling, VAD, ingress, and output |
 | `bridge/` | Runtime/control-plane authorization and transport contracts |
-| `frames/` | Typed audio, control, text, and tool frames |
+| `pipeline/contracts.py` | Typed audio, control, text, and tool frames |
 | `pipeline/` | Ordered processing pipeline and canonical voice composition |
 | `privacy/` | Transcript PII analysis and anonymization |
-| `processors/` | Speech, language, and authorized tool execution stages |
-| `session/` | Per-call state, sequencing, and lifecycle |
+| `runtime.py` | Agent registration, session admission, and shutdown |
+| `session.py` | Per-call state, sequencing, and lifecycle |
 | `telemetry/` | Metrics and tracing |
-| `turns/` | Speech-turn detection and coordination |
+| `audio/vad.py` | Silero inference and speech turn timing |
 | `tests/` | Unit, integration, provider-contract, and opt-in acceptance tests |
 
 ## Security and lifecycle invariants

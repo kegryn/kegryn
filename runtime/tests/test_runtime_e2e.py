@@ -4,27 +4,27 @@ import asyncio
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime, timedelta
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.bridge.protocol import ToolAuthorization
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.frames.tool import ToolCallFrame, ToolResultFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.contracts import (
+from runtime.agent import Agent, AgentConfig
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    Frame,
     ModelMessage,
+    PipelineContext,
+    Processor,
     TextDelta,
+    TextFrame,
+    ToolAuthorization,
     ToolCallEvent,
+    ToolCallFrame,
     ToolDefinition,
+    ToolResultFrame,
     TranscriptEvent,
 )
-from runtime.processors.language.generation import LLMGenerationProcessor
-from runtime.processors.speech.stt import STTProcessor
-from runtime.processors.tools.execution import ToolInvocationProcessor
+from runtime.pipeline.llm import LLMGenerationProcessor
+from runtime.pipeline.stt import STTProcessor
+from runtime.pipeline.tools import ToolInvocationProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 
@@ -321,7 +321,6 @@ def test_stt_processor_records_provider_request_metrics() -> None:
                 yield TranscriptEvent(
                     text="hello",
                     is_final=True,
-                    speech_final=True,
                 )
 
         metrics = MetricRegistry()

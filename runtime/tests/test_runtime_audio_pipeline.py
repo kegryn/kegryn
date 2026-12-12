@@ -3,14 +3,11 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.input import AudioInput
-from runtime.audio.streaming import AudioChunkResult
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.streaming import AudioChunkResult, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
+from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
-from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
 
 
@@ -57,7 +54,6 @@ class FakeRecognizer:
         yield TranscriptEvent(
             text="What is the weather?",
             is_final=True,
-            speech_final=True,
         )
 
 

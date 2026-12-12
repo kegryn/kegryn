@@ -6,12 +6,9 @@ import asyncio
 from collections.abc import Sequence
 from threading import Lock
 
-from ..frames.base import Frame
-from ..frames.text import TextFrame
-from ..pipeline.context import PipelineContext
-from ..privacy.analyzer import PresidioAnalyzer
-from ..privacy.anonymizer import PresidioAnonymizer
-from ..processors.text import TextProcessor
+from ..pipeline.contracts import Frame, PipelineContext, TextFrame, TextProcessor
+from .analyzer import PresidioAnalyzer
+from .anonymizer import PresidioAnonymizer
 
 
 class PrivacyProcessingError(RuntimeError):

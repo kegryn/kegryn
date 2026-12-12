@@ -2,8 +2,8 @@ import asyncio
 from datetime import UTC, datetime
 
 import pytest
-from runtime.bridge.lifecycle import BridgeLifecycle
-from runtime.bridge.protocol import ToolAuthorization
+from runtime.bridge.client import BridgeLifecycle
+from runtime.pipeline.contracts import ToolAuthorization
 
 
 def test_bridge_lifecycle_closes_client() -> None:

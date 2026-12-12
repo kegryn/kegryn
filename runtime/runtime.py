@@ -8,17 +8,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from .agents.agent import Agent
-from .audio.ingress import AudioIngress
-from .audio.input import AudioInput
-from .frames.base import Frame
-from .frames.control import ControlFrame
-from .pipeline.pipeline import Pipeline
-from .processors.contracts import AudioOutput
+from .agent import Agent
+from .audio.streaming import AudioIngress, AudioInput
+from .pipeline.contracts import AudioOutput, ControlFrame, Frame
+from .pipeline.voice import Pipeline
 from .session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
-from .turns.coordinator import TurnCoordinator
 
 
 @dataclass(slots=True)
@@ -70,17 +66,12 @@ class Runtime:
             raise RuntimeError("audio ingress must be attached before runtime startup")
         if self._audio_ingress is not None:
             raise ValueError("audio ingress is already attached")
-        turn_coordinator = TurnCoordinator(
-            self.metrics,
-            process_next_frame=self.process_next,
-            interrupt_session=self.interrupt_session,
-        )
         self._audio_ingress = AudioIngress(
             audio_input,
             self.metrics,
             session_active=self._audio_session_active,
             process_next_frame=self.process_next,
-            turn_coordinator=turn_coordinator,
+            interrupt_session=self.interrupt_session,
         )
 
     async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:

@@ -64,8 +64,7 @@ class DeepgramSpeechRecognizer:
                             continue
                         yield TranscriptEvent(
                             text=transcript,
-                            is_final=bool(payload.get("is_final", False)),
-                            speech_final=bool(payload.get("speech_final", False)),
+                            is_final=bool(payload.get("is_final") or payload.get("speech_final")),
                         )
         except (WebSocketException, OSError, json.JSONDecodeError) as error:
             raise ProviderError("Deepgram streaming transcription failed") from error

@@ -5,8 +5,8 @@ import asyncio
 import av
 import numpy as np
 import pytest
+from runtime.audio.codecs import AudioFormat, SampleFormat
 from runtime.audio.decoding import AudioDecoder
-from runtime.audio.formats import AudioFormat, SampleFormat
 from runtime.audio.resampling import StreamingResampler
 from runtime.audio.streaming import StreamingAudioProcessor
 

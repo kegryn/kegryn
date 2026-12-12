@@ -126,7 +126,7 @@ services:
         volumes:
             - runtime_python_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
-            test: ["CMD", "python", "-m", "runtime.probe"]
+            test: ["CMD", "python", "-m", "runtime.bridge.service", "--probe"]
             interval: 5s
             timeout: 3s
             retries: 5

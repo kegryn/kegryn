@@ -3,13 +3,9 @@
 import asyncio
 
 import pytest
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.frames.base import Frame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
+from runtime.agent import Agent, AgentConfig
+from runtime.pipeline.contracts import Frame, PipelineContext, Processor, TextFrame
+from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
 
 

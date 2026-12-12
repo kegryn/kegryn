@@ -3,17 +3,17 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.speech.output import AudioOutputProcessor
-from runtime.processors.speech.tts import TTSProcessor
+from runtime.agent import Agent, AgentConfig
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    Frame,
+    PipelineContext,
+    Processor,
+    TextFrame,
+)
+from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
 
 
@@ -121,15 +121,15 @@ class FrameRecorder(Processor):
 
 def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() -> None:
     async def scenario() -> None:
-        from runtime.audio.formats import AudioFormat, SampleFormat
-        from runtime.audio.input import AudioInput
-        from runtime.audio.streaming import AudioChunkResult
+        from runtime.audio.codecs import AudioFormat, SampleFormat
+        from runtime.audio.streaming import AudioChunkResult, AudioInput
+        from runtime.audio.vad import VADResult
 
         class AudioSource:
             source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
 
             async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
-                return AudioChunkResult(data, 16000, 1, ())
+                return AudioChunkResult(data, 16000, 1, (VADResult(0.99, True),) * 2)
 
             async def flush(self, session_id: str) -> AudioChunkResult | None:
                 return None
@@ -152,7 +152,6 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
         await audio_input.submit(
             "call-speech",
             b"speech pcm",
-            speech_started=True,
         )
         await asyncio.wait_for(audio_input.join(), timeout=1.0)
 
@@ -169,9 +168,8 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
 
 def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None:
     async def scenario() -> None:
-        from runtime.audio.formats import AudioFormat, SampleFormat
-        from runtime.audio.input import AudioInput
-        from runtime.audio.streaming import AudioChunkResult
+        from runtime.audio.codecs import AudioFormat, SampleFormat
+        from runtime.audio.streaming import AudioChunkResult, AudioInput
         from runtime.audio.vad import VADResult
 
         class VADSource:

@@ -1,5 +1,5 @@
-import { Button, Heading, Preview, Text } from "react-email";
-import { Layout } from "../components/layout";
+import { Button, Heading, Text } from "react-email";
+import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
 
 export interface OrganizationInvitationProps {
 	organization: string;
@@ -17,13 +17,20 @@ export default function OrganizationInvitation({
 	expiry,
 }: OrganizationInvitationProps) {
 	return (
-		<Layout>
-			<Preview>Join {organization} on Kegryn</Preview>
-			<Heading as="h1">Join {organization}</Heading>
-			<Text>{inviter} invited you to join {organization} on Kegryn as a {role}.</Text>
-			<Button href={acceptUrl} style={{ backgroundColor: "#171717", color: "#ffffff", borderRadius: "6px", padding: "12px 20px" }}>Accept invitation</Button>
-			<Text>This invitation expires {expiry}.</Text>
-			<Text>If you were not expecting this invitation, you can ignore this email.</Text>
+		<Layout preview={`Join ${organization} on Kegryn`}>
+			<Heading as="h1" style={headingStyle}>
+				Join {organization}
+			</Heading>
+			<Text style={textStyle}>
+				{inviter} invited you to join {organization} on Kegryn as a {role}.
+			</Text>
+			<Button href={acceptUrl} style={buttonStyle}>
+				Accept invitation
+			</Button>
+			<Text style={textStyle}>This invitation expires {expiry}.</Text>
+			<Text style={textStyle}>
+				If you were not expecting this invitation, you can ignore this email.
+			</Text>
 		</Layout>
 	);
 }

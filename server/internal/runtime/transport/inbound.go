@@ -94,17 +94,7 @@ func (m *mediaServer) ObserveInbound(
 		return nil, denied
 	}
 	if r.Ended {
-		_, err = m.q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{
-			ID:        id,
-			SipCallID: r.SipCallId,
-		})
-		if err != nil {
-			return nil, unavailable
-		}
-		row, err := m.q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{
-			ID:        id,
-			SipCallID: r.SipCallId,
-		})
+		row, err := sessions.NewRepository(m.db, m.q).FinishInbound(ctx, id, r.SipCallId)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, denied
 		}
@@ -112,8 +102,8 @@ func (m *mediaServer) ObserveInbound(
 			return nil, unavailable
 		}
 		switch row.State {
-		case "pending", "starting", "active", "stopping":
-			if err := m.controller.Stop(ctx, row.OrganizationID.String(), row.ID.String(), row.Generation); err != nil {
+		case "starting", "active", "stopping":
+			if err := m.controller.Stop(ctx, row.OrganizationID, row.ID, row.Generation); err != nil {
 				return nil, unavailable
 			}
 		}

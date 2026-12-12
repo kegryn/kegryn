@@ -9,9 +9,10 @@ import (
 	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type RuntimeClient interface {
@@ -44,11 +45,15 @@ func NewService(
 func (s *Service) Start(
 	ctx context.Context,
 	organizationID, id, instanceID string,
+	generation int64,
 	relayPort uint32,
 ) (*runtimepb.StartSessionResponse, error) {
 	session, err := s.repository.Get(ctx, organizationID, id)
 	if err != nil {
 		return nil, err
+	}
+	if session.Generation != generation {
+		return nil, ErrConflict
 	}
 	org, err := uuid.Parse(session.OrganizationID)
 	if err != nil {
@@ -104,6 +109,16 @@ func (s *Service) Start(
 		},
 	})
 	if err != nil {
+		// Only the bridge's explicit pre-admission refusal permits reassignment.
+		// Transport limits and lost replies can leave a live worker behind.
+		st := status.Convert(err)
+		if session.State == "pending" && st.Code() == codes.ResourceExhausted &&
+			st.Message() == "worker full" {
+			if err := s.repository.release(ctx, session); err != nil {
+				return nil, err
+			}
+			return nil, placement.ErrNoCapacity
+		}
 		return nil, err
 	}
 	if response.GetLocalPort() == 0 || response.GetLocalPort() > 65535 ||
@@ -153,37 +168,56 @@ func NewController(
 	}
 }
 
-func (c *Controller) service(client *integration.Client) *Service {
-	return NewService(NewRepository(c.db, c.q), client, c.providers)
-}
+const maxAdmissionAttempts = 3
 
 func (c *Controller) Start(
 	ctx context.Context,
 	row sqlc.RuntimeSession,
 	port uint32,
 ) (*runtimepb.StartSessionResponse, error) {
-	client, instance, err := c.placement.Select(ctx, row.RuntimeInstanceID)
-	if err != nil {
+	repo := NewRepository(c.db, c.q)
+	attempts := 0
+	for client, instance := range c.placement.Candidates(ctx, row.RuntimeInstanceID) {
+		err := c.q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{
+			InstanceID: instance,
+			Identity:   instance.String(),
+			Endpoint:   client.Endpoint(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		service := NewService(repo, client, c.providers)
+		attempts++
+		response, err := service.Start(
+			ctx,
+			row.OrganizationID.String(),
+			row.ID.String(),
+			instance.String(),
+			row.Generation,
+			port,
+		)
+		if errors.Is(err, placement.ErrNoCapacity) && row.RuntimeInstanceID == nil {
+			if attempts >= maxAdmissionAttempts {
+				return nil, err
+			}
+			row.Generation++
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if response.MediaHost == "" {
+			response.MediaHost, _, _ = net.SplitHostPort(client.Endpoint())
+		}
+		return response, nil
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	err = c.q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{
-		InstanceID: instance,
-		Identity:   instance.String(),
-		Endpoint:   client.Endpoint(),
-	})
-	if err != nil {
-		return nil, err
+	if row.RuntimeInstanceID != nil {
+		return nil, placement.ErrOwnerUnavailable
 	}
-
-	service := c.service(client)
-	response, err := service.Start(ctx, row.OrganizationID.String(), row.ID.String(), instance.String(), port)
-	if err != nil {
-		return nil, err
-	}
-	if response.MediaHost == "" {
-		response.MediaHost, _, _ = net.SplitHostPort(client.Endpoint())
-	}
-	return response, nil
+	return nil, placement.ErrNoCapacity
 }
 
 func (c *Controller) Stop(ctx context.Context, org, id string, generation int64) error {
@@ -196,36 +230,31 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 		return ErrConflict
 	}
 
-	// Disable renewals and tool grants before making any network requests.
-	switch row.State {
-	case "completed", "cancelled", "failed":
-		return nil
-	case "pending":
-		_, err := transition(
-			ctx,
-			c.db,
-			(*sqlc.Queries).CancelPendingSession,
-			sqlc.CancelPendingSessionParams{
-				OrganizationID: uuid.MustParse(row.OrganizationID),
-				ID:             uuid.MustParse(row.ID),
-				Generation:     generation,
-			},
-			generation,
-		)
-		return conflict(err)
-	case "starting", "active":
-		if err := repo.Transition(ctx, row, row.State, "stopping"); err != nil {
+	if row.State != "stopping" {
+		if err := repo.requestStop(ctx, row); err != nil && !errors.Is(err, ErrConflict) {
 			return err
 		}
-	case "stopping":
-	default:
-		return ErrConflict
+		// A concurrent request may already have finished this generation.
+		row, err = repo.Get(ctx, org, id)
+		if err != nil {
+			return err
+		}
+		if row.Generation != generation {
+			return ErrConflict
+		}
+		switch row.State {
+		case "completed", "cancelled", "failed":
+			return nil
+		case "stopping":
+		default:
+			return ErrConflict
+		}
 	}
 	owner, err := uuid.Parse(row.RuntimeInstanceID)
 	if err != nil {
 		return ErrConflict
 	}
-	client, _, err := c.placement.Select(ctx, &owner)
+	client, err := c.placement.Owner(ctx, owner)
 	if err != nil {
 		return err
 	}
@@ -242,5 +271,15 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	if response.GetGeneration() != uint64(generation) {
 		return ErrConflict
 	}
-	return repo.Transition(ctx, row, "stopping", "completed")
+	err = repo.Transition(ctx, row, "stopping", "completed")
+	if errors.Is(err, ErrConflict) {
+		current, readErr := repo.Get(ctx, org, id)
+		if readErr != nil {
+			return readErr
+		}
+		if current.Generation == generation && current.State == "completed" {
+			return nil
+		}
+	}
+	return err
 }

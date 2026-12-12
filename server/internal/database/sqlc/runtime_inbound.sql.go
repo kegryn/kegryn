@@ -43,6 +43,7 @@ WHERE c.id = $1
   AND c.direction = 'inbound'
   AND s.id = c.id
   AND c.ended_at IS NOT NULL
+FOR UPDATE OF s
 `
 
 type EndedInboundSessionParams struct {
@@ -73,7 +74,12 @@ func (q *Queries) EndedInboundSession(ctx context.Context, arg EndedInboundSessi
 }
 
 const expireVoiceCalls = `-- name: ExpireVoiceCalls :exec
-UPDATE calls c SET state='failed',ended_at=statement_timestamp()
+UPDATE calls c
+SET state = CASE WHEN c.answered_at IS NOT NULL AND EXISTS (
+        SELECT 1 FROM runtime_sessions s
+        WHERE s.id = c.id AND s.call_id = c.id AND s.state = 'completed'
+    ) THEN 'completed' ELSE 'failed' END,
+    ended_at = statement_timestamp()
 WHERE c.direction='inbound' AND c.ended_at IS NULL
   AND EXISTS (SELECT 1 FROM runtime_sessions s WHERE s.call_id=c.id AND s.id=c.id
     AND (s.state IN ('failed','cancelled','completed') OR

@@ -51,6 +51,10 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 	if err != nil {
 		return Session{}, conflict(err)
 	}
+	return sessionFromRow(row), nil
+}
+
+func sessionFromRow(row sqlc.RuntimeSession) Session {
 	s := Session{
 		Instructions:       row.Instructions,
 		ModelConfiguration: row.ModelConfiguration,
@@ -65,7 +69,7 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 	if row.RuntimeInstanceID != nil {
 		s.RuntimeInstanceID = row.RuntimeInstanceID.String()
 	}
-	return s, nil
+	return s
 }
 
 func (r *Repository) Admit(ctx context.Context, s Session) error {
@@ -166,4 +170,64 @@ func conflict(err error) error {
 		return ErrConflict
 	}
 	return err
+}
+
+func (r *Repository) release(ctx context.Context, s Session) error {
+	org, id, instance, err := identifiers(s)
+	if err != nil {
+		return err
+	}
+	_, err = transition(
+		ctx,
+		r.db,
+		(*sqlc.Queries).ReleaseRejectedAdmission,
+		sqlc.ReleaseRejectedAdmissionParams{
+			OrganizationID:    org,
+			ID:                id,
+			Generation:        s.Generation,
+			RuntimeInstanceID: &instance,
+		},
+		s.Generation+1,
+	)
+	return conflict(err)
+}
+
+func (r *Repository) requestStop(ctx context.Context, s Session) error {
+	switch s.State {
+	case "pending":
+		_, err := transition(ctx, r.db, (*sqlc.Queries).CancelPendingSession, sqlc.CancelPendingSessionParams{
+			OrganizationID: uuid.MustParse(s.OrganizationID),
+			ID:             uuid.MustParse(s.ID),
+			Generation:     s.Generation,
+		}, s.Generation)
+		return conflict(err)
+	case "starting", "active":
+		return r.Transition(ctx, s, s.State, "stopping")
+	default:
+		return nil
+	}
+}
+
+// FinishInbound commits the call, stop intent and outbox together. No worker
+// RPC runs while the call and session rows are locked.
+func (r *Repository) FinishInbound(ctx context.Context, id uuid.UUID, sipID string) (Session, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return Session{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+	_, err = q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{ID: id, SipCallID: sipID})
+	if err != nil {
+		return Session{}, err
+	}
+	row, err := q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{ID: id, SipCallID: sipID})
+	if err != nil {
+		return Session{}, err
+	}
+	s := sessionFromRow(row)
+	if err := NewRepository(tx, q).requestStop(ctx, s); err != nil {
+		return Session{}, err
+	}
+	return s, tx.Commit(ctx)
 }

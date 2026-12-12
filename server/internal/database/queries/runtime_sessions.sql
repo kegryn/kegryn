@@ -27,6 +27,7 @@ WHERE s.organization_id = sqlc.arg(organization_id)
   AND s.id = sqlc.arg(id)
   AND s.generation = sqlc.arg(generation)
   AND s.state = 'pending'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (
       SELECT 1
       FROM calls AS c
@@ -51,6 +52,7 @@ WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.generation = sqlc.arg(generation)
   AND runtime_sessions.runtime_instance_id = sqlc.arg(runtime_instance_id)
   AND runtime_sessions.state = 'starting'
+  AND runtime_sessions.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -77,50 +79,53 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND state = 'stopping'
 RETURNING *;
 
+-- name: ReleaseRejectedAdmission :one
+UPDATE runtime_sessions
+SET state = 'pending',
+    runtime_instance_id = NULL,
+    generation = generation + 1
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND generation = sqlc.arg(generation)
+  AND runtime_instance_id = sqlc.arg(runtime_instance_id)
+  AND state = 'starting'
+  AND updated_at > statement_timestamp() - interval '30 seconds'
+RETURNING *;
+
 -- name: ListRuntimeRecoveryCandidates :many
 SELECT s.*
 FROM runtime_sessions AS s
 JOIN calls AS c
-  ON c.id = s.call_id
- AND c.organization_id = s.organization_id
+  ON c.id = s.call_id AND c.organization_id = s.organization_id
 WHERE s.state IN ('pending', 'starting', 'active', 'stopping')
   AND (
-      c.state IN ('completed', 'failed', 'cancelled')
-      OR (s.state <> 'pending' AND s.updated_at < statement_timestamp() - interval '30 seconds')
+      s.updated_at < statement_timestamp() - interval '30 seconds'
+      OR (s.state <> 'stopping' AND c.state IN ('completed', 'failed', 'cancelled'))
   )
 ORDER BY s.updated_at, s.id
 LIMIT sqlc.arg(batch_size);
 
 -- name: FenceOrphanedRuntimeSession :one
-UPDATE runtime_sessions
-SET
-    generation = generation + 1,
-    state = 'failed',
-    ended_at = statement_timestamp()
-WHERE id = sqlc.arg(id)
-  AND organization_id = sqlc.arg(organization_id)
-  AND generation = sqlc.arg(generation)
-  AND runtime_instance_id IS NOT DISTINCT FROM sqlc.narg(runtime_instance_id)::uuid
-  AND updated_at = sqlc.arg(observed_updated_at)
-  AND state IN ('starting', 'active', 'stopping')
-RETURNING *;
-
--- name: CancelEndedCallRuntimeSession :one
 UPDATE runtime_sessions AS s
-SET
-    generation = s.generation + 1,
-    state = 'cancelled',
+SET generation = s.generation + 1,
+    state = CASE
+        WHEN s.state = 'stopping' AND c.state = 'completed' THEN 'completed'
+        WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
+        ELSE 'failed'
+    END,
     ended_at = statement_timestamp()
+FROM calls AS c
 WHERE s.id = sqlc.arg(id)
   AND s.organization_id = sqlc.arg(organization_id)
   AND s.generation = sqlc.arg(generation)
+  AND s.runtime_instance_id IS NOT DISTINCT FROM sqlc.narg(runtime_instance_id)::uuid
+  AND s.updated_at = sqlc.arg(observed_updated_at)
+  AND s.state = sqlc.arg(observed_state)
   AND s.state IN ('pending', 'starting', 'active', 'stopping')
-  AND EXISTS (
-      SELECT 1
-      FROM calls AS c
-      WHERE c.id = s.call_id
-        AND c.organization_id = s.organization_id
-        AND c.state IN ('completed', 'failed', 'cancelled')
+  AND c.id = s.call_id AND c.organization_id = s.organization_id
+  AND (
+      s.updated_at < statement_timestamp() - interval '30 seconds'
+      OR (s.state <> 'stopping' AND c.state IN ('completed', 'failed', 'cancelled'))
   )
 RETURNING s.*;
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -15,6 +16,12 @@ type Status struct {
 	InstanceID            string
 	RuntimeConfigured     bool
 	MediaBridgeConfigured bool
+}
+
+// Ready describes execution capability. Capacity only governs new admissions.
+func (s Status) Ready() bool {
+	id, err := uuid.Parse(s.InstanceID)
+	return err == nil && id != uuid.Nil && s.RuntimeConfigured && s.MediaBridgeConfigured
 }
 
 // GetStatus reports capabilities even when the runtime is not ready.
@@ -56,7 +63,7 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !status.RuntimeConfigured || !status.MediaBridgeConfigured {
+	if !status.Ready() {
 		return fmt.Errorf("runtime voice execution is not configured")
 	}
 	return nil

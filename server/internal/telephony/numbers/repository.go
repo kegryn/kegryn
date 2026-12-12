@@ -97,14 +97,14 @@ func (r *Repository) Release(
 	)
 }
 
-func (r *Repository) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.InboundVoiceVersion, error) {
+func (r *Repository) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.AgentBinding, error) {
 	return r.queries.GetVoiceRoute(ctx, sqlc.GetVoiceRouteParams{
 		OrganizationID: org,
 		PhoneNumberID:  id,
 	})
 }
 
-func (r *Repository) SetAgent(ctx context.Context, org, id, version uuid.UUID) (sqlc.InboundVoiceVersion, error) {
+func (r *Repository) SetAgent(ctx context.Context, org, id, version uuid.UUID) (sqlc.AgentBinding, error) {
 	return r.queries.SetVoiceRoute(ctx, sqlc.SetVoiceRouteParams{
 		OrganizationID: org,
 		PhoneNumberID:  id,

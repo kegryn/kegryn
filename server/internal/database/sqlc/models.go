@@ -21,6 +21,12 @@ type Agent struct {
 	DeletedAt      pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
+type AgentBinding struct {
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+}
+
 type AgentTool struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	AgentVersionID uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
@@ -29,6 +35,10 @@ type AgentTool struct {
 	InputSchema    []byte             `db:"input_schema" json:"input_schema"`
 	Configuration  []byte             `db:"configuration" json:"configuration"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Name           string             `db:"name" json:"name"`
+	Description    string             `db:"description" json:"description"`
+	Status         string             `db:"status" json:"status"`
+	DeletedAt      pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
 type AgentVersion struct {
@@ -116,12 +126,6 @@ type Idempotency struct {
 	ExpiresAt           pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type InboundVoiceVersion struct {
-	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
 }
 
 type NetworkPolicy struct {
@@ -325,17 +329,6 @@ type StorageIntegration struct {
 	Status                    string             `db:"status" json:"status"`
 	CreatedAt                 pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type Tool struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Name           string             `db:"name" json:"name"`
-	Description    string             `db:"description" json:"description"`
-	Status         string             `db:"status" json:"status"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	DeletedAt      pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
 type ToolInvocation struct {

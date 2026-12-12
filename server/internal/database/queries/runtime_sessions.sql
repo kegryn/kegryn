@@ -137,11 +137,14 @@ WHERE s.id = sqlc.arg(session_id)
 
 -- name: AllowsCallStatus :one
 SELECT EXISTS (
-    SELECT 1 FROM agent_tools b JOIN tools t ON t.id = b.tool_id
-    WHERE b.organization_id = sqlc.arg(organization_id)
-      AND b.agent_version_id = sqlc.arg(agent_version_id)
-      AND t.organization_id = b.organization_id AND t.name = 'call_status'
-      AND t.status = 'active' AND t.deleted_at IS NULL AND b.operation = 'read'
+    SELECT 1
+    FROM agent_tools
+    WHERE organization_id = sqlc.arg(organization_id)
+      AND agent_version_id = sqlc.arg(agent_version_id)
+      AND name = 'call_status'
+      AND operation = 'read'
+      AND status = 'active'
+      AND deleted_at IS NULL
 )::boolean AS allowed;
 
 -- name: EnsureRuntimeSession :one

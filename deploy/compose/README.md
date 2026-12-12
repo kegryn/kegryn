@@ -181,7 +181,9 @@ audio directly with Python. The adapter never handles audio packets.
 ### Routing an inbound call
 
 Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
-Apply migrations 030 and 031 and deploy the updated worker before provisioning.
+Apply migrations through 025 and deploy the updated worker before provisioning.
+For databases with the previous runtime migrations, follow the
+[Atlas cutover guide](../../server/upgrades/README.md) first.
 Use the following endpoints under `/v1` in the same organization.
 GET `/providers` lists the supported STT, LLM and TTS roles for each provider.
 

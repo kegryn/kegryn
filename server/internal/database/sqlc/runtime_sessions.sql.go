@@ -116,11 +116,14 @@ func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessi
 
 const allowsCallStatus = `-- name: AllowsCallStatus :one
 SELECT EXISTS (
-    SELECT 1 FROM agent_tools b JOIN tools t ON t.id = b.tool_id
-    WHERE b.organization_id = $1
-      AND b.agent_version_id = $2
-      AND t.organization_id = b.organization_id AND t.name = 'call_status'
-      AND t.status = 'active' AND t.deleted_at IS NULL AND b.operation = 'read'
+    SELECT 1
+    FROM agent_tools
+    WHERE organization_id = $1
+      AND agent_version_id = $2
+      AND name = 'call_status'
+      AND operation = 'read'
+      AND status = 'active'
+      AND deleted_at IS NULL
 )::boolean AS allowed
 `
 

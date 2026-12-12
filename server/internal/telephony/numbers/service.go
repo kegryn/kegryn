@@ -142,14 +142,14 @@ func writeError(err error) error {
 	return apperror.NewInternal("update number", err)
 }
 
-func (s *Service) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.InboundVoiceVersion, error) {
+func (s *Service) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.AgentBinding, error) {
 	row, err := s.repo.GetAgent(ctx, org, id)
 	return row, assignmentError(err)
 }
 
-func (s *Service) SetAgent(ctx context.Context, org, id uuid.UUID, req SetAgentRequest) (sqlc.InboundVoiceVersion, error) {
+func (s *Service) SetAgent(ctx context.Context, org, id uuid.UUID, req SetAgentRequest) (sqlc.AgentBinding, error) {
 	if req.AgentVersionID == uuid.Nil {
-		return sqlc.InboundVoiceVersion{}, apperror.NewBadRequest("agent version required")
+		return sqlc.AgentBinding{}, apperror.NewBadRequest("agent version required")
 	}
 	row, err := s.repo.SetAgent(ctx, org, id, req.AgentVersionID)
 	return row, assignmentError(err)

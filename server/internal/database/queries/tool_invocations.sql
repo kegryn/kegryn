@@ -5,7 +5,7 @@ INSERT INTO tool_invocations (
     state, authorized_at, expires_at
 )
 SELECT
-    s.organization_id, s.id, s.agent_version_id, t.id,
+    s.organization_id, s.id, s.agent_version_id, b.tool_id,
     b.operation, sqlc.arg(task_id), s.generation, sqlc.arg(arguments_digest),
     'authorized', statement_timestamp(), statement_timestamp() + INTERVAL '10 seconds'
 FROM runtime_sessions AS s
@@ -13,8 +13,6 @@ JOIN calls AS c
   ON c.id = s.call_id AND c.organization_id = s.organization_id
 JOIN agent_tools AS b
   ON b.agent_version_id = s.agent_version_id AND b.organization_id = s.organization_id
-JOIN tools AS t
-  ON t.id = b.tool_id AND t.organization_id = b.organization_id
 WHERE s.id = sqlc.arg(session_id)
   AND s.call_id = sqlc.arg(call_id)
   AND s.agent_version_id = sqlc.arg(agent_version_id)
@@ -26,9 +24,9 @@ WHERE s.id = sqlc.arg(session_id)
   AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
               AND w.status IN ('registered','draining'))
   AND c.state IN ('answered', 'active')
-  AND t.status = 'active'
-  AND t.deleted_at IS NULL
-  AND t.name = sqlc.arg(tool_name)
+  AND b.status = 'active'
+  AND b.deleted_at IS NULL
+  AND b.name = sqlc.arg(tool_name)
   AND b.operation = sqlc.arg(operation)
 ON CONFLICT (session_id, task_id) DO NOTHING
 RETURNING *;
@@ -38,7 +36,7 @@ UPDATE tool_invocations AS i
 SET
     state = 'executing',
     consumed_at = statement_timestamp()
-FROM runtime_sessions AS s, calls AS c, tools AS t
+FROM runtime_sessions AS s, calls AS c, agent_tools AS b
 WHERE i.id = sqlc.arg(id)
   AND i.organization_id = sqlc.arg(organization_id)
   AND i.session_id = sqlc.arg(session_id)
@@ -58,11 +56,13 @@ WHERE i.id = sqlc.arg(id)
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')
-  AND t.id = i.tool_id
-  AND t.organization_id = i.organization_id
-  AND t.status = 'active'
-  AND t.deleted_at IS NULL
-  AND t.name = 'call_status' AND i.operation = 'read'
+  AND b.agent_version_id = i.agent_version_id
+  AND b.tool_id = i.tool_id
+  AND b.operation = i.operation
+  AND b.organization_id = i.organization_id
+  AND b.status = 'active'
+  AND b.deleted_at IS NULL
+  AND b.name = 'call_status' AND i.operation = 'read'
 RETURNING i.*, c.state AS call_state;
 
 -- name: CompleteToolInvocation :one

@@ -104,7 +104,7 @@ RETURNING *;
 
 
 -- name: SetVoiceRoute :one
-INSERT INTO inbound_voice_versions (
+INSERT INTO agent_bindings (
     organization_id,
     phone_number_id,
     agent_version_id
@@ -125,17 +125,17 @@ WHERE p.organization_id = sqlc.arg(organization_id)
   AND a.deleted_at IS NULL
 ON CONFLICT (phone_number_id) DO UPDATE
 SET agent_version_id = EXCLUDED.agent_version_id
-WHERE inbound_voice_versions.organization_id = EXCLUDED.organization_id
+WHERE agent_bindings.organization_id = EXCLUDED.organization_id
 RETURNING *;
 
 -- name: GetVoiceRoute :one
 SELECT *
-FROM inbound_voice_versions
+FROM agent_bindings
 WHERE organization_id = $1
   AND phone_number_id = $2;
 
 -- name: RemoveVoiceRoute :one
-DELETE FROM inbound_voice_versions
+DELETE FROM agent_bindings
 WHERE organization_id = $1
   AND phone_number_id = $2
 RETURNING phone_number_id;

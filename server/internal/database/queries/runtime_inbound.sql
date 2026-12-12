@@ -1,6 +1,6 @@
 -- name: RouteVoiceCall :one
 SELECT b.organization_id, b.agent_version_id
-FROM inbound_voice_versions b
+FROM agent_bindings b
 JOIN phone_numbers p ON p.id = b.phone_number_id AND p.organization_id = b.organization_id
 JOIN organizations o ON o.id = b.organization_id
 JOIN trunks t ON t.id = p.trunk_id AND t.organization_id = b.organization_id

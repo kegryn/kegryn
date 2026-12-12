@@ -40,7 +40,8 @@ class DeepgramConfig:
                 "interim_results": "true",
                 "punctuate": "true",
                 "smart_format": "true",
-                "endpointing": "300",
+                # Silero owns the turn boundary. CloseStream finalizes pending text.
+                "endpointing": "false",
             }
         )
         return f"{self.base_url.rstrip('/')}/v1/listen?{query}"

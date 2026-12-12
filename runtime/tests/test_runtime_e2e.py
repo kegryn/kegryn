@@ -4,31 +4,29 @@ import asyncio
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime, timedelta
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.bridge.protocol import ToolAuthorization
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.frames.tool import ToolCallFrame, ToolResultFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.contracts import (
+from runtime.agent import Agent, AgentConfig
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    Frame,
     ModelMessage,
+    PipelineContext,
+    Processor,
     TextDelta,
+    TextFrame,
+    ToolAuthorization,
     ToolCallEvent,
+    ToolCallFrame,
     ToolDefinition,
+    ToolResultFrame,
     TranscriptEvent,
 )
-from runtime.processors.language.generation import LLMGenerationProcessor
-from runtime.processors.speech.stt import STTProcessor
-from runtime.processors.tools.execution import ToolInvocationProcessor
+from runtime.pipeline.llm import LLMGenerationProcessor
+from runtime.pipeline.stt import STTProcessor
+from runtime.pipeline.tools import ToolInvocationProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class RecordingProcessor(Processor):
@@ -61,10 +59,9 @@ class FakeGateway:
         return {"status": "ok", "value": "done"}
 
 
-def test_runtime_connects_agent_session_worker_and_telemetry() -> None:
+def test_runtime_connects_agent_session_and_telemetry() -> None:
     async def scenario() -> None:
-        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         processor = RecordingProcessor()
         agent = Agent(AgentConfig(agent_id="agent-1", name="Assistant"))
         await runtime.register_agent(agent, Pipeline((processor,)))
@@ -324,7 +321,6 @@ def test_stt_processor_records_provider_request_metrics() -> None:
                 yield TranscriptEvent(
                     text="hello",
                     is_final=True,
-                    speech_final=True,
                 )
 
         metrics = MetricRegistry()

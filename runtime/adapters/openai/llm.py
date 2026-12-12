@@ -8,7 +8,7 @@ from typing import cast
 
 import httpx
 
-from ...processors.contracts import (
+from ...pipeline.contracts import (
     ModelMessage,
     ToolCallEvent,
     ToolDefinition,

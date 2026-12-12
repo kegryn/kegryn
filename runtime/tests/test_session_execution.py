@@ -1,24 +1,19 @@
-"""Concurrency and ordering regression tests for session workers."""
+"""Concurrency and ordering regression tests for sessions."""
 
 import asyncio
 
 import pytest
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.language.generation import LLMGenerationProcessor
+from runtime.pipeline.contracts import (
+    AudioFrame,
+    ControlFrame,
+    Frame,
+    PipelineContext,
+    Processor,
+    TextFrame,
+)
+from runtime.pipeline.llm import LLMGenerationProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.session import RuntimeSession
-from runtime.session.factory import SessionFactory
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
-
-
-async def _wait_for_event(event: asyncio.Event) -> None:
-    await asyncio.wait_for(event.wait(), timeout=5.0)
 
 
 class RecordingProcessor(Processor):
@@ -30,131 +25,15 @@ class RecordingProcessor(Processor):
         return (frame,)
 
 
-def test_queue_backpressure_does_not_block_session_cancellation() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-0", queue_size=1)
-        await worker.start()
-        started = asyncio.Event()
-        release = asyncio.Event()
-
-        async def blocked() -> None:
-            started.set()
-            await release.wait()
-
-        active = asyncio.create_task(worker.submit("call-a", blocked))
-        await asyncio.wait_for(started.wait(), timeout=5.0)
-        queued = asyncio.create_task(worker.submit("call-b", blocked))
-        await asyncio.sleep(0)
-        waiting = asyncio.create_task(worker.submit("call-c", blocked))
-        await asyncio.sleep(0)
-
-        await asyncio.wait_for(worker.cancel_session("call-c"), timeout=1.0)
-        release.set()
-        await asyncio.gather(active, queued, return_exceptions=True)
-        result = await asyncio.gather(waiting, return_exceptions=True)
-        assert isinstance(result[0], asyncio.CancelledError)
-        await worker.stop()
-
-    asyncio.run(scenario())
-
-
-def test_worker_runs_independent_sessions_concurrently() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-0", queue_size=4)
-        await worker.start()
-        first_started = asyncio.Event()
-        second_started = asyncio.Event()
-        release = asyncio.Event()
-
-        async def first() -> None:
-            first_started.set()
-            await release.wait()
-
-        async def second() -> None:
-            second_started.set()
-            await release.wait()
-
-        first_task = asyncio.create_task(worker.submit("call-a", first))
-        await asyncio.wait_for(first_started.wait(), timeout=5.0)
-        second_task = asyncio.create_task(worker.submit("call-b", second))
-        await asyncio.wait_for(second_started.wait(), timeout=1.0)
-        release.set()
-        await asyncio.gather(first_task, second_task)
-        await worker.stop()
-
-    asyncio.run(scenario())
-
-
-def test_worker_preserves_order_within_a_session() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-0", queue_size=8)
-        await worker.start()
-        order: list[int] = []
-        gate = asyncio.Event()
-
-        async def first() -> None:
-            await gate.wait()
-            order.append(1)
-
-        async def second() -> None:
-            order.append(2)
-
-        first_task = asyncio.create_task(worker.submit("call-a", first))
-        await asyncio.sleep(0)
-        second_task = asyncio.create_task(worker.submit("call-a", second))
-        await asyncio.sleep(0)
-        gate.set()
-        await asyncio.gather(first_task, second_task)
-        assert order == [1, 2]
-        await worker.stop()
-
-    asyncio.run(scenario())
-
-
-def test_interrupt_preempts_active_session_operation() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-0", queue_size=4)
-        await worker.start()
-        started = asyncio.Event()
-        cancelled = asyncio.Event()
-        interrupted = asyncio.Event()
-
-        async def long_operation() -> None:
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                cancelled.set()
-                raise
-
-        async def interrupt_operation() -> None:
-            interrupted.set()
-
-        active = asyncio.create_task(worker.submit("call-a", long_operation))
-        await asyncio.wait_for(started.wait(), timeout=5.0)
-        preempt = asyncio.create_task(worker.submit("call-a", interrupt_operation, interrupt=True))
-        await asyncio.wait_for(interrupted.wait(), timeout=1.0)
-        assert cancelled.is_set()
-        result = await asyncio.gather(active, return_exceptions=True)
-        assert isinstance(result[0], asyncio.CancelledError)
-        await preempt
-        await worker.stop()
-
-    asyncio.run(scenario())
-
-
 def test_session_rejects_non_monotonic_frame_sequences() -> None:
     async def scenario() -> None:
-        workers = WorkerPool((Worker("worker-0"),))
-        await workers.start()
-        factory = SessionFactory(Pipeline(()), workers)
-        session = await factory.create("call-2", "agent-1")
+        session = RuntimeSession("call-2", "agent-1", Pipeline(()))
+        session.start()
         assert isinstance(session, RuntimeSession)
         await session.process(TextFrame(session_id="call-2", sequence=4, text="first"))
         with pytest.raises(ValueError, match="monotonically"):
             await session.process(TextFrame(session_id="call-2", sequence=4, text="duplicate"))
-        await factory.close("call-2")
-        await workers.stop()
+        await session.close()
 
     asyncio.run(scenario())
 
@@ -178,12 +57,10 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
             async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
                 return (frame,)
 
-        workers = WorkerPool((Worker("worker-0"),))
-        await workers.start()
         model = BlockingModel()
         pipeline = Pipeline((LLMGenerationProcessor(model), PassThrough()))
-        factory = SessionFactory(pipeline, workers)
-        session = await factory.create("call-3", "agent-1")
+        session = RuntimeSession("call-3", "agent-1", pipeline)
+        session.start()
         user = TextFrame(
             session_id="call-3",
             sequence=1,
@@ -202,26 +79,16 @@ def test_session_interrupt_cancels_in_flight_generation() -> None:
         await session.process(interruption)
         assert model.cancelled.is_set()
         assert generation.done()
-        await factory.close("call-3")
-        await workers.stop()
+        await session.close()
 
     asyncio.run(scenario())
-
-
-def test_pool_assigns_each_session_to_a_stable_worker() -> None:
-    pool = WorkerPool((Worker("worker-0"), Worker("worker-1"), Worker("worker-2")))
-    for session_id in ("call-a", "call-b", "call-c"):
-        assert pool.worker_for_session(session_id) is pool.worker_for_session(session_id)
 
 
 def test_session_processes_frames_in_sequence_and_closes() -> None:
     async def scenario() -> None:
         processor = RecordingProcessor()
-        worker_instances = (Worker("worker-0"), Worker("worker-1"))
-        workers = WorkerPool(worker_instances)
-        await workers.start()
-        factory = SessionFactory(Pipeline((processor,)), workers)
-        session = await factory.create("call-4", "agent-1")
+        session = RuntimeSession("call-4", "agent-1", Pipeline((processor,)))
+        session.start()
 
         for sequence in range(3):
             frame = TextFrame(
@@ -233,91 +100,8 @@ def test_session_processes_frames_in_sequence_and_closes() -> None:
 
         assert processor.sequences == [0, 1, 2]
         assert session.last_sequence == 2
-        await factory.close("call-4")
+        await session.close()
         assert session.state.value == "closed"
-        assert len(factory.sessions) == 0
-        await workers.stop()
-        assert all(worker.state.value == "stopped" for worker in worker_instances)
-
-    asyncio.run(scenario())
-
-
-def test_closing_session_cancels_active_and_queued_work() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-0", queue_size=4)
-        await worker.start()
-        started = asyncio.Event()
-
-        async def blocked_operation() -> None:
-            started.set()
-            await asyncio.Event().wait()
-
-        active = asyncio.create_task(worker.submit("call-5", blocked_operation))
-        await asyncio.wait_for(started.wait(), timeout=5.0)
-        queued = asyncio.create_task(worker.submit("call-5", blocked_operation))
-        await asyncio.sleep(0)
-        await worker.cancel_session("call-5")
-
-        results = await asyncio.gather(active, queued, return_exceptions=True)
-        assert all(isinstance(result, asyncio.CancelledError) for result in results)
-        await worker.stop()
-        assert worker.state.value == "stopped"
-
-    asyncio.run(scenario())
-
-
-def test_worker_failure_releases_producers_blocked_on_full_queue() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-failure", queue_size=1)
-        await worker.start()
-        active_started = asyncio.Event()
-
-        async def blocked() -> None:
-            active_started.set()
-            await asyncio.Event().wait()
-
-        active = asyncio.create_task(worker.submit("call-a", blocked))
-        await asyncio.wait_for(active_started.wait(), timeout=5.0)
-        queued = asyncio.create_task(worker.submit("call-b", blocked))
-        await asyncio.sleep(0)
-        blocked_admission = asyncio.create_task(worker.submit("call-c", blocked))
-        await asyncio.sleep(0)
-
-        assert not blocked_admission.done()
-        assert worker._task is not None
-        worker._task.cancel()
-        await asyncio.gather(worker._task, return_exceptions=True)
-        results = await asyncio.wait_for(
-            asyncio.gather(active, queued, blocked_admission, return_exceptions=True),
-            timeout=1.0,
-        )
-        assert all(isinstance(item, BaseException) for item in results)
-        assert worker.state.value == "failed"
-
-    asyncio.run(scenario())
-
-
-def test_worker_concurrent_stop_drains_queue_once() -> None:
-    async def scenario() -> None:
-        worker = Worker("worker-stop-race", queue_size=1)
-        await worker.start()
-        started = asyncio.Event()
-        release = asyncio.Event()
-
-        async def blocked() -> None:
-            started.set()
-            await release.wait()
-
-        first = asyncio.create_task(worker.submit("call-a", blocked))
-        await asyncio.wait_for(started.wait(), timeout=5.0)
-        second = asyncio.create_task(worker.submit("call-b", blocked))
-        await asyncio.sleep(0)
-        stopping = asyncio.gather(worker.stop(), worker.stop(), worker.stop())
-        await asyncio.sleep(0)
-        release.set()
-        await asyncio.wait_for(stopping, timeout=1.0)
-        await asyncio.gather(first, second)
-        assert worker.state.value == "stopped"
 
     asyncio.run(scenario())
 
@@ -325,10 +109,8 @@ def test_worker_concurrent_stop_drains_queue_once() -> None:
 def test_session_concurrent_audio_and_control_producers_admit_in_order() -> None:
     async def scenario() -> None:
         processor = RecordingProcessor()
-        workers = WorkerPool((Worker("worker-sequencing"),))
-        await workers.start()
-        factory = SessionFactory(Pipeline((processor,)), workers)
-        session = await factory.create("call-sequencing", "agent-1")
+        session = RuntimeSession("call-sequencing", "agent-1", Pipeline((processor,)))
+        session.start()
 
         async def submit(index: int) -> tuple[Frame, ...]:
             def build(sequence: int) -> Frame:
@@ -357,7 +139,111 @@ def test_session_concurrent_audio_and_control_producers_admit_in_order() -> None
         assert sum(isinstance(frame, AudioFrame) for frame in admitted) == 32
         assert sum(isinstance(frame, ControlFrame) for frame in admitted) == 32
 
-        await factory.close("call-sequencing")
-        await workers.stop()
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+class Gate(Processor):
+    """Hold one operation while other submissions contend for execution."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.seen: list[tuple[str, int]] = []
+        self.ended: list[str] = []
+
+    async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+        self.seen.append((frame.session_id, frame.sequence))
+        if frame.session_id == "a" and frame.sequence == 0:
+            self.started.set()
+            await self.release.wait()
+        return (frame,)
+
+    async def on_session_end(self, session_id: str) -> None:
+        self.ended.append(session_id)
+
+
+def submit(session: RuntimeSession, sequence: int) -> asyncio.Task[tuple[Frame, ...]]:
+    frame = TextFrame(session_id=session.session_id, sequence=sequence, text="hello")
+    return asyncio.create_task(session.process(frame))
+
+
+def test_backpressure_is_local_and_cancelled_waiters_never_run() -> None:
+    async def scenario() -> None:
+        gate = Gate()
+        pipeline = Pipeline((gate,))
+        a = RuntimeSession("a", "agent", pipeline)
+        b = RuntimeSession("b", "agent", pipeline)
+        a.start()
+        b.start()
+        active = submit(a, 0)
+        await gate.started.wait()
+        pending = [submit(a, index) for index in range(1, 65)]
+        await asyncio.wait_for(submit(b, 0), 1)
+        assert gate.seen == [("a", 0), ("b", 0)]
+        assert all(not task.done() for task in pending)
+        pending[0].cancel()
+        gate.release.set()
+        results = await asyncio.gather(active, *pending, return_exceptions=True)
+        assert isinstance(results[1], asyncio.CancelledError)
+        assert gate.seen[2:] == [("a", i) for i in range(2, 65)]
+        await asyncio.gather(a.close(), b.close())
+
+    asyncio.run(scenario())
+
+
+def test_interrupt_preempts_before_waiting_frames() -> None:
+    async def scenario() -> None:
+        gate = Gate()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+        active = submit(session, 0)
+        await gate.started.wait()
+        pending = submit(session, 1)
+        await asyncio.sleep(0)
+        interrupt = ControlFrame(session_id="a", sequence=2, action="user_turn_started")
+        await asyncio.wait_for(session.process(interrupt), 1)
+        await pending
+        assert active.cancelled()
+        assert gate.seen == [("a", 0), ("a", 2), ("a", 1)]
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_close_cancels_running_and_waiting_frames_once() -> None:
+    async def scenario() -> None:
+        gate = Gate()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+        tasks = [submit(session, i) for i in range(32)]
+        await gate.started.wait()
+        await asyncio.wait_for(asyncio.gather(session.close(), session.close()), 1)
+        results = await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), 1)
+        assert all(isinstance(result, asyncio.CancelledError) for result in results)
+        assert gate.seen == [("a", 0)]
+        assert gate.ended == ["a"]
+        with pytest.raises(RuntimeError, match="not active"):
+            await submit(session, 32)
+
+    asyncio.run(scenario())
+
+
+def test_failed_stage_releases_next_submission() -> None:
+    class FailsOnce(Processor):
+        async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+            if frame.sequence == 0:
+                raise ValueError("provider failed")
+            return (frame,)
+
+    async def scenario() -> None:
+        session = RuntimeSession("a", "agent", Pipeline((FailsOnce(),)))
+        session.start()
+        first, second = submit(session, 0), submit(session, 1)
+        with pytest.raises(ValueError, match="provider failed"):
+            await first
+        assert (await asyncio.wait_for(second, 1))[0].sequence == 1
+        await session.close()
 
     asyncio.run(scenario())

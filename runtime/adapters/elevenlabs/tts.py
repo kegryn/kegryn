@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
-from ...frames.audio import AudioFrame
+from ...pipeline.contracts import AudioFrame
 from ..common import ProviderError
 from .client import ElevenLabsConfig
 

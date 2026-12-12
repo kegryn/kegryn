@@ -1,11 +1,44 @@
-"""Low-level PCM decoding and encoding helpers."""
+"""Canonical audio formats used at runtime boundaries."""
 
 from __future__ import annotations
+
+import struct
+from dataclasses import dataclass
+from enum import StrEnum
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .formats import AudioFormat, SampleFormat
+
+class SampleFormat(StrEnum):
+    """Supported PCM sample encodings."""
+
+    PCM_S16LE = "pcm_s16le"
+    PCM_F32LE = "pcm_f32le"
+
+
+@dataclass(frozen=True, slots=True)
+class AudioFormat:
+    """Interleaved PCM audio format."""
+
+    sample_rate: int
+    channels: int = 1
+    sample_format: SampleFormat = SampleFormat.PCM_S16LE
+
+    def __post_init__(self) -> None:
+        if self.sample_rate <= 0:
+            raise ValueError("sample_rate must be positive")
+        if self.channels not in (1, 2):
+            raise ValueError("only mono and stereo PCM are supported")
+
+    @property
+    def bytes_per_sample(self) -> int:
+        return 2 if self.sample_format is SampleFormat.PCM_S16LE else 4
+
+    @property
+    def bytes_per_frame(self) -> int:
+        return self.bytes_per_sample * self.channels
+
 
 FloatAudio = NDArray[np.float32]
 
@@ -56,3 +89,35 @@ def encode_pcm(samples: FloatAudio, audio_format: AudioFormat) -> bytes:
     else:
         raise ValueError(f"unsupported sample format: {audio_format.sample_format}")
     return encoded.tobytes()
+
+
+def decode_g711(payload: bytes, payload_type: int) -> bytes:
+    samples = []
+    for value in payload:
+        if payload_type == 0:
+            u = (~value) & 255
+            magnitude = (((u & 15) << 3) + 132) << ((u >> 4) & 7)
+            sample = 132 - magnitude if u & 128 else magnitude - 132
+        elif payload_type == 8:
+            a = value ^ 85
+            segment = (a >> 4) & 7
+            magnitude = (a & 15) << 4
+            magnitude += 8 if segment == 0 else 264
+            if segment > 1:
+                magnitude <<= segment - 1
+            sample = magnitude if a & 128 else -magnitude
+        else:
+            raise ValueError("unsupported RTP codec")
+        samples.append(sample)
+    return struct.pack("<" + "h" * len(samples), *samples)
+
+
+def encode_pcmu(pcm: bytes) -> bytes:
+    result = bytearray()
+    for (sample,) in struct.iter_unpack("<h", pcm):
+        sign = 128 if sample < 0 else 0
+        magnitude = min(abs(sample), 32635) + 132
+        exponent = max(0, magnitude.bit_length() - 8)
+        mantissa = (magnitude >> (exponent + 3)) & 15
+        result.append((~(sign | (exponent << 4) | mantissa)) & 255)
+    return bytes(result)

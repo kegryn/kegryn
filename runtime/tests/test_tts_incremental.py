@@ -3,13 +3,9 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.speech.output import AudioOutputProcessor
-from runtime.processors.speech.tts import TTSProcessor
+from runtime.pipeline.contracts import AudioFrame, ControlFrame, PipelineContext, TextFrame
+from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 
 

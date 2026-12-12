@@ -9,16 +9,16 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
 
-from ...frames.audio import AudioFrame
-from ...frames.base import Frame
-from ...frames.control import ControlFrame
-from ...frames.text import TextFrame
-from ...pipeline.context import PipelineContext
-from ..base import Processor
-from ..contracts import (
+from .contracts import (
     AsyncCloseable,
+    AudioFrame,
+    ControlFrame,
+    Frame,
+    PipelineContext,
+    Processor,
     SessionCloseable,
     StreamingSpeechRecognizer,
+    TextFrame,
     TranscriptEvent,
 )
 
@@ -155,18 +155,9 @@ class STTProcessor(Processor):
     @staticmethod
     def _final_transcript(events: list[TranscriptEvent]) -> str:
         """Normalize provider segment events into one final user transcript."""
-        finalized: list[str] = []
-        for event in events:
-            value = event.text.strip()
-            if not value:
-                continue
-            if event.is_final:
-                finalized.append(value)
-            if event.speech_final:
-                if not event.is_final:
-                    finalized.append(value)
-                break
-
+        finalized = [
+            event.text.strip() for event in events if event.is_final and event.text.strip()
+        ]
         if finalized:
             # Some providers return a cumulative final turn; others return
             # successive finalized segments. Avoid duplicating cumulative text.

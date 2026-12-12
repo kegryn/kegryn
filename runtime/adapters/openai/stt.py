@@ -84,7 +84,6 @@ class OpenAISpeechRecognizer:
                             yield TranscriptEvent(
                                 transcript,
                                 is_final=True,
-                                speech_final=True,
                             )
                     elif event_type == "error":
                         raise ProviderError("OpenAI transcription failed")

@@ -1,10 +1,139 @@
-"""Provider and transport contracts consumed by pipeline stages."""
+"""Shared frame types and metadata for the voice-agent runtime."""
 
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import TYPE_CHECKING, Protocol
 
-from ..frames.audio import AudioFrame
+
+@dataclass(frozen=True, slots=True)
+class Frame:
+    """Base class for immutable frames exchanged by runtime components."""
+
+    session_id: str
+    sequence: int
+
+
+@dataclass(frozen=True, slots=True)
+class AudioFrame(Frame):
+    """A chunk of audio associated with a runtime session."""
+
+    data: bytes
+    sample_rate: int
+    channels: int
+
+
+@dataclass(frozen=True, slots=True)
+class ControlFrame(Frame):
+    """A command or signal that changes pipeline execution."""
+
+    action: str
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TextFrame(Frame):
+    """Recognized or generated text associated with a runtime session."""
+
+    text: str
+    is_final: bool = False
+    role: str = "user"
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCallFrame(Frame):
+    """A model-requested tool operation awaiting Control Plane authorization."""
+
+    task_id: str
+    tool_name: str
+    operation: str
+    arguments: Mapping[str, object]
+    provider_call_id: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.task_id.strip():
+            raise ValueError("task_id must not be empty")
+        if not self.tool_name.strip():
+            raise ValueError("tool_name must not be empty")
+        if not self.operation.strip():
+            raise ValueError("operation must not be empty")
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResultFrame(Frame):
+    """Result returned by the authorized tool gateway."""
+
+    task_id: str
+    tool_name: str
+    result: Mapping[str, object]
+    provider_call_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SystemFrame(Frame):
+    """An event describing runtime or session state."""
+
+    event: str
+    message: str | None = None
+
+
+if TYPE_CHECKING:
+    from ..telemetry.metrics import MetricRegistry
+
+FrameEmitter = Callable[["Frame"], Awaitable[tuple["Frame", ...]]]
+
+
+@dataclass(slots=True)
+class PipelineContext:
+    """Mutable state scoped to one pipeline session."""
+
+    session_id: str
+    agent_id: str
+    metadata: dict[str, object] = field(default_factory=dict)
+    metrics: MetricRegistry | None = field(default=None, repr=False)
+    emit: FrameEmitter | None = field(default=None, repr=False)
+
+
+class Processor(ABC):
+    """Transforms frames and owns optional per-session resources."""
+
+    @abstractmethod
+    async def process(
+        self,
+        frame: Frame,
+        context: PipelineContext,
+    ) -> Sequence[Frame]:
+        """Process a frame and return the frames emitted by this stage."""
+
+    async def on_session_end(self, session_id: str) -> None:
+        """Release resources associated with a session."""
+
+    async def close(self) -> None:
+        """Release resources owned by this processor."""
+
+
+class TextProcessor(Processor):
+    """Processes text frames while passing other frame types through."""
+
+    async def process(
+        self,
+        frame: Frame,
+        context: PipelineContext,
+    ) -> Sequence[Frame]:
+        if not isinstance(frame, TextFrame):
+            return (frame,)
+        return await self.process_text(frame, context)
+
+    @abstractmethod
+    async def process_text(
+        self,
+        frame: TextFrame,
+        context: PipelineContext,
+    ) -> Sequence[Frame]:
+        """Process a text frame."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,7 +142,6 @@ class TranscriptEvent:
 
     text: str
     is_final: bool
-    speech_final: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,3 +291,11 @@ class StreamingSpeechSynthesizer(Protocol):
 
 
 AudioOutput = Callable[[AudioFrame], Awaitable[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolAuthorization:
+    """A short-lived authorization for exactly one tool operation."""
+
+    token: str
+    expires_at: datetime

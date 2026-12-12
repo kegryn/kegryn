@@ -11,17 +11,13 @@ from runtime.adapters.deepgram.client import DeepgramConfig
 from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.formats import AudioFormat, SampleFormat
-from runtime.audio.input import AudioInput
-from runtime.audio.streaming import StreamingAudioProcessor
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.codecs import AudioFormat, SampleFormat
+from runtime.audio.streaming import AudioInput, StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
-from runtime.frames.audio import AudioFrame
+from runtime.pipeline.contracts import AudioFrame
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 @pytest.mark.skipif(
@@ -75,7 +71,7 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             source_format=AudioFormat(16000, 1, SampleFormat.PCM_S16LE),
         )
         audio_input = AudioInput(audio_processor)
-        runtime = Runtime(WorkerPool((Worker("live-acceptance-worker"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="live-agent", name="Live acceptance agent"))
         await runtime.register_agent(agent, pipeline)

@@ -1,22 +1,16 @@
-"""Exercise real UDP sockets through the canonical worker and voice pipeline."""
+"""Exercise real UDP sockets through the canonical ingress and voice pipeline."""
 
 import asyncio
 import socket
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.input import AudioInput
-from runtime.audio.leg import MediaLeg
-from runtime.audio.rtp import RTPPacket
-from runtime.audio.rtp_codec import decode_g711
-from runtime.audio.streaming import AudioChunkResult
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.codecs import decode_g711
+from runtime.audio.rtp import MediaLeg, RTPPacket
+from runtime.audio.streaming import AudioChunkResult, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
+from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
-from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class Detector:
@@ -32,6 +26,9 @@ class Detector:
     async def close(self):
         pass
 
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return None
+
     async def remove_session(self, sid):
         pass
 
@@ -40,7 +37,7 @@ class Providers:
     async def stream_transcribe(self, audio, **kwargs):
         chunks = [chunk async for chunk in audio]
         assert chunks[0] == decode_g711(bytes(160), 0)
-        yield TranscriptEvent(text="hello", is_final=True, speech_final=True)
+        yield TranscriptEvent(text="hello", is_final=True)
 
     async def generate(self, prompt, **kwargs):
         assert prompt == "hello"
@@ -64,7 +61,7 @@ def test_udp_roundtrip():
         relay.setblocking(False)
         relay.bind(("127.0.0.1", 0))
         source = AudioInput(Detector())
-        runtime = Runtime(WorkerPool((Worker("test"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(source)
         leg = MediaLeg("call", source)
         port = await leg.open("127.0.0.1", relay.getsockname()[1])

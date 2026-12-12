@@ -2,8 +2,7 @@
 
 import numpy as np
 import pytest
-from runtime.audio.codecs import decode_pcm, encode_pcm
-from runtime.audio.formats import AudioFormat, SampleFormat
+from runtime.audio.codecs import AudioFormat, SampleFormat, decode_pcm, encode_pcm
 
 
 def test_s16le_round_trip_preserves_shape_and_values() -> None:

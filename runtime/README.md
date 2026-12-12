@@ -10,7 +10,7 @@ individual provider operations; neither changes the execution model.
 
 ## Runtime status
 
-The repository contains the core runtime, audio processing, session and worker
+The repository contains the core runtime, audio processing, session
 lifecycle, provider adapters, and canonical voice-pipeline components. The
 service is not yet a complete call-execution deployment.
 
@@ -80,7 +80,7 @@ remaining implementation work.
 Audio Input
   → AudioIngress
       → decode / normalize / resample / VAD / turn coordination
-  → RuntimeSession / Worker
+  → RuntimeSession
   → Streaming STT
   → Transcript Privacy (when required by policy)
   → Streaming LLM
@@ -91,7 +91,40 @@ Audio Input
 
 Kegryn owns sequencing, interruption, session state, provider orchestration,
 tool authorization, and output delivery. Provider adapters implement discrete
-STT, LLM, and TTS contracts; they do not own the call loop.
+STT, LLM, and TTS contracts.
+
+The provider registry in `agent.py` selects a constructor for
+each role before resolving organization credentials. Trusted application code
+can inject a registry. Agent configuration supplies approved provider names,
+model IDs, and credential references.
+
+| Role | Default providers |
+| --- | --- |
+| Streaming STT | AssemblyAI, Deepgram |
+| LLM | Gemini, OpenAI |
+| TTS | Deepgram, OpenAI |
+
+## Session concurrency
+
+`Runtime` owns active sessions and waits for cleanup before reusing an ID.
+The gRPC service tracks media assignments, leases, and retry identity.
+Each session runs one pipeline operation at a time. Ordinary producers await
+a FIFO asyncio lock. Speech-start controls bypass that wait, cancel the active
+operation, and wait for its cleanup before flushing output.
+
+Run the gRPC host with `python -m runtime.bridge.service`. The container
+health check uses the same module with `--probe`.
+
+Each audio consumer uses Silero windows for turn timing. A speech window
+starts a turn and 16 consecutive silent windows (512 ms) end it. Provider
+transcript segments are collected until the local turn ends. The audio
+consumer keeps scoring VAD during responses. At a turn boundary it
+sends the resampler tail before STT finalization. A new speech start can
+therefore interrupt generation while the caller stays on the same media leg.
+
+Use `Runtime()` without a worker pool. Remove `RUNTIME_WORKERS` from existing
+deployments. `RUNTIME_MAX_SESSIONS` continues to limit concurrent calls per
+process.
 
 The OpenAI transcription adapter currently accepts a completed recording.
 Its HTTP response can stream transcript events, but the audio upload itself is
@@ -120,29 +153,32 @@ not download model artifacts.
 | Package | Responsibility |
 | --- | --- |
 | `adapters/` | Discrete provider integrations for STT, LLM, and TTS |
-| `agents/` | Agent identity, configuration, and lifecycle |
+| `agent.py` | Agent identity, configuration, and lifecycle |
 | `audio/` | Audio formats, decoding, resampling, VAD, ingress, and output |
 | `bridge/` | Runtime/control-plane authorization and transport contracts |
-| `frames/` | Typed audio, control, text, and tool frames |
+| `pipeline/contracts.py` | Typed audio, control, text, and tool frames |
 | `pipeline/` | Ordered processing pipeline and canonical voice composition |
 | `privacy/` | Transcript PII analysis and anonymization |
-| `processors/` | Speech, language, and authorized tool execution stages |
-| `session/` | Per-call state, sequencing, and lifecycle |
+| `runtime.py` | Agent registration, session admission, and shutdown |
+| `session.py` | Per-call state, sequencing, and lifecycle |
 | `telemetry/` | Metrics and tracing |
-| `turns/` | Speech-turn detection and coordination |
-| `worker/` | Per-session work scheduling and execution |
+| `audio/vad.py` | Silero inference and speech turn timing |
 | `tests/` | Unit, integration, provider-contract, and opt-in acceptance tests |
 
 ## Security and lifecycle invariants
 
 - Audio ingress is the sole owner of decoding, normalization, resampling, and
   VAD for the canonical path.
+- Each admitted call has one ordered asyncio consumer and a bounded input
+  queue (32 chunks by default). Producers can await capacity. Paced RTP drops
+  the incoming packet when that call's queue is full so playout can continue.
+  Closing a call discards its backlog and wakes waiting producers.
 - Privacy processing runs after STT and before LLM when required by the
   configured security policy. A privacy-processing failure withholds the
   original transcript.
 - Every tool invocation must be authorized against current call/session state
   and use a task-scoped, single-use ephemeral token.
-- Session sequencing, turn coordination, interruption, worker lifecycle,
+- Session sequencing, turn coordination, interruption,
   cancellation, and audio output remain runtime responsibilities.
 - Provider-specific SDK types stay inside adapter packages.
 - Application code uses asyncio APIs. Event-loop selection belongs to the

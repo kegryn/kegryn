@@ -5,15 +5,10 @@ import asyncio
 import av
 import numpy as np
 import pytest
+from runtime.audio.codecs import AudioFormat, SampleFormat
 from runtime.audio.decoding import AudioDecoder
-from runtime.audio.formats import AudioFormat, SampleFormat
 from runtime.audio.resampling import StreamingResampler
-from runtime.audio.streaming import AudioChunkResult, StreamingAudioProcessor
-from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
-from runtime.frames.control import ControlFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.processors.speech.vad import VADProcessor
+from runtime.audio.streaming import StreamingAudioProcessor
 
 SOURCE_RATE = 48000
 TARGET_RATE = 16000
@@ -119,63 +114,6 @@ class _RecordingVAD:
 
     async def close(self) -> None:
         return None
-
-
-class _StubAudio:
-    """Scripted streaming processor exposing the same surface as the real one."""
-
-    source_format = AudioFormat(TARGET_RATE, 1, SampleFormat.PCM_S16LE)
-
-    def __init__(self, batches: list[tuple[VADResult, ...]]) -> None:
-        self._batches = batches
-        self.flushes = 0
-
-    async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
-        batch = self._batches.pop(0) if self._batches else ()
-        return AudioChunkResult(pcm=data, sample_rate=TARGET_RATE, channels=1, vad=batch)
-
-    async def flush(self, session_id: str) -> AudioChunkResult | None:
-        self.flushes += 1
-        return AudioChunkResult(pcm=b"turn-tail", sample_rate=TARGET_RATE, channels=1, vad=())
-
-    async def remove_session(self, session_id: str) -> None:
-        return None
-
-    async def close(self) -> None:
-        return None
-
-
-def test_vad_processor_flushes_the_tail_when_a_turn_ends() -> None:
-    async def scenario() -> None:
-        silence = tuple(VADResult(0.0, False) for _ in range(20))
-        audio = _StubAudio([(VADResult(0.9, True),), silence])
-        processor = VADProcessor(audio)  # type: ignore[arg-type]
-        context = PipelineContext(session_id="call-turn-tail", agent_id="agent-tail")
-
-        def frame(sequence: int) -> AudioFrame:
-            return AudioFrame(
-                session_id="call-turn-tail",
-                sequence=sequence,
-                data=b"chunk",
-                sample_rate=TARGET_RATE,
-                channels=1,
-            )
-
-        started = await processor.process(frame(1), context)
-        assert [item.action for item in started if isinstance(item, ControlFrame)] == [
-            "user_turn_started"
-        ]
-        assert audio.flushes == 0
-
-        ended = await processor.process(frame(2), context)
-        audio_frames = [item for item in ended if isinstance(item, AudioFrame)]
-        controls = [item for item in ended if isinstance(item, ControlFrame)]
-        assert [item.data for item in audio_frames] == [b"chunk", b"turn-tail"]
-        assert [item.action for item in controls] == ["user_turn_ended"]
-        assert ended[-1] is controls[0]
-        assert audio.flushes == 1
-
-    asyncio.run(scenario())
 
 
 def test_streaming_processor_flush_emits_the_turn_tail() -> None:

@@ -2,21 +2,14 @@
 
 import asyncio
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.formats import AudioFormat, SampleFormat
-from runtime.audio.input import AudioInput
-from runtime.audio.streaming import AudioChunkResult
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.codecs import AudioFormat, SampleFormat
+from runtime.audio.streaming import AudioChunkResult, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
-from runtime.frames.base import Frame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.base import Processor
-from runtime.processors.speech.output import AudioOutputProcessor
+from runtime.pipeline.contracts import AudioFrame, Frame, PipelineContext, Processor
+from runtime.pipeline.tts import AudioOutputProcessor
+from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class FakeAudioProcessor:
@@ -36,6 +29,9 @@ class FakeAudioProcessor:
             channels=1,
             vad=self.vad,
         )
+
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return None
 
     async def remove_session(self, session_id: str) -> None:
         self.removed.append(session_id)
@@ -72,8 +68,7 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
             delivered.append(frame)
             delivered_event.set()
 
-        workers = WorkerPool((Worker("worker-0"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-audio", name="Audio"))
         pipeline = Pipeline((AudioTransform(), AudioOutputProcessor(output)))
@@ -113,8 +108,7 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
 def test_runtime_audio_ingress_drops_chunks_for_closed_sessions() -> None:
     async def scenario() -> None:
         audio_input = AudioInput(FakeAudioProcessor())  # type: ignore[arg-type]
-        workers = WorkerPool((Worker("worker-0"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-drop", name="Audio"))
         await runtime.register_agent(agent, Pipeline(()))
@@ -133,6 +127,7 @@ def test_audio_input_close_unblocks_waiting_producer() -> None:
             FakeAudioProcessor(),  # type: ignore[arg-type]
             max_queue_size=1,
         )
+        audio_input.open_session("call-queue")
         await audio_input.submit("call-queue", b"first")
         producer = asyncio.create_task(audio_input.submit("call-queue", b"second"))
         await asyncio.sleep(0)
@@ -152,6 +147,7 @@ def test_audio_input_cancelled_producer_does_not_enqueue_later() -> None:
             FakeAudioProcessor(),  # type: ignore[arg-type]
             max_queue_size=1,
         )
+        queue = audio_input.open_session("call-queue")
         await audio_input.submit("call-queue", b"first")
         producer = asyncio.create_task(audio_input.submit("call-queue", b"second"))
         await asyncio.sleep(0)
@@ -160,9 +156,9 @@ def test_audio_input_cancelled_producer_does_not_enqueue_later() -> None:
         result = await asyncio.gather(producer, return_exceptions=True)
         assert isinstance(result[0], asyncio.CancelledError)
 
-        first = await audio_input.receive_raw()
+        first = await queue.get()
         assert first.data == b"first"
-        audio_input.task_done()
+        queue.chunks.task_done()
         await asyncio.sleep(0)
         assert audio_input.queue_depth == 0
         await audio_input.join()
@@ -174,18 +170,71 @@ def test_audio_input_cancelled_producer_does_not_enqueue_later() -> None:
 def test_audio_input_exposes_backpressure_and_discard_counts() -> None:
     async def scenario() -> None:
         audio_input = AudioInput(FakeAudioProcessor(), max_queue_size=1)  # type: ignore[arg-type]
+        queue = audio_input.open_session("call-queue")
         await audio_input.submit("call-queue", b"first")
         assert audio_input.queue_depth == 1
         blocked = asyncio.create_task(audio_input.submit("call-queue", b"second"))
         await asyncio.sleep(0)
         assert audio_input.backpressure_count == 1
-        first = await audio_input.receive_raw()
+        first = await queue.get()
         assert first.data == b"first"
-        audio_input.task_done()
+        queue.chunks.task_done()
         await asyncio.wait_for(blocked, timeout=1.0)
         assert audio_input.queue_depth == 1
         discarded = await audio_input.close()
         assert discarded == 1
         assert audio_input.discarded_count == 1
+
+    asyncio.run(scenario())
+
+
+def test_blocked_call_does_not_stall_other_calls_or_leak_audio_on_reuse() -> None:
+    async def scenario() -> None:
+        blocked = asyncio.Event()
+        delivered = asyncio.Event()
+
+        class SlowProcessor(FakeAudioProcessor):
+            async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+                if data == b"slow":
+                    blocked.set()
+                    await asyncio.Event().wait()
+                return await super().process(session_id, data)
+
+        async def output(frame: AudioFrame) -> None:
+            if frame.session_id == "other":
+                delivered.set()
+
+        processor = SlowProcessor()
+        source = AudioInput(processor, max_queue_size=1)  # type: ignore[arg-type]
+        runtime = Runtime()
+        runtime.attach_audio_input(source)
+        agent = Agent(AgentConfig(agent_id="agent", name="Audio"))
+        await runtime.register_agent(
+            agent, Pipeline((AudioTransform(), AudioOutputProcessor(output)))
+        )
+        await runtime.start()
+        try:
+            for call in ("slow", "other"):
+                await runtime.create_session(call, agent.agent_id)
+                await runtime.set_audio_output(call, output)
+            await source.submit("slow", b"slow")
+            await asyncio.wait_for(blocked.wait(), 1)
+            assert source.try_submit("slow", b"queued")
+            assert not source.try_submit("slow", b"overflow")
+            waiting = asyncio.create_task(source.submit("slow", b"waiting"))
+            assert source.try_submit("other", b"speech")
+            await asyncio.wait_for(delivered.wait(), 1)
+            assert not waiting.done()
+            await asyncio.wait_for(runtime.close_session("slow"), 1)
+            assert isinstance(
+                (await asyncio.gather(waiting, return_exceptions=True))[0], RuntimeError
+            )
+            assert source.discarded_count == 2
+            await runtime.create_session("slow", agent.agent_id)
+            await source.submit("slow", b"fresh")
+            await asyncio.wait_for(source.join(), 1)
+            assert processor.processed == [("other", b"speech"), ("slow", b"fresh")]
+        finally:
+            await runtime.close()
 
     asyncio.run(scenario())

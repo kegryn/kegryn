@@ -3,17 +3,12 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.agents.agent import Agent
-from runtime.agents.config import AgentConfig
-from runtime.audio.input import AudioInput
-from runtime.audio.streaming import AudioChunkResult
+from runtime.agent import Agent, AgentConfig
+from runtime.audio.streaming import AudioChunkResult, AudioInput
 from runtime.audio.vad import VADResult
-from runtime.frames.audio import AudioFrame
+from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
-from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class FakeStreamingAudioProcessor:
@@ -33,6 +28,9 @@ class FakeStreamingAudioProcessor:
             channels=1,
             vad=detections,
         )
+
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return None
 
     async def remove_session(self, session_id: str) -> None:
         return None
@@ -56,7 +54,6 @@ class FakeRecognizer:
         yield TranscriptEvent(
             text="What is the weather?",
             is_final=True,
-            speech_final=True,
         )
 
 
@@ -95,7 +92,7 @@ def test_runtime_audio_ingress_uses_one_vad_pass_and_returns_audio() -> None:
             FakeSynthesizer(),
             output,
         )
-        runtime = Runtime(WorkerPool((Worker("audio-pipeline-worker"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-1", name="Test agent"))
         await runtime.register_agent(agent, pipeline)
@@ -119,5 +116,48 @@ def test_runtime_audio_ingress_uses_one_vad_pass_and_returns_audio() -> None:
             assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value == 2
         finally:
             await runtime.close()
+
+    asyncio.run(scenario())
+
+
+def test_microphone_speech_interrupts_turn_response_and_next_turn_completes() -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+        delivered: list[bytes] = []
+
+        class SlowFirstModel(FakeModel):
+            async def generate(self, prompt: str, *, session_id: str, agent_id: str) -> str:
+                if not started.is_set():
+                    started.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cancelled.set()
+                return await super().generate(prompt, session_id=session_id, agent_id=agent_id)
+
+        async def output(frame: AudioFrame) -> None:
+            delivered.append(frame.data)
+
+        source = AudioInput(FakeStreamingAudioProcessor())  # type: ignore[arg-type]
+        runtime = Runtime()
+        runtime.attach_audio_input(source)
+        agent = Agent(AgentConfig(agent_id="agent-1", name="Test agent"))
+        pipeline = build_voice_pipeline(
+            FakeRecognizer(), SlowFirstModel(), FakeSynthesizer(), output
+        )
+        await runtime.register_agent(agent, pipeline)
+        async with runtime:
+            await runtime.create_session("call-1", agent.agent_id)
+            await source.submit("call-1", b"speech")
+            await source.submit("call-1", b"silence")
+            await asyncio.wait_for(started.wait(), 1)
+            await source.submit("call-1", b"silence")
+            await source.submit("call-1", b"speech")
+            await asyncio.wait_for(cancelled.wait(), 1)
+            await source.submit("call-1", b"silence")
+            await asyncio.wait_for(source.join(), 1)
+            assert delivered == [b"assistant-audio"]
+            assert runtime.metrics.counter("runtime_audio_ingress_failures_total").value == 0
 
     asyncio.run(scenario())

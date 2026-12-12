@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from ...frames.audio import AudioFrame
+from ...pipeline.contracts import AudioFrame
 from ..common import ProviderError, raise_for_provider_error
 from .client import create_client
 

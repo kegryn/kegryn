@@ -145,3 +145,28 @@ class SileroVAD:
     async def close(self) -> None:
         async with self._states_lock:
             self._states.clear()
+
+
+@dataclass(slots=True)
+class SpeechTurn:
+    """Accumulate Silero windows on the audio clock for one call."""
+
+    samples: int = 0
+    silence: int = 0
+
+    @property
+    def active(self) -> bool:
+        return self.samples > 0
+
+    def advance(self, detection: VADResult, sample_rate: int) -> float | None:
+        """Return the duration when 500 ms of consecutive silence ends speech."""
+        if not detection.is_speech and not self.active:
+            return None
+        window = VAD_WINDOW_SAMPLES[sample_rate]
+        self.samples += window
+        self.silence = 0 if detection.is_speech else self.silence + window
+        if self.silence < sample_rate // 2:
+            return None
+        duration = self.samples / sample_rate
+        self.samples = self.silence = 0
+        return duration

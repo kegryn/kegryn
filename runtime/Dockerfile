@@ -48,4 +48,4 @@ EXPOSE 8090
 
 STOPSIGNAL SIGTERM
 
-CMD ["python", "-m", "runtime.service"]
+CMD ["python", "-m", "runtime.bridge.service"]

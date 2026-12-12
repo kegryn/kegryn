@@ -1,4 +1,4 @@
-"""Top-level lifecycle coordinator for agents, sessions, workers, and telemetry."""
+"""Top-level lifecycle coordinator for agents, sessions, and telemetry."""
 
 from __future__ import annotations
 
@@ -8,19 +8,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from .agents.agent import Agent
-from .audio.ingress import AudioIngress
-from .audio.input import AudioInput
-from .frames.base import Frame
-from .frames.control import ControlFrame
-from .pipeline.pipeline import Pipeline
-from .processors.contracts import AudioOutput
+from .agent import Agent
+from .audio.streaming import AudioIngress, AudioInput
+from .pipeline.contracts import AudioOutput, ControlFrame, Frame
+from .pipeline.voice import Pipeline
 from .session import RuntimeSession
-from .session.factory import SessionFactory
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
-from .turns.coordinator import TurnCoordinator
-from .worker.pool import WorkerPool
 
 
 @dataclass(slots=True)
@@ -28,7 +22,6 @@ class _AgentRuntime:
     """Resources owned by one registered agent."""
 
     agent: Agent
-    sessions: SessionFactory
     pipeline: Pipeline
 
 
@@ -37,24 +30,23 @@ class Runtime:
 
     def __init__(
         self,
-        workers: WorkerPool,
         *,
         metrics: MetricRegistry | None = None,
         tracer: Tracer | None = None,
     ) -> None:
-        self._workers = workers
         self.metrics = metrics or MetricRegistry()
         self.tracer = tracer or Tracer()
         self._agents: dict[str, _AgentRuntime] = {}
+        self._closing_sessions: dict[str, asyncio.Task[None]] = {}
         self._sessions: dict[str, RuntimeSession] = {}
-        self._session_owners: dict[str, _AgentRuntime] = {}
+
         self._lock = asyncio.Lock()
         self._started = False
         self._closing = False
         self._closed = False
         self._shutdown_task: asyncio.Task[None] | None = None
         self._audio_ingress: AudioIngress | None = None
-        self._audio_tasks: set[asyncio.Task[None]] = set()
+
         self._inflight_processes: set[asyncio.Task[object]] = set()
         self._process_idle = asyncio.Event()
         self._process_idle.set()
@@ -74,17 +66,12 @@ class Runtime:
             raise RuntimeError("audio ingress must be attached before runtime startup")
         if self._audio_ingress is not None:
             raise ValueError("audio ingress is already attached")
-        turn_coordinator = TurnCoordinator(
-            self.metrics,
-            process_next_frame=self.process_next,
-            interrupt_session=self.interrupt_session,
-        )
         self._audio_ingress = AudioIngress(
             audio_input,
             self.metrics,
             session_active=self._audio_session_active,
             process_next_frame=self.process_next,
-            turn_coordinator=turn_coordinator,
+            interrupt_session=self.interrupt_session,
         )
 
     async def register_agent(self, agent: Agent, pipeline: Pipeline) -> None:
@@ -92,14 +79,7 @@ class Runtime:
         async with self._lock:
             if self._started or self._closing or self._closed:
                 raise RuntimeError("agents can only be registered before runtime startup")
-            if agent.agent_id in self._agents:
-                raise ValueError(f"agent {agent.agent_id!r} is already registered")
-            pipeline.configure_telemetry(self.metrics, self.tracer)
-            self._agents[agent.agent_id] = _AgentRuntime(
-                agent=agent,
-                sessions=SessionFactory(pipeline, self._workers),
-                pipeline=pipeline,
-            )
+            self._register(agent, pipeline)
 
     def has_agent(self, version_id: str) -> bool:
         return version_id in self._agents
@@ -109,25 +89,27 @@ class Runtime:
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting agents")
-            if agent.agent_id in self._agents:
-                raise ValueError("agent version is already registered")
-            pipeline.configure_telemetry(self.metrics, self.tracer)
+            self._register(agent, pipeline)
+
+    def _register(self, agent: Agent, pipeline: Pipeline) -> None:
+        if agent.agent_id in self._agents:
+            raise ValueError(f"agent {agent.agent_id!r} is already registered")
+        pipeline.configure_telemetry(self.metrics, self.tracer)
+        if self.started:
             agent.start()
-            self._agents[agent.agent_id] = _AgentRuntime(
-                agent=agent,
-                sessions=SessionFactory(pipeline, self._workers),
-                pipeline=pipeline,
-            )
+        self._agents[agent.agent_id] = _AgentRuntime(
+            agent=agent,
+            pipeline=pipeline,
+        )
 
     async def start(self) -> None:
-        """Start workers and agents atomically, rolling back partial startup."""
+        """Start agents atomically, rolling back partial startup."""
         async with self._lock:
             if self._closing or self._closed:
                 raise RuntimeError("runtime is closed")
             if self._started:
                 raise RuntimeError("runtime is already started")
 
-            await self._workers.start()
             started: list[Agent] = []
             try:
                 for item in self._agents.values():
@@ -136,23 +118,15 @@ class Runtime:
             except Exception:
                 for agent in reversed(started):
                     agent.stop()
-                await self._workers.stop()
                 raise
             self._started = True
-            if self._audio_ingress is not None:
-                task = asyncio.create_task(
-                    self._audio_ingress.run(),
-                    name="kegryn-runtime-audio-ingress",
-                )
-                self._audio_tasks.add(task)
-                task.add_done_callback(self._audio_tasks.discard)
 
     async def create_session(self, session_id: str, agent_id: str) -> RuntimeSession:
         """Create a session while holding the runtime admission lock."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting sessions")
-            if session_id in self._sessions:
+            if session_id in self._sessions or session_id in self._closing_sessions:
                 raise ValueError(f"session {session_id!r} is already active")
             item = self._agents.get(agent_id)
             if item is None:
@@ -160,12 +134,14 @@ class Runtime:
             if item.agent.state.value != "running":
                 raise RuntimeError(f"agent {agent_id!r} is not running")
 
-            session = await item.sessions.create(session_id, agent_id)
+            session = RuntimeSession(session_id, agent_id, item.pipeline)
+            session.start()
             session.context.metadata["agent_instructions"] = item.agent.config.instructions
             session.context.metadata["agent_tools"] = item.agent.config.tools
             session.context.metrics = self.metrics
+            if self._audio_ingress:
+                self._audio_ingress.add_session(session_id)
             self._sessions[session_id] = session
-            self._session_owners[session_id] = item
             self._active_sessions.add(1)
             self._session_created.increment()
             return session
@@ -212,7 +188,14 @@ class Runtime:
         session_id: str,
         build_frame: Callable[[int], Frame],
     ) -> tuple[Frame, ...]:
-        """Reserve and admit the next session frame through its shared allocator."""
+        return await self._dispatch(session_id, build_frame)
+
+    async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
+        return await self._dispatch(session_id, frame)
+
+    async def _dispatch(
+        self, session_id: str, source: Frame | Callable[[int], Frame]
+    ) -> tuple[Frame, ...]:
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting work")
@@ -226,19 +209,24 @@ class Runtime:
             self._process_idle.clear()
 
         started_at = monotonic()
-        frame_type_name = "Frame"
+        frame_type_name = type(source).__name__ if isinstance(source, Frame) else "Frame"
 
         def build_sequenced_frame(sequence: int) -> Frame:
             nonlocal frame_type_name
-            frame = build_frame(sequence)
+            assert callable(source)
+            frame = source(sequence)
             frame_type_name = type(frame).__name__
             return frame
 
         try:
-            with self.tracer.start_span("runtime.session.process", {"frame_type": "Frame"}):
-                result = await session.process_next(build_sequenced_frame)
+            with self.tracer.start_span("runtime.session.process", {"frame_type": frame_type_name}):
+                result = (
+                    await session.process(source)
+                    if isinstance(source, Frame)
+                    else await session.process_next(build_sequenced_frame)
+                )
             if self._closing or self._closed:
-                raise RuntimeError("runtime is shutting down")
+                raise asyncio.CancelledError("runtime is shutting down")
             self.metrics.counter(
                 "runtime_frames_processed_total",
                 {"frame_type": frame_type_name},
@@ -254,54 +242,6 @@ class Runtime:
             self.metrics.counter(
                 "runtime_frames_failed_total",
                 {"frame_type": frame_type_name},
-            ).increment()
-            raise
-        finally:
-            self._process_duration.observe(monotonic() - started_at)
-            async with self._lock:
-                task = asyncio.current_task()
-                if task is not None:
-                    self._inflight_processes.discard(task)
-                if not self._inflight_processes:
-                    self._process_idle.set()
-
-    async def process(self, session_id: str, frame: Frame) -> tuple[Frame, ...]:
-        """Admit work only while running and record processing telemetry."""
-        async with self._lock:
-            if not self.started:
-                raise RuntimeError("runtime is not accepting work")
-            session = self._sessions.get(session_id)
-            if session is None:
-                raise KeyError(f"unknown session {session_id!r}")
-            task = asyncio.current_task()
-            if task is None:
-                raise RuntimeError("runtime processing requires an asyncio task")
-            self._inflight_processes.add(task)
-            self._process_idle.clear()
-
-        started_at = monotonic()
-        try:
-            with self.tracer.start_span(
-                "runtime.session.process", {"frame_type": type(frame).__name__}
-            ):
-                result = await session.process(frame)
-            if self._closing or self._closed:
-                raise RuntimeError("runtime is shutting down")
-            self.metrics.counter(
-                "runtime_frames_processed_total",
-                {"frame_type": type(frame).__name__},
-            ).increment()
-            return result
-        except asyncio.CancelledError:
-            self.metrics.counter(
-                "runtime_frames_cancelled_total",
-                {"frame_type": type(frame).__name__},
-            ).increment()
-            raise
-        except Exception:
-            self.metrics.counter(
-                "runtime_frames_failed_total",
-                {"frame_type": type(frame).__name__},
             ).increment()
             raise
         finally:
@@ -316,19 +256,26 @@ class Runtime:
     async def close_session(self, session_id: str) -> None:
         """Remove session admission before cancelling and releasing its resources."""
         async with self._lock:
-            session = self._sessions.pop(session_id, None)
-            owner = self._session_owners.pop(session_id, None)
-            if session is not None and owner is not None:
+            task = self._closing_sessions.get(session_id)
+            if task is None:
+                session = self._sessions.pop(session_id, None)
+                if session is None:
+                    return
                 self._active_sessions.add(-1)
                 self._session_closed.increment()
-        if session is None or owner is None:
-            return
+                task = asyncio.create_task(self._release(session))
+                self._closing_sessions[session_id] = task
+        await asyncio.shield(task)
 
+    async def _release(self, session: RuntimeSession) -> None:
         try:
-            await owner.sessions.close(session_id)
+            try:
+                if self._audio_ingress is not None:
+                    await self._audio_ingress.remove_session(session.session_id)
+            finally:
+                await session.close()
         finally:
-            if self._audio_ingress is not None:
-                await self._audio_ingress.remove_session(session_id)
+            self._closing_sessions.pop(session.session_id, None)
 
     async def _audio_session_active(self, session_id: str) -> bool:
         """Check audio admission under the runtime lifecycle lock."""
@@ -359,25 +306,16 @@ class Runtime:
             except BaseException as error:
                 failures.append(error)
 
-        for task in tuple(self._audio_tasks):
-            task.cancel()
-        if self._audio_tasks:
-            results = await asyncio.gather(*self._audio_tasks, return_exceptions=True)
-            failures.extend(
-                result
-                for result in results
-                if isinstance(result, BaseException)
-                and not isinstance(result, asyncio.CancelledError)
-            )
-        self._audio_tasks.clear()
-
         if self._audio_ingress is not None:
             with collect_cleanup_failure():
                 await self._audio_ingress.stop_accepting()
 
-        for item in agents:
-            with collect_cleanup_failure():
-                await item.sessions.close_all()
+        results = await asyncio.gather(
+            *self._closing_sessions.values(),
+            *(self.close_session(sid) for sid in self._sessions),
+            return_exceptions=True,
+        )
+        failures.extend(result for result in results if isinstance(result, BaseException))
 
         await self._process_idle.wait()
 
@@ -385,19 +323,11 @@ class Runtime:
             with collect_cleanup_failure():
                 await self._audio_ingress.close()
 
-        async with self._lock:
-            self._sessions.clear()
-            self._session_owners.clear()
-            self._active_sessions.set(0)
-
         for item in agents:
             with collect_cleanup_failure():
                 await item.pipeline.close()
             with collect_cleanup_failure():
                 item.agent.stop()
-
-        with collect_cleanup_failure():
-            await self._workers.stop()
 
         self._closed = True
         if failures:

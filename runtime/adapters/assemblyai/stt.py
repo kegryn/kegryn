@@ -55,7 +55,6 @@ class AssemblyAISpeechRecognizer:
                                 yield TranscriptEvent(
                                     text=transcript,
                                     is_final=bool(event.get("end_of_turn")),
-                                    speech_final=bool(event.get("end_of_turn")),
                                 )
                         elif event.get("type") == "Termination":
                             break

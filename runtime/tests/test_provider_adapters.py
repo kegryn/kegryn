@@ -18,19 +18,18 @@ from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
 from runtime.adapters.openai.llm import OpenAILanguageModel
 from runtime.adapters.openai.stt import OpenAISpeechRecognizer
 from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.frames.audio import AudioFrame
-from runtime.frames.text import TextFrame
-from runtime.pipeline.context import PipelineContext
-from runtime.pipeline.pipeline import Pipeline
-from runtime.processors.contracts import (
+from runtime.pipeline.contracts import (
+    AudioFrame,
     ModelMessage,
     ModelToolCall,
+    PipelineContext,
     TextDelta,
+    TextFrame,
     ToolDefinition,
 )
-from runtime.processors.language.generation import LLMGenerationProcessor
-from runtime.processors.speech.output import AudioOutputProcessor
-from runtime.processors.speech.tts import TTSProcessor
+from runtime.pipeline.llm import LLMGenerationProcessor
+from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
+from runtime.pipeline.voice import Pipeline
 
 
 def test_openai_language_model_collects_streamed_response_deltas() -> None:
@@ -487,3 +486,11 @@ def test_websocket_stt_propagates_audio_source_failures(
             ]
 
     asyncio.run(scenario())
+
+
+def test_deepgram_defers_endpointing_to_local_vad() -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    config = DeepgramConfig(api_key="test-key")
+    url = config.transcription_url(sample_rate=16000, channels=1)
+    assert parse_qs(urlsplit(url).query)["endpointing"] == ["false"]

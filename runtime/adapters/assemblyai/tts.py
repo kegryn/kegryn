@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
-from ...frames.audio import AudioFrame
+from ...pipeline.contracts import AudioFrame
 from ..common import ProviderError
 
 

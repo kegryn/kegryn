@@ -8,9 +8,13 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-type Repository struct{ queries *sqlc.Queries }
+type Repository struct {
+	queries *sqlc.Queries
+}
 
-func NewRepository(q *sqlc.Queries) *Repository { return &Repository{queries: q} }
+func NewRepository(q *sqlc.Queries) *Repository {
+	return &Repository{queries: q}
+}
 
 func (r *Repository) create(
 	ctx context.Context,
@@ -26,7 +30,10 @@ func (r *Repository) list(ctx context.Context, org uuid.UUID) ([]sqlc.ListProvid
 func (r *Repository) revoke(ctx context.Context, org, id uuid.UUID) error {
 	_, err := r.queries.RevokeProviderCredential(
 		ctx,
-		sqlc.RevokeProviderCredentialParams{OrganizationID: org, ID: id},
+		sqlc.RevokeProviderCredentialParams{
+			OrganizationID: org,
+			ID:             id,
+		},
 	)
 	return err
 }
@@ -34,12 +41,21 @@ func (r *Repository) revoke(ctx context.Context, org, id uuid.UUID) error {
 func (r *Repository) encrypted(ctx context.Context, org, id uuid.UUID, provider string) (string, error) {
 	return r.queries.GetProviderCredential(
 		ctx,
-		sqlc.GetProviderCredentialParams{OrganizationID: org, ID: id, Provider: provider},
+		sqlc.GetProviderCredentialParams{
+			OrganizationID: org,
+			ID:             id,
+			Provider:       provider,
+		},
 	)
 }
 
 // BindVersion uses the agent publication transaction for all three roles.
-func BindVersion(ctx context.Context, q *sqlc.Queries, org, versionID uuid.UUID, models ModelConfiguration) error {
+func BindVersion(
+	ctx context.Context,
+	q *sqlc.Queries,
+	org, versionID uuid.UUID,
+	models ModelConfiguration,
+) error {
 	for _, stage := range []struct {
 		role string
 		ref  ModelReference

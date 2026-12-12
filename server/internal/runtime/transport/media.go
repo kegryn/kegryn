@@ -19,8 +19,17 @@ type mediaServer struct {
 	controller *sessions.Controller
 }
 
-func RegisterMedia(server *grpc.Server, db txStarter, q *sqlc.Queries, controller *sessions.Controller) {
-	pb.RegisterMediaControlServiceServer(server, &mediaServer{db: db, q: q, controller: controller})
+func RegisterMedia(
+	server *grpc.Server,
+	db txStarter,
+	q *sqlc.Queries,
+	controller *sessions.Controller,
+) {
+	pb.RegisterMediaControlServiceServer(server, &mediaServer{
+		db:         db,
+		q:          q,
+		controller: controller,
+	})
 }
 
 func (m *mediaServer) Attach(
@@ -47,7 +56,10 @@ func (m *mediaServer) Attach(
 	if err != nil {
 		return nil, unavailable
 	}
-	row, err := m.q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{ID: sessionID, OrganizationID: orgID})
+	row, err := m.q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{
+		ID:             sessionID,
+		OrganizationID: orgID,
+	})
 	if err != nil || row.AgentVersionID != versionID || row.CallID != callID {
 		return nil, denied
 	}

@@ -16,7 +16,9 @@ type RecoveryJob struct {
 	queries *sqlc.Queries
 }
 
-func NewRecoveryJob(db Database, q *sqlc.Queries) *RecoveryJob { return &RecoveryJob{db, q} }
+func NewRecoveryJob(db Database, q *sqlc.Queries) *RecoveryJob {
+	return &RecoveryJob{db, q}
+}
 
 func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
 	ticker := time.NewTicker(5 * time.Second)

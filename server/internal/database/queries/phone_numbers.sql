@@ -104,21 +104,38 @@ RETURNING *;
 
 
 -- name: SetVoiceRoute :one
-INSERT INTO inbound_voice_versions (organization_id, phone_number_id, agent_version_id)
+INSERT INTO inbound_voice_versions (
+    organization_id,
+    phone_number_id,
+    agent_version_id
+)
 SELECT p.organization_id, p.id, v.id
 FROM phone_numbers p
-JOIN agent_versions v ON v.organization_id = p.organization_id
-JOIN agents a ON a.id = v.agent_id AND a.organization_id = v.organization_id
-WHERE p.organization_id = sqlc.arg(organization_id) AND p.id = sqlc.arg(phone_number_id)
-  AND p.voice_enabled AND p.status = 'active'
-  AND v.id = sqlc.arg(agent_version_id) AND a.status = 'active' AND a.deleted_at IS NULL
-ON CONFLICT (phone_number_id) DO UPDATE SET agent_version_id = EXCLUDED.agent_version_id
+JOIN agent_versions v
+  ON v.organization_id = p.organization_id
+JOIN agents a
+  ON a.id = v.agent_id
+ AND a.organization_id = v.organization_id
+WHERE p.organization_id = sqlc.arg(organization_id)
+  AND p.id = sqlc.arg(phone_number_id)
+  AND p.voice_enabled
+  AND p.status = 'active'
+  AND v.id = sqlc.arg(agent_version_id)
+  AND a.status = 'active'
+  AND a.deleted_at IS NULL
+ON CONFLICT (phone_number_id) DO UPDATE
+SET agent_version_id = EXCLUDED.agent_version_id
 WHERE inbound_voice_versions.organization_id = EXCLUDED.organization_id
 RETURNING *;
 
 -- name: GetVoiceRoute :one
-SELECT * FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2;
+SELECT *
+FROM inbound_voice_versions
+WHERE organization_id = $1
+  AND phone_number_id = $2;
 
 -- name: RemoveVoiceRoute :one
-DELETE FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+DELETE FROM inbound_voice_versions
+WHERE organization_id = $1
+  AND phone_number_id = $2
 RETURNING phone_number_id;

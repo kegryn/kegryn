@@ -18,7 +18,10 @@ type Service struct {
 }
 
 func NewService(repo *Repository, cipher *encryption.Cipher) *Service {
-	return &Service{repository: repo, cipher: cipher}
+	return &Service{
+		repository: repo,
+		cipher:     cipher,
+	}
 }
 
 func (s *Service) List(ctx context.Context, org uuid.UUID) ([]sqlc.ListProviderCredentialsRow, error) {

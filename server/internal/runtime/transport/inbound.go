@@ -40,7 +40,10 @@ func (m *mediaServer) OfferInbound(
 	if _, err = q.LockVoiceTrunk(ctx, sqlc.LockVoiceTrunkParams{ID: trunk}); err != nil {
 		return nil, denied
 	}
-	route, err := q.RouteVoiceCall(ctx, sqlc.RouteVoiceCallParams{Number: r.Number, TrunkID: trunk})
+	route, err := q.RouteVoiceCall(ctx, sqlc.RouteVoiceCallParams{
+		Number:  r.Number,
+		TrunkID: trunk,
+	})
 	if err != nil {
 		return nil, denied
 	}
@@ -74,7 +77,10 @@ func (m *mediaServer) OfferInbound(
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
-		_, _ = m.q.FinishVoiceCall(cleanup, sqlc.FinishVoiceCallParams{ID: id, SipCallID: r.SipCallId})
+		_, _ = m.q.FinishVoiceCall(cleanup, sqlc.FinishVoiceCallParams{
+			ID:        id,
+			SipCallID: r.SipCallId,
+		})
 	}
 	return response, err
 }
@@ -88,11 +94,17 @@ func (m *mediaServer) ObserveInbound(
 		return nil, denied
 	}
 	if r.Ended {
-		_, err = m.q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{ID: id, SipCallID: r.SipCallId})
+		_, err = m.q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{
+			ID:        id,
+			SipCallID: r.SipCallId,
+		})
 		if err != nil {
 			return nil, unavailable
 		}
-		row, err := m.q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{ID: id, SipCallID: r.SipCallId})
+		row, err := m.q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{
+			ID:        id,
+			SipCallID: r.SipCallId,
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, denied
 		}
@@ -108,12 +120,18 @@ func (m *mediaServer) ObserveInbound(
 		return &pb.InboundStatus{}, nil
 	}
 	if r.Confirmed {
-		_, err = m.q.ConfirmVoiceCall(ctx, sqlc.ConfirmVoiceCallParams{ID: id, SipCallID: r.SipCallId})
+		_, err = m.q.ConfirmVoiceCall(ctx, sqlc.ConfirmVoiceCallParams{
+			ID:        id,
+			SipCallID: r.SipCallId,
+		})
 		if err != nil {
 			return nil, unavailable
 		}
 	}
-	live, err := m.q.VoiceCallLive(ctx, sqlc.VoiceCallLiveParams{ID: id, SipCallID: r.SipCallId})
+	live, err := m.q.VoiceCallLive(ctx, sqlc.VoiceCallLiveParams{
+		ID:        id,
+		SipCallID: r.SipCallId,
+	})
 	if err != nil {
 		return nil, unavailable
 	}

@@ -12,8 +12,13 @@ import (
 )
 
 const archiveAgent = `-- name: ArchiveAgent :one
-UPDATE agents SET status = 'disabled', deleted_at = now()
-WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+UPDATE agents
+SET
+    status = 'disabled',
+    deleted_at = now()
+WHERE organization_id = $1
+  AND id = $2
+  AND deleted_at IS NULL
 RETURNING id
 `
 
@@ -161,7 +166,10 @@ func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams
 }
 
 const listAgentVersions = `-- name: ListAgentVersions :many
-SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at FROM configured_agent_versions WHERE organization_id = $1 AND agent_id = $2
+SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at
+FROM configured_agent_versions
+WHERE organization_id = $1
+  AND agent_id = $2
 ORDER BY version DESC
 `
 
@@ -199,8 +207,10 @@ func (q *Queries) ListAgentVersions(ctx context.Context, arg ListAgentVersionsPa
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, organization_id, name, status, created_at, updated_at, deleted_at FROM agents
-WHERE organization_id = $1 AND deleted_at IS NULL
+SELECT id, organization_id, name, status, created_at, updated_at, deleted_at
+FROM agents
+WHERE organization_id = $1
+  AND deleted_at IS NULL
 ORDER BY created_at DESC, id
 `
 
@@ -237,8 +247,13 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Agent
 }
 
 const lockAgentForPublish = `-- name: LockAgentForPublish :one
-SELECT id FROM agents WHERE organization_id = $1 AND id = $2
-    AND status = 'active' AND deleted_at IS NULL FOR UPDATE
+SELECT id
+FROM agents
+WHERE organization_id = $1
+  AND id = $2
+  AND status = 'active'
+  AND deleted_at IS NULL
+FOR UPDATE
 `
 
 type LockAgentForPublishParams struct {
@@ -254,9 +269,13 @@ func (q *Queries) LockAgentForPublish(ctx context.Context, arg LockAgentForPubli
 }
 
 const updateAgent = `-- name: UpdateAgent :one
-UPDATE agents SET name = COALESCE($1, name),
+UPDATE agents
+SET
+    name = COALESCE($1, name),
     status = COALESCE($2, status)
-WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL
+WHERE organization_id = $3
+  AND id = $4
+  AND deleted_at IS NULL
 RETURNING id, organization_id, name, status, created_at, updated_at, deleted_at
 `
 

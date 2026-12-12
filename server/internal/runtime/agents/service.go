@@ -7,9 +7,13 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-type Service struct{ repository *Repository }
+type Service struct {
+	repository *Repository
+}
 
-func NewService(repository *Repository) *Service { return &Service{repository: repository} }
+func NewService(repository *Repository) *Service {
+	return &Service{repository: repository}
+}
 
 func (s *Service) Publish(
 	ctx context.Context,
@@ -21,6 +25,8 @@ func (s *Service) Publish(
 		return sqlc.ConfiguredAgentVersion{}, err
 	}
 	return s.repository.publish(ctx, sqlc.CreateAgentVersionParams{
-		OrganizationID: org, AgentID: id, Instructions: req.Instructions,
+		OrganizationID: org,
+		AgentID:        id,
+		Instructions:   req.Instructions,
 	}, models)
 }

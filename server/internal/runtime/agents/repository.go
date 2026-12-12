@@ -23,7 +23,10 @@ func NewRepository(db Database, queries *sqlc.Queries) *Repository {
 }
 
 func (r *Repository) GetVersion(ctx context.Context, org, id uuid.UUID) (sqlc.ConfiguredAgentVersion, error) {
-	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{OrganizationID: org, ID: id})
+	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{
+		OrganizationID: org,
+		ID:             id,
+	})
 }
 
 // Take a per-agent lock before the MAX(version) query takes its snapshot.
@@ -41,7 +44,10 @@ func (r *Repository) publish(
 	q := r.queries.WithTx(tx)
 	_, err = q.LockAgentForPublish(
 		ctx,
-		sqlc.LockAgentForPublishParams{OrganizationID: params.OrganizationID, ID: params.AgentID},
+		sqlc.LockAgentForPublishParams{
+			OrganizationID: params.OrganizationID,
+			ID:             params.AgentID,
+		},
 	)
 	if err != nil {
 		return version, err
@@ -55,7 +61,10 @@ func (r *Repository) publish(
 	}
 	version, err = q.GetAgentVersion(
 		ctx,
-		sqlc.GetAgentVersionParams{OrganizationID: params.OrganizationID, ID: created.ID},
+		sqlc.GetAgentVersionParams{
+			OrganizationID: params.OrganizationID,
+			ID:             created.ID,
+		},
 	)
 	if err != nil {
 		return version, err

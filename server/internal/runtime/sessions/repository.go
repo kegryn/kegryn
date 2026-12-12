@@ -22,11 +22,17 @@ func (r *Repository) Create(
 	ctx context.Context,
 	organizationID, callID, agentVersionID uuid.UUID,
 ) (sqlc.RuntimeSession, error) {
-	return transition(ctx, r.db, (*sqlc.Queries).CreateRuntimeSession, sqlc.CreateRuntimeSessionParams{
-		OrganizationID: organizationID,
-		CallID:         callID,
-		AgentVersionID: agentVersionID,
-	}, 1)
+	return transition(
+		ctx,
+		r.db,
+		(*sqlc.Queries).CreateRuntimeSession,
+		sqlc.CreateRuntimeSessionParams{
+			OrganizationID: organizationID,
+			CallID:         callID,
+			AgentVersionID: agentVersionID,
+		},
+		1,
+	)
 }
 
 func (r *Repository) Get(ctx context.Context, organizationID, id string) (Session, error) {
@@ -64,12 +70,18 @@ func (r *Repository) Admit(ctx context.Context, s Session) error {
 	if err != nil {
 		return err
 	}
-	_, err = transition(ctx, r.db, (*sqlc.Queries).AdmitRuntimeSession, sqlc.AdmitRuntimeSessionParams{
-		OrganizationID:    org,
-		ID:                id,
-		Generation:        s.Generation,
-		RuntimeInstanceID: &instance,
-	}, s.Generation)
+	_, err = transition(
+		ctx,
+		r.db,
+		(*sqlc.Queries).AdmitRuntimeSession,
+		sqlc.AdmitRuntimeSessionParams{
+			OrganizationID:    org,
+			ID:                id,
+			Generation:        s.Generation,
+			RuntimeInstanceID: &instance,
+		},
+		s.Generation,
+	)
 	return conflict(err)
 }
 
@@ -80,12 +92,18 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 	}
 	switch {
 	case from == "starting" && to == "active":
-		_, err = transition(ctx, r.db, (*sqlc.Queries).ActivateRuntimeSession, sqlc.ActivateRuntimeSessionParams{
-			OrganizationID:    org,
-			ID:                id,
-			Generation:        s.Generation,
-			RuntimeInstanceID: &instance,
-		}, s.Generation)
+		_, err = transition(
+			ctx,
+			r.db,
+			(*sqlc.Queries).ActivateRuntimeSession,
+			sqlc.ActivateRuntimeSessionParams{
+				OrganizationID:    org,
+				ID:                id,
+				Generation:        s.Generation,
+				RuntimeInstanceID: &instance,
+			},
+			s.Generation,
+		)
 		// A concurrent retry may have activated this exact assignment.
 		if errors.Is(err, pgx.ErrNoRows) {
 			current, readErr := r.Get(ctx, s.OrganizationID, s.ID)
@@ -98,19 +116,31 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 			}
 		}
 	case (from == "active" || from == "starting") && to == "stopping":
-		_, err = transition(ctx, r.db, (*sqlc.Queries).StopRuntimeSession, sqlc.StopRuntimeSessionParams{
-			OrganizationID:    org,
-			ID:                id,
-			Generation:        s.Generation,
-			RuntimeInstanceID: &instance,
-		}, s.Generation)
+		_, err = transition(
+			ctx,
+			r.db,
+			(*sqlc.Queries).StopRuntimeSession,
+			sqlc.StopRuntimeSessionParams{
+				OrganizationID:    org,
+				ID:                id,
+				Generation:        s.Generation,
+				RuntimeInstanceID: &instance,
+			},
+			s.Generation,
+		)
 	case from == "stopping" && to == "completed":
-		_, err = transition(ctx, r.db, (*sqlc.Queries).CompleteRuntimeSession, sqlc.CompleteRuntimeSessionParams{
-			OrganizationID:    org,
-			ID:                id,
-			Generation:        s.Generation,
-			RuntimeInstanceID: &instance,
-		}, s.Generation)
+		_, err = transition(
+			ctx,
+			r.db,
+			(*sqlc.Queries).CompleteRuntimeSession,
+			sqlc.CompleteRuntimeSessionParams{
+				OrganizationID:    org,
+				ID:                id,
+				Generation:        s.Generation,
+				RuntimeInstanceID: &instance,
+			},
+			s.Generation,
+		)
 	default:
 		return ErrConflict
 	}

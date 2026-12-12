@@ -21,7 +21,11 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewBadRequest("invalid session identity"))
 		return
 	}
-	params := sqlc.GetRuntimeSessionParams{OrganizationID: org, ID: id}
+
+	params := sqlc.GetRuntimeSessionParams{
+		OrganizationID: org,
+		ID:             id,
+	}
 	row, err := c.q.GetRuntimeSession(r.Context(), params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httputil.Error(w, apperror.NewNotFound("session not found"))
@@ -31,6 +35,7 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
+
 	if r.Method == http.MethodPost {
 		req, err := helper.DecodeJSON[struct {
 			Generation int64 `json:"generation"`
@@ -39,6 +44,7 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 			httputil.Error(w, apperror.NewBadRequest("generation required"))
 			return
 		}
+
 		err = c.Stop(r.Context(), org.String(), id.String(), req.Generation)
 		if errors.Is(err, ErrConflict) {
 			httputil.Error(w, apperror.NewConflict("session state or generation changed"))
@@ -48,11 +54,13 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 			httputil.Error(w, err)
 			return
 		}
+
 		row, err = c.q.GetRuntimeSession(r.Context(), params)
 		if err != nil {
 			httputil.Error(w, err)
 			return
 		}
 	}
+
 	httputil.OK(w, row)
 }

@@ -36,7 +36,12 @@ func NewService(
 	agentRepository *agents.Repository,
 	credentials *providers.Service,
 ) *Service {
-	return &Service{repository: repository, client: client, agents: agentRepository, providers: credentials}
+	return &Service{
+		repository: repository,
+		client:     client,
+		agents:     agentRepository,
+		providers:  credentials,
+	}
 }
 
 // Start leaves ambiguous RPC outcomes in starting for reconciliation.
@@ -83,7 +88,10 @@ func (s *Service) Start(
 	}
 	allowed, err := s.repository.queries.AllowsCallStatus(
 		ctx,
-		sqlc.AllowsCallStatusParams{OrganizationID: org, AgentVersionID: versionID},
+		sqlc.AllowsCallStatusParams{
+			OrganizationID: org,
+			AgentVersionID: versionID,
+		},
 	)
 	if err != nil {
 		return nil, err
@@ -132,7 +140,10 @@ func (s *Service) Start(
 				defer cancel()
 				_, _ = s.client.StopSession(
 					cleanup,
-					&runtimepb.StopSessionRequest{SessionId: session.ID, Generation: uint64(session.Generation)},
+					&runtimepb.StopSessionRequest{
+						SessionId:  session.ID,
+						Generation: uint64(session.Generation),
+					},
 				)
 			}
 
@@ -158,7 +169,13 @@ func NewController(
 	repo *agents.Repository,
 	credentials *providers.Service,
 ) *Controller {
-	return &Controller{db: db, q: q, placement: workers, agents: repo, providers: credentials}
+	return &Controller{
+		db:        db,
+		q:         q,
+		placement: workers,
+		agents:    repo,
+		providers: credentials,
+	}
 }
 
 func (c *Controller) service(client *integration.Client) *Service {
@@ -209,9 +226,17 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	case "completed", "cancelled", "failed":
 		return nil
 	case "pending":
-		_, err := transition(ctx, c.db, (*sqlc.Queries).CancelPendingSession, sqlc.CancelPendingSessionParams{
-			OrganizationID: uuid.MustParse(row.OrganizationID), ID: uuid.MustParse(row.ID), Generation: generation,
-		}, generation)
+		_, err := transition(
+			ctx,
+			c.db,
+			(*sqlc.Queries).CancelPendingSession,
+			sqlc.CancelPendingSessionParams{
+				OrganizationID: uuid.MustParse(row.OrganizationID),
+				ID:             uuid.MustParse(row.ID),
+				Generation:     generation,
+			},
+			generation,
+		)
 		return conflict(err)
 	case "starting", "active":
 		if err := repo.Transition(ctx, row, row.State, "stopping"); err != nil {
@@ -231,7 +256,10 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	}
 	response, err := client.StopSession(
 		ctx,
-		&runtimepb.StopSessionRequest{SessionId: row.ID, Generation: uint64(generation)},
+		&runtimepb.StopSessionRequest{
+			SessionId:  row.ID,
+			Generation: uint64(generation),
+		},
 	)
 	if err != nil {
 		return err

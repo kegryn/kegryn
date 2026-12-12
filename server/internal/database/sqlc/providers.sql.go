@@ -13,11 +13,26 @@ import (
 )
 
 const createProviderBinding = `-- name: CreateProviderBinding :one
-INSERT INTO provider_bindings (organization_id, agent_version_id, role, provider, model, credential_id)
-SELECT c.organization_id, $1, $2, c.provider, $3, c.id
+INSERT INTO provider_bindings (
+    organization_id,
+    agent_version_id,
+    role,
+    provider,
+    model,
+    credential_id
+)
+SELECT
+    c.organization_id,
+    $1,
+    $2,
+    c.provider,
+    $3,
+    c.id
 FROM provider_credentials c
-WHERE c.organization_id = $4 AND c.id = $5
-  AND c.provider = $6 AND c.revoked_at IS NULL
+WHERE c.organization_id = $4
+  AND c.id = $5
+  AND c.provider = $6
+  AND c.revoked_at IS NULL
 FOR SHARE OF c
 RETURNING credential_id
 `
@@ -46,9 +61,17 @@ func (q *Queries) CreateProviderBinding(ctx context.Context, arg CreateProviderB
 }
 
 const createProviderCredential = `-- name: CreateProviderCredential :one
-INSERT INTO provider_credentials (id, organization_id, provider, name, ciphertext)
+INSERT INTO provider_credentials (
+    id,
+    organization_id,
+    provider,
+    name,
+    ciphertext
+)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (organization_id, provider, name) WHERE revoked_at IS NULL DO NOTHING
+ON CONFLICT (organization_id, provider, name)
+    WHERE revoked_at IS NULL
+DO NOTHING
 RETURNING id, provider, name, created_at
 `
 
@@ -86,8 +109,12 @@ func (q *Queries) CreateProviderCredential(ctx context.Context, arg CreateProvid
 }
 
 const getProviderCredential = `-- name: GetProviderCredential :one
-SELECT ciphertext FROM provider_credentials
-WHERE organization_id = $1 AND id = $2 AND provider = $3 AND revoked_at IS NULL
+SELECT ciphertext
+FROM provider_credentials
+WHERE organization_id = $1
+  AND id = $2
+  AND provider = $3
+  AND revoked_at IS NULL
 `
 
 type GetProviderCredentialParams struct {
@@ -104,8 +131,10 @@ func (q *Queries) GetProviderCredential(ctx context.Context, arg GetProviderCred
 }
 
 const listProviderCredentials = `-- name: ListProviderCredentials :many
-SELECT id, provider, name, created_at, revoked_at FROM provider_credentials
-WHERE organization_id = $1 ORDER BY created_at DESC, id
+SELECT id, provider, name, created_at, revoked_at
+FROM provider_credentials
+WHERE organization_id = $1
+ORDER BY created_at DESC, id
 `
 
 type ListProviderCredentialsParams struct {
@@ -147,8 +176,14 @@ func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderC
 }
 
 const revokeProviderCredential = `-- name: RevokeProviderCredential :one
-UPDATE provider_credentials SET revoked_at = statement_timestamp(), ciphertext = ''
-WHERE organization_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING id
+UPDATE provider_credentials
+SET
+    revoked_at = statement_timestamp(),
+    ciphertext = ''
+WHERE organization_id = $1
+  AND id = $2
+  AND revoked_at IS NULL
+RETURNING id
 `
 
 type RevokeProviderCredentialParams struct {

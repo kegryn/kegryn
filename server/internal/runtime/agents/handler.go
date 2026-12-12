@@ -33,6 +33,7 @@ func handle(fn func(request) (any, error)) http.HandlerFunc {
 			httputil.Error(w, apperror.NewForbidden("organization required"))
 			return
 		}
+
 		var id uuid.UUID
 		if raw := chi.URLParam(r, "id"); raw != "" {
 			var err error
@@ -42,6 +43,7 @@ func handle(fn func(request) (any, error)) http.HandlerFunc {
 				return
 			}
 		}
+
 		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
 		result, err := fn(request{r, org, id})
 		switch {
@@ -73,7 +75,10 @@ func (h Handler) list(r request) (any, error) {
 }
 
 func (h Handler) get(r request) (any, error) {
-	return h.q.GetAgent(r.Context(), sqlc.GetAgentParams{OrganizationID: r.org, ID: r.id})
+	return h.q.GetAgent(r.Context(), sqlc.GetAgentParams{
+		OrganizationID: r.org,
+		ID:             r.id,
+	})
 }
 
 func (h Handler) create(r request) (any, error) {
@@ -83,11 +88,15 @@ func (h Handler) create(r request) (any, error) {
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
+
 	name := strings.TrimSpace(body.Name)
 	if name == "" || len(name) > 255 {
 		return nil, apperror.NewBadRequest("invalid agent name")
 	}
-	return h.q.CreateAgent(r.Context(), sqlc.CreateAgentParams{OrganizationID: r.org, Name: name})
+	return h.q.CreateAgent(r.Context(), sqlc.CreateAgentParams{
+		OrganizationID: r.org,
+		Name:           name,
+	})
 }
 
 func (h Handler) update(r request) (any, error) {
@@ -112,12 +121,20 @@ func (h Handler) update(r request) (any, error) {
 	}
 	return h.q.UpdateAgent(
 		r.Context(),
-		sqlc.UpdateAgentParams{OrganizationID: r.org, ID: r.id, Name: body.Name, Status: body.Status},
+		sqlc.UpdateAgentParams{
+			OrganizationID: r.org,
+			ID:             r.id,
+			Name:           body.Name,
+			Status:         body.Status,
+		},
 	)
 }
 
 func (h Handler) archive(r request) (any, error) {
-	return h.q.ArchiveAgent(r.Context(), sqlc.ArchiveAgentParams{OrganizationID: r.org, ID: r.id})
+	return h.q.ArchiveAgent(r.Context(), sqlc.ArchiveAgentParams{
+		OrganizationID: r.org,
+		ID:             r.id,
+	})
 }
 
 type versionResponse struct {
@@ -130,6 +147,7 @@ func (h Handler) publish(r request) (any, error) {
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
+
 	v, err := h.service.Publish(r.Context(), r.org, r.id, body)
 	return versionResponse{v, v.ModelConfiguration}, err
 }
@@ -138,9 +156,13 @@ func (h Handler) versions(r request) (any, error) {
 	if _, err := h.get(r); err != nil {
 		return nil, err
 	}
+
 	rows, err := h.q.ListAgentVersions(
 		r.Context(),
-		sqlc.ListAgentVersionsParams{OrganizationID: r.org, AgentID: r.id},
+		sqlc.ListAgentVersionsParams{
+			OrganizationID: r.org,
+			AgentID:        r.id,
+		},
 	)
 	result := make([]versionResponse, 0, len(rows))
 	for _, v := range rows {

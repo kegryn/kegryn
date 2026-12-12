@@ -12,7 +12,9 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
 func (h Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, catalog)
@@ -31,6 +33,7 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+
 	var req CredentialRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	decoder.DisallowUnknownFields()
@@ -38,11 +41,13 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewBadRequest("invalid credential request"))
 		return
 	}
+
 	row, err := h.service.CreateCredential(r.Context(), org, req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
+
 	httputil.Created(w, row)
 }
 
@@ -51,11 +56,13 @@ func (h Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+
 	rows, err := h.service.List(r.Context(), org)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
+
 	httputil.OK(w, rows)
 }
 
@@ -64,6 +71,7 @@ func (h Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+
 	id, err := uuid.Parse(chi.URLParam(r, "credential_id"))
 	if err != nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid credential id"))

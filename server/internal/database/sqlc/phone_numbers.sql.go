@@ -138,7 +138,10 @@ func (q *Queries) GetPhoneNumberByNumber(ctx context.Context, arg GetPhoneNumber
 }
 
 const getVoiceRoute = `-- name: GetVoiceRoute :one
-SELECT phone_number_id, organization_id, agent_version_id FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+SELECT phone_number_id, organization_id, agent_version_id
+FROM inbound_voice_versions
+WHERE organization_id = $1
+  AND phone_number_id = $2
 `
 
 type GetVoiceRouteParams struct {
@@ -289,7 +292,9 @@ func (q *Queries) ReleaseBYOCPhoneNumber(ctx context.Context, arg ReleaseBYOCPho
 }
 
 const removeVoiceRoute = `-- name: RemoveVoiceRoute :one
-DELETE FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+DELETE FROM inbound_voice_versions
+WHERE organization_id = $1
+  AND phone_number_id = $2
 RETURNING phone_number_id
 `
 
@@ -345,15 +350,27 @@ func (q *Queries) SetBYOCPhoneNumberTrunk(ctx context.Context, arg SetBYOCPhoneN
 }
 
 const setVoiceRoute = `-- name: SetVoiceRoute :one
-INSERT INTO inbound_voice_versions (organization_id, phone_number_id, agent_version_id)
+INSERT INTO inbound_voice_versions (
+    organization_id,
+    phone_number_id,
+    agent_version_id
+)
 SELECT p.organization_id, p.id, v.id
 FROM phone_numbers p
-JOIN agent_versions v ON v.organization_id = p.organization_id
-JOIN agents a ON a.id = v.agent_id AND a.organization_id = v.organization_id
-WHERE p.organization_id = $1 AND p.id = $2
-  AND p.voice_enabled AND p.status = 'active'
-  AND v.id = $3 AND a.status = 'active' AND a.deleted_at IS NULL
-ON CONFLICT (phone_number_id) DO UPDATE SET agent_version_id = EXCLUDED.agent_version_id
+JOIN agent_versions v
+  ON v.organization_id = p.organization_id
+JOIN agents a
+  ON a.id = v.agent_id
+ AND a.organization_id = v.organization_id
+WHERE p.organization_id = $1
+  AND p.id = $2
+  AND p.voice_enabled
+  AND p.status = 'active'
+  AND v.id = $3
+  AND a.status = 'active'
+  AND a.deleted_at IS NULL
+ON CONFLICT (phone_number_id) DO UPDATE
+SET agent_version_id = EXCLUDED.agent_version_id
 WHERE inbound_voice_versions.organization_id = EXCLUDED.organization_id
 RETURNING phone_number_id, organization_id, agent_version_id
 `

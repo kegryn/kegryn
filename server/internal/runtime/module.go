@@ -16,7 +16,12 @@ type Module struct {
 	Sessions  *sessions.Controller
 }
 
-func New(db agents.Database, q *sqlc.Queries, cipher *encryption.Cipher, workers []*integration.Client) *Module {
+func New(
+	db agents.Database,
+	q *sqlc.Queries,
+	cipher *encryption.Cipher,
+	workers []*integration.Client,
+) *Module {
 	repo := agents.NewRepository(db, q)
 	credentials := providers.NewService(providers.NewRepository(q), cipher)
 	return &Module{

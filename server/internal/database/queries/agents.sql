@@ -45,25 +45,44 @@ WHERE v.organization_id = sqlc.arg(organization_id)
 LIMIT 1;
 
 -- name: ListAgents :many
-SELECT * FROM agents
-WHERE organization_id = $1 AND deleted_at IS NULL
+SELECT *
+FROM agents
+WHERE organization_id = $1
+  AND deleted_at IS NULL
 ORDER BY created_at DESC, id;
 
 -- name: UpdateAgent :one
-UPDATE agents SET name = COALESCE(sqlc.narg(name), name),
+UPDATE agents
+SET
+    name = COALESCE(sqlc.narg(name), name),
     status = COALESCE(sqlc.narg(status), status)
-WHERE organization_id = sqlc.arg(organization_id) AND id = sqlc.arg(id) AND deleted_at IS NULL
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ArchiveAgent :one
-UPDATE agents SET status = 'disabled', deleted_at = now()
-WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+UPDATE agents
+SET
+    status = 'disabled',
+    deleted_at = now()
+WHERE organization_id = $1
+  AND id = $2
+  AND deleted_at IS NULL
 RETURNING id;
 
 -- name: LockAgentForPublish :one
-SELECT id FROM agents WHERE organization_id = $1 AND id = $2
-    AND status = 'active' AND deleted_at IS NULL FOR UPDATE;
+SELECT id
+FROM agents
+WHERE organization_id = $1
+  AND id = $2
+  AND status = 'active'
+  AND deleted_at IS NULL
+FOR UPDATE;
 
 -- name: ListAgentVersions :many
-SELECT * FROM configured_agent_versions WHERE organization_id = $1 AND agent_id = $2
+SELECT *
+FROM configured_agent_versions
+WHERE organization_id = $1
+  AND agent_id = $2
 ORDER BY version DESC;

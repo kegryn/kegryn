@@ -156,7 +156,8 @@ recording destinations before switching to this deployment.
 
 The [Compose stack](docker.yaml) includes voice signaling and media processing.
 Supply absolute paths in `SILERO_VAD_FILE` and
-`RUNTIME_PROVIDERS_FILE` readable by UID 10001. For managed credentials, mount an empty JSON object (`{}`). Legacy versions use a file mapping
+`RUNTIME_PROVIDERS_FILE` readable by UID 10001. For managed credentials,
+mount an empty JSON object (`{}`). Legacy versions use a file mapping
 organization UUID → provider → credential reference → key. Keep this file
 outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.
 Use `RUNTIME_ENDPOINTS` for a comma-separated list of individually addressable
@@ -189,11 +190,13 @@ GET `/providers` lists the supported STT, LLM and TTS roles for each provider.
    key at rest and sends it to the selected worker over mTLS.
 2. POST `/agents` with `name`, then POST `/agents/{id}/versions` with
    `instructions` and `model_configuration`. Each of `stt`, `llm` and `tts`
-   requires `provider`, `model` and `credential_id`. All three bindings are published atomically.
+   requires `provider`, `model` and `credential_id`. All three bindings are
+   published atomically.
 3. PUT `/numbers/{id}/agent` with `agent_version_id`. GET inspects the pin
    and DELETE removes it. Publishing another version leaves the pin unchanged.
    To rotate keys, publish and repin before deleting the old credential.
-   Revocation erases the key and blocks new admissions. Existing calls retain their clients.
+   Revocation erases the key and blocks new admissions. Existing calls
+   retain their clients.
 
 GET `/sessions/{id}` returns the current generation. POST that `generation`
 to `/sessions/{id}/stop` for immediate media termination. The worker publishes

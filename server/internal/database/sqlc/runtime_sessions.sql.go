@@ -183,8 +183,13 @@ func (q *Queries) CancelEndedCallRuntimeSession(ctx context.Context, arg CancelE
 
 const cancelPendingSession = `-- name: CancelPendingSession :one
 UPDATE runtime_sessions
-SET state = 'cancelled', ended_at = statement_timestamp()
-WHERE organization_id = $1 AND id = $2 AND generation = $3 AND state = 'pending'
+SET
+    state = 'cancelled',
+    ended_at = statement_timestamp()
+WHERE organization_id = $1
+  AND id = $2
+  AND generation = $3
+  AND state = 'pending'
 RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
@@ -295,13 +300,30 @@ func (q *Queries) CreateRuntimeSession(ctx context.Context, arg CreateRuntimeSes
 }
 
 const ensureRuntimeSession = `-- name: EnsureRuntimeSession :one
-INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
+INSERT INTO runtime_sessions (
+    id,
+    organization_id,
+    call_id,
+    agent_version_id
+)
 SELECT $1, c.organization_id, c.id, v.id
-FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
-WHERE c.id = $2 AND c.organization_id = $3
-  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=$1)) AND c.ended_at IS NULL
+FROM calls c
+JOIN agent_versions v
+  ON v.organization_id = c.organization_id
+WHERE c.id = $2
+  AND c.organization_id = $3
+  AND (
+      c.state IN ('answered', 'active')
+      OR (
+          c.state = 'ringing'
+          AND c.direction = 'inbound'
+          AND c.id = $1
+      )
+  )
+  AND c.ended_at IS NULL
   AND v.id = $4
-ON CONFLICT DO NOTHING RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+ON CONFLICT DO NOTHING
+RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type EnsureRuntimeSessionParams struct {
@@ -467,8 +489,8 @@ func (q *Queries) ListRuntimeRecoveryCandidates(ctx context.Context, arg ListRun
 }
 
 const registerRuntimeBoot = `-- name: RegisterRuntimeBoot :exec
-INSERT INTO runtime_instances (id,identity,endpoint)
-VALUES ($1,$2,$3)
+INSERT INTO runtime_instances (id, identity, endpoint)
+VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
 `
 

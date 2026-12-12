@@ -14,7 +14,9 @@ type Service struct {
 	next    atomic.Uint64
 }
 
-func NewService(clients []*integration.Client) *Service { return &Service{clients: clients} }
+func NewService(clients []*integration.Client) *Service {
+	return &Service{clients: clients}
+}
 
 // New calls rotate through healthy endpoints. Retries must find their original boot.
 func (m *Service) Select(

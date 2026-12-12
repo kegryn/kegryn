@@ -16,8 +16,11 @@ import (
 func TestRuntimeRoutesRejectUnscopedWrites(t *testing.T) {
 	orgs := middleware.NewOrganizationMiddleware()
 	access := func(resource string) func(http.Handler) http.Handler {
-		return func(next http.Handler) http.Handler { return orgs.Require(orgs.RequireAccess(resource)(next)) }
+		return func(next http.Handler) http.Handler {
+			return orgs.Require(orgs.RequireAccess(resource)(next))
+		}
 	}
+
 	router := chi.NewRouter()
 	RegisterRoutes(router, New(nil, nil, nil, nil), access, access)
 	numbers.RegisterRoutes(
@@ -32,6 +35,7 @@ func TestRuntimeRoutesRejectUnscopedWrites(t *testing.T) {
 		OrganizationID: uuid.New(),
 		Scopes:         []string{"voice-agents:read", "numbers:read", "calls:read", "credentials:read"},
 	}
+
 	for _, tc := range []struct{ method, path string }{
 		{"POST", "/agents"},
 		{"POST", "/agents/" + uuid.NewString() + "/versions"},

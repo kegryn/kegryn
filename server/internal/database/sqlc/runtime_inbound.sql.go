@@ -33,10 +33,16 @@ func (q *Queries) ConfirmVoiceCall(ctx context.Context, arg ConfirmVoiceCallPara
 }
 
 const endedInboundSession = `-- name: EndedInboundSession :one
-SELECT s.id, s.organization_id, s.call_id, s.agent_version_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at FROM runtime_sessions s
-JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
-WHERE c.id = $1 AND c.sip_call_id = $2::text
-  AND c.direction = 'inbound' AND s.id = c.id AND c.ended_at IS NOT NULL
+SELECT s.id, s.organization_id, s.call_id, s.agent_version_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+FROM runtime_sessions s
+JOIN calls c
+  ON c.id = s.call_id
+ AND c.organization_id = s.organization_id
+WHERE c.id = $1
+  AND c.sip_call_id = $2::text
+  AND c.direction = 'inbound'
+  AND s.id = c.id
+  AND c.ended_at IS NOT NULL
 `
 
 type EndedInboundSessionParams struct {

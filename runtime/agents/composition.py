@@ -4,6 +4,11 @@ from collections.abc import Awaitable, Callable
 
 from kegryn.runtime import runtime_pb2
 
+from ..adapters.assemblyai.client import AssemblyAIConfig
+from ..adapters.assemblyai.stt import AssemblyAISpeechRecognizer
+from ..adapters.gemini.client import GeminiConfig
+from ..adapters.gemini.llm import GeminiLanguageModel
+from ..adapters.deepgram.tts import DeepgramSpeechSynthesizer
 from ..adapters.deepgram.client import DeepgramConfig
 from ..adapters.deepgram.stt import DeepgramSpeechRecognizer
 from ..adapters.openai.llm import OpenAILanguageModel
@@ -34,7 +39,9 @@ class AgentComposer:
         config: runtime_pb2.AgentConfiguration,
     ):
         refs = (config.stt, config.llm, config.tts)
-        if tuple(ref.provider for ref in refs) != ("deepgram", "openai", "openai"):
+        if (config.stt.provider not in ("deepgram", "assemblyai")
+                or config.llm.provider not in ("openai", "gemini")
+                or config.tts.provider not in ("openai", "deepgram")):
             raise ValueError("unsupported streaming provider combination")
         if not all(ref.model and ref.credential_ref for ref in refs):
             raise ValueError("model and credential reference required")
@@ -44,14 +51,30 @@ class AgentComposer:
         ]
         if not all(keys):
             raise ValueError("provider credential unavailable")
-        recognizer = DeepgramSpeechRecognizer(
-            DeepgramConfig(api_key=keys[0], model=config.stt.model)
-        )
-        model = OpenAILanguageModel(
-            keys[1], model=config.llm.model, instructions=config.instructions
-        )
+        if config.stt.provider == "deepgram":
+            recognizer = DeepgramSpeechRecognizer(
+                DeepgramConfig(api_key=keys[0], model=config.stt.model)
+            )
+        else:
+            recognizer = AssemblyAISpeechRecognizer(
+                AssemblyAIConfig(api_key=keys[0], speech_model=config.stt.model)
+            )
+        if config.llm.provider == "openai":
+            model = OpenAILanguageModel(
+                keys[1], model=config.llm.model, instructions=config.instructions
+            )
+        else:
+            model = GeminiLanguageModel(
+                GeminiConfig(api_key=keys[1], model=config.llm.model),
+                system_instruction=config.instructions,
+            )
         try:
-            synthesizer = OpenAISpeechSynthesizer(keys[2], model=config.tts.model)
+            if config.tts.provider == "openai":
+                synthesizer = OpenAISpeechSynthesizer(keys[2], model=config.tts.model)
+            else:
+                synthesizer = DeepgramSpeechSynthesizer(
+                    DeepgramConfig(api_key=keys[2]), voice=config.tts.model
+                )
         except Exception:
             await model.close()
             raise
@@ -62,6 +85,8 @@ class AgentComposer:
             )
         except Exception:
             await model.close()
-            await synthesizer.close()
+            close = getattr(synthesizer, "close", None)
+            if close is not None:
+                await close()
             raise
         return Agent(AgentConfig(version_id, version_id, config.instructions)), pipeline

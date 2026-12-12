@@ -45,6 +45,8 @@ class Composer:
 
     async def compose(self, org, version, config):
         assert config.allow_call_status and config.instructions == "fixture"
+        assert config.stt.credential == "fixture-secret-stt"
+        assert config.llm.credential == config.tts.credential == "fixture-secret-llm"
         provider = Fixture()
 
         async def unbound(frame):

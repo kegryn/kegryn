@@ -15,12 +15,12 @@ import (
 const activateRuntimeSession = `-- name: ActivateRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'active',
-    started_at = COALESCE(started_at, NOW())
+    started_at = COALESCE(started_at, statement_timestamp())
 WHERE runtime_sessions.organization_id = $1
   AND runtime_sessions.id = $2
   AND runtime_sessions.generation = $3
   AND runtime_sessions.runtime_instance_id = $4
-  AND runtime_sessions.state = 'starting'
+  AND runtime_sessions.state IN ('starting', 'active')
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -181,10 +181,30 @@ func (q *Queries) CancelEndedCallRuntimeSession(ctx context.Context, arg CancelE
 	return i, err
 }
 
+const cancelPendingSession = `-- name: CancelPendingSession :one
+UPDATE runtime_sessions
+SET state = 'cancelled', ended_at = statement_timestamp()
+WHERE organization_id = $1 AND id = $2 AND generation = $3 AND state = 'pending'
+RETURNING id
+`
+
+type CancelPendingSessionParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	Generation     int64     `db:"generation" json:"generation"`
+}
+
+func (q *Queries) CancelPendingSession(ctx context.Context, arg CancelPendingSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, cancelPendingSession, arg.OrganizationID, arg.ID, arg.Generation)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const completeRuntimeSession = `-- name: CompleteRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'completed',
-    ended_at = NOW()
+    ended_at = statement_timestamp()
 WHERE organization_id = $1
   AND id = $2
   AND generation = $3
@@ -471,7 +491,7 @@ WHERE organization_id = $1
   AND id = $2
   AND generation = $3
   AND runtime_instance_id = $4
-  AND state = 'active'
+  AND state IN ('starting', 'active')
 RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 

@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -89,6 +90,19 @@ func (m *mediaServer) ObserveInbound(
 		_, err = m.q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{ID: id, SipCallID: r.SipCallId})
 		if err != nil {
 			return nil, unavailable
+		}
+		row, err := m.q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{ID: id, SipCallID: r.SipCallId})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, denied
+		}
+		if err != nil {
+			return nil, unavailable
+		}
+		switch row.State {
+		case "pending", "starting", "active", "stopping":
+			if err := m.controller.Stop(ctx, row.OrganizationID.String(), row.ID.String(), row.Generation); err != nil {
+				return nil, unavailable
+			}
 		}
 		return &pb.InboundStatus{}, nil
 	}

@@ -9,7 +9,26 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const archiveAgent = `-- name: ArchiveAgent :one
+UPDATE agents SET status = 'disabled', deleted_at = now()
+WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+RETURNING id
+`
+
+type ArchiveAgentParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) ArchiveAgent(ctx context.Context, arg ArchiveAgentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, archiveAgent, arg.OrganizationID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
 
 const createAgent = `-- name: CreateAgent :one
 INSERT INTO agents (organization_id, name)
@@ -48,19 +67,18 @@ INSERT INTO agent_versions (
 SELECT
     a.organization_id,
     a.id,
+    (SELECT COALESCE(MAX(v.version), 0) + 1 FROM agent_versions v WHERE v.agent_id = a.id),
     $1,
-    $2,
-    $3
+    $2
 FROM agents AS a
-WHERE a.organization_id = $4
-  AND a.id = $5
+WHERE a.organization_id = $3
+  AND a.id = $4
   AND a.status = 'active'
   AND a.deleted_at IS NULL
 RETURNING id, organization_id, agent_id, version, instructions, model_configuration, created_at
 `
 
 type CreateAgentVersionParams struct {
-	Version            int32     `db:"version" json:"version"`
 	Instructions       string    `db:"instructions" json:"instructions"`
 	ModelConfiguration []byte    `db:"model_configuration" json:"model_configuration"`
 	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
@@ -69,7 +87,6 @@ type CreateAgentVersionParams struct {
 
 func (q *Queries) CreateAgentVersion(ctx context.Context, arg CreateAgentVersionParams) (AgentVersion, error) {
 	row := q.db.QueryRow(ctx, createAgentVersion,
-		arg.Version,
 		arg.Instructions,
 		arg.ModelConfiguration,
 		arg.OrganizationID,
@@ -85,6 +102,37 @@ func (q *Queries) CreateAgentVersion(ctx context.Context, arg CreateAgentVersion
 		&i.ModelConfiguration,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const createRuntimeCredential = `-- name: CreateRuntimeCredential :one
+INSERT INTO runtime_credentials (id, organization_id, provider, ciphertext)
+VALUES ($1, $2, $3, $4)
+RETURNING id, provider, created_at
+`
+
+type CreateRuntimeCredentialParams struct {
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	Provider       string    `db:"provider" json:"provider"`
+	Ciphertext     string    `db:"ciphertext" json:"ciphertext"`
+}
+
+type CreateRuntimeCredentialRow struct {
+	ID        uuid.UUID          `db:"id" json:"id"`
+	Provider  string             `db:"provider" json:"provider"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) CreateRuntimeCredential(ctx context.Context, arg CreateRuntimeCredentialParams) (CreateRuntimeCredentialRow, error) {
+	row := q.db.QueryRow(ctx, createRuntimeCredential,
+		arg.ID,
+		arg.OrganizationID,
+		arg.Provider,
+		arg.Ciphertext,
+	)
+	var i CreateRuntimeCredentialRow
+	err := row.Scan(&i.ID, &i.Provider, &i.CreatedAt)
 	return i, err
 }
 
@@ -146,6 +194,262 @@ func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams
 		&i.Instructions,
 		&i.ModelConfiguration,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getRuntimeCredential = `-- name: GetRuntimeCredential :one
+SELECT ciphertext FROM runtime_credentials
+WHERE organization_id = $1 AND id = $2 AND provider = $3
+`
+
+type GetRuntimeCredentialParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	Provider       string    `db:"provider" json:"provider"`
+}
+
+func (q *Queries) GetRuntimeCredential(ctx context.Context, arg GetRuntimeCredentialParams) (string, error) {
+	row := q.db.QueryRow(ctx, getRuntimeCredential, arg.OrganizationID, arg.ID, arg.Provider)
+	var ciphertext string
+	err := row.Scan(&ciphertext)
+	return ciphertext, err
+}
+
+const getVoiceRoute = `-- name: GetVoiceRoute :one
+SELECT phone_number_id, organization_id, agent_version_id FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+`
+
+type GetVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+}
+
+func (q *Queries) GetVoiceRoute(ctx context.Context, arg GetVoiceRouteParams) (InboundVoiceVersion, error) {
+	row := q.db.QueryRow(ctx, getVoiceRoute, arg.OrganizationID, arg.PhoneNumberID)
+	var i InboundVoiceVersion
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
+	return i, err
+}
+
+const listAgentVersions = `-- name: ListAgentVersions :many
+SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at FROM agent_versions WHERE organization_id = $1 AND agent_id = $2
+ORDER BY version DESC
+`
+
+type ListAgentVersionsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+}
+
+func (q *Queries) ListAgentVersions(ctx context.Context, arg ListAgentVersionsParams) ([]AgentVersion, error) {
+	rows, err := q.db.Query(ctx, listAgentVersions, arg.OrganizationID, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentVersion{}
+	for rows.Next() {
+		var i AgentVersion
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.AgentID,
+			&i.Version,
+			&i.Instructions,
+			&i.ModelConfiguration,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgents = `-- name: ListAgents :many
+SELECT id, organization_id, name, status, created_at, updated_at, deleted_at FROM agents
+WHERE organization_id = $1 AND deleted_at IS NULL
+ORDER BY created_at DESC, id
+`
+
+type ListAgentsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Agent, error) {
+	rows, err := q.db.Query(ctx, listAgents, arg.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Agent{}
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.Name,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRuntimeCredentials = `-- name: ListRuntimeCredentials :many
+SELECT id, provider, created_at FROM runtime_credentials
+WHERE organization_id = $1 ORDER BY created_at DESC, id
+`
+
+type ListRuntimeCredentialsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type ListRuntimeCredentialsRow struct {
+	ID        uuid.UUID          `db:"id" json:"id"`
+	Provider  string             `db:"provider" json:"provider"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) ListRuntimeCredentials(ctx context.Context, arg ListRuntimeCredentialsParams) ([]ListRuntimeCredentialsRow, error) {
+	rows, err := q.db.Query(ctx, listRuntimeCredentials, arg.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRuntimeCredentialsRow{}
+	for rows.Next() {
+		var i ListRuntimeCredentialsRow
+		if err := rows.Scan(&i.ID, &i.Provider, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAgentForPublish = `-- name: LockAgentForPublish :one
+SELECT id FROM agents WHERE organization_id = $1 AND id = $2
+    AND status = 'active' AND deleted_at IS NULL FOR UPDATE
+`
+
+type LockAgentForPublishParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) LockAgentForPublish(ctx context.Context, arg LockAgentForPublishParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockAgentForPublish, arg.OrganizationID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const removeVoiceRoute = `-- name: RemoveVoiceRoute :one
+DELETE FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+RETURNING phone_number_id
+`
+
+type RemoveVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+}
+
+func (q *Queries) RemoveVoiceRoute(ctx context.Context, arg RemoveVoiceRouteParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, removeVoiceRoute, arg.OrganizationID, arg.PhoneNumberID)
+	var phone_number_id uuid.UUID
+	err := row.Scan(&phone_number_id)
+	return phone_number_id, err
+}
+
+const revokeRuntimeCredential = `-- name: RevokeRuntimeCredential :one
+DELETE FROM runtime_credentials WHERE organization_id = $1 AND id = $2 RETURNING id
+`
+
+type RevokeRuntimeCredentialParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) RevokeRuntimeCredential(ctx context.Context, arg RevokeRuntimeCredentialParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, revokeRuntimeCredential, arg.OrganizationID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const setVoiceRoute = `-- name: SetVoiceRoute :one
+INSERT INTO inbound_voice_versions (organization_id, phone_number_id, agent_version_id)
+SELECT p.organization_id, p.id, v.id
+FROM phone_numbers p
+JOIN agent_versions v ON v.organization_id = p.organization_id
+JOIN agents a ON a.id = v.agent_id AND a.organization_id = v.organization_id
+WHERE p.organization_id = $1 AND p.id = $2
+  AND p.voice_enabled AND p.status = 'active'
+  AND v.id = $3 AND a.status = 'active' AND a.deleted_at IS NULL
+ON CONFLICT (phone_number_id) DO UPDATE SET agent_version_id = EXCLUDED.agent_version_id
+WHERE inbound_voice_versions.organization_id = EXCLUDED.organization_id
+RETURNING phone_number_id, organization_id, agent_version_id
+`
+
+type SetVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+}
+
+func (q *Queries) SetVoiceRoute(ctx context.Context, arg SetVoiceRouteParams) (InboundVoiceVersion, error) {
+	row := q.db.QueryRow(ctx, setVoiceRoute, arg.OrganizationID, arg.PhoneNumberID, arg.AgentVersionID)
+	var i InboundVoiceVersion
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
+	return i, err
+}
+
+const updateAgent = `-- name: UpdateAgent :one
+UPDATE agents SET name = COALESCE($1, name),
+    status = COALESCE($2, status)
+WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL
+RETURNING id, organization_id, name, status, created_at, updated_at, deleted_at
+`
+
+type UpdateAgentParams struct {
+	Name           *string   `db:"name" json:"name"`
+	Status         *string   `db:"status" json:"status"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, updateAgent,
+		arg.Name,
+		arg.Status,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }

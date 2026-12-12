@@ -2,11 +2,16 @@ package sessions
 
 import (
 	"context"
+	"errors"
+	"net"
+	"time"
 
 	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
+	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 )
 
 type RuntimeClient interface {
@@ -57,11 +62,20 @@ func (s *Service) Start(
 	if err != nil {
 		return nil, err
 	}
+	keys := make(map[agents.ModelReference]string)
+	for _, m := range []agents.ModelReference{models.STT, models.LLM, models.TTS} {
+		key, err := s.agents.Resolve(ctx, org, m)
+		if err != nil {
+			return nil, err
+		}
+		keys[m] = key
+	}
 	ref := func(m agents.ModelReference) *runtimepb.ModelReference {
 		return &runtimepb.ModelReference{
 			Provider:      m.Provider,
 			Model:         m.Model,
 			CredentialRef: m.CredentialRef,
+			Credential:    keys[m],
 		}
 	}
 	allowed, err := s.repository.queries.AllowsCallStatus(
@@ -109,40 +123,110 @@ func (s *Service) Start(
 	}
 	if session.State != "active" {
 		if err := s.repository.Transition(ctx, session, "starting", "active"); err != nil {
+			// A stop can race the worker's acknowledgement. Close the admitted leg.
+			if errors.Is(err, ErrConflict) {
+				cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				defer cancel()
+				_, _ = s.client.StopSession(
+					cleanup,
+					&runtimepb.StopSessionRequest{SessionId: session.ID, Generation: uint64(session.Generation)},
+				)
+			}
+
 			return nil, err
 		}
 	}
 	return response, nil
 }
 
-func (s *Service) Stop(ctx context.Context, organizationID, id string, generation int64) error {
-	session, err := s.repository.Get(ctx, organizationID, id)
+// Controller shares placement and generation checks across HTTP and gRPC.
+type Controller struct {
+	q         *sqlc.Queries
+	placement *placement.Service
+	agents    *agents.Repository
+}
+
+func NewController(q *sqlc.Queries, workers *placement.Service, repo *agents.Repository) *Controller {
+	return &Controller{q: q, placement: workers, agents: repo}
+}
+
+func (c *Controller) service(client *integration.Client) *Service {
+	return NewService(NewRepository(c.q), client, c.agents)
+}
+
+func (c *Controller) Start(
+	ctx context.Context,
+	row sqlc.RuntimeSession,
+	port uint32,
+) (*runtimepb.StartSessionResponse, error) {
+	client, instance, err := c.placement.Select(ctx, row.RuntimeInstanceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if session.Generation != generation {
+	err = c.q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{
+		InstanceID: instance,
+		Identity:   instance.String(),
+		Endpoint:   client.Endpoint(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	service := c.service(client)
+	response, err := service.Start(ctx, row.OrganizationID.String(), row.ID.String(), instance.String(), port)
+	if err != nil {
+		return nil, err
+	}
+	if response.MediaHost == "" {
+		response.MediaHost, _, _ = net.SplitHostPort(client.Endpoint())
+	}
+	return response, nil
+}
+
+func (c *Controller) Stop(ctx context.Context, org, id string, generation int64) error {
+	repo := NewRepository(c.q)
+	row, err := repo.Get(ctx, org, id)
+	if err != nil {
+		return conflict(err)
+	}
+	if row.Generation != generation {
 		return ErrConflict
 	}
-	switch session.State {
-	case "completed":
+
+	// Disable renewals and tool grants before making any network requests.
+	switch row.State {
+	case "completed", "cancelled", "failed":
 		return nil
-	case "stopping":
-	case "active":
-		if err := s.repository.Transition(ctx, session, "active", "stopping"); err != nil {
+	case "pending":
+		_, err := c.q.CancelPendingSession(ctx, sqlc.CancelPendingSessionParams{
+			OrganizationID: uuid.MustParse(row.OrganizationID), ID: uuid.MustParse(row.ID), Generation: generation,
+		})
+		return conflict(err)
+	case "starting", "active":
+		if err := repo.Transition(ctx, row, row.State, "stopping"); err != nil {
 			return err
 		}
+	case "stopping":
 	default:
 		return ErrConflict
 	}
-	response, err := s.client.StopSession(ctx, &runtimepb.StopSessionRequest{
-		SessionId:  session.ID,
-		Generation: uint64(generation),
-	})
+	owner, err := uuid.Parse(row.RuntimeInstanceID)
+	if err != nil {
+		return ErrConflict
+	}
+	client, _, err := c.placement.Select(ctx, &owner)
+	if err != nil {
+		return err
+	}
+	response, err := client.StopSession(
+		ctx,
+		&runtimepb.StopSessionRequest{SessionId: row.ID, Generation: uint64(generation)},
+	)
 	if err != nil {
 		return err
 	}
 	if response.GetGeneration() != uint64(generation) {
 		return ErrConflict
 	}
-	return s.repository.Transition(ctx, session, "stopping", "completed")
+	return repo.Transition(ctx, row, "stopping", "completed")
 }

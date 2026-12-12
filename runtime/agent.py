@@ -234,7 +234,10 @@ class AgentComposer:
         if not all(ref.model and ref.credential_ref for ref in refs):
             raise ValueError("model and credential reference required")
         keys = [
-            await self._resolver(organization_id, ref.provider, ref.credential_ref) for ref in refs
+            ref.credential
+            if ref.credential_ref.startswith("managed:")
+            else await self._resolver(organization_id, ref.provider, ref.credential_ref)
+            for ref in refs
         ]
         if not all(keys):
             raise ValueError("provider credential unavailable")

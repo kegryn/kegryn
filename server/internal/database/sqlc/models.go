@@ -258,6 +258,14 @@ type RetentionPolicy struct {
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type RuntimeCredential struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Provider       string             `db:"provider" json:"provider"`
+	Ciphertext     string             `db:"ciphertext" json:"ciphertext"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type RuntimeInstance struct {
 	ID           uuid.UUID          `db:"id" json:"id"`
 	Identity     string             `db:"identity" json:"identity"`

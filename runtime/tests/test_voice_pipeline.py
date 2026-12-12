@@ -271,3 +271,27 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
         model.close.assert_awaited_once()
 
     asyncio.run(scenario())
+
+
+def test_managed_keys_never_fall_back_to_worker_files() -> None:
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
+    from runtime.agent import AgentComposer
+
+    async def scenario() -> None:
+        resolver = AsyncMock()
+        composer = AgentComposer(resolver, AsyncMock(), AsyncMock())
+        config = pb.AgentConfiguration(instructions="Test")
+        config.stt.provider = "deepgram"
+        config.llm.provider = config.tts.provider = "openai"
+        for ref in (config.stt, config.llm, config.tts):
+            ref.model = "test"
+            ref.credential_ref = "managed:missing"
+        with pytest.raises(ValueError, match="credential unavailable"):
+            await composer.compose("org", "version", config)
+        resolver.assert_not_awaited()
+
+    asyncio.run(scenario())

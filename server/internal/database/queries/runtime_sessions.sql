@@ -44,12 +44,12 @@ RETURNING s.*;
 -- name: ActivateRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'active',
-    started_at = COALESCE(started_at, NOW())
+    started_at = COALESCE(started_at, statement_timestamp())
 WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.id = sqlc.arg(id)
   AND runtime_sessions.generation = sqlc.arg(generation)
   AND runtime_sessions.runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND runtime_sessions.state = 'starting'
+  AND runtime_sessions.state IN ('starting', 'active')
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -62,13 +62,13 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND generation = sqlc.arg(generation)
   AND runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND state = 'active'
+  AND state IN ('starting', 'active')
 RETURNING *;
 
 -- name: CompleteRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'completed',
-    ended_at = NOW()
+    ended_at = statement_timestamp()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND generation = sqlc.arg(generation)
@@ -157,3 +157,9 @@ ON CONFLICT DO NOTHING;
 INSERT INTO runtime_instances (id,identity,endpoint)
 VALUES (sqlc.arg(instance_id),sqlc.arg(identity),sqlc.arg(endpoint))
 ON CONFLICT DO NOTHING;
+
+-- name: CancelPendingSession :one
+UPDATE runtime_sessions
+SET state = 'cancelled', ended_at = statement_timestamp()
+WHERE organization_id = $1 AND id = $2 AND generation = $3 AND state = 'pending'
+RETURNING id;

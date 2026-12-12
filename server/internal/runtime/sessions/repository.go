@@ -85,7 +85,7 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 			Generation:        s.Generation,
 			RuntimeInstanceID: &instance,
 		})
-	case from == "active" && to == "stopping":
+	case (from == "active" || from == "starting") && to == "stopping":
 		_, err = r.queries.StopRuntimeSession(ctx, sqlc.StopRuntimeSessionParams{
 			OrganizationID:    org,
 			ID:                id,

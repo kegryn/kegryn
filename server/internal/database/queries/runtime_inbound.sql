@@ -54,3 +54,9 @@ WHERE c.id=sqlc.arg(id) AND c.sip_call_id=sqlc.arg(sip_call_id)::text
 
 -- name: LockVoiceTrunk :one
 SELECT id FROM trunks WHERE id=sqlc.arg(id) FOR UPDATE;
+
+-- name: EndedInboundSession :one
+SELECT s.* FROM runtime_sessions s
+JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
+WHERE c.id = sqlc.arg(id) AND c.sip_call_id = sqlc.arg(sip_call_id)::text
+  AND c.direction = 'inbound' AND s.id = c.id AND c.ended_at IS NOT NULL;

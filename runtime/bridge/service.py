@@ -156,7 +156,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker full")
             config_binding = (
                 request.organization_id,
-                request.agent.SerializeToString(deterministic=True),
+                hashlib.sha256(request.agent.SerializeToString(deterministic=True)).digest(),
             )
             known = self._agent_bindings.get(request.agent_version_id)
             if known is not None and known != config_binding:

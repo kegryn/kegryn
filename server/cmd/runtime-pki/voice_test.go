@@ -7,8 +7,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,14 +21,21 @@ import (
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/platform/outbox"
+	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/signaling"
 	"github.com/kegryn/kegryn/server/internal/runtime/transport"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -66,26 +76,43 @@ func TestVoiceControl(t *testing.T) {
 		run(string(data))
 	}
 	org, call, sid := uuid.New(), uuid.New(), uuid.New()
-	agent, version, tool := uuid.New(), uuid.New(), uuid.New()
+	tool, other := uuid.New(), uuid.New()
 
 	run(`
 		INSERT INTO organizations (id, name)
 		VALUES ($1, 'fixture')
 	`, org)
-	run(`
-		INSERT INTO agents (id, organization_id, name)
-		VALUES ($1, $2, 'agent')
-	`, agent, org)
-	const models = `{
-		"stt": {"provider":"deepgram","model":"test","credential_ref":"ref"},
-		"llm": {"provider":"openai","model":"test","credential_ref":"ref"},
-		"tts": {"provider":"openai","model":"test","credential_ref":"ref"}
-	}`
-	run(`
-		INSERT INTO agent_versions (
-			id, organization_id, agent_id, version, instructions, model_configuration
-		) VALUES ($1, $2, $3, 1, 'fixture', $4)
-	`, version, org, agent, models)
+	run("INSERT INTO organizations (id,name) VALUES ($1,'other')", other)
+	q := sqlc.New(tx)
+	cipher, err := encryption.New(strings.Repeat("A", 43))
+	check(err)
+	api := testRuntimeAPI(t, runtimeapi.New(tx, q, cipher, nil))
+	agent := api(org, "POST", "/agents", `{"name":"agent"}`, 201)
+	deepgram := api(org, "POST", "/credentials", `{"provider":"deepgram","api_key":"fixture-secret-stt"}`, 201)
+	openai := api(org, "POST", "/credentials", `{"provider":"openai","api_key":"fixture-secret-llm"}`, 201)
+	api(other, "DELETE", "/credentials/"+openai.String(), "", 404)
+	api(other, "GET", "/agents/"+agent.String(), "", 404)
+	path := "/agents/" + agent.String() + "/versions"
+	body := fmt.Sprintf(`{"instructions":"fixture","model_configuration":{
+ "stt":{"provider":"deepgram","model":"test","credential_ref":"managed:%s"},
+ "llm":{"provider":"openai","model":"test","credential_ref":"managed:%s"},
+ "tts":{"provider":"openai","model":"test","credential_ref":"managed:%s"}}}`, deepgram, openai, openai)
+	api(other, "POST", path, body, 404)
+	api(org, "POST", path, strings.Replace(body, "deepgram", "assemblyai", 1), 404)
+	version := api(org, "POST", path, body, 201)
+	api(org, "POST", path, strings.Replace(body, "fixture", "second", 1), 201)
+	api(org, "GET", path, "", 200)
+	versions, err := q.ListAgentVersions(ctx, sqlc.ListAgentVersionsParams{OrganizationID: org, AgentID: agent})
+	check(err)
+	if len(versions) != 2 || versions[0].Version != 2 || versions[1].ID != version || versions[1].Instructions != "fixture" {
+		t.Fatal("publishing changed the previous version")
+	}
+	savepoint, err := tx.Begin(ctx)
+	check(err)
+	if _, err := savepoint.Exec(ctx, "UPDATE agent_versions SET instructions='mutated' WHERE id=$1", version); err == nil {
+		t.Fatal("published version was mutable")
+	}
+	check(savepoint.Rollback(ctx))
 	run(`
 		INSERT INTO calls (id, organization_id, direction, state, from_uri, to_uri)
 		VALUES ($1, $2, 'inbound', 'active', 'a', 'b')
@@ -101,7 +128,6 @@ func TestVoiceControl(t *testing.T) {
 		VALUES ($1, $2, $3, 'read', '{}', '{}')
 	`, org, version, tool)
 
-	q := sqlc.New(tx)
 	store := testStore(t)
 	check(store.reconcile(time.Now()))
 	server, err := transport.New(store.goCA, store.controlServer, q)
@@ -136,7 +162,10 @@ func TestVoiceControl(t *testing.T) {
 	worker, err := integration.New(cfg)
 	check(err)
 	defer worker.Close()
-	transport.RegisterMedia(server, tx, q, worker)
+
+	module := runtimeapi.New(tx, q, cipher, []*integration.Client{worker})
+	transport.RegisterMedia(server, tx, q, module.Sessions)
+	api = testRuntimeAPI(t, module)
 	go server.Serve(listener)
 	defer server.Stop()
 	dial := func(file string) *grpc.ClientConn {
@@ -220,6 +249,11 @@ func TestVoiceControl(t *testing.T) {
 	if _, err := control.ExecuteTool(ctx, execute); status.Code(err) != codes.PermissionDenied {
 		t.Fatal("ended call", err)
 	}
+	sessionPath := "/sessions/" + sid.String()
+	api(other, "GET", sessionPath, "", 404)
+	api(other, "POST", sessionPath+"/stop", `{"generation":1}`, 404)
+	api(org, "POST", sessionPath+"/stop", `{"generation":2}`, 409)
+	api(org, "POST", sessionPath+"/stop", `{"generation":1}`, 200)
 	stop := &pb.DetachRequest{SessionId: sid.String(), OrganizationId: org.String(), Generation: 1}
 	for range 2 {
 		_, err := media.Detach(ctx, stop)
@@ -265,15 +299,18 @@ func TestVoiceControl(t *testing.T) {
 		INSERT INTO phone_numbers (id, organization_id, number, country_code, trunk_id)
 		VALUES ($1, $2, '+12025550123', 'US', $3)
 	`, number, org, trunk)
-	run(`
-		INSERT INTO inbound_voice_versions (phone_number_id, organization_id, agent_version_id)
-		VALUES ($1, $2, $3)
-	`, number, org, version)
+	route := "/numbers/" + number.String() + "/route"
+	binding := fmt.Sprintf(`{"agent_version_id":"%s"}`, version)
+	api(other, "PUT", route, binding, 404)
+	api(org, "PUT", route, binding, 200)
+	api(other, "DELETE", route, "", 404)
+	api(org, "GET", route, "", 200)
 	ready := make(sipgo.ListenReadyCtxValue, 1)
 	sipCtx, stopSIP := context.WithCancel(context.WithValue(ctx, sipgo.ListenReadyCtxKey, ready))
 	defer stopSIP()
 	exited := make(chan error, 1)
-	go func() { exited <- signaling.Serve(sipCtx, media) }()
+	observed := &observedMedia{MediaControlServiceClient: media, ended: make(chan error, 1)}
+	go func() { exited <- signaling.Serve(sipCtx, observed) }()
 	select {
 	case <-ready:
 	case err := <-exited:
@@ -320,6 +357,31 @@ func TestVoiceControl(t *testing.T) {
 	check(err)
 	checkAudioRoundTrip(t, relay, port)
 	check(dialog.Bye(ctx))
+	select {
+	case err := <-observed.ended:
+		check(err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("BYE did not terminate session")
+	}
+	var count int
+	check(tx.QueryRow(ctx, `SELECT count(*) FROM outbox_events e
+ JOIN runtime_sessions s ON e.aggregate_id=s.id
+ WHERE s.id=s.call_id AND s.state='completed' AND e.subject='runtime.usage.recorded'
+ AND e.payload->>'organization_id'=$1 AND e.payload ? 'duration_ms'`, org.String()).Scan(&count))
+	if count != 1 {
+		t.Fatalf("terminal usage events: %d", count)
+	}
+	api(org, "DELETE", route, "", 204)
+	api(org, "DELETE", "/credentials/"+openai.String(), "", 204)
+	api(org, "POST", path, body, 404)
+	revokedCall := uuid.New()
+	run(`INSERT INTO calls (id, organization_id, direction, state, from_uri, to_uri)
+ VALUES ($1,$2,'inbound','active','a','b')`, revokedCall, org)
+	req.CallId, req.SessionId = revokedCall.String(), uuid.NewString()
+	if _, err := media.Attach(ctx, req); status.Code(err) != codes.Unavailable {
+		t.Fatal("revoked credential admitted", err)
+	}
+	verifyRuntimeEvents(t, ctx, q, sid)
 	t.Logf("SIP INVITE, ACK, tool-backed audio and BYE on port %d", port)
 }
 
@@ -372,4 +434,136 @@ func checkAudioRoundTrip(t *testing.T, relay net.PacketConn, port uint32) {
 	if from.(*net.UDPAddr).Port != int(port) || n != 172 || buf[12] == 255 {
 		t.Fatal("invalid RTP response")
 	}
+}
+
+// Wait for the server-side BYE callback before reusing the fixture transaction.
+type observedMedia struct {
+	pb.MediaControlServiceClient
+	ended chan error
+}
+
+func (m *observedMedia) ObserveInbound(
+	ctx context.Context,
+	in *pb.InboundEvent,
+	opts ...grpc.CallOption,
+) (*pb.InboundStatus, error) {
+	result, err := m.MediaControlServiceClient.ObserveInbound(ctx, in, opts...)
+	if in.Ended {
+		m.ended <- err
+	}
+	return result, err
+}
+
+type ownerMembership struct{}
+
+func (ownerMembership) GetOrganizationMember(
+	context.Context,
+	sqlc.GetOrganizationMemberParams,
+) (sqlc.OrganizationMember, error) {
+	return sqlc.OrganizationMember{Role: "owner"}, nil
+}
+
+func testRuntimeAPI(
+	t *testing.T,
+	module *runtimeapi.Module,
+) func(uuid.UUID, string, string, string, int) uuid.UUID {
+	router := chi.NewRouter()
+	orgs := middleware.NewOrganizationMiddleware(ownerMembership{})
+	access := func(resource string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler { return orgs.Require(orgs.RequireAccess(resource)(next)) }
+	}
+	runtimeapi.RegisterRoutes(router, module, access, access)
+	principal := authn.Principal{
+		Subject:    authn.Subject{ID: uuid.New(), Type: authn.SubjectUser},
+		Credential: authn.Credential{Type: authn.CredentialBFFAssertion},
+	}
+	return func(org uuid.UUID, method, path, body string, want int) uuid.UUID {
+		t.Helper()
+		req := httptest.NewRequestWithContext(
+			authn.WithPrincipal(t.Context(), principal),
+			method,
+			"/runtime"+path,
+			strings.NewReader(body),
+		)
+		req.Header.Set("X-Organization-ID", org.String())
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if strings.Contains(w.Body.String(), "fixture-secret") || strings.Contains(w.Body.String(), "ciphertext") {
+			t.Fatal("credential leaked")
+		}
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d want %d: %s", method, path, w.Code, want, w.Body)
+		}
+		if want != 201 {
+			return uuid.Nil
+		}
+		var response struct{ Data struct{ ID uuid.UUID } }
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Data.ID == uuid.Nil {
+			t.Fatal("missing resource id", err)
+		}
+		return response.Data.ID
+	}
+}
+
+func verifyRuntimeEvents(t *testing.T, ctx context.Context, q *sqlc.Queries, sid uuid.UUID) {
+	t.Helper()
+	events, err := q.ListPendingEvents(ctx, sqlc.ListPendingEventsParams{LimitCount: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, event := range events {
+		if event.AggregateID == sid {
+			seen[event.Subject]++
+			if strings.Contains(string(event.Payload), "fixture-secret") {
+				t.Fatal("secret in outbox")
+			}
+		}
+	}
+	for _, subject := range []string{"runtime.session.pending", "runtime.session.starting", "runtime.session.active", "runtime.session.stopping", "runtime.session.completed", "runtime.usage.recorded"} {
+		if seen[subject] != 1 {
+			t.Fatalf("expected one %s, got %v", subject, seen)
+		}
+	}
+	url := os.Getenv("VOICE_TEST_NATS")
+	if url == "" {
+		return
+	}
+	client, err := natsintegration.New(ctx, natsintegration.DefaultConfig(url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	limits := natsintegration.DefaultStreamLimits()
+	limits.JobsMaxBytes, limits.EventsMaxBytes, limits.DLQMaxBytes = 1<<20, 1<<20, 1<<20
+	if err := client.Provision(ctx, limits); err != nil {
+		t.Fatal(err)
+	}
+	publisher := outbox.NewPublisher(client)
+	for _, event := range events {
+		if event.AggregateID != sid {
+			continue
+		}
+		if err := publisher.Publish(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	js, err := client.JetStream()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := js.Stream(ctx, natsintegration.EventsStreamName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for subject := range seen {
+		msg, err := stream.GetLastMsgForSubject(ctx, natsintegration.EventsSubjectPrefix+subject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg.Header.Get(natsintegration.AggregateIDHeader) != sid.String() {
+			t.Fatal("unexpected event owner", subject)
+		}
+	}
+	t.Log("JetStream lifecycle and usage verified")
 }

@@ -47,7 +47,7 @@ func Run(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
-		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.workers...)
+		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.runtime.Sessions)
 		listener, err := transport.Listen(":8091")
 		if err != nil {
 			return fmt.Errorf("listen control plane: %w", err)

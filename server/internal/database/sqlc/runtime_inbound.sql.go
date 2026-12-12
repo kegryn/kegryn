@@ -32,6 +32,37 @@ func (q *Queries) ConfirmVoiceCall(ctx context.Context, arg ConfirmVoiceCallPara
 	return result.RowsAffected(), nil
 }
 
+const endedInboundSession = `-- name: EndedInboundSession :one
+SELECT s.id, s.organization_id, s.call_id, s.agent_version_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at FROM runtime_sessions s
+JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
+WHERE c.id = $1 AND c.sip_call_id = $2::text
+  AND c.direction = 'inbound' AND s.id = c.id AND c.ended_at IS NOT NULL
+`
+
+type EndedInboundSessionParams struct {
+	ID        uuid.UUID `db:"id" json:"id"`
+	SipCallID string    `db:"sip_call_id" json:"sip_call_id"`
+}
+
+func (q *Queries) EndedInboundSession(ctx context.Context, arg EndedInboundSessionParams) (RuntimeSession, error) {
+	row := q.db.QueryRow(ctx, endedInboundSession, arg.ID, arg.SipCallID)
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentVersionID,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const expireVoiceCalls = `-- name: ExpireVoiceCalls :exec
 UPDATE calls c SET state='failed',ended_at=statement_timestamp()
 WHERE c.direction='inbound' AND c.ended_at IS NULL

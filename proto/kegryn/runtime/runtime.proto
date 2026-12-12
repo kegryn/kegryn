@@ -81,6 +81,8 @@ message ModelReference {
   string provider = 1;
   string model = 2;
   string credential_ref = 3;
+  // Private mTLS only. Never persist this field in version metadata.
+  string credential = 4;
 }
 
 message AgentConfiguration {

@@ -20,9 +20,17 @@ func DecodeModelConfiguration(data []byte) (ModelConfiguration, error) {
 		return cfg, errors.New("invalid model configuration")
 	}
 	for _, ref := range []ModelReference{cfg.STT, cfg.LLM, cfg.TTS} {
-		if strings.TrimSpace(ref.Provider) == "" || strings.TrimSpace(ref.Model) == "" || strings.TrimSpace(ref.CredentialRef) == "" {
+		if strings.TrimSpace(ref.Provider) == "" || strings.TrimSpace(ref.Model) == "" ||
+			strings.TrimSpace(ref.CredentialRef) == "" {
 			return cfg, errors.New("provider, model and credential reference are required")
 		}
 	}
 	return cfg, nil
+}
+
+// Matches the streaming adapters registered by runtime/agent.py.
+func supported(m ModelConfiguration) bool {
+	return (m.STT.Provider == "deepgram" || m.STT.Provider == "assemblyai") &&
+		(m.LLM.Provider == "openai" || m.LLM.Provider == "gemini") &&
+		(m.TTS.Provider == "openai" || m.TTS.Provider == "deepgram")
 }

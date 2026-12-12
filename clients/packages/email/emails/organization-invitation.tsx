@@ -1,4 +1,4 @@
-import { Button, Heading, Preview, Text } from "@react-email/components";
+import { Button, Heading, Preview, Text } from "react-email";
 import { Layout } from "../components/layout";
 
 export interface OrganizationInvitationProps {

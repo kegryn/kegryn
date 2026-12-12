@@ -1,4 +1,4 @@
-import { Body, Container, Head, Html, Text } from "@react-email/components";
+import { Body, Container, Head, Html, Text } from "react-email";
 import type { ReactNode } from "react";
 
 export function Layout({ children }: { children: ReactNode }) {

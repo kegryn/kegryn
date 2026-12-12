@@ -42,7 +42,8 @@ func TestPythonRuntimeMTLS(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
 import asyncio
-from runtime.service import create_server, server_credentials
+from runtime.service import create_server
+from runtime.tls import server_credentials
 
 async def run():
     server, port = await create_server("127.0.0.1:0", server_credentials())
@@ -136,6 +137,31 @@ asyncio.run(run())
 			t.Fatalf("expected a TLS connection failure, got %v", err)
 		}
 	})
+
+	t.Run("reloads mounted credentials", func(t *testing.T) {
+		pending := openTestClient(t, cfg)
+		renewed := filepath.Join(dir, "renewed")
+		if err := os.Mkdir(renewed, 0700); err != nil {
+			t.Fatal(err)
+		}
+		server := issueCertificate(t, renewed, "runtime", x509.ExtKeyUsageServerAuth, otherCA)
+		client := issueCertificate(t, renewed, "client", x509.ExtKeyUsageClientAuth, otherCA)
+		for target, source := range map[string]string{
+			cfg.CAFile:                        otherCA.certFile,
+			cfg.CertFile:                      client.certFile,
+			cfg.KeyFile:                       client.keyFile,
+			filepath.Join(dir, "runtime.crt"): server.certFile,
+			filepath.Join(dir, "runtime.key"): server.keyFile,
+		} {
+			if err := os.Rename(source, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := pending.GetStatus(ctx); err != nil {
+			t.Fatalf("reloaded credentials failed against the running Python server: %v", err)
+		}
+	})
+
 }
 
 func openTestClient(t *testing.T, cfg Config) *Client {

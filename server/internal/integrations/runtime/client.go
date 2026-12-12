@@ -2,15 +2,11 @@ package runtime
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
-	"os"
 	"time"
 
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -29,28 +25,13 @@ func New(cfg Config) (*Client, error) {
 		return nil, err
 	}
 
-	ca, err := os.ReadFile(cfg.CAFile)
-	if err != nil {
-		return nil, fmt.Errorf("read runtime CA: %w", err)
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(ca) {
-		return nil, fmt.Errorf("runtime CA contains no valid certificates")
-	}
-	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
-	if err != nil {
-		return nil, fmt.Errorf("load runtime client certificate: %w", err)
-	}
-
-	tlsConfig := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		RootCAs:      roots,
-		Certificates: []tls.Certificate{cert},
-		ServerName:   cfg.ServerName,
+	transport := fileTransportCredentials{config: cfg}
+	if _, err := transport.loadTLSConfig(); err != nil {
+		return nil, err
 	}
 	conn, err := grpc.NewClient(cfg.Address,
 		grpc.WithNoProxy(),
-		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
+		grpc.WithTransportCredentials(&transport),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("initialize runtime connection: %w", err)

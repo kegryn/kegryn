@@ -43,8 +43,8 @@ FROM alpine:3.22 AS runtime
 
 WORKDIR /kegryn
 
-RUN addgroup -S kegryn \
-    && adduser -S -D -H -G kegryn kegryn
+RUN addgroup -S -g 10001 kegryn \
+    && adduser -S -D -H -u 10001 -G kegryn kegryn
 
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
@@ -56,6 +56,19 @@ USER kegryn
 EXPOSE 8080
 
 CMD ["/kegryn/server"]
+
+FROM golang:${GO_VERSION}-bookworm AS pki-build
+
+WORKDIR /src
+COPY server/go.mod ./
+COPY server/cmd/runtime-pki ./cmd/runtime-pki
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/runtime-pki ./cmd/runtime-pki
+
+FROM scratch AS runtime-pki
+
+COPY --from=pki-build /out/runtime-pki /runtime-pki
+ENTRYPOINT ["/runtime-pki"]
 
 # Atlas and the immutable migration set are built as a separate target.
 FROM arigaio/atlas:1.3.0-alpine AS migration-build

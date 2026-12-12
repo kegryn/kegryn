@@ -50,28 +50,24 @@ container.
 
 ## Python runtime certificates
 
-Provision a CA dedicated to this connection and place the following files
-under `deploy/compose/secrets/runtime-mtls/`:
+Compose creates a private CA and separate certificates for the Go client,
+Python listener, and Python health probe on first startup. Both services
+wait until the certificates are ready. No Python runtime certificate files
+or TLS environment variables need to be supplied by the operator.
 
-| File | Purpose |
-| --- | --- |
-| `ca.crt` | CA certificate used by both services |
-| `server.crt`, `server.key` | Python listener. Use DNS SAN `runtime` and the `serverAuth` extended key usage. |
-| `client.crt`, `client.key` | Go client. Use the `clientAuth` extended key usage. |
-| `probe.crt`, `probe.key` | Python container health probe. Use the `clientAuth` extended key usage. |
+The `runtime-pki` service stores the CA key in its own persistent volume.
+Go and Python mount their respective credential volumes read-only.
+The issuer checks every hour and renews 90-day service certificates when
+30 days of validity remain. It renews the CA certificate under the same
+signing key before expiry. New TLS connections pick up renewed credentials
+without a service restart.
 
-Use PEM files and keep the CA private key outside the deployment. Keep
-the secrets directory accessible only to the deployment operator and Docker.
-Compose mounts each file read-only. Set ownership and permissions so that
-the corresponding non-root container user can read the mounted file. For a
-local deployment with a mode-0700 parent directory, mode 0444 on the
-individual mounted files lets both containers read their assigned secrets
-without opening the host directory to other users.
+Keep the certificate volumes across restarts and upgrades. The CA volume
+holds the signing identity for the deployment. If it is lost, replacing the
+CA requires resetting all three runtime certificate volumes together.
 
-After replacing certificates, recreate the Go server and Python runtime
-containers so they reload the files. The runtime's Compose health check and
-Go's `/readyz` verify the status RPC over mTLS. Voice readiness additionally
-requires the voice pipeline and media bridge.
+The Python health probe and Go's `/readyz` verify the status RPC over mTLS.
+Voice readiness also requires the voice pipeline and media bridge.
 
 ## Start
 

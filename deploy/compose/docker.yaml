@@ -22,6 +22,26 @@ services:
             - edge
             - proxy
 
+    runtime-pki:
+        build:
+            context: ../..
+            dockerfile: server/Dockerfile
+            target: runtime-pki
+        restart: unless-stopped
+        network_mode: none
+        read_only: true
+        cap_drop: [ALL]
+        cap_add: [CHOWN, DAC_OVERRIDE]
+        volumes:
+            - runtime_ca:/pki/authority
+            - runtime_client_tls:/pki/client
+            - runtime_python_tls:/pki/python
+        healthcheck:
+            test: ["CMD", "/runtime-pki", "check"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+
     # Kegryn API/control plane. Uses outbound egress to reach configured providers.
     server:
         build:
@@ -30,6 +50,8 @@ services:
             target: runtime
         restart: unless-stopped
         depends_on:
+            runtime-pki:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             valkey:
@@ -46,14 +68,13 @@ services:
             TURN_AUTH_SECRET_FILE: /run/secrets/turn_shared_secret
             RUNTIME_GRPC_ADDRESS: runtime:8090
             RUNTIME_TLS_SERVER_NAME: runtime
-            RUNTIME_TLS_CA_FILE: /run/secrets/runtime_ca
-            RUNTIME_TLS_CERT_FILE: /run/secrets/runtime_client_cert
-            RUNTIME_TLS_KEY_FILE: /run/secrets/runtime_client_key
+            RUNTIME_TLS_CA_FILE: /run/kegryn/runtime-tls/ca.crt
+            RUNTIME_TLS_CERT_FILE: /run/kegryn/runtime-tls/client.pem
+            RUNTIME_TLS_KEY_FILE: /run/kegryn/runtime-tls/client.pem
         secrets:
             - turn_shared_secret
-            - runtime_ca
-            - runtime_client_cert
-            - runtime_client_key
+        volumes:
+            - runtime_client_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
@@ -101,19 +122,18 @@ services:
             context: ../..
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
+        depends_on:
+            runtime-pki:
+                condition: service_healthy
         environment:
-            RUNTIME_TLS_CA_FILE: /run/secrets/runtime_ca
-            RUNTIME_TLS_CERT_FILE: /run/secrets/runtime_server_cert
-            RUNTIME_TLS_KEY_FILE: /run/secrets/runtime_server_key
+            RUNTIME_TLS_CA_FILE: /run/kegryn/runtime-tls/ca.crt
+            RUNTIME_TLS_CERT_FILE: /run/kegryn/runtime-tls/server.pem
+            RUNTIME_TLS_KEY_FILE: /run/kegryn/runtime-tls/server.pem
             RUNTIME_PROBE_ADDRESS: runtime:8090
-            RUNTIME_PROBE_CERT_FILE: /run/secrets/runtime_probe_cert
-            RUNTIME_PROBE_KEY_FILE: /run/secrets/runtime_probe_key
-        secrets:
-            - runtime_ca
-            - runtime_server_cert
-            - runtime_server_key
-            - runtime_probe_cert
-            - runtime_probe_key
+            RUNTIME_PROBE_CERT_FILE: /run/kegryn/runtime-tls/probe.pem
+            RUNTIME_PROBE_KEY_FILE: /run/kegryn/runtime-tls/probe.pem
+        volumes:
+            - runtime_python_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
             test: ["CMD", "python", "-m", "runtime.probe"]
             interval: 5s
@@ -242,24 +262,13 @@ volumes:
     natsdata:
     caddy_data:
     caddy_config:
+    runtime_ca:
+    runtime_client_tls:
+    runtime_python_tls:
 
 secrets:
     turn_shared_secret:
         file: ./secrets/turn_shared_secret
-    runtime_ca:
-        file: ./secrets/runtime-mtls/ca.crt
-    runtime_server_cert:
-        file: ./secrets/runtime-mtls/server.crt
-    runtime_server_key:
-        file: ./secrets/runtime-mtls/server.key
-    runtime_client_cert:
-        file: ./secrets/runtime-mtls/client.crt
-    runtime_client_key:
-        file: ./secrets/runtime-mtls/client.key
-    runtime_probe_cert:
-        file: ./secrets/runtime-mtls/probe.crt
-    runtime_probe_key:
-        file: ./secrets/runtime-mtls/probe.key
 
 networks:
     # Public-facing network for Caddy and outbound ACME certificate traffic.

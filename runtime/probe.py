@@ -6,11 +6,15 @@ from pathlib import Path
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
+from .tls import read_certificate_files
+
 
 def main() -> None:
     ca = Path(os.environ["RUNTIME_TLS_CA_FILE"]).read_bytes()
-    cert = Path(os.environ["RUNTIME_PROBE_CERT_FILE"]).read_bytes()
-    key = Path(os.environ["RUNTIME_PROBE_KEY_FILE"]).read_bytes()
+    cert, key = read_certificate_files(
+        Path(os.environ["RUNTIME_PROBE_CERT_FILE"]),
+        Path(os.environ["RUNTIME_PROBE_KEY_FILE"]),
+    )
     credentials = grpc.ssl_channel_credentials(
         root_certificates=ca,
         certificate_chain=cert,

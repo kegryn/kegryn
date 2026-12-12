@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import signal
 import sys
 from contextlib import suppress
-from pathlib import Path
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
+
+from .tls import server_credentials
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 GRPC_PORT = 8090
@@ -53,17 +53,6 @@ async def create_server(
 
     port = server.add_secure_port(address, credentials)
     return server, port
-
-
-def server_credentials() -> grpc.ServerCredentials:
-    key = Path(os.environ["RUNTIME_TLS_KEY_FILE"]).read_bytes()
-    cert = Path(os.environ["RUNTIME_TLS_CERT_FILE"]).read_bytes()
-    ca = Path(os.environ["RUNTIME_TLS_CA_FILE"]).read_bytes()
-    return grpc.ssl_server_credentials(
-        [(key, cert)],
-        root_certificates=ca,
-        require_client_auth=True,
-    )
 
 
 async def serve() -> None:

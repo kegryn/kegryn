@@ -12,7 +12,7 @@ import (
 )
 
 type Gateway struct {
-	queries *sqlc.Queries
+	queries  *sqlc.Queries
 	verifier authorization.Verifier
 }
 
@@ -36,10 +36,10 @@ func (g *Gateway) Consume(ctx context.Context, token string, arguments []byte) (
 		return sqlc.ToolInvocation{}, errors.New("capability binding mismatch")
 	}
 	return g.queries.ConsumeToolInvocation(ctx, sqlc.ConsumeToolInvocationParams{
-		ID: claims.InvocationID,
-		OrganizationID: claims.OrganizationID,
-		SessionID: claims.SessionID,
+		ID:                claims.InvocationID,
+		OrganizationID:    claims.OrganizationID,
+		SessionID:         claims.SessionID,
 		SessionGeneration: claims.Generation,
-		ArgumentsDigest: digest[:],
+		ArgumentsDigest:   digest[:],
 	})
 }

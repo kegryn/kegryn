@@ -36,6 +36,7 @@ services:
             - runtime_ca:/pki/authority
             - runtime_client_tls:/pki/client
             - runtime_python_tls:/pki/python
+            - runtime_media_tls:/pki/media
         healthcheck:
             test: ["CMD", "/runtime-pki", "check"]
             interval: 5s
@@ -64,6 +65,7 @@ services:
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
             BFF_IDENTITY_PUBLIC_KEYS: ${BFF_IDENTITY_PUBLIC_KEYS:?BFF_IDENTITY_PUBLIC_KEYS is required}
             BFF_IDENTITY_ML_DSA_PUBLIC_KEYS: ${BFF_IDENTITY_ML_DSA_PUBLIC_KEYS:?BFF_IDENTITY_ML_DSA_PUBLIC_KEYS is required}
+            RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime:8090}
             OPENSIPS_MI_URL: http://opensips:8888/mi
             TURN_AUTH_SECRET_FILE: /run/secrets/turn_shared_secret
         secrets:
@@ -104,6 +106,7 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+            RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime:8090}
             OPENSIPS_MI_URL: http://opensips:8888/mi
         networks:
             - data
@@ -129,6 +132,7 @@ services:
             retries: 5
         networks:
             - runtime_control
+            - voice_media
             - egress
 
     # Private data stores. No host-published ports.
@@ -215,12 +219,14 @@ services:
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            RTPENGINE_ADVERTISED_IP: ${RTPENGINE_ADVERTISED_IP:-}
+            RTPENGINE_PUBLIC_IP: ${RTPENGINE_ADVERTISED_IP:-}
         ports:
             - "30000-39999:30000-39999/udp"
         networks:
             sip_control:
                 ipv4_address: 172.30.4.20
+            voice_media:
+                ipv4_address: 172.30.9.10
             media:
                 ipv4_address: 172.30.5.10
 
@@ -253,6 +259,7 @@ volumes:
     runtime_ca:
     runtime_client_tls:
     runtime_python_tls:
+    runtime_media_tls:
 
 secrets:
     turn_shared_secret:
@@ -328,6 +335,12 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.4.0/24
+
+    voice_media:
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.9.0/24
 
     # RTPengine <-> Coturn/media traffic. Must remain externally routable.
     media:

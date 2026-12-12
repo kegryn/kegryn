@@ -101,6 +101,24 @@ class Runtime:
                 pipeline=pipeline,
             )
 
+    def has_agent(self, version_id: str) -> bool:
+        return version_id in self._agents
+
+    async def load_agent(self, agent: Agent, pipeline: Pipeline) -> None:
+        """Admit a composed, version-pinned agent while the runtime is running."""
+        async with self._lock:
+            if not self.started:
+                raise RuntimeError("runtime is not accepting agents")
+            if agent.agent_id in self._agents:
+                raise ValueError("agent version is already registered")
+            pipeline.configure_telemetry(self.metrics, self.tracer)
+            agent.start()
+            self._agents[agent.agent_id] = _AgentRuntime(
+                agent=agent,
+                sessions=SessionFactory(pipeline, self._workers),
+                pipeline=pipeline,
+            )
+
     async def start(self) -> None:
         """Start workers and agents atomically, rolling back partial startup."""
         async with self._lock:
@@ -108,8 +126,6 @@ class Runtime:
                 raise RuntimeError("runtime is closed")
             if self._started:
                 raise RuntimeError("runtime is already started")
-            if not self._agents:
-                raise RuntimeError("at least one agent must be registered")
 
             await self._workers.start()
             started: list[Agent] = []

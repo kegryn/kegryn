@@ -1,1 +1,61 @@
 package authorization
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+)
+
+var ErrDenied = errors.New("tool authorization denied")
+
+type Service struct {
+	queries *sqlc.Queries
+	signer  Signer
+}
+
+func NewService(queries *sqlc.Queries, signer Signer) *Service {
+	return &Service{queries: queries, signer: signer}
+}
+
+// Authorize signs only the binding returned by the atomic call and policy check.
+func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
+	if err := req.validate(); err != nil {
+		return Grant{}, err
+	}
+
+	row, err := s.queries.AuthorizeToolInvocation(ctx, sqlc.AuthorizeToolInvocationParams{
+		SessionID:         req.SessionID,
+		CallID:            req.CallID,
+		AgentVersionID:    req.AgentVersionID,
+		SessionGeneration: int64(req.Generation),
+		ToolName:          req.ToolName,
+		Operation:         req.Operation,
+		TaskID:            req.TaskID,
+		ArgumentsDigest:   req.ArgumentsDigest,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Grant{}, ErrDenied
+	}
+	if err != nil {
+		return Grant{}, err
+	}
+	if !row.ExpiresAt.Valid {
+		return Grant{}, errors.New("missing capability expiry")
+	}
+
+	token, err := s.signer.Sign(ctx, Claims{
+		InvocationID:    row.ID,
+		OrganizationID:  row.OrganizationID,
+		SessionID:       row.SessionID,
+		Generation:      row.SessionGeneration,
+		ArgumentsDigest: row.ArgumentsDigest,
+		ExpiresAt:       row.ExpiresAt.Time,
+		Audience:        Audience,
+	})
+	if err != nil {
+		return Grant{}, err
+	}
+	return Grant{Token: token, ExpiresAt: row.ExpiresAt.Time}, nil
+}

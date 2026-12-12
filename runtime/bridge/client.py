@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from collections.abc import Mapping
 from datetime import UTC
 from pathlib import Path
 
@@ -9,6 +12,12 @@ import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from .protocol import ToolAuthorization
+
+
+def canonical(arguments: Mapping[str, object]) -> bytes:
+    return json.dumps(
+        dict(arguments), sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode()
 
 
 class BridgeError(RuntimeError):
@@ -36,6 +45,8 @@ class ControlPlaneClient:
             target,
             credentials,
             options=(
+                ("grpc.enable_http_proxy", 0),
+                ("grpc.ssl_target_name_override", "server"),
                 ("grpc.keepalive_time_ms", 30_000),
                 ("grpc.keepalive_timeout_ms", 10_000),
                 ("grpc.keepalive_permit_without_calls", 1),
@@ -55,6 +66,9 @@ class ControlPlaneClient:
         task_id: str,
         tool_name: str,
         operation: str,
+        session_id: str,
+        session_generation: int,
+        arguments: Mapping[str, object],
     ) -> ToolAuthorization:
         if self._closed:
             raise BridgeError("control-plane client is closed")
@@ -64,6 +78,9 @@ class ControlPlaneClient:
             task_id=task_id,
             tool_name=tool_name,
             operation=operation,
+            session_id=session_id,
+            session_generation=session_generation,
+            arguments_digest=hashlib.sha256(canonical(arguments)).digest(),
         )
         try:
             response = await self._stub.AuthorizeTool(request, timeout=self._timeout)
@@ -73,6 +90,28 @@ class ControlPlaneClient:
             return ToolAuthorization(token=response.token, expires_at=expires_at)
         except (grpc.aio.AioRpcError, ValueError) as exc:
             raise BridgeError("tool invocation authorization failed") from exc
+
+    async def execute(
+        self, *, authorization: ToolAuthorization, arguments: Mapping[str, object], **_: object
+    ) -> Mapping[str, object]:
+        response = await self._stub.ExecuteTool(
+            runtime_pb2.ExecuteToolRequest(
+                token=authorization.token, arguments=canonical(arguments)
+            ),
+            timeout=self._timeout,
+        )
+        result = json.loads(response.result)
+        if not isinstance(result, dict):
+            raise BridgeError("invalid gateway response")
+        return result
+
+    async def renew(self, session: str, instance: str, generation: int) -> None:
+        await self._stub.RenewSession(
+            runtime_pb2.RenewSessionRequest(
+                session_id=session, instance_id=instance, generation=generation
+            ),
+            timeout=self._timeout,
+        )
 
     async def close(self) -> None:
         if self._closed:

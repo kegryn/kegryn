@@ -8,17 +8,24 @@ import (
 	"time"
 )
 
-func TestCertificateLifecycle(t *testing.T) {
+func testStore(t *testing.T) certificateStore {
 	dir := t.TempDir()
-	store := certificateStore{
-		authority:  filepath.Join(dir, "ca.pem"),
-		goCA:       filepath.Join(dir, "client-ca.crt"),
-		pythonCA:   filepath.Join(dir, "python-ca.crt"),
-		client:     filepath.Join(dir, "client.pem"),
-		server:     filepath.Join(dir, "server.pem"),
-		probe:      filepath.Join(dir, "probe.pem"),
-		serviceUID: -1,
+	return certificateStore{
+		authority:     filepath.Join(dir, "ca.pem"),
+		goCA:          filepath.Join(dir, "client-ca.crt"),
+		pythonCA:      filepath.Join(dir, "python-ca.crt"),
+		mediaCA:       filepath.Join(dir, "media-ca.crt"),
+		mediaClient:   filepath.Join(dir, "controller.pem"),
+		client:        filepath.Join(dir, "client.pem"),
+		server:        filepath.Join(dir, "server.pem"),
+		probe:         filepath.Join(dir, "probe.pem"),
+		controlServer: filepath.Join(dir, "control-server.pem"),
+		controlClient: filepath.Join(dir, "control-client.pem"),
+		serviceUID:    -1,
 	}
+}
+func TestCertificateLifecycle(t *testing.T) {
+	store := testStore(t)
 	now := time.Now()
 	if err := store.check(now); err == nil {
 		t.Fatal("empty store reported ready")

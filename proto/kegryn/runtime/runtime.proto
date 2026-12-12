@@ -7,14 +7,17 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/runtime;runtime";
 
 // RuntimeService is the private control-plane interface exposed by the Python
-// runtime to the Go server. Session RPCs will be added alongside the concrete
-// session lifecycle implementation; do not use untyped JSON payloads here.
+// runtime to the Go server.
 service RuntimeService {
   // Reports runtime capabilities and whether voice execution is configured.
   rpc GetRuntimeStatus(GetRuntimeStatusRequest) returns (GetRuntimeStatusResponse);
+  rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
+  rpc StopSession(StopSessionRequest) returns (StopSessionResponse);
 }
 
 service ControlPlaneService {
+  rpc ExecuteTool(ExecuteToolRequest) returns (ExecuteToolResponse);
+  rpc RenewSession(RenewSessionRequest) returns (RenewSessionResponse);
   // Authorizes one tool operation for a specific call, agent, and task.
   rpc AuthorizeTool(AuthorizeToolRequest) returns (AuthorizeToolResponse);
 }
@@ -25,6 +28,9 @@ message AuthorizeToolRequest {
   string task_id = 3;
   string tool_name = 4;
   string operation = 5;
+  string session_id = 6;
+  uint64 session_generation = 7;
+  bytes arguments_digest = 8;
 }
 
 message AuthorizeToolResponse {
@@ -35,10 +41,111 @@ message AuthorizeToolResponse {
 message GetRuntimeStatusRequest {}
 
 message GetRuntimeStatusResponse {
+  string instance_id = 3;
+  uint32 available_sessions = 4;
   // False until an agent, provider adapters, and a pipeline are composed.
   bool runtime_configured = 1;
 
   // False until the RTP/media-to-runtime audio bridge is implemented.
   bool media_bridge_configured = 2;
 
+}
+
+message StartSessionRequest {
+  string session_id = 1;
+  string organization_id = 2;
+  string call_id = 3;
+  string agent_version_id = 4;
+  uint64 generation = 5;
+  AgentConfiguration agent = 6;
+  uint32 relay_port = 7;
+  string instance_id = 8;
+}
+
+message StartSessionResponse {
+  uint32 local_port = 2;
+  string media_host = 3;
+  uint64 generation = 1;
+}
+
+message StopSessionRequest {
+  string session_id = 1;
+  uint64 generation = 2;
+}
+
+message StopSessionResponse {
+  uint64 generation = 1;
+}
+
+message ModelReference {
+  string provider = 1;
+  string model = 2;
+  string credential_ref = 3;
+}
+
+message AgentConfiguration {
+  string instructions = 1;
+  ModelReference stt = 2;
+  ModelReference llm = 3;
+  ModelReference tts = 4;
+  bool allow_call_status = 5;
+}
+
+message ExecuteToolRequest {
+  string token = 1;
+  bytes arguments = 2;
+}
+
+message ExecuteToolResponse {
+  bytes result = 1;
+}
+
+message RenewSessionRequest {
+  string session_id = 1;
+  string instance_id = 2;
+  uint64 generation = 3;
+}
+
+message RenewSessionResponse {}
+
+// Private signaling adapter. Only the media-controller identity can call this service.
+service MediaControlService {
+  rpc OfferInbound(InboundOffer) returns (StartSessionResponse);
+  rpc ObserveInbound(InboundEvent) returns (InboundStatus);
+  rpc Attach(AttachRequest) returns (StartSessionResponse);
+  rpc Detach(DetachRequest) returns (StopSessionResponse);
+}
+
+message AttachRequest {
+  string session_id = 1;
+  string organization_id = 2;
+  string call_id = 3;
+  string agent_version_id = 4;
+  uint32 relay_port = 5;
+}
+
+message DetachRequest {
+  string session_id = 1;
+  string organization_id = 2;
+  uint64 generation = 3;
+}
+
+message InboundOffer {
+  string id = 1;
+  string trunk_id = 2;
+  string number = 3;
+  string sip_call_id = 4;
+  string from_uri = 5;
+  uint32 relay_port = 6;
+}
+
+message InboundEvent {
+  string id = 1;
+  string sip_call_id = 2;
+  bool ended = 3;
+  bool confirmed = 4;
+}
+
+message InboundStatus {
+  bool live = 1;
 }

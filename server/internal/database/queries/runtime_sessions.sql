@@ -1,0 +1,159 @@
+-- name: CreateRuntimeSession :one
+INSERT INTO runtime_sessions (
+    organization_id,
+    call_id,
+    agent_version_id
+) VALUES (
+    sqlc.arg(organization_id),
+    sqlc.arg(call_id),
+    sqlc.arg(agent_version_id)
+)
+RETURNING *;
+
+-- name: GetRuntimeSession :one
+SELECT *
+FROM runtime_sessions
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+LIMIT 1;
+
+-- name: AdmitRuntimeSession :one
+UPDATE runtime_sessions AS s
+SET
+    state = 'starting',
+    runtime_instance_id = sqlc.arg(runtime_instance_id)
+WHERE s.organization_id = sqlc.arg(organization_id)
+  AND s.id = sqlc.arg(id)
+  AND s.generation = sqlc.arg(generation)
+  AND s.state = 'pending'
+  AND EXISTS (
+      SELECT 1
+      FROM calls AS c
+      WHERE c.id = s.call_id
+        AND c.organization_id = s.organization_id
+        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
+  )
+  AND EXISTS (
+      SELECT 1
+      FROM runtime_instances AS i
+      WHERE i.id = sqlc.arg(runtime_instance_id)
+        AND i.status = 'registered'
+  )
+RETURNING s.*;
+
+-- name: ActivateRuntimeSession :one
+UPDATE runtime_sessions
+SET state = 'active',
+    started_at = COALESCE(started_at, NOW())
+WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
+  AND runtime_sessions.id = sqlc.arg(id)
+  AND runtime_sessions.generation = sqlc.arg(generation)
+  AND runtime_sessions.runtime_instance_id = sqlc.arg(runtime_instance_id)
+  AND runtime_sessions.state = 'starting'
+  AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
+      AND c.organization_id = runtime_sessions.organization_id
+      AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
+RETURNING *;
+
+-- name: StopRuntimeSession :one
+UPDATE runtime_sessions
+SET state = 'stopping'
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND generation = sqlc.arg(generation)
+  AND runtime_instance_id = sqlc.arg(runtime_instance_id)
+  AND state = 'active'
+RETURNING *;
+
+-- name: CompleteRuntimeSession :one
+UPDATE runtime_sessions
+SET state = 'completed',
+    ended_at = NOW()
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND generation = sqlc.arg(generation)
+  AND runtime_instance_id = sqlc.arg(runtime_instance_id)
+  AND state = 'stopping'
+RETURNING *;
+
+-- name: ListRuntimeRecoveryCandidates :many
+SELECT s.*
+FROM runtime_sessions AS s
+JOIN calls AS c
+  ON c.id = s.call_id
+ AND c.organization_id = s.organization_id
+WHERE s.state IN ('pending', 'starting', 'active', 'stopping')
+  AND (
+      c.state IN ('completed', 'failed', 'cancelled')
+      OR (s.state <> 'pending' AND s.updated_at < statement_timestamp() - interval '30 seconds')
+  )
+ORDER BY s.updated_at, s.id
+LIMIT sqlc.arg(batch_size);
+
+-- name: FenceOrphanedRuntimeSession :one
+UPDATE runtime_sessions
+SET
+    generation = generation + 1,
+    state = 'failed',
+    ended_at = statement_timestamp()
+WHERE id = sqlc.arg(id)
+  AND organization_id = sqlc.arg(organization_id)
+  AND generation = sqlc.arg(generation)
+  AND runtime_instance_id IS NOT DISTINCT FROM sqlc.narg(runtime_instance_id)::uuid
+  AND updated_at = sqlc.arg(observed_updated_at)
+  AND state IN ('starting', 'active', 'stopping')
+RETURNING *;
+
+-- name: CancelEndedCallRuntimeSession :one
+UPDATE runtime_sessions AS s
+SET
+    generation = s.generation + 1,
+    state = 'cancelled',
+    ended_at = statement_timestamp()
+WHERE s.id = sqlc.arg(id)
+  AND s.organization_id = sqlc.arg(organization_id)
+  AND s.generation = sqlc.arg(generation)
+  AND s.state IN ('pending', 'starting', 'active', 'stopping')
+  AND EXISTS (
+      SELECT 1
+      FROM calls AS c
+      WHERE c.id = s.call_id
+        AND c.organization_id = s.organization_id
+        AND c.state IN ('completed', 'failed', 'cancelled')
+  )
+RETURNING s.*;
+
+-- name: RenewRuntimeSession :execrows
+UPDATE runtime_sessions s SET updated_at = statement_timestamp()
+FROM calls c, runtime_instances i
+WHERE s.id = sqlc.arg(session_id)
+  AND s.generation = sqlc.arg(generation)
+  AND s.runtime_instance_id = sqlc.arg(instance_id)::uuid
+  AND i.id = s.runtime_instance_id AND i.status IN ('registered','draining')
+  AND s.state = 'active'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.id = s.call_id AND c.organization_id = s.organization_id
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL;
+
+-- name: AllowsCallStatus :one
+SELECT EXISTS (
+    SELECT 1 FROM agent_tools b JOIN tools t ON t.id = b.tool_id
+    WHERE b.organization_id = sqlc.arg(organization_id)
+      AND b.agent_version_id = sqlc.arg(agent_version_id)
+      AND t.organization_id = b.organization_id AND t.name = 'call_status'
+      AND t.status = 'active' AND t.deleted_at IS NULL AND b.operation = 'read'
+)::boolean AS allowed;
+
+-- name: EnsureRuntimeSession :exec
+INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
+SELECT sqlc.arg(session_id), c.organization_id, c.id, v.id
+FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
+WHERE c.id = sqlc.arg(call_id) AND c.organization_id = sqlc.arg(organization_id)
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=sqlc.arg(session_id))) AND c.ended_at IS NULL
+  AND v.id = sqlc.arg(agent_version_id)
+ON CONFLICT DO NOTHING;
+
+-- name: RegisterRuntimeBoot :exec
+INSERT INTO runtime_instances (id,identity,endpoint)
+VALUES (sqlc.arg(instance_id),sqlc.arg(identity),sqlc.arg(endpoint))
+ON CONFLICT DO NOTHING;

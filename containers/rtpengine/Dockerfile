@@ -104,6 +104,6 @@ WORKDIR /var/lib/rtpengine
 USER rtpengine
 
 EXPOSE 22222/udp
-EXPOSE 23000-32768/udp
+EXPOSE 30000-39999/udp
 
 ENTRYPOINT ["/usr/local/bin/rtpengine-entrypoint"]

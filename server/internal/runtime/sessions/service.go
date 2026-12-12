@@ -17,7 +17,7 @@ type RuntimeClient interface {
 type Service struct {
 	repository *Repository
 	client     RuntimeClient
-	agents *agents.Repository
+	agents     *agents.Repository
 }
 
 func NewService(repository *Repository, client RuntimeClient, agentRepository *agents.Repository) *Service {
@@ -59,7 +59,7 @@ func (s *Service) Start(ctx context.Context, organizationID, id, instanceID stri
 		CallId:         session.CallID,
 		AgentVersionId: session.AgentVersionID,
 		Generation:     uint64(session.Generation),
-		Agent: &runtimepb.AgentConfiguration{Instructions: version.Instructions, Stt: ref(models.STT), Llm: ref(models.LLM), Tts: ref(models.TTS)},
+		Agent:          &runtimepb.AgentConfiguration{Instructions: version.Instructions, Stt: ref(models.STT), Llm: ref(models.LLM), Tts: ref(models.TTS)},
 	})
 	if err != nil {
 		return err

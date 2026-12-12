@@ -108,6 +108,12 @@ type Idempotency struct {
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type InboundVoiceVersion struct {
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+}
+
 type NetworkPolicy struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`

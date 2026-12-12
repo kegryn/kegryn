@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 
+import tldextract
 import uvloop
 from runtime.agents.agent import Agent
 from runtime.agents.config import AgentConfig
@@ -69,6 +70,8 @@ class Composer:
 
 
 async def main():
+    # Use the packaged suffix snapshot so Presidio never downloads data in tests.
+    tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
     root = Path(sys.argv[1])
     identity = str(root / "control-client.pem")
     source = AudioInput(

@@ -5,13 +5,13 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
-	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"net"
 	"os"
 
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )

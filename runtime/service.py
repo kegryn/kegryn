@@ -148,7 +148,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 if previous.digest != digest or not previous.leg:
                     await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
                 return runtime_pb2.StartSessionResponse(
-                    generation=request.generation, local_port=previous.port
+                    generation=request.generation,
+                    local_port=previous.port,
+                    media_host=previous.leg.local_host,
                 )
             if not self._available():
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker full")
@@ -198,7 +200,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 )
                 rollback.pop_all()
             await self.update_health()
-            return runtime_pb2.StartSessionResponse(generation=request.generation, local_port=port)
+            return runtime_pb2.StartSessionResponse(
+                generation=request.generation, local_port=port, media_host=leg.local_host
+            )
 
     async def StopSession(self, request, context):
         await self._require_control_client(context)

@@ -33,6 +33,7 @@ class MediaLeg(asyncio.DatagramProtocol):
             lambda: self, remote_addr=(relay, port), family=socket.AF_INET
         )
         self.last_packet = loop.time()
+        self.local_host = str(self.transport.get_extra_info("sockname")[0])
         self.task = asyncio.create_task(self._play())
         return int(self.transport.get_extra_info("sockname")[1])
 

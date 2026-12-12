@@ -25,20 +25,25 @@ media networks. A new worker boot has its own ID. Sessions stay on their
 original boot and expire if it stops renewing. Set `RUNTIME_MAX_SESSIONS`
 on each worker to limit admission. The default is 128, pending load testing.
 
-Only the signaling adapter should mount `runtime_media_tls` read-only. Its
-`controller.pem` and `ca.crt` authenticate to `server:8091`. After an approved
-call is answered, use MediaControlService.Attach with a stable session UUID,
-organization, call, immutable version and RTPengine internal PCMU port.
-Supply the returned media host and port to RTPengine on the voice media
-network. Use 20 ms, mono 8 kHz payload type 0. Detach with the returned
-generation. Retry with identical parameters. The only built-in tool is
+The overlay runs the Go signaling adapter on OpenSIPS loopback. Configure
+an active inbound trunk with PCMU and an active, voice-enabled E.164 number.
+Insert an approved row into `inbound_voice_versions` with that phone number
+ID, organization ID and immutable agent version ID. Apply migration 029
+before enabling the route. No number receives an automatic default version.
+
+OpenSIPS anchors the authenticated trunk offer through RTPengine. The
+adapter uses the dedicated `runtime_media_tls` identity on `server:8091`.
+Go checks DID ownership and trunk limits before accepting the offer.
+An ACK activates the persisted call. BYE ends it. A lost signaling heartbeat
+expires after 20 seconds and a lost runtime lease after 30 seconds.
+The private leg uses 20 ms mono 8 kHz PCMU. The only built-in tool is
 `call_status` with operation `read` and empty arguments. PostgreSQL checks
 the binding and call state on the authorization and execution paths.
 
-The default OpenSIPS trunk ingress still returns 503. It lacks the inbound
-DID-to-version binding and signaling adapter that would make these RPCs.
 The Compose health probe measures transport availability. Voice status
-remains unconfigured until a worker has composed an agent.
+remains unconfigured until a worker has composed an agent. Validate the
+actual OpenSIPS and RTPengine deployment with a test carrier before routing
+customer traffic.
 
 ### Local integration test
 
@@ -46,7 +51,8 @@ Generate both protobuf bindings and install the runtime dev dependencies.
 From `server/`, set `VOICE_TEST_POSTGRES` to a disposable PostgreSQL DSN and
 run `go test ./cmd/runtime-pki -run TestVoiceControl -count=1 -v`. This test
 uses a transaction-scoped schema, managed test certificates, a Python
-subprocess, and UDP loopback on port 30081. Set `SILERO_VAD_MODEL` to an
+subprocess, SIP loopback on port 5070, and UDP media on port 30081.
+It emulates the rewritten RTPengine offer and sends an INVITE, ACK and BYE. Set `SILERO_VAD_MODEL` to an
 absolute Silero ONNX path and `VOICE_TEST_PCMU` to a short raw 8 kHz mono
 µ-law speech file to exercise Silero and soxr. Otherwise VAD is simulated.
 STT, language generation and synthesis are deterministic fixtures. The

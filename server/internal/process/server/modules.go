@@ -33,7 +33,6 @@ type modules struct {
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
-	runtime              *runtimeintegration.Client
 	workers              []*runtimeintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
@@ -176,15 +175,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	var runtimeClient *runtimeintegration.Client
-	if len(workers) > 0 {
-		runtimeClient = workers[0]
-	}
-	return &modules{workers: workers,
+	return &modules{
+		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
 		valkey:               valkeyClient,
-		runtime:              runtimeClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,

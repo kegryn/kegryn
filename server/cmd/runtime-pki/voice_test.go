@@ -7,19 +7,24 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
-	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/runtime/signaling"
 	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -92,7 +97,7 @@ func TestVoiceControl(t *testing.T) {
 	worker, err := integration.New(cfg)
 	check(err)
 	defer worker.Close()
-	transport.RegisterMedia(server, q, worker)
+	transport.RegisterMedia(server, tx, q, worker)
 	go server.Serve(listener)
 	defer server.Stop()
 	dial := func(file string) *grpc.ClientConn {
@@ -120,41 +125,46 @@ func TestVoiceControl(t *testing.T) {
 	if retry.LocalPort != response.LocalPort {
 		t.Fatal("retry opened second leg")
 	}
-	speech := os.Getenv("VOICE_TEST_PCMU")
-	if speech != "" {
-		audio, err := os.ReadFile(speech)
-		check(err)
-		for i := 0; i+160 <= len(audio); i += 160 {
-			packet := make([]byte, 172)
-			packet[0] = 128
-			binary.BigEndian.PutUint16(packet[2:], uint16(i/160))
-			binary.BigEndian.PutUint32(packet[4:], uint32(i))
-			copy(packet[12:], audio[i:i+160])
-			_, err := relay.WriteTo(packet, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(response.LocalPort)})
+	roundTrip := func(port uint32) {
+		t.Logf("sending audio to %d", port)
+		speech := os.Getenv("VOICE_TEST_PCMU")
+		if speech != "" {
+			audio, err := os.ReadFile(speech)
 			check(err)
-			time.Sleep(20 * time.Millisecond)
-		}
-	} else {
-		for _, seq := range []uint16{0, 2, 1} {
-			packet := make([]byte, 172)
-			packet[0] = 128
-			binary.BigEndian.PutUint16(packet[2:], seq)
-			if seq != 0 {
-				for i := 12; i < len(packet); i++ {
-					packet[i] = 255
-				}
+			start := time.Now()
+			for i := 0; i+160 <= len(audio); i += 160 {
+				packet := make([]byte, 172)
+				packet[0] = 128
+				binary.BigEndian.PutUint16(packet[2:], uint16(i/160))
+				binary.BigEndian.PutUint32(packet[4:], uint32(i))
+				copy(packet[12:], audio[i:i+160])
+				_, err := relay.WriteTo(packet, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
+				check(err)
+				time.Sleep(time.Until(start.Add(time.Duration(i/160+1) * 20 * time.Millisecond)))
 			}
-			_, err := relay.WriteTo(packet, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(response.LocalPort)})
-			check(err)
+		} else {
+			for _, seq := range []uint16{0, 2, 1} {
+				packet := make([]byte, 172)
+				packet[0] = 128
+				binary.BigEndian.PutUint16(packet[2:], seq)
+				if seq != 0 {
+					for i := 12; i < len(packet); i++ {
+						packet[i] = 255
+					}
+				}
+				_, err := relay.WriteTo(packet, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
+				check(err)
+			}
+		}
+		check(relay.SetReadDeadline(time.Now().Add(3 * time.Second)))
+		buf := make([]byte, 2048)
+		n, from, err := relay.ReadFrom(buf)
+		check(err)
+		if from.(*net.UDPAddr).Port != int(port) || n != 172 || buf[12] == 255 {
+			t.Fatal("invalid RTP response")
 		}
 	}
-	check(relay.SetReadDeadline(time.Now().Add(3 * time.Second)))
-	buf := make([]byte, 2048)
-	n, _, err := relay.ReadFrom(buf)
-	check(err)
-	if n != 172 || buf[12] == 255 {
-		t.Fatal("invalid RTP response")
-	}
+	roundTrip(response.LocalPort)
 	digest := sha256.Sum256([]byte("{}"))
 	auth := &pb.AuthorizeToolRequest{CallId: call.String(), AgentId: version.String(), SessionId: sid.String(), SessionGeneration: 1, ToolName: "call_status", Operation: "read", ArgumentsDigest: digest[:], TaskId: "task"}
 	if _, err := pb.NewControlPlaneServiceClient(dial(store.probe)).AuthorizeTool(ctx, auth); status.Code(err) != codes.PermissionDenied {
@@ -200,4 +210,44 @@ func TestVoiceControl(t *testing.T) {
 			t.Fatal("unfenced", id, row.State, row.Generation)
 		}
 	}
+
+	// A second call starts with an actual SIP INVITE on the loopback listener.
+	trunk, number := uuid.New(), uuid.New()
+	run("INSERT INTO trunks(id,organization_id,name,inbound_enabled) VALUES ($1,$2,'local',true)", trunk, org)
+	run("INSERT INTO phone_numbers(id,organization_id,number,country_code,trunk_id) VALUES ($1,$2,'+12025550123','US',$3)", number, org, trunk)
+	run("INSERT INTO inbound_voice_versions(phone_number_id,organization_id,agent_version_id) VALUES ($1,$2,$3)", number, org, version)
+	ready := make(sipgo.ListenReadyCtxValue, 1)
+	sipCtx, stopSIP := context.WithCancel(context.WithValue(ctx, sipgo.ListenReadyCtxKey, ready))
+	defer stopSIP()
+	exited := make(chan error, 1)
+	go func() { exited <- signaling.Serve(sipCtx, media) }()
+	select {
+	case <-ready:
+	case err := <-exited:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	ua, err := sipgo.NewUA()
+	check(err)
+	defer ua.Close()
+	caller, err := sipgo.NewClient(ua, sipgo.WithClientHostname("127.0.0.1"))
+	check(err)
+	dialogs := sipgo.NewDialogClientCache(caller, sip.ContactHeader{Address: sip.Uri{Scheme: "sip", Host: "127.0.0.1", Port: 5069, User: "fixture"}})
+	offer := []byte("v=0\r\no=fixture 1 1 IN IP4 172.30.9.10\r\ns=test\r\nc=IN IP4 172.30.9.10\r\nt=0 0\r\nm=audio 30081 RTP/AVP 0\r\na=ptime:20\r\n")
+	dialog, err := dialogs.Invite(ctx, sip.Uri{Scheme: "sip", User: trunk.String() + ".+12025550123", Host: "127.0.0.1", Port: 5070}, offer, sip.NewHeader("Content-Type", "application/sdp"))
+	check(err)
+	defer dialog.Close()
+	check(dialog.WaitAnswer(ctx, sipgo.AnswerOptions{}))
+	check(dialog.Ack(ctx))
+	_, audio, ok := strings.Cut(string(dialog.InviteResponse.Body()), "m=audio ")
+	if !ok {
+		t.Fatal("missing SDP")
+	}
+	var port uint32
+	_, err = fmt.Sscan(audio, &port)
+	check(err)
+	roundTrip(port)
+	check(dialog.Bye(ctx))
+	t.Logf("SIP INVITE, ACK, tool-backed audio and BYE on port %d", port)
 }

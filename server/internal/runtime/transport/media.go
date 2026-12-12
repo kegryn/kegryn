@@ -17,14 +17,15 @@ import (
 )
 
 type mediaServer struct {
+	db txStarter
 	pb.UnimplementedMediaControlServiceServer
 	q       *sqlc.Queries
 	clients []*integration.Client
 	next    atomic.Uint64
 }
 
-func RegisterMedia(server *grpc.Server, q *sqlc.Queries, clients ...*integration.Client) {
-	pb.RegisterMediaControlServiceServer(server, &mediaServer{q: q, clients: clients})
+func RegisterMedia(server *grpc.Server, db txStarter, q *sqlc.Queries, clients ...*integration.Client) {
+	pb.RegisterMediaControlServiceServer(server, &mediaServer{db: db, q: q, clients: clients})
 }
 
 // New calls rotate through healthy endpoints. Retries must find their original boot.
@@ -79,7 +80,9 @@ func (m *mediaServer) Attach(ctx context.Context, r *pb.AttachRequest) (*pb.Star
 	if err != nil {
 		return nil, unavailable
 	}
-	response.MediaHost, _, _ = net.SplitHostPort(client.Endpoint())
+	if response.MediaHost == "" {
+		response.MediaHost, _, _ = net.SplitHostPort(client.Endpoint())
+	}
 	return response, nil
 }
 

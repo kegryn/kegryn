@@ -151,3 +151,15 @@ func (c *Client) StopSession(ctx context.Context, req *runtimepb.StopSessionRequ
 }
 
 func (c *Client) Endpoint() string { return c.endpoint }
+
+// NewMediaController dials Go using the signaling adapter's dedicated identity.
+func NewMediaController(cfg Config) (*grpc.ClientConn, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	transport := fileTransportCredentials{config: cfg}
+	if _, err := transport.loadTLSConfig(); err != nil {
+		return nil, err
+	}
+	return grpc.NewClient(cfg.Address, grpc.WithNoProxy(), grpc.WithTransportCredentials(&transport))
+}

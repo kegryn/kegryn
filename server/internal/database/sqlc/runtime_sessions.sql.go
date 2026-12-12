@@ -23,7 +23,7 @@ WHERE runtime_sessions.organization_id = $1
   AND runtime_sessions.state = 'starting'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
-      AND c.state IN ('answered','active') AND c.ended_at IS NULL)
+      AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
 RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
@@ -72,7 +72,7 @@ WHERE s.organization_id = $2
       FROM calls AS c
       WHERE c.id = s.call_id
         AND c.organization_id = s.organization_id
-        AND c.state IN ('answered', 'active')
+        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
   )
   AND EXISTS (
       SELECT 1
@@ -267,7 +267,7 @@ INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
 SELECT $1, c.organization_id, c.id, v.id
 FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
 WHERE c.id = $2 AND c.organization_id = $3
-  AND c.state IN ('answered','active') AND c.ended_at IS NULL
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=$1)) AND c.ended_at IS NULL
   AND v.id = $4
 ON CONFLICT DO NOTHING
 `
@@ -447,7 +447,7 @@ WHERE s.id = $1
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.id = s.call_id AND c.organization_id = s.organization_id
-  AND c.state IN ('answered','active') AND c.ended_at IS NULL
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL
 `
 
 type RenewRuntimeSessionParams struct {

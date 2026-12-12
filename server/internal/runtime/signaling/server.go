@@ -1,0 +1,122 @@
+package signaling
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+	"github.com/google/uuid"
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+)
+
+func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
+	ua, err := sipgo.NewUA()
+	if err != nil {
+		return err
+	}
+	defer ua.Close()
+	srv, err := sipgo.NewServer(ua)
+	if err != nil {
+		return err
+	}
+	client, err := sipgo.NewClient(ua)
+	if err != nil {
+		return err
+	}
+	dialogs := sipgo.NewDialogServerCache(client, sip.ContactHeader{Address: sip.Uri{Scheme: "sip", User: "voice", Host: "127.0.0.1", Port: 5070}})
+	srv.OnAck(func(req *sip.Request, tx sip.ServerTransaction) { _ = dialogs.ReadAck(req, tx) })
+	srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
+		if err := dialogs.ReadBye(req, tx); err != nil {
+			_ = tx.Respond(sip.NewResponseFromRequest(req, 481, "Unknown dialog", nil))
+		}
+	})
+	srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
+		trunk, number, ok := strings.Cut(req.Recipient.User, ".")
+		port, err := relayPort(string(req.Body()))
+		if !ok || err != nil || req.CallID() == nil || req.From() == nil || req.Contact() == nil {
+			_ = tx.Respond(sip.NewResponseFromRequest(req, 488, "PCMU required", nil))
+			return
+		}
+		dialog, err := dialogs.ReadInvite(req, tx)
+		if err != nil {
+			_ = tx.Respond(sip.NewResponseFromRequest(req, 400, "Invalid dialog", nil))
+			return
+		}
+		defer dialog.Close()
+		id := uuid.NewString()
+		call := req.CallID().Value()
+		offer, cancel := context.WithTimeout(dialog.Context(), 10*time.Second)
+		answer, err := control.OfferInbound(offer, &pb.InboundOffer{Id: id, TrunkId: trunk, Number: number, SipCallId: call, FromUri: req.From().Address.String(), RelayPort: port})
+		cancel()
+		observe := func(confirmed, ended bool) bool {
+			callCtx, done := context.WithTimeout(context.Background(), 2*time.Second)
+			defer done()
+			response, err := control.ObserveInbound(callCtx, &pb.InboundEvent{Id: id, SipCallId: call, Confirmed: confirmed, Ended: ended})
+			return err == nil && response.Live
+		}
+		defer observe(false, true)
+		if err != nil || net.ParseIP(answer.MediaHost).To4() == nil || answer.LocalPort == 0 {
+			_ = dialog.Respond(503, "Voice unavailable", nil)
+			return
+		}
+		sdp := fmt.Sprintf("v=0\r\no=kegryn %d 1 IN IP4 %s\r\ns=voice\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=ptime:20\r\na=sendrecv\r\n", time.Now().UnixNano(), answer.MediaHost, answer.MediaHost, answer.LocalPort)
+		if err = dialog.RespondSDP([]byte(sdp)); err != nil {
+			return
+		}
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for live := observe(true, false); live && ctx.Err() == nil; live = observe(false, false) {
+			select {
+			case <-dialog.Context().Done():
+				return
+			case <-ctx.Done():
+			case <-ticker.C:
+			}
+		}
+		bye, done := context.WithTimeout(context.Background(), 2*time.Second)
+		defer done()
+		_ = dialog.Bye(bye)
+	})
+	return srv.ListenAndServe(ctx, "udp", "127.0.0.1:5070")
+}
+
+// Accept a single anchored PCMU stream. Never forward caller-provided
+// addresses or arbitrary transport parameters to Python.
+func relayPort(sdp string) (uint32, error) {
+	bad := errors.New("invalid internal PCMU offer")
+	var port uint64
+	anchored := false
+	for _, line := range strings.Split(sdp, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "c="):
+			if line != "c=IN IP4 172.30.9.10" {
+				return 0, bad
+			}
+			anchored = true
+		case strings.HasPrefix(line, "m="):
+			fields := strings.Fields(line)
+			if port != 0 || len(fields) < 4 || fields[0] != "m=audio" || fields[2] != "RTP/AVP" || !slices.Contains(fields[3:], "0") {
+				return 0, bad
+			}
+			v, err := strconv.ParseUint(fields[1], 10, 16)
+			if err != nil || v < 30000 || v > 39999 {
+				return 0, bad
+			}
+			port = v
+		case strings.HasPrefix(line, "a=ptime:") && line != "a=ptime:20", line == "a=inactive", line == "a=sendonly", line == "a=recvonly":
+			return 0, bad
+		}
+	}
+	if !anchored || port == 0 {
+		return 0, bad
+	}
+	return uint32(port), nil
+}

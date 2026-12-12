@@ -5,13 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
-	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 )
 
 func Run(ctx context.Context) error {
@@ -42,13 +41,13 @@ func Run(ctx context.Context) error {
 	}
 
 	controlErr := make(chan error, 1)
-	if modules.runtime != nil {
+	if len(modules.workers) > 0 {
 		const tlsDir = "/run/kegryn/runtime-tls"
 		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
-		transport.RegisterMedia(control, modules.queries, modules.workers...)
+		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.workers...)
 		listener, err := transport.Listen(":8091")
 		if err != nil {
 			return fmt.Errorf("listen control plane: %w", err)

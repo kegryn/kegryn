@@ -2,8 +2,9 @@ package authorization
 
 import (
 	"encoding/base64"
-	"github.com/google/uuid"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestBothSignaturesAndBodyRequired(t *testing.T) {

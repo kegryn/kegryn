@@ -22,6 +22,9 @@ WHERE s.id = sqlc.arg(session_id)
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
+  AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
+  AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
+              AND w.status IN ('registered','draining'))
   AND c.state IN ('answered', 'active')
   AND t.status = 'active'
   AND t.deleted_at IS NULL
@@ -49,6 +52,9 @@ WHERE i.id = sqlc.arg(id)
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
+  AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
+  AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
+              AND w.status IN ('registered','draining'))
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')

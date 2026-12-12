@@ -2,12 +2,11 @@ package sessions
 
 import (
 	"context"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/runtime/agents"
-
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/agents"
 )
 
 type RuntimeClient interface {

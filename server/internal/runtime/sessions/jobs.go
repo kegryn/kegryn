@@ -3,9 +3,9 @@ package sessions
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -63,6 +63,9 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			failures = append(failures, err)
 		}
+	}
+	if err := j.queries.ExpireVoiceCalls(ctx); err != nil {
+		failures = append(failures, err)
 	}
 	return errors.Join(failures...)
 }

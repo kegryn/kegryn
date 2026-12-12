@@ -2,9 +2,9 @@ package transport
 
 import (
 	"context"
-	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"time"
 
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -26,7 +26,7 @@ func authenticate(ctx context.Context, req any, method *grpc.UnaryServerInfo, ha
 	role := "Kegryn Python control client"
 	timeout := 2 * time.Second
 	switch method.FullMethod {
-	case pb.MediaControlService_Attach_FullMethodName, pb.MediaControlService_Detach_FullMethodName:
+	case pb.MediaControlService_OfferInbound_FullMethodName, pb.MediaControlService_ObserveInbound_FullMethodName, pb.MediaControlService_Attach_FullMethodName, pb.MediaControlService_Detach_FullMethodName:
 		role = "Kegryn media controller"
 		timeout = 12 * time.Second
 	case pb.ControlPlaneService_AuthorizeTool_FullMethodName, pb.ControlPlaneService_ExecuteTool_FullMethodName, pb.ControlPlaneService_RenewSession_FullMethodName:

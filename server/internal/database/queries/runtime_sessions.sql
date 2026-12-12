@@ -31,7 +31,7 @@ WHERE s.organization_id = sqlc.arg(organization_id)
       FROM calls AS c
       WHERE c.id = s.call_id
         AND c.organization_id = s.organization_id
-        AND c.state IN ('answered', 'active')
+        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
   )
   AND EXISTS (
       SELECT 1
@@ -52,7 +52,7 @@ WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.state = 'starting'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
-      AND c.state IN ('answered','active') AND c.ended_at IS NULL)
+      AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
 RETURNING *;
 
 -- name: StopRuntimeSession :one
@@ -133,7 +133,7 @@ WHERE s.id = sqlc.arg(session_id)
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.id = s.call_id AND c.organization_id = s.organization_id
-  AND c.state IN ('answered','active') AND c.ended_at IS NULL;
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL;
 
 -- name: AllowsCallStatus :one
 SELECT EXISTS (
@@ -149,7 +149,7 @@ INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
 SELECT sqlc.arg(session_id), c.organization_id, c.id, v.id
 FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
 WHERE c.id = sqlc.arg(call_id) AND c.organization_id = sqlc.arg(organization_id)
-  AND c.state IN ('answered','active') AND c.ended_at IS NULL
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=sqlc.arg(session_id))) AND c.ended_at IS NULL
   AND v.id = sqlc.arg(agent_version_id)
 ON CONFLICT DO NOTHING;
 

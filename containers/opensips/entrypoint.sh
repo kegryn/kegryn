@@ -25,7 +25,13 @@ if [ -z "$addresses" ]; then
   echo "OpenSIPS requires a global IPv4 interface address" >&2
   exit 1
 fi
-awk -v url="$OPENSIPS_DATABASE_URL" -v has_skip="$auth_db_has_skip" -v addresses="$addresses" '
+awk -v voice="${VOICE_ADAPTER_ENABLED:-0}" -v url="$OPENSIPS_DATABASE_URL" -v has_skip="$auth_db_has_skip" -v addresses="$addresses" '
+  /# VOICE_ADAPTER_GATE/ {
+    print
+    if (voice != "1") print "    send_reply(503, \"Voice Runtime Unavailable\"); exit; # VOICE_DISABLED"
+    next
+  }
+  /# VOICE_DISABLED/ { next }
   /^socket = (udp|tcp|tls|wss):0\.0\.0\.0:[0-9]+$/ {
     split($3, socket, ":")
     count = split(addresses, ips, "\n")

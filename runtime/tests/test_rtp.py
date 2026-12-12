@@ -17,3 +17,10 @@ def test_packet_roundtrip_and_wraparound():
 def test_pcmu_silence():
     assert decode_g711(b"\xff" * 160, 0) == bytes(320)
     assert encode_pcmu(bytes(320)) == b"\xff" * 160
+
+
+def test_startup_loss_resynchronizes():
+    buffer = JitterBuffer()
+    for sequence in (0, 65, 66, 67):
+        assert buffer.push(RTPPacket(sequence, 0, 1, 0, bytes(160)))
+    assert buffer.pop().sequence == 65

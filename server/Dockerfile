@@ -37,7 +37,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
         -trimpath \
         -ldflags="-s -w" \
         -o /out/worker \
-        ./cmd/worker
+        ./cmd/worker \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+        -o /out/voice-signaling ./cmd/voice-signaling
 
 FROM alpine:3.22 AS runtime
 
@@ -50,6 +52,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=build /out/server /kegryn/server
 COPY --from=build /out/worker /kegryn/worker
+COPY --from=build /out/voice-signaling /kegryn/voice-signaling
 
 USER kegryn
 

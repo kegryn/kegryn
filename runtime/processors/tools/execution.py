@@ -25,6 +25,9 @@ class ToolAuthorizer(Protocol):
         task_id: str,
         tool_name: str,
         operation: str,
+        session_id: str,
+        session_generation: int,
+        arguments: Mapping[str, object],
     ) -> ToolAuthorization:
         """Request a short-lived authorization for one operation."""
 
@@ -60,7 +63,10 @@ class ToolInvocationProcessor(Processor):
         started_at = monotonic()
         try:
             authorization = await self._authorizer.authorize_tool(
-                call_id=context.session_id,
+                session_id=context.session_id,
+                session_generation=int(str(context.metadata.get("session_generation", 0))),
+                arguments=frame.arguments,
+                call_id=str(context.metadata.get("call_id", context.session_id)),
                 agent_id=context.agent_id,
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,
@@ -80,7 +86,7 @@ class ToolInvocationProcessor(Processor):
         try:
             result = await self._gateway.execute(
                 authorization=authorization,
-                call_id=context.session_id,
+                call_id=str(context.metadata.get("call_id", context.session_id)),
                 agent_id=context.agent_id,
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,

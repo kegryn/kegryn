@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const authorizeToolInvocation = `-- name: AuthorizeToolInvocation :one
@@ -33,6 +34,11 @@ WHERE s.id = $3
   AND s.agent_version_id = $5
   AND s.generation = $6
   AND s.state = 'active'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
+  AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
+  AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
+              AND w.status IN ('registered','draining'))
   AND c.state IN ('answered', 'active')
   AND t.status = 'active'
   AND t.deleted_at IS NULL
@@ -144,6 +150,11 @@ WHERE i.id = $1
   AND s.organization_id = i.organization_id
   AND s.generation = i.session_generation
   AND s.state = 'active'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
+  AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
+  AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
+              AND w.status IN ('registered','draining'))
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')
@@ -151,7 +162,8 @@ WHERE i.id = $1
   AND t.organization_id = i.organization_id
   AND t.status = 'active'
   AND t.deleted_at IS NULL
-RETURNING i.id, i.organization_id, i.session_id, i.agent_version_id, i.tool_id, i.operation, i.task_id, i.session_generation, i.arguments_digest, i.state, i.authorized_at, i.expires_at, i.consumed_at, i.completed_at, i.created_at, i.updated_at
+  AND t.name = 'call_status' AND i.operation = 'read'
+RETURNING i.id, i.organization_id, i.session_id, i.agent_version_id, i.tool_id, i.operation, i.task_id, i.session_generation, i.arguments_digest, i.state, i.authorized_at, i.expires_at, i.consumed_at, i.completed_at, i.created_at, i.updated_at, c.state AS call_state
 `
 
 type ConsumeToolInvocationParams struct {
@@ -162,7 +174,27 @@ type ConsumeToolInvocationParams struct {
 	ArgumentsDigest   []byte    `db:"arguments_digest" json:"arguments_digest"`
 }
 
-func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvocationParams) (ToolInvocation, error) {
+type ConsumeToolInvocationRow struct {
+	ID                uuid.UUID          `db:"id" json:"id"`
+	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SessionID         uuid.UUID          `db:"session_id" json:"session_id"`
+	AgentVersionID    uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
+	ToolID            uuid.UUID          `db:"tool_id" json:"tool_id"`
+	Operation         string             `db:"operation" json:"operation"`
+	TaskID            string             `db:"task_id" json:"task_id"`
+	SessionGeneration int64              `db:"session_generation" json:"session_generation"`
+	ArgumentsDigest   []byte             `db:"arguments_digest" json:"arguments_digest"`
+	State             string             `db:"state" json:"state"`
+	AuthorizedAt      pgtype.Timestamptz `db:"authorized_at" json:"authorized_at"`
+	ExpiresAt         pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ConsumedAt        pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
+	CompletedAt       pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	CallState         string             `db:"call_state" json:"call_state"`
+}
+
+func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvocationParams) (ConsumeToolInvocationRow, error) {
 	row := q.db.QueryRow(ctx, consumeToolInvocation,
 		arg.ID,
 		arg.OrganizationID,
@@ -170,7 +202,7 @@ func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvo
 		arg.SessionGeneration,
 		arg.ArgumentsDigest,
 	)
-	var i ToolInvocation
+	var i ConsumeToolInvocationRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -188,6 +220,7 @@ func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvo
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CallState,
 	)
 	return i, err
 }

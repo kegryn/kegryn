@@ -3,27 +3,38 @@ package sessions
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-// RecoveryInspector must distinguish confirmed lease loss from an
-// unavailable lease store. Unknown ownership must not trigger reassignment.
-type RecoveryInspector interface {
-	ConfirmedOrphan(context.Context, sqlc.RuntimeSession) (bool, error)
-}
+// PostgreSQL evaluates lease expiry against its own clock. Fencing also
+// compares updated_at so a concurrent renewal invalidates the observation.
+type RecoveryJob struct{ queries *sqlc.Queries }
 
-type RecoveryJob struct {
-	queries   *sqlc.Queries
-	inspector RecoveryInspector
-}
+func NewRecoveryJob(q *sqlc.Queries) *RecoveryJob { return &RecoveryJob{q} }
 
-func NewRecoveryJob(queries *sqlc.Queries, inspector RecoveryInspector) *RecoveryJob {
-	return &RecoveryJob{queries: queries, inspector: inspector}
+func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cycle, cancel := context.WithTimeout(ctx, 4*time.Second)
+			err := j.Run(cycle, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 100})
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				report(err)
+			}
+		}
+	}
 }
 
 func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCandidatesParams) error {
-	if j.queries == nil || j.inspector == nil {
+	if j.queries == nil {
 		return errors.New("recovery dependencies unavailable")
 	}
 	rows, err := j.queries.ListRuntimeRecoveryCandidates(ctx, params)
@@ -32,22 +43,34 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 	}
 	var failures []error
 	for _, row := range rows {
-		orphan, err := j.inspector.ConfirmedOrphan(ctx, row)
-		if err != nil {
+		_, err := j.queries.CancelEndedCallRuntimeSession(ctx, sqlc.CancelEndedCallRuntimeSessionParams{
+			ID:             row.ID,
+			OrganizationID: row.OrganizationID,
+			Generation:     row.Generation,
+		})
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
 			failures = append(failures, err)
 			continue
 		}
-		if !orphan || row.RuntimeInstanceID == nil {
+		if row.RuntimeInstanceID == nil {
 			continue
 		}
 		_, err = j.queries.FenceOrphanedRuntimeSession(ctx, sqlc.FenceOrphanedRuntimeSessionParams{
-			ID: row.ID, OrganizationID: row.OrganizationID,
-			Generation: row.Generation, RuntimeInstanceID: row.RuntimeInstanceID,
+			ID:                row.ID,
+			OrganizationID:    row.OrganizationID,
+			Generation:        row.Generation,
+			RuntimeInstanceID: row.RuntimeInstanceID,
 			ObservedUpdatedAt: row.UpdatedAt,
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			failures = append(failures, err)
 		}
+	}
+	if err := j.queries.ExpireVoiceCalls(ctx); err != nil {
+		failures = append(failures, err)
 	}
 	return errors.Join(failures...)
 }

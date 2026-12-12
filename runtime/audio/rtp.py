@@ -35,8 +35,10 @@ class RTPPacket:
         return cls(seq, timestamp, ssrc, data[1] & 127, data[offset:end])
 
     def encode(self) -> bytes:
-        return pack("!BBHII", 128, self.payload_type, self.sequence,
-                    self.timestamp, self.ssrc) + self.payload
+        return (
+            pack("!BBHII", 128, self.payload_type, self.sequence, self.timestamp, self.ssrc)
+            + self.payload
+        )
 
 
 class JitterBuffer:
@@ -55,6 +57,11 @@ class JitterBuffer:
         if self.expected is None:
             self.expected = packet.sequence
         distance = (packet.sequence - self.expected) & 65535
+        if self.window <= distance < 32768:
+            self.packets.clear()
+            self.expected = packet.sequence
+            self.started = False
+            distance = 0
         if distance >= self.window:
             return False
         self.packets.setdefault(packet.sequence, packet)

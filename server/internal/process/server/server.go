@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 )
 
 func Run(ctx context.Context) error {
@@ -41,12 +41,13 @@ func Run(ctx context.Context) error {
 	}
 
 	controlErr := make(chan error, 1)
-	if modules.runtime != nil {
+	if len(modules.workers) > 0 {
 		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem")
+		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
+		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.workers...)
 		listener, err := transport.Listen(":8091")
 		if err != nil {
 			return fmt.Errorf("listen control plane: %w", err)
@@ -55,6 +56,19 @@ func Run(ctx context.Context) error {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			transport.Shutdown(shutdownCtx, control)
+		}()
+		recoveryCtx, stopRecovery := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			job := sessions.NewRecoveryJob(modules.queries)
+			job.Serve(recoveryCtx, func(err error) {
+				logger.Warn(ctx, "runtime recovery failed", "error", err)
+			})
+		}()
+		defer func() {
+			stopRecovery()
+			<-done
 		}()
 		go func() { controlErr <- control.Serve(listener) }()
 	}

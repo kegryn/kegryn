@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import os
 import signal
 import sys
-from contextlib import suppress
+from contextlib import AsyncExitStack, suppress
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from .runtime import Runtime
 from .agents.composition import AgentComposer
+from .audio.input import AudioInput
+from .audio.leg import MediaLeg
+from .bootstrap import build
+from .bridge.client import ControlPlaneClient
+from .runtime import Runtime
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 TLS_DIR = Path("/run/kegryn/runtime-tls")
@@ -24,15 +32,89 @@ RUNTIME_ADDRESS = f"runtime:{GRPC_PORT}"
 SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
-class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
-    """Implements the protobuf runtime control-plane contract."""
+@dataclass
+class Admission:
+    generation: int
+    digest: bytes
+    port: int
+    leg: MediaLeg | None
+    monitor: asyncio.Task[None] | None = None
 
-    def __init__(self, runtime: Runtime | None = None, composer: AgentComposer | None = None) -> None:
+
+class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
+    def __init__(
+        self,
+        runtime: Runtime | None = None,
+        composer: AgentComposer | None = None,
+        source: AudioInput | None = None,
+        relay: str = "",
+        control: ControlPlaneClient | None = None,
+    ) -> None:
         self._runtime = runtime
+        self.instance_id = str(uuid4())
         self._composer = composer
+        self._source = source
+        self._relay = relay
+        self._control = control
         self._agent_bindings: dict[str, tuple[str, bytes]] = {}
         self._lock = asyncio.Lock()
-        self._sessions: dict[str, tuple[int, str, str, str, bool]] = {}
+        self._sessions: dict[str, Admission] = {}
+        self._capacity = int(os.getenv("RUNTIME_MAX_SESSIONS", "128"))
+        if not 1 <= self._capacity <= 4096:
+            raise ValueError("invalid runtime capacity")
+        self._health: health.aio.HealthServicer | None = None
+
+    def _available(self) -> int:
+        return self._capacity - sum(a.leg is not None for a in self._sessions.values())
+
+    async def update_health(self) -> None:
+        if self._health:
+            ready = (
+                self._runtime
+                and self._runtime.started
+                and self._agent_bindings
+                and self._available()
+            )
+            state = health_pb2.HealthCheckResponse
+            for name in (SERVICE_NAME, ""):
+                await self._health.set(name, state.SERVING if ready else state.NOT_SERVING)
+
+    async def _watch(self, sid: str, instance: str, admission: Admission) -> None:
+        assert self._control and admission.leg
+        leg = admission.leg
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 25
+        while True:
+            await asyncio.sleep(5)
+            if leg.task.done() or loop.time() - leg.last_packet > 30 or loop.time() >= deadline:
+                break
+            try:
+                await self._control.renew(sid, instance, admission.generation)
+                deadline = loop.time() + 25
+            except grpc.aio.AioRpcError as error:
+                if error.code() == grpc.StatusCode.FAILED_PRECONDITION:
+                    break
+        async with self._lock:
+            await self._stop(sid, admission)
+
+    async def _stop(self, sid: str, admission: Admission) -> None:
+        assert self._runtime
+        if admission.monitor and admission.monitor is not asyncio.current_task():
+            admission.monitor.cancel()
+            await asyncio.gather(admission.monitor, return_exceptions=True)
+        if admission.leg:
+            await admission.leg.close()
+            await self._runtime.close_session(sid)
+            admission.leg = None
+            admission.monitor = None
+            # Retain a retry window without retaining every historical call.
+            asyncio.get_running_loop().call_later(300, self._sessions.pop, sid, None)
+            await self.update_health()
+
+    async def close(self) -> None:
+        async with self._lock:
+            for sid, admission in self._sessions.items():
+                await self._stop(sid, admission)
 
     async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
         names = context.auth_context().get("x509_common_name", ())
@@ -43,28 +125,47 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
     async def StartSession(self, request, context):
         await self._require_control_client(context)
-        if not all((request.session_id, request.organization_id, request.call_id,
-                    request.agent_version_id, request.generation)):
+        if not all(
+            (
+                request.session_id,
+                request.organization_id,
+                request.call_id,
+                request.agent_version_id,
+                request.generation,
+            )
+        ):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
         if self._runtime is None or not self._runtime.started:
             await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
         async with self._lock:
-            binding = (request.generation, request.organization_id, request.call_id,
-                       request.agent_version_id, True)
+            if not self._source or not self._relay or not self._control:
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "media unavailable")
+            if request.instance_id != self.instance_id or not 1024 <= request.relay_port <= 65535:
+                await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid media assignment")
+            digest = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
             previous = self._sessions.get(request.session_id)
-            if previous == binding:
-                return runtime_pb2.StartSessionResponse(generation=request.generation)
-            if previous is not None:
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session already fenced")
+            if previous:
+                if previous.digest != digest or not previous.leg:
+                    await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
+                return runtime_pb2.StartSessionResponse(
+                    generation=request.generation,
+                    local_port=previous.port,
+                    media_host=previous.leg.local_host,
+                )
+            if not self._available():
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker full")
             config_binding = (
-                request.organization_id, request.agent.SerializeToString(deterministic=True)
+                request.organization_id,
+                request.agent.SerializeToString(deterministic=True),
             )
             known = self._agent_bindings.get(request.agent_version_id)
             if known is not None and known != config_binding:
                 await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent version conflict")
             if known is None:
                 if self._composer is None or not request.HasField("agent"):
-                    await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
+                    await context.abort(
+                        grpc.StatusCode.UNAVAILABLE, "agent composition unavailable"
+                    )
                 try:
                     agent, pipeline = await self._composer.compose(
                         request.organization_id, request.agent_version_id, request.agent
@@ -75,21 +176,33 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                         await pipeline.close()
                         raise
                 except Exception:
-                    await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed")
+                    await context.abort(
+                        grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed"
+                    )
                 self._agent_bindings[request.agent_version_id] = config_binding
-            try:
-                session = await self._runtime.create_session(
-                    request.session_id, request.agent_version_id
+            sid = request.session_id
+            async with AsyncExitStack() as rollback:
+                leg = MediaLeg(sid, self._source)
+                port = await leg.open(self._relay, request.relay_port)
+                rollback.push_async_callback(leg.close)
+                session = await self._runtime.create_session(sid, request.agent_version_id)
+                rollback.push_async_callback(self._runtime.close_session, sid)
+                session.context.metadata.update(
+                    organization_id=request.organization_id,
+                    call_id=request.call_id,
+                    session_generation=request.generation,
                 )
-            except (KeyError, ValueError, RuntimeError):
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session admission failed")
-            session.context.metadata.update(
-                organization_id=request.organization_id,
-                call_id=request.call_id,
-                session_generation=request.generation,
+                await self._runtime.set_audio_output(sid, leg.output, flush=leg.flush)
+                admission = Admission(request.generation, digest, port, leg)
+                self._sessions[sid] = admission
+                admission.monitor = asyncio.create_task(
+                    self._watch(sid, request.instance_id, admission)
+                )
+                rollback.pop_all()
+            await self.update_health()
+            return runtime_pb2.StartSessionResponse(
+                generation=request.generation, local_port=port, media_host=leg.local_host
             )
-            self._sessions[request.session_id] = binding
-            return runtime_pb2.StartSessionResponse(generation=request.generation)
 
     async def StopSession(self, request, context):
         await self._require_control_client(context)
@@ -99,11 +212,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
         async with self._lock:
             previous = self._sessions.get(request.session_id)
-            if previous is None or previous[0] != request.generation:
+            if previous is None or previous.generation != request.generation:
                 await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "unknown or stale session")
-            if previous[4]:
-                await self._runtime.close_session(request.session_id)
-                self._sessions[request.session_id] = (*previous[:4], False)
+            await self._stop(request.session_id, previous)
             return runtime_pb2.StopSessionResponse(generation=request.generation)
 
     async def GetRuntimeStatus(
@@ -113,14 +224,21 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
     ) -> runtime_pb2.GetRuntimeStatusResponse:
         del request, context
         return runtime_pb2.GetRuntimeStatusResponse(
-            runtime_configured=False,
-            media_bridge_configured=False,
+            instance_id=self.instance_id,
+            available_sessions=self._available(),
+            runtime_configured=bool(
+                self._runtime and self._runtime.started and self._agent_bindings
+            ),
+            media_bridge_configured=bool(self._source and self._relay and self._control),
         )
 
 
 async def create_server(
-    address: str, credentials: grpc.ServerCredentials, runtime: Runtime | None = None,
+    address: str,
+    credentials: grpc.ServerCredentials,
+    runtime: Runtime | None = None,
     composer: AgentComposer | None = None,
+    servicer: RuntimeService | None = None,
 ) -> tuple[grpc.aio.Server, int]:
     """Register the runtime and its readiness service on an mTLS listener."""
     server = grpc.aio.server(
@@ -129,9 +247,11 @@ async def create_server(
             ("grpc.max_send_message_length", 1024 * 1024),
         )
     )
-    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(runtime, composer), server)
+    servicer = servicer or RuntimeService(runtime, composer)
+    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(servicer, server)
 
     health_servicer = health.aio.HealthServicer()
+    servicer._health = health_servicer
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
     await health_servicer.set(SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING)
     await health_servicer.set("", health_pb2.HealthCheckResponse.NOT_SERVING)
@@ -178,8 +298,31 @@ def server_credentials(
 
 async def serve() -> None:
     """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
-    server, port = await create_server(f"0.0.0.0:{GRPC_PORT}", server_credentials())
+    async with AsyncExitStack() as stack:
+        service = RuntimeService()
+        if os.getenv("SILERO_VAD_MODEL") and os.getenv("RTPENGINE_MEDIA_HOST"):
+            identity = str(TLS_DIR / "control-client.pem")
+            control = await stack.enter_async_context(
+                ControlPlaneClient(
+                    "server:8091",
+                    client_certificate=identity,
+                    client_key=identity,
+                    server_ca=str(TLS_DIR / "ca.crt"),
+                )
+            )
+            runtime, composer, source = build(control)
+            await stack.enter_async_context(runtime)
+            service = RuntimeService(
+                runtime, composer, source, os.environ["RTPENGINE_MEDIA_HOST"], control
+            )
+            stack.push_async_callback(service.close)
+        server, port = await create_server(
+            f"0.0.0.0:{GRPC_PORT}", server_credentials(), servicer=service
+        )
+        await run_server(server, port)
 
+
+async def run_server(server: grpc.aio.Server, port: int) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

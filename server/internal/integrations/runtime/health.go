@@ -11,6 +11,8 @@ import (
 const serviceName = "kegryn.runtime.RuntimeService"
 
 type Status struct {
+	Available             uint32
+	InstanceID            string
 	RuntimeConfigured     bool
 	MediaBridgeConfigured bool
 }
@@ -28,6 +30,8 @@ func (c *Client) GetStatus(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("get runtime status: %w", err)
 	}
 	return Status{
+		Available:             response.GetAvailableSessions(),
+		InstanceID:            response.GetInstanceId(),
 		RuntimeConfigured:     response.GetRuntimeConfigured(),
 		MediaBridgeConfigured: response.GetMediaBridgeConfigured(),
 	}, nil

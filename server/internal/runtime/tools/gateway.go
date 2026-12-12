@@ -22,18 +22,22 @@ func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier) *Gateway
 
 // Consume verifies the capability and exact argument bytes before atomically
 // claiming the invocation. Dispatch must use the returned persisted binding.
-func (g *Gateway) Consume(ctx context.Context, token string, arguments []byte) (sqlc.ToolInvocation, error) {
+func (g *Gateway) Consume(
+	ctx context.Context,
+	token string,
+	arguments []byte,
+) (sqlc.ConsumeToolInvocationRow, error) {
 	if g.verifier == nil || g.queries == nil {
-		return sqlc.ToolInvocation{}, errors.New("gateway unavailable")
+		return sqlc.ConsumeToolInvocationRow{}, errors.New("gateway unavailable")
 	}
 	claims, err := g.verifier.Verify(ctx, token)
 	if err != nil {
-		return sqlc.ToolInvocation{}, errors.New("invalid capability")
+		return sqlc.ConsumeToolInvocationRow{}, errors.New("invalid capability")
 	}
 	digest := sha256.Sum256(arguments)
 	if claims.Audience != authorization.Audience || !time.Now().Before(claims.ExpiresAt) ||
 		subtle.ConstantTimeCompare(digest[:], claims.ArgumentsDigest) != 1 {
-		return sqlc.ToolInvocation{}, errors.New("capability binding mismatch")
+		return sqlc.ConsumeToolInvocationRow{}, errors.New("capability binding mismatch")
 	}
 	return g.queries.ConsumeToolInvocation(ctx, sqlc.ConsumeToolInvocationParams{
 		ID:                claims.InvocationID,

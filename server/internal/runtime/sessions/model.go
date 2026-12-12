@@ -11,4 +11,5 @@ type Session struct {
 	AgentVersionID    string
 	RuntimeInstanceID string
 	Generation        int64
+	State             string
 }

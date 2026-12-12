@@ -14,11 +14,62 @@ The repository contains the core runtime, audio processing, session and worker
 lifecycle, provider adapters, and canonical voice-pipeline components. The
 service is not yet a complete call-execution deployment.
 
-In particular, production provider composition, RTPengine media-bridge
-integration, and session lifecycle RPC wiring are not complete. Until those
-components are configured, the gRPC health service reports `NOT_SERVING` and
-runtime status reports both runtime and media bridge as unconfigured. Do not
-treat a running gRPC process as a ready voice runtime.
+The optional [voice overlay](../deploy/compose/voice.yaml) loads Silero VAD
+and the credential resolver. Supply absolute paths in `SILERO_VAD_FILE` and
+`RUNTIME_PROVIDERS_FILE` readable by UID 10001. The mounted JSON maps
+organization UUID → provider → credential reference → key. Keep this file
+outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.
+Use `RUNTIME_ENDPOINTS` for a comma-separated list of individually addressable
+worker names on port 8090. Each must resolve on the private control and voice
+media networks. A new worker boot has its own ID. Sessions stay on their
+original boot and expire if it stops renewing. Set `RUNTIME_MAX_SESSIONS`
+on each worker to limit admission. The default is 128, pending load testing.
+
+### Why voice-signaling runs separately
+
+The [voice-signaling command](../server/cmd/voice-signaling/main.go) starts
+a SIP endpoint on UDP 127.0.0.1:5070 in the OpenSIPS network namespace.
+Running it there lets OpenSIPS forward authenticated INVITEs without
+publishing another SIP port. The main Go server runs in a different
+network namespace and owns admission, authorization and persistence.
+
+The adapter sends the offer and dialog events to Go over mTLS. It returns
+the Python worker’s media address in the SDP answer. RTPengine exchanges
+audio directly with Python. The adapter never handles audio packets.
+
+### Routing an inbound call
+
+Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
+Insert an approved row into `inbound_voice_versions` with that phone number
+ID, organization ID and immutable agent version ID. Apply migration 029
+before enabling the route. No number receives an automatic default version.
+
+OpenSIPS anchors the authenticated trunk offer through RTPengine. The
+adapter uses the dedicated `runtime_media_tls` identity on `server:8091`.
+Go checks DID ownership and trunk limits before accepting the offer.
+An ACK activates the persisted call. BYE ends it. A lost signaling heartbeat
+expires after 20 seconds and a lost runtime lease after 30 seconds.
+The private leg uses 20 ms mono 8 kHz PCMU. The only built-in tool is
+`call_status` with operation `read` and empty arguments. PostgreSQL checks
+the binding and call state on the authorization and execution paths.
+
+The Compose health probe measures transport availability. Voice status
+remains unconfigured until a worker has composed an agent. Validate the
+actual OpenSIPS and RTPengine deployment with a test carrier before routing
+customer traffic.
+
+### Local integration test
+
+Generate both protobuf bindings and install the runtime dev dependencies.
+From `server/`, set `VOICE_TEST_POSTGRES` to a disposable PostgreSQL DSN and
+run `go test ./cmd/runtime-pki -run TestVoiceControl -count=1 -v`. This test
+uses a transaction-scoped schema, managed test certificates, a Python
+subprocess, SIP loopback on port 5070, and UDP media on port 30081.
+It emulates the rewritten RTPengine offer and sends an INVITE, ACK and BYE. Set `SILERO_VAD_MODEL` to an
+absolute Silero ONNX path and `VOICE_TEST_PCMU` to a short raw 8 kHz mono
+µ-law speech file to exercise Silero and soxr. Otherwise VAD is simulated.
+STT, language generation and synthesis are deterministic fixtures. The
+test uses real Presidio and a single-use call-status tool.
 
 See [Runtime Completion](COMPLETION.md) for the acceptance criteria and
 remaining implementation work.

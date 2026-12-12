@@ -18,3 +18,20 @@ type Claims struct {
 }
 
 const Audience = "kegryn-tool-gateway"
+
+// Request identifies a single invocation against an active session.
+type Request struct {
+	SessionID       uuid.UUID
+	CallID          uuid.UUID
+	AgentVersionID  uuid.UUID
+	Generation      uint64
+	ToolName        string
+	Operation       string
+	TaskID          string
+	ArgumentsDigest []byte
+}
+
+type Grant struct {
+	Token     string
+	ExpiresAt time.Time
+}

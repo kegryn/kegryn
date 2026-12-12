@@ -14,7 +14,7 @@ type RecoveryInspector interface {
 }
 
 type RecoveryJob struct {
-	queries *sqlc.Queries
+	queries   *sqlc.Queries
 	inspector RecoveryInspector
 }
 

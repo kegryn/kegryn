@@ -19,8 +19,8 @@ type LeaseStore interface {
 
 type Service struct {
 	queries *sqlc.Queries
-	leases LeaseStore
-	ttl time.Duration
+	leases  LeaseStore
+	ttl     time.Duration
 }
 
 func NewService(queries *sqlc.Queries, leases LeaseStore, ttl time.Duration) (*Service, error) {

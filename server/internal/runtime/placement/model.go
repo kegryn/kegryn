@@ -10,6 +10,6 @@ var ErrNoCapacity = errors.New("no runtime capacity available")
 
 type Lease struct {
 	InstanceID uuid.UUID
-	SessionID uuid.UUID
+	SessionID  uuid.UUID
 	Generation int64
 }

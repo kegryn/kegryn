@@ -2,6 +2,10 @@
 services:
     runtime:
         environment:
+            RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
+            RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-HQ}
+            RUNTIME_VAD_CONCURRENCY: ${RUNTIME_VAD_CONCURRENCY:-4}
+            RUNTIME_PRIVACY_CONCURRENCY: ${RUNTIME_PRIVACY_CONCURRENCY:-2}
             SILERO_VAD_MODEL: /run/models/silero.onnx
             RTPENGINE_MEDIA_HOST: 172.30.9.10
         volumes:

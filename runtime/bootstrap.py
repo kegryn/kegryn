@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 from .agent import AgentComposer
@@ -31,11 +32,31 @@ async def unbound(frame: AudioFrame) -> None:
     raise RuntimeError("unbound media output")
 
 
-def build(control: ControlPlaneClient) -> tuple[Runtime, AgentComposer, AudioInput]:
+def telephony_audio() -> StreamingAudioProcessor:
+    """PCMU arrives at 8 kHz. Convert only when STT requires 16 kHz."""
+    vad = SileroVAD(
+        os.environ["SILERO_VAD_MODEL"],
+        max_concurrency=int(os.getenv("RUNTIME_VAD_CONCURRENCY", "4")),
+    )
+    return StreamingAudioProcessor(
+        vad,
+        source_format=AudioFormat(8000),
+        target_sample_rate=int(os.getenv("RUNTIME_INPUT_RATE", "8000")),
+        quality=os.getenv("RUNTIME_SOXR_QUALITY", "HQ"),
+    )
+
+
+def build(
+    control: ControlPlaneClient, stack: AsyncExitStack
+) -> tuple[Runtime, AgentComposer, AudioInput]:
     runtime = Runtime()
-    vad = SileroVAD(os.environ["SILERO_VAD_MODEL"])
-    source = AudioInput(StreamingAudioProcessor(vad, source_format=AudioFormat(8000)))
+    source = AudioInput(telephony_audio())
     runtime.attach_audio_input(source)
+    workers = int(os.getenv("RUNTIME_PRIVACY_CONCURRENCY", "2"))
+    if not 1 <= workers <= 8:
+        raise ValueError("Presidio concurrency must be between 1 and 8")
     config = PrivacyConfig()
-    privacy = PIIAnonymizationProcessor(PresidioAnalyzer(config), PresidioAnonymizer(config))
+    pairs = [(PresidioAnalyzer(config), PresidioAnonymizer(config)) for _ in range(workers)]
+    privacy = PIIAnonymizationProcessor(*pairs[0], *pairs[1:])
+    stack.push_async_callback(privacy.shutdown)
     return runtime, AgentComposer(resolve, unbound, privacy, control), source

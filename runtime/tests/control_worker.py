@@ -7,9 +7,8 @@ from pathlib import Path
 import tldextract
 import uvloop
 from runtime.agent import Agent, AgentConfig
-from runtime.audio.codecs import AudioFormat
-from runtime.audio.streaming import AudioInput, StreamingAudioProcessor
-from runtime.audio.vad import SileroVAD
+from runtime.audio.streaming import AudioInput
+from runtime.bootstrap import telephony_audio
 from runtime.bridge.client import ControlPlaneClient
 from runtime.bridge.service import RuntimeService, create_server, server_credentials
 from runtime.pipeline.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
@@ -68,13 +67,7 @@ async def main():
     tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
     root = Path(sys.argv[1])
     identity = str(root / "control-client.pem")
-    source = AudioInput(
-        StreamingAudioProcessor(
-            SileroVAD(os.environ["SILERO_VAD_MODEL"]), source_format=AudioFormat(8000)
-        )
-        if os.getenv("VOICE_TEST_PCMU")
-        else Detector()
-    )
+    source = AudioInput(telephony_audio() if os.getenv("VOICE_TEST_PCMU") else Detector())
     runtime = Runtime()
     runtime.attach_audio_input(source)
     credentials = server_credentials(

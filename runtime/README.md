@@ -145,8 +145,45 @@ adapter implementing `StreamingSpeechRecognizer` for live audio ingress.
 | `ONNX Runtime` | Local Silero model inference |
 | `Presidio` | Transcript PII analysis and anonymization |
 
-The Silero ONNX model is provisioned by the deployment. Runtime startup does
-not download model artifacts.
+### Deploying the audio runtime
+
+Mount `silero_vad/data/silero_vad.onnx` from the **silero-vad 6.3** wheel
+using `SILERO_VAD_FILE` in Compose or `SILERO_VAD_MODEL` directly. The
+expected SHA-256 is
+`f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`.
+Startup verifies the bytes before loading them and runs a silent window at
+both supported rates. A checksum or inference failure stops media startup.
+Model upgrades require reviewing and changing the pin in `audio/vad.py`.
+
+| Environment variable | Default | Behavior |
+| --- | --- | --- |
+| `RUNTIME_INPUT_RATE` | 8000 | Native PCMU rate for VAD and STT. Select 16000 for a provider requiring 16 kHz PCM. |
+| `RUNTIME_SOXR_QUALITY` | HQ | Input conversion only. Accepts QQ, LQ, MQ, HQ, VHQ. |
+| `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, from 1 to 64. |
+| `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Dedicated Presidio threads and isolated analyzer pairs, from 1 to 8. Each pair loads a spaCy model. |
+
+RTP output uses one HQ filter per response and carries partial packets
+between TTS chunks. Bind `finish=leg.finish` for normal response completion
+and `flush=leg.flush` for interruption. Completion drains the filter before
+padding the final packet. Interruption discards pending and queued audio.
+
+### Measuring audio latency
+
+From the repository root, run the following with the runtime environment
+active and generated bindings available.
+
+```sh
+python -m pytest -qs runtime/tests/test_audio_decoding.py -k resampling_latency
+SILERO_VAD_MODEL=/path/to/silero_vad.onnx VOICE_TEST_PCMU=/path/to/speech.ulaw \
+  python -m pytest -qs runtime/tests/test_vad_offload.py -k concurrent_telephony_latency
+```
+
+For 20 ms packets, local 8 → 16 kHz conversion first emitted samples on
+packet 1 for QQ, 4 for LQ and 6 for MQ, HQ and VHQ. Native 8 kHz avoids
+conversion and fills a 32 ms Silero window on packet 2. The second benchmark
+feeds 100 batches of 32 synchronized calls. It measures normalization and
+VAD only. Compare batch p95 with the 20 ms packet interval on your hardware
+before selecting concurrency limits.
 
 ## Package map
 

@@ -43,9 +43,13 @@ class StreamingAudioProcessor:
         *,
         source_format: AudioFormat | None = None,
         target_sample_rate: int = 16000,
+        quality: str = "HQ",
     ) -> None:
         if target_sample_rate not in VAD_WINDOW_SAMPLES:
             raise ValueError("target_sample_rate must be 8000 or 16000")
+        if quality not in {"QQ", "LQ", "MQ", "HQ", "VHQ"}:
+            raise ValueError("invalid soxr resampling quality")
+        self.quality = quality
         self.vad = vad
         self.source_format = source_format or AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
         self.target_sample_rate = target_sample_rate
@@ -58,7 +62,11 @@ class StreamingAudioProcessor:
             if current is None:
                 current = _StreamState(
                     self.source_format,
-                    StreamingResampler(self.source_format.sample_rate, self.target_sample_rate),
+                    StreamingResampler(
+                        self.source_format.sample_rate,
+                        self.target_sample_rate,
+                        quality=self.quality,
+                    ),
                     asyncio.Lock(),
                 )
                 self._streams[session_id] = current
@@ -77,7 +85,10 @@ class StreamingAudioProcessor:
                 if state.source_format.channels == 2
                 else decoded
             )
-            resampled = await asyncio.to_thread(state.resampler.process, mono)
+            if state.source_format.sample_rate == self.target_sample_rate:
+                resampled = mono
+            else:
+                resampled = await asyncio.to_thread(state.resampler.process, mono)
             detections = await self.vad.process(
                 session_id, resampled[:, 0], self.target_sample_rate
             )

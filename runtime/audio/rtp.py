@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from struct import pack, unpack_from
 
 import numpy as np
-import soxr
 
 from ..pipeline.contracts import AudioFrame
-from .codecs import decode_g711, encode_pcmu
+from .codecs import AudioFormat, decode_g711, decode_pcm, encode_pcm, encode_pcmu
+from .resampling import StreamingResampler
 from .streaming import AudioInput
 
 
@@ -104,6 +104,9 @@ class MediaLeg(asyncio.DatagramProtocol):
         self.transport: asyncio.DatagramTransport
         self.task: asyncio.Task[None]
         self.last_packet = 0.0
+        self._resampler: StreamingResampler | None = None
+        self._pending = b""
+        self._writer: asyncio.Task[object] | None = None
 
     async def open(self, relay: str, port: int) -> int:
         loop = asyncio.get_running_loop()
@@ -149,20 +152,69 @@ class MediaLeg(asyncio.DatagramProtocol):
     async def output(self, frame: AudioFrame) -> None:
         if frame.session_id != self.session_id or frame.channels != 1:
             raise ValueError("unexpected audio frame")
-        samples = np.frombuffer(frame.data, dtype="<i2")
-        if frame.sample_rate != 8000:
-            samples = soxr.resample(samples, frame.sample_rate, 8000)
-        payload = encode_pcmu(samples.tobytes())
-        for start in range(0, len(payload), 160):
-            await self.outgoing.put(payload[start : start + 160].ljust(160, b"\xff"))
+        if len(frame.data) % 2:
+            raise ValueError("incomplete PCM16 sample")
+        if not frame.data:
+            return
+        if self._resampler is None:
+            self._resampler = StreamingResampler(frame.sample_rate, 8000)
+        elif self._resampler.input_rate != frame.sample_rate:
+            raise ValueError("sample rate changed during a response")
+        await self._write(self._resampler, frame.data, final=False)
+
+    async def finish(self, session_id: str) -> None:
+        """Drain the response filter and pad only the last partial packet."""
+        if session_id == self.session_id and self._resampler is not None:
+            await self._write(self._resampler, b"", final=True)
+
+    @staticmethod
+    def _convert(stream: StreamingResampler, data: bytes, final: bool) -> bytes:
+        if stream.input_rate == 8000:
+            return encode_pcmu(data)
+        samples = (
+            decode_pcm(data, AudioFormat(stream.input_rate))
+            if data
+            else np.empty(0, dtype=np.float32)
+        )
+        converted = stream.process(samples, final=final)
+        return encode_pcmu(encode_pcm(converted, AudioFormat(8000)))
+
+    async def _write(self, stream: StreamingResampler, data: bytes, *, final: bool) -> None:
+        if self._writer is not None:
+            raise RuntimeError("concurrent writes on one media leg")
+        self._writer = asyncio.current_task()
+        try:
+            converted = await asyncio.to_thread(self._convert, stream, data, final)
+            payload = self._pending + converted
+            if final:
+                payload += b"\xff" * (-len(payload) % 160)
+            complete = len(payload) // 160 * 160
+            self._pending = payload[complete:]
+            for start in range(0, complete, 160):
+                await self.outgoing.put(payload[start : start + 160])
+            if final:
+                self._resampler = None
+        except BaseException:
+            # Discard the filter even if its native thread is still unwinding.
+            self._resampler = None
+            self._pending = b""
+            raise
+        finally:
+            self._writer = None
 
     async def flush(self, session_id: str) -> None:
         if session_id == self.session_id:
+            self._resampler = None
+            self._pending = b""
+            if self._writer is not None:
+                self._writer.cancel()
+                await asyncio.gather(self._writer, return_exceptions=True)
             while not self.outgoing.empty():
                 self.outgoing.get_nowait()
                 self.outgoing.task_done()
 
     async def close(self) -> None:
+        await self.flush(self.session_id)
         self.transport.close()
         self.task.cancel()
         await asyncio.gather(self.task, return_exceptions=True)

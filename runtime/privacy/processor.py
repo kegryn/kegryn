@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from threading import Lock
+from concurrent.futures import ThreadPoolExecutor
 
 from ..pipeline.contracts import Frame, PipelineContext, TextFrame, TextProcessor
 from .analyzer import PresidioAnalyzer
@@ -22,10 +22,43 @@ class PIIAnonymizationProcessor(TextProcessor):
         self,
         analyzer: PresidioAnalyzer,
         anonymizer: PresidioAnonymizer,
+        *additional: tuple[PresidioAnalyzer, PresidioAnonymizer],
     ) -> None:
-        self._analyzer = analyzer
-        self._anonymizer = anonymizer
-        self._lock = Lock()
+        pairs = ((analyzer, anonymizer), *additional)
+        self._available: asyncio.Queue[tuple[PresidioAnalyzer, PresidioAnonymizer]] = asyncio.Queue(
+            len(pairs)
+        )
+        for pair in pairs:
+            self._available.put_nowait(pair)
+        self._executor = ThreadPoolExecutor(max_workers=len(pairs), thread_name_prefix="presidio")
+
+    async def shutdown(self) -> None:
+        """The service owns this executor across all agent pipelines."""
+        await asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True)
+
+    async def _sanitize(self, text: str) -> str:
+        # Acquire before submitting so the executor cannot accumulate transcripts.
+        pair = await self._available.get()
+        self._available.task_done()
+        analyzer, anonymizer = pair
+
+        def run() -> str:
+            return anonymizer.anonymize(text, analyzer.analyze(text))
+
+        try:
+            job = asyncio.get_running_loop().run_in_executor(self._executor, run)
+        except BaseException:
+            self._available.put_nowait(pair)
+            raise
+
+        def release(done: asyncio.Future[str]) -> None:
+            # Cancellation of a caller cannot stop native NLP already running.
+            self._available.put_nowait(pair)
+            if not done.cancelled():
+                done.exception()
+
+        job.add_done_callback(release)
+        return await asyncio.shield(job)
 
     async def process_text(
         self,
@@ -38,7 +71,7 @@ class PIIAnonymizationProcessor(TextProcessor):
             return (frame,)
 
         try:
-            sanitized = await asyncio.to_thread(self._anonymize, frame.text)
+            sanitized = await self._sanitize(frame.text)
         except Exception:
             raise PrivacyProcessingError(
                 "transcript privacy processing failed; the original transcript was withheld"
@@ -53,8 +86,3 @@ class PIIAnonymizationProcessor(TextProcessor):
                 role=frame.role,
             ),
         )
-
-    def _anonymize(self, text: str) -> str:
-        with self._lock:
-            detections = self._analyzer.analyze(text)
-            return self._anonymizer.anonymize(text, detections)

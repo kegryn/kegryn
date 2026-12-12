@@ -13,7 +13,7 @@ type RuntimeClient interface {
 
 type Service struct {
 	repository *Repository
-	client RuntimeClient
+	client     RuntimeClient
 }
 
 func NewService(repository *Repository, client RuntimeClient) *Service {
@@ -31,11 +31,11 @@ func (s *Service) Start(ctx context.Context, organizationID, id, instanceID stri
 		return err
 	}
 	response, err := s.client.StartSession(ctx, &runtimepb.StartSessionRequest{
-		SessionId: session.ID,
+		SessionId:      session.ID,
 		OrganizationId: session.OrganizationID,
-		CallId: session.CallID,
+		CallId:         session.CallID,
 		AgentVersionId: session.AgentVersionID,
-		Generation: uint64(session.Generation),
+		Generation:     uint64(session.Generation),
 	})
 	if err != nil {
 		return err
@@ -58,7 +58,7 @@ func (s *Service) Stop(ctx context.Context, organizationID, id string, generatio
 		return err
 	}
 	response, err := s.client.StopSession(ctx, &runtimepb.StopSessionRequest{
-		SessionId: session.ID,
+		SessionId:  session.ID,
 		Generation: uint64(generation),
 	})
 	if err != nil {

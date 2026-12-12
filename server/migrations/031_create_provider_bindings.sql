@@ -1,4 +1,4 @@
-CREATE TABLE provider_bindings (
+CREATE TABLE IF NOT EXISTS provider_bindings (
     organization_id UUID NOT NULL,
     agent_version_id UUID NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('stt', 'llm', 'tts')),
@@ -13,7 +13,7 @@ CREATE TABLE provider_bindings (
         REFERENCES provider_credentials(id, organization_id, provider) ON DELETE RESTRICT
 );
 
-CREATE INDEX provider_bindings_credential ON provider_bindings (credential_id);
+CREATE INDEX IF NOT EXISTS provider_bindings_credential ON provider_bindings (credential_id);
 
 CREATE TRIGGER reject_provider_binding_mutation
 BEFORE UPDATE OR DELETE ON provider_bindings

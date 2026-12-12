@@ -1,4 +1,4 @@
-CREATE TABLE provider_credentials (
+CREATE TABLE IF NOT EXISTS provider_credentials (
     id UUID PRIMARY KEY,
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     provider TEXT NOT NULL CHECK (length(btrim(provider)) BETWEEN 1 AND 64),
@@ -13,6 +13,6 @@ CREATE TABLE provider_credentials (
         OR (revoked_at IS NOT NULL AND ciphertext = ''))
 );
 
-CREATE UNIQUE INDEX provider_credentials_active_name
+CREATE UNIQUE INDEX IF NOT EXISTS provider_credentials_active_name
     ON provider_credentials (organization_id, provider, name)
     WHERE revoked_at IS NULL;

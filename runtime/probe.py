@@ -1,23 +1,21 @@
 """Check whether the runtime can answer an authenticated status RPC."""
 
-import os
-from pathlib import Path
-
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
+from .service import RUNTIME_ADDRESS, TLS_DIR
+
 
 def main() -> None:
-    ca = Path(os.environ["RUNTIME_TLS_CA_FILE"]).read_bytes()
-    cert = Path(os.environ["RUNTIME_PROBE_CERT_FILE"]).read_bytes()
-    key = Path(os.environ["RUNTIME_PROBE_KEY_FILE"]).read_bytes()
+    ca = (TLS_DIR / "ca.crt").read_bytes()
+    identity = (TLS_DIR / "probe.pem").read_bytes()
     credentials = grpc.ssl_channel_credentials(
         root_certificates=ca,
-        certificate_chain=cert,
-        private_key=key,
+        certificate_chain=identity,
+        private_key=identity,
     )
     with grpc.secure_channel(
-        os.environ["RUNTIME_PROBE_ADDRESS"],
+        RUNTIME_ADDRESS,
         credentials,
         options=(("grpc.enable_http_proxy", 0),),
     ) as channel:

@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import signal
 import sys
 from contextlib import suppress
 from pathlib import Path
+from threading import Lock
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
+TLS_DIR = Path("/run/kegryn/runtime-tls")
 GRPC_PORT = 8090
+RUNTIME_ADDRESS = f"runtime:{GRPC_PORT}"
 SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
@@ -55,14 +57,39 @@ async def create_server(
     return server, port
 
 
-def server_credentials() -> grpc.ServerCredentials:
-    key = Path(os.environ["RUNTIME_TLS_KEY_FILE"]).read_bytes()
-    cert = Path(os.environ["RUNTIME_TLS_CERT_FILE"]).read_bytes()
-    ca = Path(os.environ["RUNTIME_TLS_CA_FILE"]).read_bytes()
-    return grpc.ssl_server_credentials(
-        [(key, cert)],
-        root_certificates=ca,
-        require_client_auth=True,
+def server_credentials(
+    ca_file: Path = TLS_DIR / "ca.crt",
+    cert_file: Path = TLS_DIR / "server.pem",
+    key_file: Path = TLS_DIR / "server.pem",
+) -> grpc.ServerCredentials:
+    def read_material() -> tuple[bytes, bytes, bytes]:
+        cert = cert_file.read_bytes()
+        key = cert if key_file == cert_file else key_file.read_bytes()
+        return ca_file.read_bytes(), cert, key
+
+    current = read_material()
+    lock = Lock()
+
+    def fetch_configuration() -> grpc.ServerCertificateConfiguration | None:
+        nonlocal current
+        with lock:
+            try:
+                material = read_material()
+            except OSError:
+                LOGGER.exception("Failed to read renewed runtime TLS credentials")
+                return None
+            if material == current:
+                return None
+            ca, cert, key = material
+            updated = grpc.ssl_server_certificate_configuration([(key, cert)], ca)
+            current = material
+            return updated
+
+    ca, cert, key = current
+    return grpc.dynamic_ssl_server_credentials(
+        grpc.ssl_server_certificate_configuration([(key, cert)], ca),
+        fetch_configuration,
+        require_client_authentication=True,
     )
 
 

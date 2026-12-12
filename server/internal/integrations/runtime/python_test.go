@@ -42,22 +42,19 @@ func TestPythonRuntimeMTLS(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
 import asyncio
+import sys
+from pathlib import Path
 from runtime.service import create_server, server_credentials
 
 async def run():
-    server, port = await create_server("127.0.0.1:0", server_credentials())
+    server, port = await create_server("127.0.0.1:0", server_credentials(*map(Path, sys.argv[1:])))
     await server.start()
     print(port, flush=True)
     await server.wait_for_termination()
 
 asyncio.run(run())
-`)
+`, ca.certFile, server.certFile, server.keyFile)
 	cmd.Dir = filepath.Join("..", "..", "..", "..")
-	cmd.Env = append(os.Environ(),
-		"RUNTIME_TLS_CA_FILE="+ca.certFile,
-		"RUNTIME_TLS_CERT_FILE="+server.certFile,
-		"RUNTIME_TLS_KEY_FILE="+server.keyFile,
-	)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -136,6 +133,31 @@ asyncio.run(run())
 			t.Fatalf("expected a TLS connection failure, got %v", err)
 		}
 	})
+
+	t.Run("reloads mounted credentials", func(t *testing.T) {
+		pending := openTestClient(t, cfg)
+		renewed := filepath.Join(dir, "renewed")
+		if err := os.Mkdir(renewed, 0700); err != nil {
+			t.Fatal(err)
+		}
+		server := issueCertificate(t, renewed, "runtime", x509.ExtKeyUsageServerAuth, otherCA)
+		client := issueCertificate(t, renewed, "client", x509.ExtKeyUsageClientAuth, otherCA)
+		for target, source := range map[string]string{
+			cfg.CAFile:                        otherCA.certFile,
+			cfg.CertFile:                      client.certFile,
+			cfg.KeyFile:                       client.keyFile,
+			filepath.Join(dir, "runtime.crt"): server.certFile,
+			filepath.Join(dir, "runtime.key"): server.keyFile,
+		} {
+			if err := os.Rename(source, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := pending.GetStatus(ctx); err != nil {
+			t.Fatalf("reloaded credentials failed against the running Python server: %v", err)
+		}
+	})
+
 }
 
 func openTestClient(t *testing.T, cfg Config) *Client {

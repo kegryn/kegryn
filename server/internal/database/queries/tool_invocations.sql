@@ -20,6 +20,8 @@ WHERE s.id = sqlc.arg(session_id)
   AND s.agent_version_id = sqlc.arg(agent_version_id)
   AND s.generation = sqlc.arg(session_generation)
   AND s.state = 'active'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
   AND c.state IN ('answered', 'active')
   AND t.status = 'active'
   AND t.deleted_at IS NULL
@@ -45,6 +47,8 @@ WHERE i.id = sqlc.arg(id)
   AND s.organization_id = i.organization_id
   AND s.generation = i.session_generation
   AND s.state = 'active'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')
@@ -52,7 +56,8 @@ WHERE i.id = sqlc.arg(id)
   AND t.organization_id = i.organization_id
   AND t.status = 'active'
   AND t.deleted_at IS NULL
-RETURNING i.*;
+  AND t.name = 'call_status' AND i.operation = 'read'
+RETURNING i.*, c.state AS call_state;
 
 -- name: CompleteToolInvocation :one
 UPDATE tool_invocations

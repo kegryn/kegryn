@@ -14,6 +14,8 @@ func main() {
 		authority:     "/pki/authority/ca.pem",
 		goCA:          "/pki/client/ca.crt",
 		pythonCA:      "/pki/python/ca.crt",
+		mediaCA:       "/pki/media/ca.crt",
+		mediaClient:   "/pki/media/controller.pem",
 		client:        "/pki/client/client.pem",
 		server:        "/pki/python/server.pem",
 		probe:         "/pki/python/probe.pem",

@@ -14,11 +14,43 @@ The repository contains the core runtime, audio processing, session and worker
 lifecycle, provider adapters, and canonical voice-pipeline components. The
 service is not yet a complete call-execution deployment.
 
-In particular, production provider composition, RTPengine media-bridge
-integration, and session lifecycle RPC wiring are not complete. Until those
-components are configured, the gRPC health service reports `NOT_SERVING` and
-runtime status reports both runtime and media bridge as unconfigured. Do not
-treat a running gRPC process as a ready voice runtime.
+The optional [voice overlay](../deploy/compose/voice.yaml) loads Silero VAD
+and the credential resolver. Supply absolute paths in `SILERO_VAD_FILE` and
+`RUNTIME_PROVIDERS_FILE` readable by UID 10001. The mounted JSON maps
+organization UUID → provider → credential reference → key. Keep this file
+outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.
+Use `RUNTIME_ENDPOINTS` for a comma-separated list of individually addressable
+worker names on port 8090. Each must resolve on the private control and voice
+media networks. A new worker boot has its own ID. Sessions stay on their
+original boot and expire if it stops renewing. Set `RUNTIME_MAX_SESSIONS`
+on each worker to limit admission. The default is 128, pending load testing.
+
+Only the signaling adapter should mount `runtime_media_tls` read-only. Its
+`controller.pem` and `ca.crt` authenticate to `server:8091`. After an approved
+call is answered, use MediaControlService.Attach with a stable session UUID,
+organization, call, immutable version and RTPengine internal PCMU port.
+Supply the returned media host and port to RTPengine on the voice media
+network. Use 20 ms, mono 8 kHz payload type 0. Detach with the returned
+generation. Retry with identical parameters. The only built-in tool is
+`call_status` with operation `read` and empty arguments. PostgreSQL checks
+the binding and call state on the authorization and execution paths.
+
+The default OpenSIPS trunk ingress still returns 503. It lacks the inbound
+DID-to-version binding and signaling adapter that would make these RPCs.
+The Compose health probe measures transport availability. Voice status
+remains unconfigured until a worker has composed an agent.
+
+### Local integration test
+
+Generate both protobuf bindings and install the runtime dev dependencies.
+From `server/`, set `VOICE_TEST_POSTGRES` to a disposable PostgreSQL DSN and
+run `go test ./cmd/runtime-pki -run TestVoiceControl -count=1 -v`. This test
+uses a transaction-scoped schema, managed test certificates, a Python
+subprocess, and UDP loopback on port 30081. Set `SILERO_VAD_MODEL` to an
+absolute Silero ONNX path and `VOICE_TEST_PCMU` to a short raw 8 kHz mono
+µ-law speech file to exercise Silero and soxr. Otherwise VAD is simulated.
+STT, language generation and synthesis are deterministic fixtures. The
+test uses real Presidio and a single-use call-status tool.
 
 See [Runtime Completion](COMPLETION.md) for the acceptance criteria and
 remaining implementation work.

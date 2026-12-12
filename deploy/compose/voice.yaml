@@ -1,0 +1,10 @@
+# Optional overlay. Supply read-only local paths, never provider values in Compose.
+services:
+    runtime:
+        environment:
+            SILERO_VAD_MODEL: /run/models/silero.onnx
+            RTPENGINE_MEDIA_HOST: 172.30.9.10
+            RUNTIME_WORKERS: ${RUNTIME_WORKERS:-2}
+        volumes:
+            - ${SILERO_VAD_FILE:?Silero ONNX file required}:/run/models/silero.onnx:ro
+            - ${RUNTIME_PROVIDERS_FILE:?Provider secret file required}:/run/secrets/runtime-providers.json:ro

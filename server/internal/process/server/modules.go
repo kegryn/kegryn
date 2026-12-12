@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -32,6 +34,7 @@ type modules struct {
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
 	runtime              *runtimeintegration.Client
+	workers              []*runtimeintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -60,10 +63,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	var opensipsClient *opensipsintegration.Client
-	var runtimeClient *runtimeintegration.Client
+	var workers []*runtimeintegration.Client
 	closeDependencies := func() {
-		if runtimeClient != nil {
-			_ = runtimeClient.Close()
+		for _, worker := range workers {
+			_ = worker.Close()
 		}
 		if opensipsClient != nil {
 			_ = opensipsClient.Close()
@@ -71,7 +74,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		valkeyClient.Close()
 		postgresClient.Close()
 	}
-	runtimeClient, err = newRuntimeClient()
+	workers, err = newRuntimeClients()
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize Python runtime integration: %w", err)
@@ -173,7 +176,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	return &modules{
+	var runtimeClient *runtimeintegration.Client
+	if len(workers) > 0 {
+		runtimeClient = workers[0]
+	}
+	return &modules{workers: workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
 		valkey:               valkeyClient,
@@ -192,7 +199,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}, nil
 }
 
-func newRuntimeClient() (*runtimeintegration.Client, error) {
+func newRuntimeClients() ([]*runtimeintegration.Client, error) {
 	const tlsDir = "/run/kegryn/runtime-tls"
 	if _, err := os.Stat(tlsDir); os.IsNotExist(err) {
 		return nil, nil
@@ -200,20 +207,37 @@ func newRuntimeClient() (*runtimeintegration.Client, error) {
 		return nil, fmt.Errorf("check managed runtime TLS directory: %w", err)
 	}
 
-	clientConfig := runtimeintegration.DefaultConfig("runtime:8090")
-	clientConfig.ServerName = "runtime"
-	clientConfig.CAFile = tlsDir + "/ca.crt"
-	clientConfig.CertFile = tlsDir + "/client.pem"
-	clientConfig.KeyFile = clientConfig.CertFile
-	return runtimeintegration.New(clientConfig)
+	addresses := os.Getenv("RUNTIME_ENDPOINTS")
+	if addresses == "" {
+		addresses = "runtime:8090"
+	}
+	var clients []*runtimeintegration.Client
+	for _, address := range strings.Split(addresses, ",") {
+		address = strings.TrimSpace(address)
+		host, port, err := net.SplitHostPort(address)
+		if err != nil || host == "" || port != "8090" {
+			return clients, fmt.Errorf("invalid runtime endpoint %q", address)
+		}
+		clientConfig := runtimeintegration.DefaultConfig(address)
+		clientConfig.ServerName = "runtime"
+		clientConfig.CAFile = tlsDir + "/ca.crt"
+		clientConfig.CertFile = tlsDir + "/client.pem"
+		clientConfig.KeyFile = clientConfig.CertFile
+		client, err := runtimeintegration.New(clientConfig)
+		if err != nil {
+			return clients, err
+		}
+		clients = append(clients, client)
+	}
+	return clients, nil
 }
 
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
 	}
-	if m.runtime != nil {
-		if err := m.runtime.Close(); err != nil {
+	for _, worker := range m.workers {
+		if err := worker.Close(); err != nil {
 			logger.Warn(context.Background(), "close Python runtime client", "error", err)
 		}
 	}

@@ -25,10 +25,10 @@ const (
 )
 
 type certificateStore struct {
-	authority, goCA, pythonCA    string
-	client, server, probe        string
-	controlServer, controlClient string
-	serviceUID                   int
+	authority, goCA, pythonCA, mediaCA        string
+	client, server, probe                     string
+	controlServer, controlClient, mediaClient string
+	serviceUID                                int
 }
 
 type identity struct {
@@ -36,8 +36,9 @@ type identity struct {
 	usage           x509.ExtKeyUsage
 }
 
-func (s certificateStore) identities() [5]identity {
-	return [5]identity{
+func (s certificateStore) identities() [6]identity {
+	return [6]identity{
+		{path: s.mediaClient, name: "Kegryn media controller", usage: x509.ExtKeyUsageClientAuth},
 		{path: s.controlServer, name: "Kegryn Go control plane", dns: "server", usage: x509.ExtKeyUsageServerAuth},
 		{path: s.controlClient, name: "Kegryn Python control client", usage: x509.ExtKeyUsageClientAuth},
 		{path: s.client, name: "Kegryn Go runtime client", usage: x509.ExtKeyUsageClientAuth},
@@ -80,7 +81,7 @@ func (s certificateStore) reconcile(now time.Time) error {
 		log.Printf("issued %s certificate", id.name)
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Leaf.Raw})
-	for _, path := range []string{s.goCA, s.pythonCA} {
+	for _, path := range []string{s.goCA, s.mediaCA, s.pythonCA} {
 		if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, certPEM) {
 			continue
 		}
@@ -111,7 +112,7 @@ func (s certificateStore) reconcileCA(now time.Time) (tls.Certificate, error) {
 			return tls.Certificate{}, errors.New("invalid runtime CA key type")
 		}
 	case errors.Is(err, os.ErrNotExist):
-		for _, path := range []string{s.goCA, s.pythonCA, s.client, s.server, s.probe, s.controlServer, s.controlClient} {
+		for _, path := range []string{s.goCA, s.mediaCA, s.pythonCA, s.client, s.server, s.probe, s.controlServer, s.controlClient, s.mediaClient} {
 			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 				return tls.Certificate{}, fmt.Errorf("runtime CA is missing while checking %s", path)
 			}
@@ -145,7 +146,7 @@ func (s certificateStore) check(now time.Time) error {
 		return err
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Leaf.Raw})
-	for _, path := range []string{s.goCA, s.pythonCA} {
+	for _, path := range []string{s.goCA, s.mediaCA, s.pythonCA} {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err

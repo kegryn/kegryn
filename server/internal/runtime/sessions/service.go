@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
@@ -25,49 +26,67 @@ func NewService(repository *Repository, client RuntimeClient, agentRepository *a
 }
 
 // Start leaves ambiguous RPC outcomes in starting for reconciliation.
-func (s *Service) Start(ctx context.Context, organizationID, id, instanceID string) error {
+func (s *Service) Start(ctx context.Context, organizationID, id, instanceID string, relayPort uint32) (*runtimepb.StartSessionResponse, error) {
 	session, err := s.repository.Get(ctx, organizationID, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	org, err := uuid.Parse(session.OrganizationID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	versionID, err := uuid.Parse(session.AgentVersionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	version, err := s.agents.GetVersion(ctx, org, versionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	models, err := agents.DecodeModelConfiguration(version.ModelConfiguration)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ref := func(m agents.ModelReference) *runtimepb.ModelReference {
 		return &runtimepb.ModelReference{Provider: m.Provider, Model: m.Model, CredentialRef: m.CredentialRef}
 	}
-	session.RuntimeInstanceID = instanceID
-	if err := s.repository.Admit(ctx, session); err != nil {
-		return err
+	allowed, err := s.repository.queries.AllowsCallStatus(ctx, sqlc.AllowsCallStatusParams{OrganizationID: org, AgentVersionID: versionID})
+	if err != nil {
+		return nil, err
+	}
+	switch session.State {
+	case "pending":
+		session.RuntimeInstanceID = instanceID
+		if err := s.repository.Admit(ctx, session); err != nil {
+			return nil, err
+		}
+	case "starting", "active":
+		if session.RuntimeInstanceID != instanceID {
+			return nil, ErrConflict
+		}
+	default:
+		return nil, ErrConflict
 	}
 	response, err := s.client.StartSession(ctx, &runtimepb.StartSessionRequest{
-		SessionId:      session.ID,
+		SessionId: session.ID, InstanceId: instanceID, RelayPort: relayPort,
 		OrganizationId: session.OrganizationID,
 		CallId:         session.CallID,
 		AgentVersionId: session.AgentVersionID,
 		Generation:     uint64(session.Generation),
-		Agent:          &runtimepb.AgentConfiguration{Instructions: version.Instructions, Stt: ref(models.STT), Llm: ref(models.LLM), Tts: ref(models.TTS)},
+		Agent:          &runtimepb.AgentConfiguration{AllowCallStatus: allowed, Instructions: version.Instructions, Stt: ref(models.STT), Llm: ref(models.LLM), Tts: ref(models.TTS)},
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if response.GetGeneration() != uint64(session.Generation) {
-		return ErrConflict
+	if response.GetLocalPort() == 0 || response.GetLocalPort() > 65535 || response.GetGeneration() != uint64(session.Generation) {
+		return nil, ErrConflict
 	}
-	return s.repository.Transition(ctx, session, "starting", "active")
+	if session.State != "active" {
+		if err := s.repository.Transition(ctx, session, "starting", "active"); err != nil {
+			return nil, err
+		}
+	}
+	return response, nil
 }
 
 func (s *Service) Stop(ctx context.Context, organizationID, id string, generation int64) error {
@@ -78,8 +97,16 @@ func (s *Service) Stop(ctx context.Context, organizationID, id string, generatio
 	if session.Generation != generation {
 		return ErrConflict
 	}
-	if err := s.repository.Transition(ctx, session, "active", "stopping"); err != nil {
-		return err
+	switch session.State {
+	case "completed":
+		return nil
+	case "stopping":
+	case "active":
+		if err := s.repository.Transition(ctx, session, "active", "stopping"); err != nil {
+			return err
+		}
+	default:
+		return ErrConflict
 	}
 	response, err := s.client.StopSession(ctx, &runtimepb.StopSessionRequest{
 		SessionId:  session.ID,

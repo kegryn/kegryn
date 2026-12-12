@@ -47,6 +47,7 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 		CallID:         row.CallID.String(),
 		AgentVersionID: row.AgentVersionID.String(),
 		Generation:     row.Generation,
+		State:          row.State,
 	}
 	if row.RuntimeInstanceID != nil {
 		s.RuntimeInstanceID = row.RuntimeInstanceID.String()

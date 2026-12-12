@@ -26,7 +26,7 @@ def test_runtime_modules_use_relative_internal_imports() -> None:
                     for alias in node.names
                     if alias.name == "runtime" or alias.name.startswith("runtime.")
                 )
-            elif isinstance(node, ast.ImportFrom):
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 module = node.module or ""
                 if module == "runtime" or module.startswith("runtime."):
                     violations.append(f"{relative_path}:{node.lineno}: from {module} import ...")

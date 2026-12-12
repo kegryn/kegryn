@@ -5,6 +5,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"net"
 	"os"
 
@@ -15,7 +18,7 @@ import (
 
 // New constructs the private control-plane listener. TLS material is reloaded
 // on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string) (*grpc.Server, error) {
+func New(caFile, identityFile string, queries *sqlc.Queries) (*grpc.Server, error) {
 	load := func() (*tls.Config, error) {
 		ca, err := os.ReadFile(caFile)
 		if err != nil {
@@ -50,7 +53,14 @@ func New(caFile, identityFile string) (*grpc.Server, error) {
 		grpc.MaxSendMsgSize(1024*1024),
 		grpc.UnaryInterceptor(authenticate),
 	)
-	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{})
+	if queries == nil {
+		return nil, errors.New("missing runtime queries")
+	}
+	keys, err := authorization.NewKeys()
+	if err != nil {
+		return nil, err
+	}
+	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{queries: queries, keys: keys, gateway: tools.NewGateway(queries, keys)})
 	return server, nil
 }
 

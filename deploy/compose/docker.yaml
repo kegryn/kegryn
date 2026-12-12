@@ -22,14 +22,36 @@ services:
             - edge
             - proxy
 
+    runtime-pki:
+        build:
+            context: ../..
+            dockerfile: server/Dockerfile
+            target: runtime-pki
+        restart: unless-stopped
+        network_mode: none
+        read_only: true
+        cap_drop: [ALL]
+        cap_add: [CHOWN, DAC_OVERRIDE]
+        volumes:
+            - runtime_ca:/pki/authority
+            - runtime_client_tls:/pki/client
+            - runtime_python_tls:/pki/python
+        healthcheck:
+            test: ["CMD", "/runtime-pki", "check"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+
     # Kegryn API/control plane. Uses outbound egress to reach configured providers.
     server:
         build:
-            context: ../../server
-            dockerfile: Dockerfile
+            context: ../..
+            dockerfile: server/Dockerfile
             target: runtime
         restart: unless-stopped
         depends_on:
+            runtime-pki:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             valkey:
@@ -43,6 +65,11 @@ services:
             BFF_IDENTITY_PUBLIC_KEYS: ${BFF_IDENTITY_PUBLIC_KEYS:?BFF_IDENTITY_PUBLIC_KEYS is required}
             BFF_IDENTITY_ML_DSA_PUBLIC_KEYS: ${BFF_IDENTITY_ML_DSA_PUBLIC_KEYS:?BFF_IDENTITY_ML_DSA_PUBLIC_KEYS is required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
+            TURN_AUTH_SECRET_FILE: /run/secrets/turn_shared_secret
+        secrets:
+            - turn_shared_secret
+        volumes:
+            - runtime_client_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
@@ -59,8 +86,8 @@ services:
     # Background jobs, including recording uploads to organization storage.
     worker:
         build:
-            context: ../../server
-            dockerfile: Dockerfile
+            context: ../..
+            dockerfile: server/Dockerfile
             target: runtime
         command: ["/kegryn/worker"]
         restart: unless-stopped
@@ -77,13 +104,10 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
-            MEDIA_CONTROL_URL: http://runtime:8090
-            MEDIA_CONTROL_TOKEN: ${MEDIA_CONTROL_TOKEN:?MEDIA_CONTROL_TOKEN is required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
         networks:
             - data
             - events
-            - runtime_control
             - opensips_control
             - egress
 
@@ -93,14 +117,13 @@ services:
             context: ../..
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
+        depends_on:
+            runtime-pki:
+                condition: service_healthy
+        volumes:
+            - runtime_python_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
-            test:
-                [
-                    "CMD",
-                    "python",
-                    "-c",
-                    "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; c=grpc.insecure_channel('127.0.0.1:8090'); r=health_pb2_grpc.HealthStub(c).Check(health_pb2.HealthCheckRequest(), timeout=2); assert r.status == health_pb2.HealthCheckResponse.SERVING",
-                ]
+            test: ["CMD", "python", "-m", "runtime.probe"]
             interval: 5s
             timeout: 3s
             retries: 5
@@ -227,6 +250,9 @@ volumes:
     natsdata:
     caddy_data:
     caddy_config:
+    runtime_ca:
+    runtime_client_tls:
+    runtime_python_tls:
 
 secrets:
     turn_shared_secret:

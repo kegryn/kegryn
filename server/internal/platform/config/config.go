@@ -22,6 +22,7 @@ type Config struct {
 	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
+	TURNAuthSecretFile    string   `env:"TURN_AUTH_SECRET_FILE"`
 	TURNPublicURLs        []string `env:"TURN_PUBLIC_URLS" envSeparator:"," envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"`
 	CORSOrigins           []string `env:"CORS_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://127.0.0.1:3000"`
 	TrustedProxyCIDRs     []string `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
@@ -37,6 +38,13 @@ func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return Config{}, fmt.Errorf("parse environment: %w", err)
+	}
+	if path := strings.TrimSpace(cfg.TURNAuthSecretFile); path != "" {
+		secret, err := os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("read TURN_AUTH_SECRET_FILE: %w", err)
+		}
+		cfg.TURNAuthSecret = string(secret)
 	}
 	cfg.normalize()
 	if err := cfg.Validate(); err != nil {

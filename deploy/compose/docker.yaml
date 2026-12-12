@@ -123,8 +123,17 @@ services:
         depends_on:
             runtime-pki:
                 condition: service_healthy
+        environment:
+            RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
+            RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-HQ}
+            RUNTIME_VAD_CONCURRENCY: ${RUNTIME_VAD_CONCURRENCY:-4}
+            RUNTIME_PRIVACY_CONCURRENCY: ${RUNTIME_PRIVACY_CONCURRENCY:-2}
+            SILERO_VAD_MODEL: /run/models/silero.onnx
+            RTPENGINE_MEDIA_HOST: 172.30.9.10
         volumes:
             - runtime_python_tls:/run/kegryn/runtime-tls:ro
+            - ${SILERO_VAD_FILE:?Silero ONNX file required}:/run/models/silero.onnx:ro
+            - ${RUNTIME_PROVIDERS_FILE:?Provider secret file required}:/run/secrets/runtime-providers.json:ro
         healthcheck:
             test: ["CMD", "python", "-m", "runtime.bridge.service", "--probe"]
             interval: 5s
@@ -198,6 +207,7 @@ services:
             postgres:
                 condition: service_healthy
         environment:
+            VOICE_ADAPTER_ENABLED: "1"
             OPENSIPS_DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
         volumes:
             - ./certs/opensips:/etc/opensips/tls:ro
@@ -211,6 +221,24 @@ services:
             opensips_control:
                 ipv4_address: 172.30.8.10
             data:
+
+    voice-signaling:
+        build:
+            context: ../..
+            dockerfile: server/Dockerfile
+            target: runtime
+        command: ["/kegryn/voice-signaling"]
+        restart: unless-stopped
+        network_mode: "service:opensips"
+        depends_on:
+            opensips:
+                condition: service_started
+            runtime-pki:
+                condition: service_healthy
+            server:
+                condition: service_healthy
+        volumes:
+            - runtime_media_tls:/run/media:ro
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:

@@ -37,7 +37,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: cp .env.example .env
+      - name: Prepare voice runtime fixtures
+        run: |
+          cp .env.example .env
+          python -m pip download --no-deps --only-binary=:all: silero-vad==6.3 -d "$RUNNER_TEMP"
+          unzip -p "$RUNNER_TEMP"/silero_vad-6.3-*.whl silero_vad/data/silero_vad.onnx > "$RUNNER_TEMP/silero.onnx"
+          echo '{}' > "$RUNNER_TEMP/providers.json"
+          echo "SILERO_VAD_FILE=$RUNNER_TEMP/silero.onnx" >> "$GITHUB_ENV"
+          echo "RUNTIME_PROVIDERS_FILE=$RUNNER_TEMP/providers.json" >> "$GITHUB_ENV"
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml build server
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml up --build --wait --wait-timeout 90 runtime

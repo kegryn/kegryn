@@ -12,7 +12,8 @@ From the repository root:
 cp .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` and `ENCRYPTION_KEY`. Set the advertised public address variables only
+Set `POSTGRES_PASSWORD` and `ENCRYPTION_KEY`. Configure the [voice files](#voice-deployment) before starting the stack.
+Set the advertised public address variables only
 when the host is behind NAT or the media services need an explicit public
 address:
 
@@ -153,8 +154,8 @@ recording destinations before switching to this deployment.
 
 ## Voice deployment
 
-The optional [voice overlay](voice.yaml) loads Silero VAD
-and the credential resolver. Supply absolute paths in `SILERO_VAD_FILE` and
+The [Compose stack](docker.yaml) includes voice signaling and media processing.
+Supply absolute paths in `SILERO_VAD_FILE` and
 `RUNTIME_PROVIDERS_FILE` readable by UID 10001. The mounted JSON maps
 organization UUID → provider → credential reference → key. Keep this file
 outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.

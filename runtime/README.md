@@ -33,8 +33,4 @@ uv run --locked --project runtime ruff check runtime
 uv run --locked --project runtime ruff format --check runtime
 ```
 
-## Further reading
-
-- [Voice deployment](../deploy/compose/README.md#voice-deployment) covers the model, credentials, routing, and concurrency settings.
-- [Local verification](COMPLETION.md#local-verification) covers SIP integration and audio latency benchmarks.
-- [Acceptance criteria](COMPLETION.md) track production readiness.
+See [Voice deployment](../deploy/compose/README.md#voice-deployment) for model setup, credentials, and routing.

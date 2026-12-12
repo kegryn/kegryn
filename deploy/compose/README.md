@@ -54,8 +54,7 @@ Compose creates a private CA and separate certificates for the Go client,
 Python listener, and Python health probe on first startup. Both services
 wait until the certificates are ready. The services use the certificate
 volumes at `/run/kegryn/runtime-tls` and the internal address `runtime:8090`
-by default. Compose needs no runtime TLS environment variables. Standalone
-deployments can still supply explicit runtime settings.
+with no runtime TLS environment variables.
 
 The `runtime-pki` service stores the CA key in its own persistent volume.
 Go and Python mount their respective credential volumes read-only.

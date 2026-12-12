@@ -42,23 +42,19 @@ func TestPythonRuntimeMTLS(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
 import asyncio
-from runtime.service import create_server
-from runtime.tls import server_credentials
+import sys
+from pathlib import Path
+from runtime.service import create_server, server_credentials
 
 async def run():
-    server, port = await create_server("127.0.0.1:0", server_credentials())
+    server, port = await create_server("127.0.0.1:0", server_credentials(*map(Path, sys.argv[1:])))
     await server.start()
     print(port, flush=True)
     await server.wait_for_termination()
 
 asyncio.run(run())
-`)
+`, ca.certFile, server.certFile, server.keyFile)
 	cmd.Dir = filepath.Join("..", "..", "..", "..")
-	cmd.Env = append(os.Environ(),
-		"RUNTIME_TLS_CA_FILE="+ca.certFile,
-		"RUNTIME_TLS_CERT_FILE="+server.certFile,
-		"RUNTIME_TLS_KEY_FILE="+server.keyFile,
-	)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

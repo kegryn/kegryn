@@ -28,12 +28,6 @@ type Config struct {
 	TrustedProxyCIDRs     []string `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
 	SIPAllowedEgressIPs   []string `env:"SIP_ALLOWED_EGRESS_IPS" envSeparator:","`
 
-	RuntimeGRPCAddress   string `env:"RUNTIME_GRPC_ADDRESS"`
-	RuntimeTLSServerName string `env:"RUNTIME_TLS_SERVER_NAME"`
-	RuntimeTLSCAFile     string `env:"RUNTIME_TLS_CA_FILE"`
-	RuntimeTLSCertFile   string `env:"RUNTIME_TLS_CERT_FILE"`
-	RuntimeTLSKeyFile    string `env:"RUNTIME_TLS_KEY_FILE"`
-
 	BFFIdentityMLDSAPublicKeys string `env:"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS"`
 }
 
@@ -73,11 +67,6 @@ func (c *Config) normalize() {
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
 	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
-	c.RuntimeGRPCAddress = strings.TrimSpace(c.RuntimeGRPCAddress)
-	c.RuntimeTLSServerName = strings.TrimSpace(c.RuntimeTLSServerName)
-	c.RuntimeTLSCAFile = strings.TrimSpace(c.RuntimeTLSCAFile)
-	c.RuntimeTLSCertFile = strings.TrimSpace(c.RuntimeTLSCertFile)
-	c.RuntimeTLSKeyFile = strings.TrimSpace(c.RuntimeTLSKeyFile)
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)
 	c.TURNPublicURLs = normalizeStrings(c.TURNPublicURLs)

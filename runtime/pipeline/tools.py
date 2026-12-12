@@ -6,10 +6,9 @@ import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from time import monotonic
-from typing import Protocol, cast
+from typing import Protocol
 
 from .contracts import (
-    AsyncCloseable,
     Frame,
     PipelineContext,
     Processor,
@@ -55,7 +54,7 @@ class ToolGateway(Protocol):
 
 
 class ToolInvocationProcessor(Processor):
-    """Authorize every invocation independently before forwarding it."""
+    """Authorize each invocation through clients owned by the worker."""
 
     def __init__(self, authorizer: ToolAuthorizer, gateway: ToolGateway) -> None:
         self._authorizer = authorizer
@@ -122,9 +121,3 @@ class ToolInvocationProcessor(Processor):
                 provider_call_id=frame.provider_call_id,
             ),
         )
-
-    async def close(self) -> None:
-        """Close bridge and gateway clients when they own resources."""
-        for client in (self._authorizer, self._gateway):
-            if hasattr(client, "close"):
-                await cast(AsyncCloseable, client).close()

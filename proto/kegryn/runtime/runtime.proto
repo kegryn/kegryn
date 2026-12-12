@@ -55,7 +55,7 @@ message StartSessionRequest {
   string session_id = 1;
   string organization_id = 2;
   string call_id = 3;
-  string agent_version_id = 4;
+  string agent_id = 4;
   uint64 generation = 5;
   AgentConfiguration agent = 6;
   uint32 relay_port = 7;
@@ -81,6 +81,8 @@ message ModelReference {
   string provider = 1;
   string model = 2;
   string credential_ref = 3;
+  // Private mTLS only. Never persist this field in agent metadata.
+  string credential = 4;
 }
 
 message AgentConfiguration {
@@ -120,7 +122,7 @@ message AttachRequest {
   string session_id = 1;
   string organization_id = 2;
   string call_id = 3;
-  string agent_version_id = 4;
+  string agent_id = 4;
   uint32 relay_port = 5;
 }
 

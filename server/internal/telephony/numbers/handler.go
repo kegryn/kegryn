@@ -162,3 +162,49 @@ func parseFilters(r *http.Request) (ListRequest, error) {
 	}
 	return req, p.Err
 }
+
+func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
+	org, id, err := requestIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	row, err := h.service.GetAgent(r.Context(), org, id)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, row)
+}
+
+func (h *Handler) SetAgent(w http.ResponseWriter, r *http.Request) {
+	org, id, err := requestIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	req, err := helper.DecodeJSON[SetAgentRequest](r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	row, err := h.service.SetAgent(r.Context(), org, id, req)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, row)
+}
+
+func (h *Handler) RemoveAgent(w http.ResponseWriter, r *http.Request) {
+	org, id, err := requestIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	if err := h.service.RemoveAgent(r.Context(), org, id); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -1,28 +1,37 @@
 package agents
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"io"
 	"strings"
+
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-// DecodeModelConfiguration rejects unknown fields, including inline secrets.
-func DecodeModelConfiguration(data []byte) (ModelConfiguration, error) {
-	var cfg ModelConfiguration
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&cfg); err != nil {
-		return cfg, errors.New("invalid model configuration")
+func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration, error) {
+	if create && (req.Name == nil || req.Instructions == nil || req.Models == nil) {
+		return nil, apperror.NewBadRequest("name, instructions and model_configuration are required")
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return cfg, errors.New("invalid model configuration")
+	if req.Name == nil && req.Instructions == nil && req.Status == nil && req.Models == nil {
+		return nil, apperror.NewBadRequest("no agent changes")
 	}
-	for _, ref := range []ModelReference{cfg.STT, cfg.LLM, cfg.TTS} {
-		if strings.TrimSpace(ref.Provider) == "" || strings.TrimSpace(ref.Model) == "" || strings.TrimSpace(ref.CredentialRef) == "" {
-			return cfg, errors.New("provider, model and credential reference are required")
+	if req.Name != nil {
+		*req.Name = strings.TrimSpace(*req.Name)
+		if *req.Name == "" || len(*req.Name) > 255 {
+			return nil, apperror.NewBadRequest("invalid agent name")
 		}
 	}
-	return cfg, nil
+	if req.Instructions != nil && (strings.TrimSpace(*req.Instructions) == "" || len(*req.Instructions) > 65536) {
+		return nil, apperror.NewBadRequest("invalid instructions")
+	}
+	if req.Status != nil && *req.Status != "active" && *req.Status != "disabled" {
+		return nil, apperror.NewBadRequest("invalid agent status")
+	}
+	if req.Models == nil {
+		return nil, nil
+	}
+	models, err := providers.DecodeModelConfiguration(req.Models)
+	if err != nil || !models.Supported() {
+		return nil, apperror.NewBadRequest("invalid model configuration")
+	}
+	return &models, nil
 }

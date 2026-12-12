@@ -4,20 +4,74 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 )
 
+type Database interface {
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 type Repository struct {
+	db      Database
 	queries *sqlc.Queries
 }
 
-func NewRepository(queries *sqlc.Queries) *Repository {
-	return &Repository{queries: queries}
+func NewRepository(db Database, queries *sqlc.Queries) *Repository {
+	return &Repository{db: db, queries: queries}
 }
 
-func (r *Repository) GetVersion(ctx context.Context, organizationID, id uuid.UUID) (sqlc.AgentVersion, error) {
-	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{
-		OrganizationID: organizationID,
+// Save instructions and all three stage bindings in the same transaction.
+func (r *Repository) save(
+	ctx context.Context,
+	org, id uuid.UUID,
+	req SaveRequest,
+	models *providers.ModelConfiguration,
+) (sqlc.ConfiguredAgent, error) {
+	var zero sqlc.ConfiguredAgent
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return zero, err
+	}
+	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+
+	if id == uuid.Nil {
+		created, err := q.CreateAgent(ctx, sqlc.CreateAgentParams{
+			OrganizationID: org,
+			Name:           *req.Name,
+			Instructions:   *req.Instructions,
+			Status:         req.Status,
+		})
+		if err != nil {
+			return zero, err
+		}
+		id = created.ID
+	} else {
+		_, err = q.UpdateAgent(ctx, sqlc.UpdateAgentParams{
+			OrganizationID: org,
+			ID:             id,
+			Name:           req.Name,
+			Status:         req.Status,
+			Instructions:   req.Instructions,
+		})
+		if err != nil {
+			return zero, err
+		}
+	}
+
+	if models != nil {
+		if err := providers.BindAgent(ctx, q, org, id, *models); err != nil {
+			return zero, err
+		}
+	}
+	row, err := q.GetAgent(ctx, sqlc.GetAgentParams{
+		OrganizationID: org,
 		ID:             id,
 	})
+	if err != nil {
+		return zero, err
+	}
+	return row, tx.Commit(ctx)
 }

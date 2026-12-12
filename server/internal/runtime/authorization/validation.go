@@ -15,7 +15,7 @@ import (
 )
 
 func (r Request) validate() error {
-	if r.SessionID == uuid.Nil || r.CallID == uuid.Nil || r.AgentVersionID == uuid.Nil {
+	if r.SessionID == uuid.Nil || r.CallID == uuid.Nil || r.AgentID == uuid.Nil {
 		return ErrDenied
 	}
 	if r.Generation == 0 || r.Generation > math.MaxInt64 {

@@ -207,7 +207,7 @@ class AgentComposer:
     async def compose(
         self,
         organization_id: str,
-        version_id: str,
+        agent_id: str,
         config: runtime_pb2.AgentConfiguration,
     ) -> tuple[Agent, Pipeline]:
         control = self._control if config.allow_call_status else None
@@ -231,10 +231,13 @@ class AgentComposer:
         tts = self._providers.tts.get(config.tts.provider)
         if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
-        if not all(ref.model and ref.credential_ref for ref in refs):
+        if not all(ref.model for ref in refs):
             raise ValueError("model and credential reference required")
         keys = [
-            await self._resolver(organization_id, ref.provider, ref.credential_ref) for ref in refs
+            ref.credential
+            if not ref.credential_ref
+            else await self._resolver(organization_id, ref.provider, ref.credential_ref)
+            for ref in refs
         ]
         if not all(keys):
             raise ValueError("provider credential unavailable")
@@ -261,6 +264,6 @@ class AgentComposer:
                 tool_authorizer=control,
                 tool_gateway=control,
             )
-            agent = Agent(AgentConfig(version_id, version_id, config.instructions, tools))
+            agent = Agent(AgentConfig(agent_id, agent_id, config.instructions, tools))
             cleanup.pop_all()
             return agent, pipeline

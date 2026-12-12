@@ -55,3 +55,7 @@ type ListRequest struct {
 	TrunkID      *uuid.UUID
 	VoiceEnabled *bool
 }
+
+type SetAgentRequest struct {
+	AgentID uuid.UUID `json:"agent_id"`
+}

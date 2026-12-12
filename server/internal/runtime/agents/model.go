@@ -1,14 +1,10 @@
 package agents
 
-// ModelReference identifies a customer-selected model without embedding secrets.
-type ModelReference struct {
-	Provider      string `json:"provider"`
-	Model         string `json:"model"`
-	CredentialRef string `json:"credential_ref"`
-}
+import "encoding/json"
 
-type ModelConfiguration struct {
-	STT ModelReference `json:"stt"`
-	LLM ModelReference `json:"llm"`
-	TTS ModelReference `json:"tts"`
+type SaveRequest struct {
+	Name         *string         `json:"name"`
+	Instructions *string         `json:"instructions"`
+	Status       *string         `json:"status"`
+	Models       json.RawMessage `json:"model_configuration"`
 }

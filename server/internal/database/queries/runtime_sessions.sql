@@ -1,13 +1,14 @@
 -- name: CreateRuntimeSession :one
 INSERT INTO runtime_sessions (
-    organization_id,
-    call_id,
-    agent_version_id
-) VALUES (
-    sqlc.arg(organization_id),
-    sqlc.arg(call_id),
-    sqlc.arg(agent_version_id)
+    organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status
 )
+SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_configuration, a.allow_call_status
+FROM configured_agents a
+WHERE a.organization_id = sqlc.arg(organization_id)
+  AND a.id = sqlc.arg(agent_id)
+  AND a.status = 'active'
+  AND a.deleted_at IS NULL
+  AND a.model_configuration IS NOT NULL
 RETURNING *;
 
 -- name: GetRuntimeSession :one
@@ -44,7 +45,7 @@ RETURNING s.*;
 -- name: ActivateRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'active',
-    started_at = COALESCE(started_at, NOW())
+    started_at = COALESCE(started_at, statement_timestamp())
 WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.id = sqlc.arg(id)
   AND runtime_sessions.generation = sqlc.arg(generation)
@@ -62,13 +63,13 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND generation = sqlc.arg(generation)
   AND runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND state = 'active'
+  AND state IN ('starting', 'active')
 RETURNING *;
 
 -- name: CompleteRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'completed',
-    ended_at = NOW()
+    ended_at = statement_timestamp()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND generation = sqlc.arg(generation)
@@ -135,25 +136,57 @@ WHERE s.id = sqlc.arg(session_id)
   AND c.id = s.call_id AND c.organization_id = s.organization_id
   AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL;
 
--- name: AllowsCallStatus :one
-SELECT EXISTS (
-    SELECT 1 FROM agent_tools b JOIN tools t ON t.id = b.tool_id
-    WHERE b.organization_id = sqlc.arg(organization_id)
-      AND b.agent_version_id = sqlc.arg(agent_version_id)
-      AND t.organization_id = b.organization_id AND t.name = 'call_status'
-      AND t.status = 'active' AND t.deleted_at IS NULL AND b.operation = 'read'
-)::boolean AS allowed;
-
--- name: EnsureRuntimeSession :exec
-INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
-SELECT sqlc.arg(session_id), c.organization_id, c.id, v.id
-FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
-WHERE c.id = sqlc.arg(call_id) AND c.organization_id = sqlc.arg(organization_id)
-  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=sqlc.arg(session_id))) AND c.ended_at IS NULL
-  AND v.id = sqlc.arg(agent_version_id)
-ON CONFLICT DO NOTHING;
+-- name: EnsureRuntimeSession :one
+INSERT INTO runtime_sessions (
+    id,
+    organization_id,
+    call_id,
+    agent_id,
+    instructions,
+    model_configuration,
+    allow_call_status
+)
+SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
+    a.instructions, a.model_configuration, a.allow_call_status
+FROM calls c
+JOIN configured_agents a
+  ON a.organization_id = c.organization_id
+ AND a.status = 'active'
+ AND a.deleted_at IS NULL
+ AND a.model_configuration IS NOT NULL
+WHERE c.id = sqlc.arg(call_id)
+  AND c.organization_id = sqlc.arg(organization_id)
+  AND (
+      c.state IN ('answered', 'active')
+      OR (
+          c.state = 'ringing'
+          AND c.direction = 'inbound'
+          AND c.id = sqlc.arg(session_id)
+      )
+  )
+  AND c.ended_at IS NULL
+  AND a.id = sqlc.arg(agent_id)
+ON CONFLICT DO NOTHING
+RETURNING *;
 
 -- name: RegisterRuntimeBoot :exec
-INSERT INTO runtime_instances (id,identity,endpoint)
-VALUES (sqlc.arg(instance_id),sqlc.arg(identity),sqlc.arg(endpoint))
+INSERT INTO runtime_instances (id, identity, endpoint)
+VALUES (sqlc.arg(instance_id), sqlc.arg(identity), sqlc.arg(endpoint))
 ON CONFLICT DO NOTHING;
+
+-- name: CancelPendingSession :one
+UPDATE runtime_sessions
+SET
+    state = 'cancelled',
+    ended_at = statement_timestamp()
+WHERE organization_id = $1
+  AND id = $2
+  AND generation = $3
+  AND state = 'pending'
+RETURNING *;
+
+-- name: GetSessionStatus :one
+SELECT id, organization_id, call_id, agent_id, runtime_instance_id,
+    state, generation, started_at, ended_at, created_at, updated_at
+FROM runtime_sessions
+WHERE organization_id = $1 AND id = $2;

@@ -28,7 +28,7 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 	row, err := s.queries.AuthorizeToolInvocation(ctx, sqlc.AuthorizeToolInvocationParams{
 		SessionID:         req.SessionID,
 		CallID:            req.CallID,
-		AgentVersionID:    req.AgentVersionID,
+		AgentID:           req.AgentID,
 		SessionGeneration: int64(req.Generation),
 		ToolName:          req.ToolName,
 		Operation:         req.Operation,

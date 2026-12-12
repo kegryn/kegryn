@@ -21,6 +21,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -37,6 +38,7 @@ type modules struct {
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
+	runtime              *runtimeapi.Module
 	telephony            *telephony.Module
 	authn                *middleware.AuthnMiddleware
 	organizationsContext *middleware.OrganizationMiddleware
@@ -135,7 +137,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize telephony: %w", err)
 	}
 
-	opensipsEvents, err := opensipsClient.ListenEvents("0.0.0.0:5069", telephonyModule.Calls.Consumer.HandleOpenSIPSEvent)
+	opensipsEvents, err := opensipsClient.ListenEvents(
+		"0.0.0.0:5069",
+		telephonyModule.Calls.Consumer.HandleOpenSIPSEvent,
+	)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize OpenSIPS event listener: %w", err)
@@ -183,6 +188,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
+		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

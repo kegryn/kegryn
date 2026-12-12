@@ -1,11 +1,10 @@
 -- name: RouteVoiceCall :one
-SELECT b.organization_id, b.agent_version_id
-FROM inbound_voice_versions b
+SELECT b.organization_id, b.agent_id
+FROM agent_bindings b
 JOIN phone_numbers p ON p.id = b.phone_number_id AND p.organization_id = b.organization_id
 JOIN organizations o ON o.id = b.organization_id
 JOIN trunks t ON t.id = p.trunk_id AND t.organization_id = b.organization_id
-JOIN agent_versions v ON v.id = b.agent_version_id AND v.organization_id = b.organization_id
-JOIN agents a ON a.id = v.agent_id AND a.organization_id = b.organization_id
+JOIN agents a ON a.id = b.agent_id AND a.organization_id = b.organization_id
 WHERE p.number = sqlc.arg(number) AND t.id = sqlc.arg(trunk_id)
   AND p.voice_enabled AND p.status = 'active'
   AND o.status = 'active' AND o.deleted_at IS NULL
@@ -54,3 +53,15 @@ WHERE c.id=sqlc.arg(id) AND c.sip_call_id=sqlc.arg(sip_call_id)::text
 
 -- name: LockVoiceTrunk :one
 SELECT id FROM trunks WHERE id=sqlc.arg(id) FOR UPDATE;
+
+-- name: EndedInboundSession :one
+SELECT s.*
+FROM runtime_sessions s
+JOIN calls c
+  ON c.id = s.call_id
+ AND c.organization_id = s.organization_id
+WHERE c.id = sqlc.arg(id)
+  AND c.sip_call_id = sqlc.arg(sip_call_id)::text
+  AND c.direction = 'inbound'
+  AND s.id = c.id
+  AND c.ended_at IS NOT NULL;

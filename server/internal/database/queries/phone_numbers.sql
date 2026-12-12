@@ -102,3 +102,36 @@ WHERE id = sqlc.arg(id)
   AND status IN ('active', 'disabled')
 RETURNING *;
 
+
+-- name: SetVoiceRoute :one
+INSERT INTO agent_bindings (
+    organization_id,
+    phone_number_id,
+    agent_id
+)
+SELECT p.organization_id, p.id, a.id
+FROM phone_numbers p
+JOIN agents a ON a.organization_id = p.organization_id
+WHERE p.organization_id = sqlc.arg(organization_id)
+  AND p.id = sqlc.arg(phone_number_id)
+  AND p.voice_enabled
+  AND p.status = 'active'
+  AND a.id = sqlc.arg(agent_id)
+  AND a.status = 'active'
+  AND a.deleted_at IS NULL
+ON CONFLICT (phone_number_id) DO UPDATE
+SET agent_id = EXCLUDED.agent_id
+WHERE agent_bindings.organization_id = EXCLUDED.organization_id
+RETURNING *;
+
+-- name: GetVoiceRoute :one
+SELECT *
+FROM agent_bindings
+WHERE organization_id = $1
+  AND phone_number_id = $2;
+
+-- name: RemoveVoiceRoute :one
+DELETE FROM agent_bindings
+WHERE organization_id = $1
+  AND phone_number_id = $2
+RETURNING phone_number_id;

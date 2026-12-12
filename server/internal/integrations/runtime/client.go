@@ -130,7 +130,7 @@ func (c *fileTransportCredentials) loadTLSConfig() (*tls.Config, error) {
 	}, nil
 }
 
-// StartSession admits a version-pinned session on the assigned runtime.
+// StartSession admits a session with its saved configuration on the assigned runtime.
 func (c *Client) StartSession(ctx context.Context, req *runtimepb.StartSessionRequest) (*runtimepb.StartSessionResponse, error) {
 	ctx, cancel, err := c.requestContext(ctx)
 	if err != nil {

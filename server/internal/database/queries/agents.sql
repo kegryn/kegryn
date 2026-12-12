@@ -1,45 +1,40 @@
 -- name: CreateAgent :one
-INSERT INTO agents (organization_id, name)
-VALUES (sqlc.arg(organization_id), sqlc.arg(name))
+INSERT INTO agents (organization_id, name, instructions, status)
+VALUES (sqlc.arg(organization_id), sqlc.arg(name), sqlc.arg(instructions), COALESCE(sqlc.narg(status)::text, 'active'))
 RETURNING *;
 
 -- name: GetAgent :one
 SELECT *
-FROM agents
+FROM configured_agents
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND deleted_at IS NULL
 LIMIT 1;
 
--- name: CreateAgentVersion :one
-INSERT INTO agent_versions (
-    organization_id,
-    agent_id,
-    version,
-    instructions,
-    model_configuration
-)
-SELECT
-    a.organization_id,
-    a.id,
-    sqlc.arg(version),
-    sqlc.arg(instructions),
-    sqlc.arg(model_configuration)
-FROM agents AS a
-WHERE a.organization_id = sqlc.arg(organization_id)
-  AND a.id = sqlc.arg(agent_id)
-  AND a.status = 'active'
-  AND a.deleted_at IS NULL
+-- name: ListAgents :many
+SELECT *
+FROM configured_agents
+WHERE organization_id = $1
+  AND deleted_at IS NULL
+ORDER BY created_at DESC, id;
+
+-- name: UpdateAgent :one
+UPDATE agents
+SET
+    name = COALESCE(sqlc.narg(name), name),
+    instructions = COALESCE(sqlc.narg(instructions), instructions),
+    status = COALESCE(sqlc.narg(status), status)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND deleted_at IS NULL
 RETURNING *;
 
--- name: GetAgentVersion :one
-SELECT v.*
-FROM agent_versions AS v
-JOIN agents AS a
-  ON a.id = v.agent_id
- AND a.organization_id = v.organization_id
-WHERE v.organization_id = sqlc.arg(organization_id)
-  AND v.id = sqlc.arg(id)
-  AND a.status = 'active'
-  AND a.deleted_at IS NULL
-LIMIT 1;
+-- name: ArchiveAgent :one
+UPDATE agents
+SET
+    status = 'disabled',
+    deleted_at = now()
+WHERE organization_id = $1
+  AND id = $2
+  AND deleted_at IS NULL
+RETURNING id;

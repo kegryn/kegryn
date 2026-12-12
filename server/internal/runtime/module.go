@@ -1,1 +1,32 @@
 package runtime
+
+import (
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
+	"github.com/kegryn/kegryn/server/internal/runtime/agents"
+	"github.com/kegryn/kegryn/server/internal/runtime/placement"
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
+)
+
+type Module struct {
+	Agents    *agents.Service
+	Providers *providers.Service
+	Sessions  *sessions.Controller
+}
+
+func New(
+	db agents.Database,
+	q *sqlc.Queries,
+	cipher *encryption.Cipher,
+	workers []*integration.Client,
+) *Module {
+	repo := agents.NewRepository(db, q)
+	credentials := providers.NewService(providers.NewRepository(q), cipher)
+	return &Module{
+		Agents:    agents.NewService(repo),
+		Providers: credentials,
+		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials),
+	}
+}

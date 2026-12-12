@@ -14,38 +14,37 @@ import (
 
 const authorizeToolInvocation = `-- name: AuthorizeToolInvocation :one
 INSERT INTO tool_invocations (
-    organization_id, session_id, agent_version_id, tool_id,
+    organization_id, session_id, agent_id, tool_id,
     operation, task_id, session_generation, arguments_digest,
     state, authorized_at, expires_at
 )
 SELECT
-    s.organization_id, s.id, s.agent_version_id, t.id,
+    s.organization_id, s.id, s.agent_id, b.tool_id,
     b.operation, $1, s.generation, $2,
     'authorized', statement_timestamp(), statement_timestamp() + INTERVAL '10 seconds'
 FROM runtime_sessions AS s
 JOIN calls AS c
   ON c.id = s.call_id AND c.organization_id = s.organization_id
 JOIN agent_tools AS b
-  ON b.agent_version_id = s.agent_version_id AND b.organization_id = s.organization_id
-JOIN tools AS t
-  ON t.id = b.tool_id AND t.organization_id = b.organization_id
+  ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
 WHERE s.id = $3
   AND s.call_id = $4
-  AND s.agent_version_id = $5
+  AND s.agent_id = $5
   AND s.generation = $6
   AND s.state = 'active'
+  AND s.allow_call_status
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
   AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
   AND EXISTS (SELECT 1 FROM runtime_instances w WHERE w.id = s.runtime_instance_id
               AND w.status IN ('registered','draining'))
   AND c.state IN ('answered', 'active')
-  AND t.status = 'active'
-  AND t.deleted_at IS NULL
-  AND t.name = $7
+  AND b.status = 'active'
+  AND b.deleted_at IS NULL
+  AND b.name = $7
   AND b.operation = $8
 ON CONFLICT (session_id, task_id) DO NOTHING
-RETURNING id, organization_id, session_id, agent_version_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
+RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
 `
 
 type AuthorizeToolInvocationParams struct {
@@ -53,7 +52,7 @@ type AuthorizeToolInvocationParams struct {
 	ArgumentsDigest   []byte    `db:"arguments_digest" json:"arguments_digest"`
 	SessionID         uuid.UUID `db:"session_id" json:"session_id"`
 	CallID            uuid.UUID `db:"call_id" json:"call_id"`
-	AgentVersionID    uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	AgentID           uuid.UUID `db:"agent_id" json:"agent_id"`
 	SessionGeneration int64     `db:"session_generation" json:"session_generation"`
 	ToolName          string    `db:"tool_name" json:"tool_name"`
 	Operation         string    `db:"operation" json:"operation"`
@@ -65,7 +64,7 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 		arg.ArgumentsDigest,
 		arg.SessionID,
 		arg.CallID,
-		arg.AgentVersionID,
+		arg.AgentID,
 		arg.SessionGeneration,
 		arg.ToolName,
 		arg.Operation,
@@ -75,7 +74,7 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 		&i.ID,
 		&i.OrganizationID,
 		&i.SessionID,
-		&i.AgentVersionID,
+		&i.AgentID,
 		&i.ToolID,
 		&i.Operation,
 		&i.TaskID,
@@ -100,7 +99,7 @@ SET
 WHERE id = $2
   AND organization_id = $3
   AND state = 'executing'
-RETURNING id, organization_id, session_id, agent_version_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
+RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
 `
 
 type CompleteToolInvocationParams struct {
@@ -116,7 +115,7 @@ func (q *Queries) CompleteToolInvocation(ctx context.Context, arg CompleteToolIn
 		&i.ID,
 		&i.OrganizationID,
 		&i.SessionID,
-		&i.AgentVersionID,
+		&i.AgentID,
 		&i.ToolID,
 		&i.Operation,
 		&i.TaskID,
@@ -138,7 +137,7 @@ UPDATE tool_invocations AS i
 SET
     state = 'executing',
     consumed_at = statement_timestamp()
-FROM runtime_sessions AS s, calls AS c, tools AS t
+FROM runtime_sessions AS s, calls AS c, agent_tools AS b
 WHERE i.id = $1
   AND i.organization_id = $2
   AND i.session_id = $3
@@ -150,6 +149,7 @@ WHERE i.id = $1
   AND s.organization_id = i.organization_id
   AND s.generation = i.session_generation
   AND s.state = 'active'
+  AND s.allow_call_status
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
   AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
@@ -158,12 +158,14 @@ WHERE i.id = $1
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')
-  AND t.id = i.tool_id
-  AND t.organization_id = i.organization_id
-  AND t.status = 'active'
-  AND t.deleted_at IS NULL
-  AND t.name = 'call_status' AND i.operation = 'read'
-RETURNING i.id, i.organization_id, i.session_id, i.agent_version_id, i.tool_id, i.operation, i.task_id, i.session_generation, i.arguments_digest, i.state, i.authorized_at, i.expires_at, i.consumed_at, i.completed_at, i.created_at, i.updated_at, c.state AS call_state
+  AND b.agent_id = i.agent_id
+  AND b.tool_id = i.tool_id
+  AND b.operation = i.operation
+  AND b.organization_id = i.organization_id
+  AND b.status = 'active'
+  AND b.deleted_at IS NULL
+  AND b.name = 'call_status' AND i.operation = 'read'
+RETURNING i.id, i.organization_id, i.session_id, i.agent_id, i.tool_id, i.operation, i.task_id, i.session_generation, i.arguments_digest, i.state, i.authorized_at, i.expires_at, i.consumed_at, i.completed_at, i.created_at, i.updated_at, c.state AS call_state
 `
 
 type ConsumeToolInvocationParams struct {
@@ -178,7 +180,7 @@ type ConsumeToolInvocationRow struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
 	SessionID         uuid.UUID          `db:"session_id" json:"session_id"`
-	AgentVersionID    uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
+	AgentID           uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID            uuid.UUID          `db:"tool_id" json:"tool_id"`
 	Operation         string             `db:"operation" json:"operation"`
 	TaskID            string             `db:"task_id" json:"task_id"`
@@ -207,7 +209,7 @@ func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvo
 		&i.ID,
 		&i.OrganizationID,
 		&i.SessionID,
-		&i.AgentVersionID,
+		&i.AgentID,
 		&i.ToolID,
 		&i.Operation,
 		&i.TaskID,

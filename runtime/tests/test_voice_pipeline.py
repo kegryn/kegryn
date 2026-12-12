@@ -218,16 +218,16 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
         config.llm.provider = "openai"
         config.tts.provider = "assemblyai"
         with pytest.raises(ValueError, match="unsupported"):
-            await composer.compose("org", "version", config)
+            await composer.compose("org", "agent", config)
         resolve.assert_not_awaited()
 
         for stt, llm, tts in product(
             ("deepgram", "assemblyai"), ("openai", "gemini"), ("openai", "deepgram")
         ):
             config.stt.provider, config.llm.provider, config.tts.provider = stt, llm, tts
-            agent, pipeline = await composer.compose("org", "version", config)
+            agent, pipeline = await composer.compose("org", "agent", config)
             try:
-                assert agent.agent_id == "version"
+                assert agent.agent_id == "agent"
                 assert [call.args for call in resolve.await_args_list] == [
                     ("org", provider, "credential") for provider in (stt, llm, tts)
                 ]
@@ -263,11 +263,35 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
             ref.model = f"{provider}-model"
             ref.credential_ref = f"{provider}-credential"
         with pytest.raises(ValueError, match="invalid voice"):
-            await composer.compose("org", "version", config)
+            await composer.compose("org", "agent", config)
         stt.assert_called_once_with("stt-key", "a-model")
         llm.assert_called_once_with("llm-key", "b-model", "Keep it short")
         tts.assert_called_once_with("tts-key", "c-model")
         recognizer.close.assert_awaited_once()
         model.close.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def test_managed_keys_never_fall_back_to_worker_files() -> None:
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
+    from runtime.agent import AgentComposer
+
+    async def scenario() -> None:
+        resolver = AsyncMock()
+        composer = AgentComposer(resolver, AsyncMock(), AsyncMock())
+        config = pb.AgentConfiguration(instructions="Test")
+        config.stt.provider = "deepgram"
+        config.llm.provider = config.tts.provider = "openai"
+        for ref in (config.stt, config.llm, config.tts):
+            ref.model = "test"
+            ref.credential = ""
+        with pytest.raises(ValueError, match="credential unavailable"):
+            await composer.compose("org", "agent", config)
+        resolver.assert_not_awaited()
 
     asyncio.run(scenario())

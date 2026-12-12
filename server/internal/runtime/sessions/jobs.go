@@ -11,9 +11,14 @@ import (
 
 // PostgreSQL evaluates lease expiry against its own clock. Fencing also
 // compares updated_at so a concurrent renewal invalidates the observation.
-type RecoveryJob struct{ queries *sqlc.Queries }
+type RecoveryJob struct {
+	db      Database
+	queries *sqlc.Queries
+}
 
-func NewRecoveryJob(q *sqlc.Queries) *RecoveryJob { return &RecoveryJob{q} }
+func NewRecoveryJob(db Database, q *sqlc.Queries) *RecoveryJob {
+	return &RecoveryJob{db, q}
+}
 
 func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
 	ticker := time.NewTicker(5 * time.Second)
@@ -43,11 +48,17 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 	}
 	var failures []error
 	for _, row := range rows {
-		_, err := j.queries.CancelEndedCallRuntimeSession(ctx, sqlc.CancelEndedCallRuntimeSessionParams{
-			ID:             row.ID,
-			OrganizationID: row.OrganizationID,
-			Generation:     row.Generation,
-		})
+		_, err := transition(
+			ctx,
+			j.db,
+			(*sqlc.Queries).CancelEndedCallRuntimeSession,
+			sqlc.CancelEndedCallRuntimeSessionParams{
+				ID:             row.ID,
+				OrganizationID: row.OrganizationID,
+				Generation:     row.Generation,
+			},
+			row.Generation,
+		)
 		if err == nil {
 			continue
 		}
@@ -58,13 +69,19 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 		if row.RuntimeInstanceID == nil {
 			continue
 		}
-		_, err = j.queries.FenceOrphanedRuntimeSession(ctx, sqlc.FenceOrphanedRuntimeSessionParams{
-			ID:                row.ID,
-			OrganizationID:    row.OrganizationID,
-			Generation:        row.Generation,
-			RuntimeInstanceID: row.RuntimeInstanceID,
-			ObservedUpdatedAt: row.UpdatedAt,
-		})
+		_, err = transition(
+			ctx,
+			j.db,
+			(*sqlc.Queries).FenceOrphanedRuntimeSession,
+			sqlc.FenceOrphanedRuntimeSessionParams{
+				ID:                row.ID,
+				OrganizationID:    row.OrganizationID,
+				Generation:        row.Generation,
+				RuntimeInstanceID: row.RuntimeInstanceID,
+				ObservedUpdatedAt: row.UpdatedAt,
+			},
+			row.Generation,
+		)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			failures = append(failures, err)
 		}

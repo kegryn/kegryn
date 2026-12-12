@@ -1,8 +1,33 @@
+CREATE TABLE IF NOT EXISTS runtime_instances (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    identity TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'registered',
+    capabilities JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_runtime_instances_identity UNIQUE (identity),
+    CONSTRAINT chk_runtime_instances_identity CHECK (length(trim(identity)) > 0),
+    CONSTRAINT chk_runtime_instances_endpoint CHECK (length(trim(endpoint)) > 0),
+    CONSTRAINT chk_runtime_instances_status CHECK (status IN ('registered', 'draining', 'disabled')),
+    CONSTRAINT chk_runtime_instances_capabilities CHECK (jsonb_typeof(capabilities) = 'object')
+);
+
+CREATE TRIGGER set_runtime_instances_updated_at
+BEFORE UPDATE ON runtime_instances
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
 CREATE TABLE IF NOT EXISTS runtime_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
     call_id UUID NOT NULL,
-    agent_version_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
+    -- Session retries use the same prompt and credential IDs. No keys are stored here.
+    instructions TEXT NOT NULL,
+    model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
+    allow_call_status BOOLEAN NOT NULL,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
     generation BIGINT NOT NULL DEFAULT 1,
@@ -11,14 +36,14 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    CONSTRAINT uq_runtime_sessions_id_organization_agent_version UNIQUE (id, organization_id, agent_version_id),
+    CONSTRAINT uq_runtime_sessions_id_organization_agent UNIQUE (id, organization_id, agent_id),
     CONSTRAINT fk_runtime_sessions_call_scope
         FOREIGN KEY (call_id, organization_id)
         REFERENCES calls(id, organization_id)
         ON DELETE RESTRICT,
-    CONSTRAINT fk_runtime_sessions_agent_version_scope
-        FOREIGN KEY (agent_version_id, organization_id)
-        REFERENCES agent_versions(id, organization_id)
+    CONSTRAINT fk_runtime_sessions_agent_scope
+        FOREIGN KEY (agent_id, organization_id)
+        REFERENCES agents(id, organization_id)
         ON DELETE RESTRICT,
     CONSTRAINT chk_runtime_sessions_assignment CHECK (
         state NOT IN ('starting', 'active', 'stopping') OR runtime_instance_id IS NOT NULL

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type Service struct {
@@ -14,10 +15,10 @@ func NewService(repository *Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) LoadModels(ctx context.Context, organizationID, versionID uuid.UUID) (ModelConfiguration, error) {
-	version, err := s.repository.GetVersion(ctx, organizationID, versionID)
+func (s *Service) Save(ctx context.Context, org, id uuid.UUID, req SaveRequest) (sqlc.ConfiguredAgent, error) {
+	models, err := validateSave(&req, id == uuid.Nil)
 	if err != nil {
-		return ModelConfiguration{}, err
+		return sqlc.ConfiguredAgent{}, err
 	}
-	return DecodeModelConfiguration(version.ModelConfiguration)
+	return s.repository.save(ctx, org, id, req, models)
 }

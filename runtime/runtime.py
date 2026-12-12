@@ -37,6 +37,7 @@ class Runtime:
         self.metrics = metrics or MetricRegistry()
         self.tracer = tracer or Tracer()
         self._agents: dict[str, _AgentRuntime] = {}
+        self._session_agents: dict[str, _AgentRuntime] = {}
         self._closing_sessions: dict[str, asyncio.Task[None]] = {}
         self._sessions: dict[str, RuntimeSession] = {}
 
@@ -81,11 +82,11 @@ class Runtime:
                 raise RuntimeError("agents can only be registered before runtime startup")
             self._register(agent, pipeline)
 
-    def has_agent(self, version_id: str) -> bool:
-        return version_id in self._agents
+    def has_agent(self, agent_id: str) -> bool:
+        return agent_id in self._agents
 
     async def load_agent(self, agent: Agent, pipeline: Pipeline) -> None:
-        """Admit a composed, version-pinned agent while the runtime is running."""
+        """Register a shared local agent while the runtime is running."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting agents")
@@ -121,14 +122,24 @@ class Runtime:
                 raise
             self._started = True
 
-    async def create_session(self, session_id: str, agent_id: str) -> RuntimeSession:
-        """Create a session while holding the runtime admission lock."""
+    async def create_session(
+        self, session_id: str, agent_id: str, *, composed: tuple[Agent, Pipeline] | None = None
+    ) -> RuntimeSession:
+        """Take ownership of a call-specific pipeline on successful admission."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting sessions")
             if session_id in self._sessions or session_id in self._closing_sessions:
                 raise ValueError(f"session {session_id!r} is already active")
-            item = self._agents.get(agent_id)
+            if composed is not None:
+                agent, pipeline = composed
+                if agent.agent_id != agent_id:
+                    raise ValueError("agent identity mismatch")
+                pipeline.configure_telemetry(self.metrics, self.tracer)
+                agent.start()
+                item = _AgentRuntime(agent, pipeline)
+            else:
+                item = self._agents.get(agent_id)
             if item is None:
                 raise KeyError(f"unknown agent {agent_id!r}")
             if item.agent.state.value != "running":
@@ -141,6 +152,8 @@ class Runtime:
             session.context.metrics = self.metrics
             if self._audio_ingress:
                 self._audio_ingress.add_session(session_id)
+            if composed is not None:
+                self._session_agents[session_id] = item
             self._sessions[session_id] = session
             self._active_sessions.add(1)
             self._session_created.increment()
@@ -275,7 +288,15 @@ class Runtime:
                 if self._audio_ingress is not None:
                     await self._audio_ingress.remove_session(session.session_id)
             finally:
-                await session.close()
+                try:
+                    await session.close()
+                finally:
+                    owned = self._session_agents.pop(session.session_id, None)
+                    if owned is not None:
+                        try:
+                            await owned.pipeline.close()
+                        finally:
+                            owned.agent.stop()
         finally:
             self._closing_sessions.pop(session.session_id, None)
 

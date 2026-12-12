@@ -181,15 +181,16 @@ audio directly with Python. The adapter never handles audio packets.
 
 Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
 Apply migrations 030 and 031 and deploy the updated worker before provisioning.
-Use the following endpoints under `/v1/runtime` in the same organization.
+Use the following endpoints under `/v1` in the same organization.
+GET `/providers` lists the supported STT, LLM and TTS roles for each provider.
 
-1. As an owner or admin, POST `/credentials` with `name`, `provider` and `api_key`.
+1. As an owner or admin, POST `/provider-credentials` with `name`, `provider` and `api_key`.
    Use the returned UUID as `credential_id` for each matching stage. Go encrypts the
    key at rest and sends it to the selected worker over mTLS.
 2. POST `/agents` with `name`, then POST `/agents/{id}/versions` with
    `instructions` and `model_configuration`. Each of `stt`, `llm` and `tts`
    requires `provider`, `model` and `credential_id`. All three bindings are published atomically.
-3. PUT `/numbers/{id}/route` with `agent_version_id`. GET inspects the pin
+3. PUT `/numbers/{id}/agent` with `agent_version_id`. GET inspects the pin
    and DELETE removes it. Publishing another version leaves the pin unchanged.
    To rotate keys, publish and repin before deleting the old credential.
    Revocation erases the key and blocks new admissions. Existing calls retain their clients.

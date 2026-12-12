@@ -12,6 +12,7 @@ import (
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 )
 
 type RuntimeClient interface {
@@ -23,6 +24,7 @@ type RuntimeClient interface {
 }
 
 type Service struct {
+	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
 	agents     *agents.Repository
@@ -32,8 +34,9 @@ func NewService(
 	repository *Repository,
 	client RuntimeClient,
 	agentRepository *agents.Repository,
+	credentials *providers.Service,
 ) *Service {
-	return &Service{repository: repository, client: client, agents: agentRepository}
+	return &Service{repository: repository, client: client, agents: agentRepository, providers: credentials}
 }
 
 // Start leaves ambiguous RPC outcomes in starting for reconciliation.
@@ -58,19 +61,19 @@ func (s *Service) Start(
 	if err != nil {
 		return nil, err
 	}
-	models, err := agents.DecodeModelConfiguration(version.ModelConfiguration)
+	models, err := providers.DecodeModelConfiguration(version.ModelConfiguration)
 	if err != nil {
 		return nil, err
 	}
-	keys := make(map[agents.ModelReference]string)
-	for _, m := range []agents.ModelReference{models.STT, models.LLM, models.TTS} {
-		key, err := s.agents.Resolve(ctx, org, m)
+	keys := make(map[providers.ModelReference]string)
+	for _, m := range []providers.ModelReference{models.STT, models.LLM, models.TTS} {
+		key, err := s.providers.Resolve(ctx, org, m)
 		if err != nil {
 			return nil, err
 		}
 		keys[m] = key
 	}
-	ref := func(m agents.ModelReference) *runtimepb.ModelReference {
+	ref := func(m providers.ModelReference) *runtimepb.ModelReference {
 		return &runtimepb.ModelReference{
 			Provider:      m.Provider,
 			Model:         m.Model,
@@ -141,18 +144,25 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
+	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
 	placement *placement.Service
 	agents    *agents.Repository
 }
 
-func NewController(db Database, q *sqlc.Queries, workers *placement.Service, repo *agents.Repository) *Controller {
-	return &Controller{db: db, q: q, placement: workers, agents: repo}
+func NewController(
+	db Database,
+	q *sqlc.Queries,
+	workers *placement.Service,
+	repo *agents.Repository,
+	credentials *providers.Service,
+) *Controller {
+	return &Controller{db: db, q: q, placement: workers, agents: repo, providers: credentials}
 }
 
 func (c *Controller) service(client *integration.Client) *Service {
-	return NewService(NewRepository(c.db, c.q), client, c.agents)
+	return NewService(NewRepository(c.db, c.q), client, c.agents, c.providers)
 }
 
 func (c *Controller) Start(

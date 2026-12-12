@@ -19,6 +19,9 @@ func RegisterRoutes(
 		r.Get("/{number_id}", handler.Get)
 		r.Patch("/{number_id}", handler.Update)
 		r.Patch("/{number_id}/trunk", handler.SetTrunk)
+		r.Get("/{number_id}/agent", handler.GetAgent)
+		r.Put("/{number_id}/agent", handler.SetAgent)
+		r.Delete("/{number_id}/agent", handler.RemoveAgent)
 		r.Delete("/{number_id}", handler.Delete)
 	})
 }

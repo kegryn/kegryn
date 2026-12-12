@@ -137,6 +137,22 @@ func (q *Queries) GetPhoneNumberByNumber(ctx context.Context, arg GetPhoneNumber
 	return i, err
 }
 
+const getVoiceRoute = `-- name: GetVoiceRoute :one
+SELECT phone_number_id, organization_id, agent_version_id FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+`
+
+type GetVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+}
+
+func (q *Queries) GetVoiceRoute(ctx context.Context, arg GetVoiceRouteParams) (InboundVoiceVersion, error) {
+	row := q.db.QueryRow(ctx, getVoiceRoute, arg.OrganizationID, arg.PhoneNumberID)
+	var i InboundVoiceVersion
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
+	return i, err
+}
+
 const listPhoneNumbersByCountry = `-- name: ListPhoneNumbersByCountry :many
 SELECT id, organization_id, number, country_code, trunk_id, voice_enabled, status, created_at, updated_at
 FROM phone_numbers
@@ -272,6 +288,23 @@ func (q *Queries) ReleaseBYOCPhoneNumber(ctx context.Context, arg ReleaseBYOCPho
 	return i, err
 }
 
+const removeVoiceRoute = `-- name: RemoveVoiceRoute :one
+DELETE FROM inbound_voice_versions WHERE organization_id = $1 AND phone_number_id = $2
+RETURNING phone_number_id
+`
+
+type RemoveVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+}
+
+func (q *Queries) RemoveVoiceRoute(ctx context.Context, arg RemoveVoiceRouteParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, removeVoiceRoute, arg.OrganizationID, arg.PhoneNumberID)
+	var phone_number_id uuid.UUID
+	err := row.Scan(&phone_number_id)
+	return phone_number_id, err
+}
+
 const setBYOCPhoneNumberTrunk = `-- name: SetBYOCPhoneNumberTrunk :one
 UPDATE phone_numbers AS pn
 SET
@@ -308,6 +341,33 @@ func (q *Queries) SetBYOCPhoneNumberTrunk(ctx context.Context, arg SetBYOCPhoneN
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const setVoiceRoute = `-- name: SetVoiceRoute :one
+INSERT INTO inbound_voice_versions (organization_id, phone_number_id, agent_version_id)
+SELECT p.organization_id, p.id, v.id
+FROM phone_numbers p
+JOIN agent_versions v ON v.organization_id = p.organization_id
+JOIN agents a ON a.id = v.agent_id AND a.organization_id = v.organization_id
+WHERE p.organization_id = $1 AND p.id = $2
+  AND p.voice_enabled AND p.status = 'active'
+  AND v.id = $3 AND a.status = 'active' AND a.deleted_at IS NULL
+ON CONFLICT (phone_number_id) DO UPDATE SET agent_version_id = EXCLUDED.agent_version_id
+WHERE inbound_voice_versions.organization_id = EXCLUDED.organization_id
+RETURNING phone_number_id, organization_id, agent_version_id
+`
+
+type SetVoiceRouteParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+}
+
+func (q *Queries) SetVoiceRoute(ctx context.Context, arg SetVoiceRouteParams) (InboundVoiceVersion, error) {
+	row := q.db.QueryRow(ctx, setVoiceRoute, arg.OrganizationID, arg.PhoneNumberID, arg.AgentVersionID)
+	var i InboundVoiceVersion
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
 	return i, err
 }
 

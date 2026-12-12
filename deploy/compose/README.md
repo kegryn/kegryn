@@ -12,7 +12,8 @@ From the repository root:
 cp .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` and `ENCRYPTION_KEY`. Set the advertised public address variables only
+Set `POSTGRES_PASSWORD` and `ENCRYPTION_KEY`. Configure the [voice files](#voice-deployment) before starting the stack.
+Set the advertised public address variables only
 when the host is behind NAT or the media services need an explicit public
 address:
 
@@ -150,3 +151,81 @@ The migration sequence places storage at version 014 and recordings at 015.
 This layout is for fresh databases. Databases that already applied version 014
 or later need a separate forward migration and an explicit backfill of existing
 recording destinations before switching to this deployment.
+
+## Voice deployment
+
+The [Compose stack](docker.yaml) includes voice signaling and media processing.
+Supply absolute paths in `SILERO_VAD_FILE` and
+`RUNTIME_PROVIDERS_FILE` readable by UID 10001. The mounted JSON maps
+organization UUID → provider → credential reference → key. Keep this file
+outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.
+Use `RUNTIME_ENDPOINTS` for a comma-separated list of individually addressable
+worker names on port 8090. Each must resolve on the private control and voice
+media networks. A new worker boot has its own ID. Sessions stay on their
+original boot and expire if it stops renewing. Set `RUNTIME_MAX_SESSIONS`
+on each worker to limit admission. The default is 128, pending load testing.
+
+### Why voice-signaling runs separately
+
+The [voice-signaling command](../../server/cmd/voice-signaling/main.go) starts
+a SIP endpoint on UDP 127.0.0.1:5070 in the OpenSIPS network namespace.
+Running it there lets OpenSIPS forward authenticated INVITEs without
+publishing another SIP port. The main Go server runs in a different
+network namespace and owns admission, authorization and persistence.
+
+The adapter sends the offer and dialog events to Go over mTLS. It returns
+the Python worker’s media address in the SDP answer. RTPengine exchanges
+audio directly with Python. The adapter never handles audio packets.
+
+### Routing an inbound call
+
+Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
+Insert an approved row into `inbound_voice_versions` with that phone number
+ID, organization ID and immutable agent version ID. Apply migration 029
+before enabling the route. No number receives an automatic default version.
+
+OpenSIPS anchors the authenticated trunk offer through RTPengine. The
+adapter uses the dedicated `runtime_media_tls` identity on `server:8091`.
+Go checks DID ownership and trunk limits before accepting the offer.
+An ACK activates the persisted call. BYE ends it. A lost signaling heartbeat
+expires after 20 seconds and a lost runtime lease after 30 seconds.
+The private leg uses 20 ms mono 8 kHz PCMU. The only built-in tool is
+`call_status` with operation `read` and empty arguments. PostgreSQL checks
+the binding and call state on the authorization and execution paths.
+
+The Compose health probe measures transport availability. Voice status
+remains unconfigured until a worker has composed an agent. Validate the
+actual OpenSIPS and RTPengine deployment with a test carrier before routing
+customer traffic.
+
+### Deploying the audio runtime
+
+Mount `silero_vad/data/silero_vad.onnx` from the **silero-vad 6.3** wheel
+using `SILERO_VAD_FILE` in Compose or `SILERO_VAD_MODEL` directly. The
+expected SHA-256 is
+`f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`.
+Startup verifies the bytes before loading them and runs a silent window at
+both supported rates. A checksum or inference failure stops media startup.
+Model upgrades require reviewing and changing the pin in [vad.py](../../runtime/audio/vad.py).
+
+| Environment variable | Default | Behavior |
+| --- | --- | --- |
+| `RUNTIME_INPUT_RATE` | 8000 | Native PCMU rate for VAD and STT. Select 16000 for a provider requiring 16 kHz PCM. |
+| `RUNTIME_SOXR_QUALITY` | HQ | Input conversion only. Accepts QQ, LQ, MQ, HQ, VHQ. |
+| `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, from 1 to 64. |
+| `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Dedicated Presidio threads and isolated analyzer pairs, from 1 to 8. Each pair loads a spaCy model. |
+
+Remove the obsolete `RUNTIME_WORKERS` setting. The runtime uses asyncio
+for per-call concurrency. Start the gRPC service with
+`python -m runtime.bridge.service` and add `--probe` for the health check.
+
+### Building the runtime image
+
+Build the runtime container from the repository root.
+
+```sh
+docker build -f runtime/Dockerfile -t kegryn/runtime .
+```
+
+If your build uses an HTTPS proxy with a custom CA, add
+`--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem` to the Docker command.

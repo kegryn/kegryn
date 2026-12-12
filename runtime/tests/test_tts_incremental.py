@@ -65,7 +65,7 @@ def test_tts_synthesizes_sentence_chunks_before_final_text_frame() -> None:
 
         pipeline = Pipeline(
             (
-                TTSProcessor(synthesizer),  # type: ignore[arg-type]
+                TTSProcessor(synthesizer),
                 AudioOutputProcessor(output),
             )
         )
@@ -126,7 +126,7 @@ def test_barge_in_cancels_active_synthesis_and_flushes_playback() -> None:
 
         pipeline = Pipeline(
             (
-                TTSProcessor(synthesizer),  # type: ignore[arg-type]
+                TTSProcessor(synthesizer),
                 AudioOutputProcessor(output),
             )
         )
@@ -170,7 +170,7 @@ def test_tts_session_end_cancels_and_awaits_active_synthesis() -> None:
     async def scenario() -> None:
         synthesizer = StreamingSynthesizer()
         synthesizer.block = True
-        processor = TTSProcessor(synthesizer)  # type: ignore[arg-type]
+        processor = TTSProcessor(synthesizer)
         pipeline = Pipeline((processor,))
         context = PipelineContext(session_id="call-cleanup", agent_id="agent-tts")
         response = asyncio.create_task(
@@ -204,7 +204,7 @@ def test_tts_close_cancels_all_active_synthesis_tasks() -> None:
     async def scenario() -> None:
         synthesizer = StreamingSynthesizer()
         synthesizer.block = True
-        processor = TTSProcessor(synthesizer)  # type: ignore[arg-type]
+        processor = TTSProcessor(synthesizer)
         pipeline = Pipeline((processor,))
         contexts = [
             PipelineContext(session_id=session_id, agent_id="agent-tts")
@@ -230,6 +230,28 @@ def test_tts_close_cancels_all_active_synthesis_tasks() -> None:
         results = await asyncio.gather(*responses, return_exceptions=True)
         assert all(isinstance(item, asyncio.CancelledError) for item in results)
         assert processor._session_state.active_session_ids() == ()
+        await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+def test_empty_final_delta_finishes_only_after_all_sentences() -> None:
+    async def scenario() -> None:
+        events: list[str] = []
+
+        async def output(frame: AudioFrame) -> None:
+            events.append(frame.data.decode())
+
+        async def finish(sid: str) -> None:
+            events.append(f"finish {sid}")
+
+        pipeline = Pipeline((TTSProcessor(StreamingSynthesizer()), AudioOutputProcessor(output)))
+        context = PipelineContext("call", "agent", metadata={"audio_output_finish": finish})
+        for i, text in enumerate(("One.", "Two.", "")):
+            await pipeline.process(
+                TextFrame("call", i, text, role="assistant", is_final=not text), context
+            )
+        assert events == ["One.", "Two.", "finish call"]
         await pipeline.close()
 
     asyncio.run(scenario())

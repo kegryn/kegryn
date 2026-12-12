@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +13,10 @@ from typing import Any
 import numpy as np
 import onnxruntime as ort
 from numpy.typing import NDArray
+
+# silero-vad 6.3 wheel, silero_vad/data/silero_vad.onnx (dual-rate).
+SILERO_VERSION = "6.3"
+SILERO_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
 
 FloatAudio = NDArray[np.float32]
 VAD_WINDOW_SAMPLES = {8000: 256, 16000: 512}
@@ -42,18 +48,29 @@ class SileroVAD:
     _CONTEXT = {8000: 32, 16000: 64}
 
     def __init__(
-        self, model_path: str | Path, *, threshold: float = 0.5, providers: list[str] | None = None
+        self,
+        model_path: str | Path,
+        *,
+        threshold: float = 0.5,
+        providers: list[str] | None = None,
+        max_concurrency: int = 4,
     ) -> None:
         if not 0.0 < threshold < 1.0:
             raise ValueError("threshold must be between 0 and 1")
+        if not 1 <= max_concurrency <= 64:
+            raise ValueError("Silero concurrency must be between 1 and 64")
+        self._slots = asyncio.BoundedSemaphore(max_concurrency)
         path = Path(model_path)
         if not path.is_file():
             raise FileNotFoundError(f"Silero VAD model not found: {path}")
+        model = path.read_bytes()
+        if hashlib.sha256(model).hexdigest() != SILERO_SHA256:
+            raise ValueError(f"Silero VAD {SILERO_VERSION} model checksum mismatch")
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1
         self._session = ort.InferenceSession(
-            str(path), sess_options=options, providers=providers or ["CPUExecutionProvider"]
+            model, sess_options=options, providers=providers or ["CPUExecutionProvider"]
         )
         self.threshold = threshold
         self._states: dict[str, _VADState] = {}
@@ -61,6 +78,20 @@ class SileroVAD:
         self._input_names = {item.name for item in self._session.get_inputs()}
         if not {"input", "state", "sr"}.issubset(self._input_names):
             raise ValueError(f"unsupported Silero ONNX inputs: {sorted(self._input_names)}")
+
+        for rate, window in VAD_WINDOW_SAMPLES.items():
+            samples = np.zeros(window + self._CONTEXT[rate], dtype=np.float32)
+            state = np.zeros((2, 1, 128), dtype=np.float32)
+            probability, recurrent = self._infer(samples, state, rate)
+            if (
+                not 0 <= probability <= 1
+                or recurrent.shape != state.shape
+                or not np.isfinite(recurrent).all()
+            ):
+                raise ValueError(f"invalid Silero output at {rate} Hz")
+        logging.getLogger(__name__).info(
+            "Validated Silero VAD %s sha256=%s", SILERO_VERSION, SILERO_SHA256
+        )
 
     async def _state_for(self, session_id: str, sample_rate: int) -> _VADState:
         if not session_id:
@@ -107,10 +138,18 @@ class SileroVAD:
                 state.context = chunk[-context_size:].copy()
             if not model_inputs:
                 return []
-            probabilities, state.recurrent = await asyncio.to_thread(
-                self._score_windows, model_inputs, state.recurrent, sample_rate
+            await self._slots.acquire()
+            job = asyncio.create_task(
+                asyncio.to_thread(self._score_windows, model_inputs, state.recurrent, sample_rate)
             )
+            job.add_done_callback(self._release_slot)
+            probabilities, state.recurrent = await asyncio.shield(job)
             return [VADResult(value, value >= self.threshold) for value in probabilities]
+
+    def _release_slot(self, job: asyncio.Task[tuple[list[float], FloatAudio]]) -> None:
+        self._slots.release()
+        if not job.cancelled():
+            job.exception()
 
     def _score_windows(
         self, model_inputs: Sequence[FloatAudio], recurrent: FloatAudio, sample_rate: int

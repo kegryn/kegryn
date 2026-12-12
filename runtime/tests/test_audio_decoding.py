@@ -142,3 +142,58 @@ def test_streaming_processor_flush_emits_the_turn_tail() -> None:
         await processor.close()
 
     asyncio.run(scenario())
+
+
+def test_pcmu_resampling_overshoot_is_clipped_before_vad() -> None:
+    from runtime.audio.codecs import decode_g711
+
+    class PeakVAD(_RecordingVAD):
+        async def process(
+            self, session_id: str, samples: np.ndarray, sample_rate: int = TARGET_RATE
+        ) -> list[object]:
+            if len(samples):
+                assert np.isfinite(samples).all()
+                assert np.abs(samples).max() <= 1
+                self.windows.append(int(np.count_nonzero(np.abs(samples) == 1)))
+            return []
+
+    async def scenario() -> None:
+        vad = PeakVAD()
+        processor = StreamingAudioProcessor(vad, source_format=AudioFormat(8000))  # type: ignore[arg-type]
+        packet = decode_g711(bytes([255] * 40 + [128] * 40 + [255] * 40 + [0] * 40), 0)
+        for _ in range(12):
+            await processor.process("call", packet)
+        assert sum(vad.windows) > 0
+        await processor.close()
+
+    asyncio.run(scenario())
+
+
+def test_native_input_emits_every_packet_without_filter_delay() -> None:
+    async def scenario() -> None:
+        vad = _RecordingVAD()
+        source = StreamingAudioProcessor(
+            vad,  # type: ignore[arg-type]
+            source_format=AudioFormat(8000),
+            target_sample_rate=8000,
+        )
+        for _ in range(20):
+            result = await source.process("call", bytes(320))
+            assert result.pcm == bytes(320)
+        assert vad.windows == [160] * 20
+        assert await source.flush("call") is None
+        await source.close()
+
+    asyncio.run(scenario())
+
+
+def test_resampling_latency_by_quality() -> None:
+    """Benchmark filter buffering in 20 ms input packets, independent of CPU speed."""
+    for quality in ("QQ", "LQ", "MQ", "HQ", "VHQ"):
+        stream = StreamingResampler(8000, 16000, quality=quality)
+        samples = np.zeros(160, dtype=np.float32)
+        counts = [len(stream.process(samples)) for _ in range(100)]
+        first = next(i for i, count in enumerate(counts) if count)
+        print(f"{quality} first output after {first * 20} ms of buffered input")
+        assert first <= 5
+        assert sum(counts) + len(stream.process(samples[:0], final=True)) == 32000

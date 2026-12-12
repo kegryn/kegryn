@@ -46,7 +46,11 @@ class StreamingResampler:
         )
         if final:
             self._closed = True
-        return np.asarray(output, dtype=np.float32).reshape(-1, self.channels)
+        output = np.asarray(output, dtype=np.float32).reshape(-1, self.channels)
+        if not np.isfinite(output).all():
+            raise ValueError("resampler produced non-finite audio")
+        # Band-limited interpolation can overshoot full scale on valid PCM.
+        return np.clip(output, -1.0, 1.0, out=output)
 
     def reset(self) -> None:
         """Discard filter history and make this resampler usable again."""

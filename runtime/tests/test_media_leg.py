@@ -2,6 +2,7 @@
 
 import asyncio
 import socket
+from unittest.mock import Mock
 
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.codecs import decode_g711
@@ -73,6 +74,9 @@ def test_udp_roundtrip():
                     build_voice_pipeline(provider, provider, provider, leg.output),
                 )
                 await runtime.create_session("call", "version")
+                await runtime.set_audio_output(
+                    "call", leg.output, flush=leg.flush, finish=leg.finish
+                )
                 for seq in (0, 2, 1):
                     packet = RTPPacket(seq, 160 * seq, 42, 0, bytes([255 if seq else 0]) * 160)
                     await loop.sock_sendto(relay, packet.encode(), ("127.0.0.1", port))
@@ -84,5 +88,77 @@ def test_udp_roundtrip():
         finally:
             await leg.close()
             relay.close()
+
+    asyncio.run(scenario())
+
+
+def test_packetization_is_independent_of_provider_chunk_size() -> None:
+    import numpy as np
+
+    async def render(size: int) -> bytes:
+        leg = MediaLeg("call", Mock(spec=AudioInput))
+        audio = (np.sin(np.arange(2400) * 0.1) * 15000).astype("<i2")
+        for offset in range(0, len(audio), size):
+            await leg.output(
+                AudioFrame("call", offset, audio[offset : offset + size].tobytes(), 24000, 1)
+            )
+        await leg.finish("call")
+        await leg.finish("call")
+        assert leg.outgoing.qsize() == 5
+        return b"".join(leg.outgoing.get_nowait() for _ in range(5))
+
+    async def scenario() -> None:
+        whole, small, irregular, openai = await asyncio.gather(
+            *(render(size) for size in (2400, 240, 137, 2048))
+        )
+        assert whole == small == irregular == openai
+
+    asyncio.run(scenario())
+
+
+def test_final_padding_and_barge_in_reset() -> None:
+    from runtime.audio.codecs import encode_pcmu
+
+    async def scenario() -> None:
+        leg = MediaLeg("call", Mock(spec=AudioInput))
+        pcm = b"\x00\x40"
+        await leg.output(AudioFrame("call", 0, pcm * 640, 24000, 1))
+        await leg.flush("call")
+        await leg.finish("call")
+        assert leg.outgoing.empty()
+        await leg.output(AudioFrame("call", 1, pcm * 97, 8000, 1))
+        assert leg.outgoing.empty()
+        await leg.output(AudioFrame("call", 2, pcm * 80, 8000, 1))
+        assert leg.outgoing.get_nowait() == encode_pcmu(pcm * 160)
+        assert leg.outgoing.empty()
+        await leg.finish("call")
+        assert leg.outgoing.get_nowait() == encode_pcmu(pcm * 17) + b"\xff" * 143
+        await leg.output(AudioFrame("call", 3, pcm * 161, 8000, 1))
+        await leg.flush("call")
+        await leg.finish("call")
+        assert leg.outgoing.empty()
+
+    asyncio.run(scenario())
+
+
+def test_barge_in_releases_backpressured_playback() -> None:
+    async def scenario() -> None:
+        leg = MediaLeg("call", Mock(spec=AudioInput))
+        blocked = asyncio.Event()
+
+        class SignallingQueue(asyncio.Queue[bytes]):
+            async def put(self, item: bytes) -> None:
+                if self.full():
+                    blocked.set()
+                await super().put(item)
+
+        leg.outgoing = SignallingQueue(1)
+        frame = AudioFrame("call", 0, bytes(640), 8000, 1)
+        writing = asyncio.create_task(leg.output(frame))
+        async with asyncio.timeout(1):
+            await blocked.wait()
+            await leg.flush("call")
+        assert writing.cancelled()
+        assert leg.outgoing.empty()
 
     asyncio.run(scenario())

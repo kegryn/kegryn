@@ -152,8 +152,9 @@ class Runtime:
         output: AudioOutput,
         *,
         flush: Callable[[str], Awaitable[None]] | None = None,
+        finish: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
-        """Bind an async audio sink and optional barge-in flush to a session."""
+        """Bind output, interruption discard, and normal response completion."""
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting output configuration")
@@ -161,10 +162,11 @@ class Runtime:
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
             session.context.metadata["audio_output"] = output
-            if flush is not None:
-                session.context.metadata["audio_output_flush"] = flush
-            else:
-                session.context.metadata.pop("audio_output_flush", None)
+            for key, callback in (("audio_output_flush", flush), ("audio_output_finish", finish)):
+                if callback is None:
+                    session.context.metadata.pop(key, None)
+                else:
+                    session.context.metadata[key] = callback
 
     async def interrupt_session(
         self,

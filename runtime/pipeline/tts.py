@@ -169,8 +169,14 @@ class TTSProcessor(Processor):
         )
         self._session_state.set_text_buffer(session_id, remainder)
 
+        # A streaming LLM can finalize with empty text after all sentences aired.
+        end = (
+            (ControlFrame(session_id, frame.sequence, action="assistant_response_ended"),)
+            if frame.is_final
+            else ()
+        )
         if not chunks:
-            return ()
+            return end
 
         emitter = context.emit
         if emitter is None:
@@ -245,7 +251,7 @@ class TTSProcessor(Processor):
             self._session_state.clear_active_task(session_id, task)
 
         self._session_state.set_audio_sequence(session_id, next_sequence)
-        return ()
+        return end
 
     async def on_session_end(self, session_id: str) -> None:
         self._session_state.clear_session(session_id)
@@ -295,6 +301,11 @@ class AudioOutputProcessor(Processor):
             flush = context.metadata.get("audio_output_flush")
             if callable(flush):
                 await flush(context.session_id)
+        if isinstance(frame, ControlFrame) and frame.action == "assistant_response_ended":
+            finish = context.metadata.get("audio_output_finish")
+            if callable(finish):
+                await finish(context.session_id)
+            return ()
         if isinstance(frame, AudioFrame):
             output = context.metadata.get("audio_output", self._output)
             if not callable(output):

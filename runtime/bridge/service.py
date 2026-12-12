@@ -192,7 +192,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                     call_id=request.call_id,
                     session_generation=request.generation,
                 )
-                await self._runtime.set_audio_output(sid, leg.output, flush=leg.flush)
+                await self._runtime.set_audio_output(
+                    sid, leg.output, flush=leg.flush, finish=leg.finish
+                )
                 admission = Admission(request.generation, digest, port, leg)
                 self._sessions[sid] = admission
                 admission.monitor = asyncio.create_task(
@@ -310,7 +312,7 @@ async def serve() -> None:
                     server_ca=str(TLS_DIR / "ca.crt"),
                 )
             )
-            runtime, composer, source = build(control)
+            runtime, composer, source = build(control, stack)
             await stack.enter_async_context(runtime)
             service = RuntimeService(
                 runtime, composer, source, os.environ["RTPENGINE_MEDIA_HOST"], control

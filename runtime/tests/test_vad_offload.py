@@ -1,8 +1,10 @@
 """Tests for VAD window batching and executor offload."""
 
 import asyncio
+from pathlib import Path
 
 import numpy as np
+import onnxruntime as ort
 import pytest
 from runtime.audio import vad as vad_module
 from runtime.audio.vad import SileroVAD
@@ -38,10 +40,11 @@ class _FakeSession:
 
 def _vad(session: _FakeSession) -> SileroVAD:
     vad = SileroVAD.__new__(SileroVAD)
-    vad._session = session  # type: ignore[attr-defined]
-    vad.threshold = 0.5  # type: ignore[attr-defined]
-    vad._states = {}  # type: ignore[attr-defined]
-    vad._states_lock = asyncio.Lock()  # type: ignore[attr-defined]
+    vad._session = session
+    vad._slots = asyncio.BoundedSemaphore(4)
+    vad.threshold = 0.5
+    vad._states = {}
+    vad._states_lock = asyncio.Lock()
     return vad
 
 
@@ -53,7 +56,7 @@ def _count_worker_hops(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         hops.append(1)
         return await real_to_thread(func, *args, **kwargs)
 
-    monkeypatch.setattr(vad_module.asyncio, "to_thread", counting_to_thread)
+    monkeypatch.setattr(asyncio, "to_thread", counting_to_thread)
     return hops
 
 
@@ -125,3 +128,115 @@ def test_partial_window_is_buffered_for_the_next_chunk(monkeypatch: pytest.Monke
         assert hops == [1, 1]
 
     asyncio.run(scenario())
+
+
+def test_unapproved_model_rejected_before_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"wrong model")
+    monkeypatch.setattr(
+        ort, "InferenceSession", lambda *a, **kw: pytest.fail("loaded untrusted model")
+    )
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        SileroVAD(path)
+
+
+def test_silero_warmup_rejects_invalid_recurrent_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    class BrokenSession(_FakeSession):
+        def get_inputs(self) -> list[_Named]:
+            return [_Named(name) for name in ("input", "state", "sr")]
+
+        def run(self, outputs: None, feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+            return [np.array([0.1]), np.zeros((2, 1, 64))]
+
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"fixture")
+    monkeypatch.setattr(vad_module, "SILERO_SHA256", hashlib.sha256(b"fixture").hexdigest())
+    monkeypatch.setattr(ort, "InferenceSession", lambda *a, **kw: BrokenSession())
+    with pytest.raises(ValueError, match="invalid Silero output"):
+        SileroVAD(path)
+
+
+def test_silero_limits_native_jobs_across_cancelled_calls() -> None:
+    import threading
+
+    async def scenario() -> None:
+        entered = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        class BlockingSession(_FakeSession):
+            def run(self, outputs: None, feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+                loop.call_soon_threadsafe(entered.set)
+                assert release.wait(3)
+                return super().run(outputs, feed)
+
+        session = BlockingSession()
+        vad = _vad(session)
+        vad._slots = asyncio.BoundedSemaphore(1)
+        samples = np.zeros(_WINDOW, dtype=np.float32)
+        first = asyncio.create_task(vad.process("a", samples))
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            second = asyncio.create_task(vad.process("b", samples))
+            await asyncio.sleep(0)
+            assert vad._slots.locked() and not second.done()
+            release.set()
+            await asyncio.wait_for(second, 1)
+            assert len(session.inputs) == 2
+            assert all(not state.any() for state in session.states)
+        finally:
+            release.set()
+            await vad.close()
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Optional local benchmark with the production model and a PCMU recording."""
+    import os
+    from time import perf_counter
+
+    from runtime.audio.codecs import decode_g711
+    from runtime.bootstrap import telephony_audio
+
+    if not os.getenv("SILERO_VAD_MODEL") or not os.getenv("VOICE_TEST_PCMU"):
+        pytest.skip("set SILERO_VAD_MODEL and VOICE_TEST_PCMU to run the audio benchmark")
+    data = Path(os.environ["VOICE_TEST_PCMU"]).read_bytes()
+    assert data
+    data = (data * (16000 // len(data) + 1))[:16000]
+
+    async def measure(rate: int) -> None:
+        monkeypatch.setenv("RUNTIME_INPUT_RATE", str(rate))
+        monkeypatch.setenv("RUNTIME_SOXR_QUALITY", "HQ")
+        monkeypatch.setenv("RUNTIME_VAD_CONCURRENCY", "4")
+        source = telephony_audio()
+        batches: list[float] = []
+        first = None
+        try:
+            for offset in range(0, len(data), 160):
+                pcm = decode_g711(data[offset : offset + 160], 0)
+                started = perf_counter()
+                results = await asyncio.gather(*(source.process(str(i), pcm) for i in range(32)))
+                batches.append((perf_counter() - started) * 1000)
+                if first is None and results[0].vad:
+                    first = len(batches)
+                assert all(result.vad == results[0].vad for result in results)
+            print(
+                f"{rate} Hz, first VAD packet {first}, "
+                f"32-call batch p95 {np.percentile(batches, 95):.2f} ms"
+            )
+            assert first is not None and first <= (2 if rate == 8000 else 6)
+        finally:
+            await source.close()
+
+    for rate in (8000, 16000):
+        asyncio.run(measure(rate))

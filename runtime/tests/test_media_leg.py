@@ -1,4 +1,4 @@
-"""Exercise real UDP sockets through the canonical worker and voice pipeline."""
+"""Exercise real UDP sockets through the canonical ingress and voice pipeline."""
 
 import asyncio
 import socket
@@ -15,8 +15,6 @@ from runtime.frames.audio import AudioFrame
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.processors.contracts import TranscriptEvent
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class Detector:
@@ -31,6 +29,9 @@ class Detector:
 
     async def close(self):
         pass
+
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return None
 
     async def remove_session(self, sid):
         pass
@@ -64,7 +65,7 @@ def test_udp_roundtrip():
         relay.setblocking(False)
         relay.bind(("127.0.0.1", 0))
         source = AudioInput(Detector())
-        runtime = Runtime(WorkerPool((Worker("test"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(source)
         leg = MediaLeg("call", source)
         port = await leg.open("127.0.0.1", relay.getsockname()[1])

@@ -1,6 +1,9 @@
 """Compose approved model references using existing streaming adapters."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+from types import MappingProxyType
 
 from kegryn.runtime import runtime_pb2
 
@@ -19,6 +22,7 @@ from ..pipeline.voice import build_voice_pipeline
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..processors.contracts import (
     AudioOutput,
+    LanguageModel,
     SpeechSynthesizer,
     StreamingSpeechRecognizer,
     ToolDefinition,
@@ -30,29 +34,45 @@ from .config import AgentConfig
 CredentialResolver = Callable[[str, str, str], Awaitable[str]]
 
 
-# Each role has its own allowlist and constructor signature.
-_STT: dict[str, Callable[[str, str], StreamingSpeechRecognizer]] = {
-    "deepgram": lambda key, model: DeepgramSpeechRecognizer(
-        DeepgramConfig(api_key=key, model=model)
+@dataclass(frozen=True, slots=True)
+class ProviderRegistry:
+    """Only trusted application code supplies constructors for approved roles."""
+
+    stt: Mapping[str, Callable[[str, str], StreamingSpeechRecognizer]]
+    llm: Mapping[str, Callable[[str, str, str], LanguageModel]]
+    tts: Mapping[str, Callable[[str, str], SpeechSynthesizer]]
+
+
+DEFAULT_PROVIDERS = ProviderRegistry(
+    stt=MappingProxyType(
+        {
+            "deepgram": lambda key, model: DeepgramSpeechRecognizer(
+                DeepgramConfig(api_key=key, model=model)
+            ),
+            "assemblyai": lambda key, model: AssemblyAISpeechRecognizer(
+                AssemblyAIConfig(api_key=key, speech_model=model)
+            ),
+        }
     ),
-    "assemblyai": lambda key, model: AssemblyAISpeechRecognizer(
-        AssemblyAIConfig(api_key=key, speech_model=model)
+    llm=MappingProxyType(
+        {
+            "openai": lambda key, model, instructions: OpenAILanguageModel(
+                key, model=model, instructions=instructions
+            ),
+            "gemini": lambda key, model, instructions: GeminiLanguageModel(
+                GeminiConfig(api_key=key, model=model), system_instruction=instructions
+            ),
+        }
     ),
-}
-_LLM: dict[str, Callable[[str, str, str], OpenAILanguageModel | GeminiLanguageModel]] = {
-    "openai": lambda key, model, instructions: OpenAILanguageModel(
-        key, model=model, instructions=instructions
+    tts=MappingProxyType(
+        {
+            "openai": lambda key, model: OpenAISpeechSynthesizer(key, model=model),
+            "deepgram": lambda key, model: DeepgramSpeechSynthesizer(
+                DeepgramConfig(api_key=key), voice=model
+            ),
+        }
     ),
-    "gemini": lambda key, model, instructions: GeminiLanguageModel(
-        GeminiConfig(api_key=key, model=model), system_instruction=instructions
-    ),
-}
-_TTS: dict[str, Callable[[str, str], SpeechSynthesizer]] = {
-    "openai": lambda key, model: OpenAISpeechSynthesizer(key, model=model),
-    "deepgram": lambda key, model: DeepgramSpeechSynthesizer(
-        DeepgramConfig(api_key=key), voice=model
-    ),
-}
+)
 
 
 class AgentComposer:
@@ -62,7 +82,10 @@ class AgentComposer:
         output: AudioOutput,
         privacy: PIIAnonymizationProcessor,
         control: ControlPlaneClient | None = None,
+        *,
+        providers: ProviderRegistry = DEFAULT_PROVIDERS,
     ) -> None:
+        self._providers = providers
         self._resolver = resolver
         self._output = output
         self._privacy = privacy
@@ -90,9 +113,9 @@ class AgentComposer:
             else ()
         )
         refs = (config.stt, config.llm, config.tts)
-        stt = _STT.get(config.stt.provider)
-        llm = _LLM.get(config.llm.provider)
-        tts = _TTS.get(config.tts.provider)
+        stt = self._providers.stt.get(config.stt.provider)
+        llm = self._providers.llm.get(config.llm.provider)
+        tts = self._providers.tts.get(config.tts.provider)
         if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
         if not all(ref.model and ref.credential_ref for ref in refs):
@@ -103,14 +126,19 @@ class AgentComposer:
         if not all(keys):
             raise ValueError("provider credential unavailable")
         stt_key, llm_key, tts_key = keys
-        recognizer = stt(stt_key, config.stt.model)
-        model = llm(llm_key, config.llm.model, config.instructions)
-        try:
+        async with AsyncExitStack() as cleanup:
+
+            def track(provider: object) -> None:
+                close = getattr(provider, "close", None)
+                if close is not None:
+                    cleanup.push_async_callback(close)
+
+            recognizer = stt(stt_key, config.stt.model)
+            track(recognizer)
+            model = llm(llm_key, config.llm.model, config.instructions)
+            track(model)
             synthesizer = tts(tts_key, config.tts.model)
-        except Exception:
-            await model.close()
-            raise
-        try:
+            track(synthesizer)
             pipeline = build_voice_pipeline(
                 recognizer,
                 model,
@@ -120,10 +148,6 @@ class AgentComposer:
                 tool_authorizer=control,
                 tool_gateway=control,
             )
-        except Exception:
-            await model.close()
-            close = getattr(synthesizer, "close", None)
-            if close is not None:
-                await close()
-            raise
-        return Agent(AgentConfig(version_id, version_id, config.instructions, tools)), pipeline
+            agent = Agent(AgentConfig(version_id, version_id, config.instructions, tools))
+            cleanup.pop_all()
+            return agent, pipeline

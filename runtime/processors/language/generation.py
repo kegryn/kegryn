@@ -43,12 +43,12 @@ class LLMGenerationProcessor(Processor):
         if frame.role != "user" or not frame.is_final:
             return (frame,)
 
-        emitter = context.emit_from
+        emitter = context.emit
         if emitter is None:
             raise RuntimeError("pipeline context is not attached to a running pipeline")
 
         tools = self._configured_tools(context)
-        await self._generate(frame, context, emitter, context.processor_index + 1, tools)
+        await self._generate(frame, context, emitter, tools)
         return ()
 
     @staticmethod
@@ -68,7 +68,6 @@ class LLMGenerationProcessor(Processor):
         frame: TextFrame,
         context: PipelineContext,
         emitter: FrameEmitter,
-        next_stage: int,
         tools: tuple[ToolDefinition, ...],
     ) -> None:
         instructions = context.metadata.get("agent_instructions", "")
@@ -81,7 +80,6 @@ class LLMGenerationProcessor(Processor):
                 context,
                 frame,
                 emitter,
-                next_stage,
                 tools,
                 tuple(messages),
             )
@@ -112,7 +110,7 @@ class LLMGenerationProcessor(Processor):
                     arguments=call.arguments,
                     provider_call_id=provider_call_id,
                 )
-                downstream = await emitter(tool_frame, next_stage)
+                downstream = await emitter(tool_frame)
                 result = next(
                     (
                         item
@@ -153,7 +151,6 @@ class LLMGenerationProcessor(Processor):
         context: PipelineContext,
         frame: TextFrame,
         emitter: FrameEmitter,
-        next_stage: int,
         tools: tuple[ToolDefinition, ...],
         messages: Sequence[ModelMessage],
     ) -> tuple[str, tuple[ToolCallEvent, ...]]:
@@ -174,7 +171,6 @@ class LLMGenerationProcessor(Processor):
                         is_final=True,
                         role="assistant",
                     ),
-                    next_stage,
                 )
             return response, ()
 
@@ -219,7 +215,6 @@ class LLMGenerationProcessor(Processor):
                             is_final=False,
                             role="assistant",
                         ),
-                        next_stage,
                     )
                 if event.is_final:
                     break
@@ -251,7 +246,6 @@ class LLMGenerationProcessor(Processor):
                     is_final=True,
                     role="assistant",
                 ),
-                next_stage,
             )
         return "".join(text_parts), tuple(calls)
 

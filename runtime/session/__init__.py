@@ -1,14 +1,6 @@
-"""Runtime session lifecycle and registry."""
+"""Call execution and lifecycle."""
 
-from .factory import SessionFactory
-from .lifecycle import SessionLifecycle, SessionState
-from .registry import SessionRegistry
+from .lifecycle import SessionState
 from .session import RuntimeSession
 
-__all__ = [
-    "RuntimeSession",
-    "SessionFactory",
-    "SessionLifecycle",
-    "SessionRegistry",
-    "SessionState",
-]
+__all__ = ["RuntimeSession", "SessionState"]

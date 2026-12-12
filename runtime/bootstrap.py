@@ -17,8 +17,6 @@ from .privacy.anonymizer import PresidioAnonymizer
 from .privacy.config import PrivacyConfig
 from .privacy.processor import PIIAnonymizationProcessor
 from .runtime import Runtime
-from .worker.pool import WorkerPool
-from .worker.worker import Worker
 
 
 async def resolve(org: str, provider: str, ref: str) -> str:
@@ -35,10 +33,7 @@ async def unbound(frame: AudioFrame) -> None:
 
 
 def build(control: ControlPlaneClient) -> tuple[Runtime, AgentComposer, AudioInput]:
-    workers = int(os.getenv("RUNTIME_WORKERS", "2"))
-    if not 1 <= workers <= 64:
-        raise ValueError("invalid worker count")
-    runtime = Runtime(WorkerPool(tuple(Worker(f"voice-{i}") for i in range(workers))))
+    runtime = Runtime()
     vad = SileroVAD(os.environ["SILERO_VAD_MODEL"])
     source = AudioInput(StreamingAudioProcessor(vad, source_format=AudioFormat(8000)))
     runtime.attach_audio_input(source)

@@ -32,7 +32,7 @@ milestone.
 
 - [ ] Every package has a documented ownership boundary.
 - [ ] STT, LLM, and TTS provider contracts are explicit and provider-neutral.
-- [ ] Runtime, agent, session, worker, pipeline, and processor lifecycle
+- [ ] Runtime, agent, session, pipeline, and processor lifecycle
       ownership is consistent.
 - [ ] Provider-specific types do not leak into orchestration.
 - [ ] Dependencies are passed through explicit construction boundaries.
@@ -61,7 +61,7 @@ recording transcription endpoint is one such buffered adapter.
       them; regression coverage was added.
 - [ ] STT, privacy, language generation, authorized tools, and TTS are exercised
       together in the composed runtime.
-- [x] The canonical audio ingress, runtime session, worker, voice pipeline,
+- [x] The canonical audio ingress, runtime session, voice pipeline,
       STT, language generation, TTS, and output path has an integration test.
 - [ ] Service readiness reflects real runtime and media-bridge configuration.
 
@@ -81,7 +81,7 @@ recording transcription endpoint is one such buffered adapter.
 - [x] Ingress failures produce session-scoped structured diagnostics without
       logging audio or transcript content.
 - [ ] Reliability tests cover concurrent sessions, queue saturation,
-      interruption races, provider and worker failures, reconnect, and
+      interruption races, provider and process failures, reconnect, and
       shutdown.
 - [ ] Load and soak tests establish supported resource and latency bounds.
 

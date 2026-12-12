@@ -11,8 +11,6 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class BlockingProcessor(Processor):
@@ -43,8 +41,7 @@ class BlockingProcessor(Processor):
 def test_runtime_shutdown_cancels_inflight_process_and_is_idempotent() -> None:
     async def scenario() -> None:
         processor = BlockingProcessor()
-        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-1", name="Assistant"))
         await runtime.register_agent(agent, Pipeline((processor,)))
         await runtime.start()
@@ -76,7 +73,6 @@ def test_runtime_shutdown_cancels_inflight_process_and_is_idempotent() -> None:
         assert processor.closed
         assert runtime.metrics.gauge("runtime_sessions_active").value == 0
         assert not runtime.started
-        assert not workers.started
 
         with pytest.raises(RuntimeError, match="not accepting"):
             await runtime.process(
@@ -95,8 +91,7 @@ def test_runtime_shutdown_cancels_inflight_process_and_is_idempotent() -> None:
 
 def test_runtime_shutdown_rejects_new_sessions_and_processes() -> None:
     async def scenario() -> None:
-        workers = WorkerPool((Worker("worker-0"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-2", name="Assistant"))
         await runtime.register_agent(agent, Pipeline(()))
         await runtime.start()
@@ -132,8 +127,7 @@ def test_runtime_close_cleans_every_session_when_one_cleanup_fails() -> None:
                 if session_id == "call-fail":
                     raise RuntimeError("session cleanup failed")
 
-        workers = WorkerPool((Worker("worker-0"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-3", name="Assistant"))
         await runtime.register_agent(agent, Pipeline((FailingCleanup(),)))
         await runtime.start()
@@ -144,22 +138,7 @@ def test_runtime_close_cleans_every_session_when_one_cleanup_fails() -> None:
             await runtime.close()
 
         assert runtime.metrics.gauge("runtime_sessions_active").value == 0
-        assert not workers.started
         assert agent.state.value == "stopped"
-
-    asyncio.run(scenario())
-
-
-def test_worker_pool_concurrent_stop_waits_for_all_workers() -> None:
-    async def scenario() -> None:
-        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
-        await workers.start()
-        await asyncio.wait_for(
-            asyncio.gather(workers.stop(), workers.stop()),
-            timeout=2.0,
-        )
-        assert not workers.started
-        await workers.stop()
 
     asyncio.run(scenario())
 
@@ -177,8 +156,7 @@ def test_runtime_session_close_racing_runtime_shutdown_keeps_gauge_zero() -> Non
                 cleanup_started.set()
                 await release_cleanup.wait()
 
-        workers = WorkerPool((Worker("worker-0"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-4", name="Assistant"))
         await runtime.register_agent(agent, Pipeline((SlowCleanup(),)))
         await runtime.start()
@@ -192,5 +170,47 @@ def test_runtime_session_close_racing_runtime_shutdown_keeps_gauge_zero() -> Non
         await asyncio.gather(closing_session, closing_runtime)
 
         assert runtime.metrics.gauge("runtime_sessions_active").value == 0
+
+    asyncio.run(scenario())
+
+
+def test_cancelled_close_caller_cannot_release_session_id_early() -> None:
+    async def scenario() -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        ended: list[str] = []
+
+        class Cleanup(Processor):
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+                return (frame,)
+
+            async def on_session_end(self, session_id: str) -> None:
+                ended.append(session_id)
+                entered.set()
+                await release.wait()
+
+        runtime = Runtime()
+        agent = Agent(AgentConfig(agent_id="a", name="Assistant"))
+        await runtime.register_agent(agent, Pipeline((Cleanup(),)))
+        async with runtime:
+            original = await runtime.create_session("call", "a")
+            closing = asyncio.create_task(runtime.close_session("call"))
+            await asyncio.wait_for(entered.wait(), 1)
+            closing.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await closing
+            try:
+                with pytest.raises(ValueError, match="already active"):
+                    await runtime.create_session("call", "a")
+                waiter = asyncio.create_task(runtime.close_session("call"))
+                await asyncio.sleep(0)
+                assert not waiter.done()
+            finally:
+                release.set()
+            await asyncio.wait_for(waiter, 1)
+            assert ended == ["call"]
+            assert original.state.value == "closed"
+            assert await runtime.create_session("call", "a") is not original
+        assert ended == ["call", "call"]
 
     asyncio.run(scenario())

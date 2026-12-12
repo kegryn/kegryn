@@ -27,8 +27,6 @@ from runtime.processors.speech.stt import STTProcessor
 from runtime.processors.tools.execution import ToolInvocationProcessor
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class RecordingProcessor(Processor):
@@ -61,10 +59,9 @@ class FakeGateway:
         return {"status": "ok", "value": "done"}
 
 
-def test_runtime_connects_agent_session_worker_and_telemetry() -> None:
+def test_runtime_connects_agent_session_and_telemetry() -> None:
     async def scenario() -> None:
-        workers = WorkerPool((Worker("worker-0"), Worker("worker-1")))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         processor = RecordingProcessor()
         agent = Agent(AgentConfig(agent_id="agent-1", name="Assistant"))
         await runtime.register_agent(agent, Pipeline((processor,)))

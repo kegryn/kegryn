@@ -12,6 +12,7 @@ from ..frames.control import ControlFrame
 from ..telemetry.metrics import MetricRegistry
 from ..turns.coordinator import TurnCoordinator
 from .input import AudioInput, AudioInputChunk, AudioQueue
+from .streaming import AudioChunkResult
 
 LOGGER = logging.getLogger(__name__)
 
@@ -49,22 +50,47 @@ class AudioIngress:
 
     async def _run(self, queue: AudioQueue) -> None:
         """Consume raw chunks until the owning runtime cancels this task."""
-        while True:
-            chunk = await queue.get()
-            try:
-                await self._process_chunk(chunk)
-            except Exception as error:
-                self._failed.increment()
-                self._discarded.increment()
-                LOGGER.warning(
-                    "audio ingress discarded a chunk after processing failure",
-                    extra={
-                        "session_id": chunk.session_id,
-                        "error_type": type(error).__name__,
-                    },
-                )
-            finally:
-                queue.chunks.task_done()
+        response: asyncio.Task[None] | None = None
+        try:
+            while True:
+                chunk = await queue.get()
+                deferred = False
+                try:
+                    playing = response is not None and not response.done()
+                    turns = await self._process_chunk(chunk, playing)
+                    if turns:
+                        # Keep VAD running while the pipeline generates a response.
+                        response = asyncio.create_task(self._respond(chunk.session_id, turns))
+                        response.add_done_callback(lambda _: queue.chunks.task_done())
+                        deferred = True
+                        await asyncio.sleep(0)
+                except asyncio.CancelledError:
+                    task = asyncio.current_task()
+                    if task and task.cancelling():
+                        raise
+                except Exception as error:
+                    self._record_failure(chunk.session_id, error)
+                finally:
+                    if not deferred:
+                        queue.chunks.task_done()
+        finally:
+            if response is not None:
+                response.cancel()
+                await asyncio.gather(response, return_exceptions=True)
+
+    async def _respond(self, session_id: str, turns: int) -> None:
+        try:
+            await self._turn_coordinator.dispatch_turn_ends(session_id, turns)
+        except Exception as error:
+            self._record_failure(session_id, error)
+
+    def _record_failure(self, session_id: str, error: Exception) -> None:
+        self._failed.increment()
+        self._discarded.increment()
+        LOGGER.warning(
+            "audio ingress discarded a chunk after processing failure",
+            extra={"session_id": session_id, "error_type": type(error).__name__},
+        )
 
     async def remove_session(self, session_id: str) -> None:
         """Release processor and turn-coordination state for a closed session."""
@@ -90,11 +116,11 @@ class AudioIngress:
         await self._input.processor.close()
         await self._turn_coordinator.close()
 
-    async def _process_chunk(self, chunk: AudioInputChunk) -> None:
+    async def _process_chunk(self, chunk: AudioInputChunk, playing: bool) -> int:
         session_id = chunk.session_id
         if not await self._session_active(session_id):
             self._discarded.increment()
-            return
+            return 0
 
         audio_started = monotonic()
         result = await self._input.processor.process(session_id, chunk.data)
@@ -109,6 +135,22 @@ class AudioIngress:
             defer_turn_end=True,
         )
 
+        # Do not queue silence behind a response. Speech starts preempt it
+        # through the coordinator before the first new audio frame is sent.
+        if playing and not (
+            chunk.speech_started or completed_turns or any(v.is_speech for v in result.vad)
+        ):
+            return 0
+        await self._send_audio(session_id, result)
+        if completed_turns:
+            tail = await self._input.processor.flush(session_id)
+            if tail is not None:
+                await self._send_audio(session_id, tail)
+        return completed_turns
+
+    async def _send_audio(self, session_id: str, result: AudioChunkResult) -> None:
+        if not result.pcm:
+            return
         await self._process_next_frame(
             session_id,
             lambda sequence: AudioFrame(
@@ -119,6 +161,3 @@ class AudioIngress:
                 channels=result.channels,
             ),
         )
-
-        if completed_turns:
-            await self._turn_coordinator.dispatch_turn_ends(session_id, completed_turns)

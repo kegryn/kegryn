@@ -67,10 +67,9 @@ class TTSProcessor(Processor):
         if not chunks:
             return ()
 
-        emitter = context.emit_from
+        emitter = context.emit
         if emitter is None:
             raise RuntimeError("pipeline context is not attached to a running pipeline")
-        next_stage = context.processor_index + 1
         next_sequence = self._session_state.audio_sequence(session_id, frame.sequence)
 
         task = asyncio.current_task()
@@ -100,7 +99,7 @@ class TTSProcessor(Processor):
                             )
                             if first_audio_at is None:
                                 first_audio_at = monotonic()
-                            await emitter(emitted, next_stage)
+                            await emitter(emitted)
                             next_sequence += 1
                 else:
                     audio = await self._synthesizer.synthesize(
@@ -117,7 +116,7 @@ class TTSProcessor(Processor):
                     )
                     if first_audio_at is None:
                         first_audio_at = monotonic()
-                    await emitter(emitted, next_stage)
+                    await emitter(emitted)
                     next_sequence += 1
         except asyncio.CancelledError:
             outcome = "cancelled"

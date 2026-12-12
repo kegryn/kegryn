@@ -27,6 +27,9 @@ class FakeAudioProcessor:
             vad=detections,
         )
 
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return AudioChunkResult(b"tail", 16000, 1, ())
+
     async def remove_session(self, session_id: str) -> None:
         return None
 
@@ -48,7 +51,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
             frame = build_frame(sequence)
             sequence += 1
             if isinstance(frame, AudioFrame):
-                events.append("audio")
+                events.append(frame.data.decode())
             else:
                 events.append(frame.action)
 
@@ -72,13 +75,17 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
             turn_coordinator=coordinator,
         )
 
-        await ingress._process_chunk(AudioInputChunk("call-1", b"speech"))
-        await ingress._process_chunk(AudioInputChunk("call-1", b"silence"))
+        ingress.add_session("call-1")
+        await audio_input.submit("call-1", b"speech")
+        await audio_input.submit("call-1", b"silence")
+        await asyncio.wait_for(audio_input.join(), 1)
+        await ingress.stop_accepting()
 
         assert events == [
             "interrupt",
-            "audio",
-            "audio",
+            "speech",
+            "silence",
+            "tail",
             "user_turn_ended",
         ]
 
@@ -130,7 +137,7 @@ def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
         )
 
         await ingress._process_chunk(
-            AudioInputChunk("call-interrupt", b"speech", speech_started=True)
+            AudioInputChunk("call-interrupt", b"speech", speech_started=True), playing=False
         )
 
         assert [frame.sequence for frame in frames] == [0, 1]

@@ -22,8 +22,6 @@ from runtime.processors.contracts import TextDelta, ToolCallEvent, ToolDefinitio
 from runtime.runtime import Runtime
 from runtime.service import RuntimeService, create_server, server_credentials
 from runtime.tests.test_media_leg import Detector, Providers
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class Fixture(Providers):
@@ -81,7 +79,7 @@ async def main():
         if os.getenv("VOICE_TEST_PCMU")
         else Detector()
     )
-    runtime = Runtime(WorkerPool((Worker("test"),)))
+    runtime = Runtime()
     runtime.attach_audio_input(source)
     credentials = server_credentials(
         root / "python-ca.crt", root / "server.pem", root / "server.pem"

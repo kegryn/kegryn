@@ -6,7 +6,7 @@ import asyncio
 from dataclasses import dataclass
 
 from ..telemetry.metrics import Gauge, MetricRegistry
-from .streaming import AudioChunkResult, StreamingAudioProcessor
+from .streaming import StreamingAudioProcessor
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +54,7 @@ class AudioQueue:
 
 
 class AudioInput:
-    """Route audio to a standalone FIFO or one bounded FIFO per admitted call."""
+    """Route audio to one bounded FIFO per admitted call."""
 
     def __init__(self, processor: StreamingAudioProcessor, *, max_queue_size: int = 32) -> None:
         if max_queue_size <= 0:
@@ -62,9 +62,8 @@ class AudioInput:
         self.processor = processor
         self._capacity = max_queue_size
         self._configure_metrics(MetricRegistry())
-        self._default = AudioQueue(max_queue_size, self._depth)
         self._queues: dict[str, AudioQueue] = {}
-        self._session_mode = False
+        self._bound = False
         self._closed = False
 
     def _configure_metrics(self, metrics: MetricRegistry) -> None:
@@ -81,12 +80,14 @@ class AudioInput:
         return int(self._discarded.value)
 
     def bind_sessions(self, metrics: MetricRegistry) -> None:
-        if self._closed or self.queue_depth or self._session_mode:
+        if self._closed or self._queues or self._bound:
             raise RuntimeError("audio input must be idle before attaching")
         self._configure_metrics(metrics)
-        self._session_mode = True
+        self._bound = True
 
     def open_session(self, session_id: str) -> AudioQueue:
+        if self._closed or session_id in self._queues:
+            raise RuntimeError("cannot open audio queue")
         queue = AudioQueue(self._capacity, self._depth)
         self._queues[session_id] = queue
         return queue
@@ -108,7 +109,7 @@ class AudioInput:
             raise ValueError("audio chunk exceeds 1 MiB limit")
         if self._closed:
             raise RuntimeError("audio input is closed")
-        queue = self._queues.get(session_id) if self._session_mode else self._default
+        queue = self._queues.get(session_id)
         if queue is None:
             self._discarded.increment()
         elif queue.chunks.full():
@@ -131,30 +132,16 @@ class AudioInput:
         queue.put_nowait(AudioInputChunk(session_id, data))
         return True
 
-    async def receive_raw(self) -> AudioInputChunk:
-        return await self._default.get()
-
-    def task_done(self) -> None:
-        self._default.chunks.task_done()
-
-    async def receive(self) -> tuple[AudioInputChunk, AudioChunkResult]:
-        chunk = await self.receive_raw()
-        try:
-            return chunk, await self.processor.process(chunk.session_id, chunk.data)
-        finally:
-            self.task_done()
-
     async def close(self) -> int:
-        self._closed = self._default.closed = True
+        self._closed = True
         for queue in self._queues.values():
             queue.closed = True
         return self.discard_pending()
 
     def discard_pending(self) -> int:
-        discarded = self._default.discard() + sum(q.discard() for q in self._queues.values())
+        discarded = sum(q.discard() for q in self._queues.values())
         self._discarded.increment(discarded)
         return discarded
 
     async def join(self) -> None:
-        await self._default.chunks.join()
         await asyncio.gather(*(q.chunks.join() for q in self._queues.values()))

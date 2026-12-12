@@ -10,8 +10,6 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class CloseRecorder(Processor):
@@ -28,7 +26,7 @@ class CloseRecorder(Processor):
 def test_shutdown_cancels_admitted_process_before_pipeline_close() -> None:
     async def scenario() -> None:
         processor = CloseRecorder()
-        runtime = Runtime(WorkerPool((Worker("worker-admission"),)))
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-admission", name="Assistant"))
         pipeline = Pipeline((processor,))
         await runtime.register_agent(agent, pipeline)

@@ -15,8 +15,6 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors.base import Processor
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class FakeAudioProcessor:
@@ -33,6 +31,9 @@ class FakeAudioProcessor:
             channels=1,
             vad=self.detections,
         )
+
+    async def flush(self, session_id: str) -> AudioChunkResult | None:
+        return None
 
     async def remove_session(self, session_id: str) -> None:
         return None
@@ -59,7 +60,7 @@ def test_runtime_normalizes_audio_and_dispatches_vad_turn_start() -> None:
         processor = FakeAudioProcessor((VADResult(0.95, True),))
         audio_input = AudioInput(processor)  # type: ignore[arg-type]
         recorder = FrameRecorder()
-        runtime = Runtime(WorkerPool((Worker("worker-audio-vad"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-audio-vad", name="Audio VAD"))
         await runtime.register_agent(agent, Pipeline((recorder,)))

@@ -1,4 +1,4 @@
-"""Top-level lifecycle coordinator for agents, sessions, workers, and telemetry."""
+"""Top-level lifecycle coordinator for agents, sessions, and telemetry."""
 
 from __future__ import annotations
 
@@ -16,11 +16,9 @@ from .frames.control import ControlFrame
 from .pipeline.pipeline import Pipeline
 from .processors.contracts import AudioOutput
 from .session import RuntimeSession
-from .session.factory import SessionFactory
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import Tracer
 from .turns.coordinator import TurnCoordinator
-from .worker.pool import WorkerPool
 
 
 @dataclass(slots=True)
@@ -28,7 +26,6 @@ class _AgentRuntime:
     """Resources owned by one registered agent."""
 
     agent: Agent
-    sessions: SessionFactory
     pipeline: Pipeline
 
 
@@ -37,16 +34,14 @@ class Runtime:
 
     def __init__(
         self,
-        workers: WorkerPool,
         *,
         metrics: MetricRegistry | None = None,
         tracer: Tracer | None = None,
     ) -> None:
-        self._workers = workers
         self.metrics = metrics or MetricRegistry()
         self.tracer = tracer or Tracer()
         self._agents: dict[str, _AgentRuntime] = {}
-        self._closing_ids: set[str] = set()
+        self._closing_sessions: dict[str, asyncio.Task[None]] = {}
         self._sessions: dict[str, RuntimeSession] = {}
 
         self._lock = asyncio.Lock()
@@ -113,19 +108,17 @@ class Runtime:
             agent.start()
         self._agents[agent.agent_id] = _AgentRuntime(
             agent=agent,
-            sessions=SessionFactory(pipeline, self._workers),
             pipeline=pipeline,
         )
 
     async def start(self) -> None:
-        """Start workers and agents atomically, rolling back partial startup."""
+        """Start agents atomically, rolling back partial startup."""
         async with self._lock:
             if self._closing or self._closed:
                 raise RuntimeError("runtime is closed")
             if self._started:
                 raise RuntimeError("runtime is already started")
 
-            await self._workers.start()
             started: list[Agent] = []
             try:
                 for item in self._agents.values():
@@ -134,7 +127,6 @@ class Runtime:
             except Exception:
                 for agent in reversed(started):
                     agent.stop()
-                await self._workers.stop()
                 raise
             self._started = True
 
@@ -143,7 +135,7 @@ class Runtime:
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting sessions")
-            if session_id in self._sessions or session_id in self._closing_ids:
+            if session_id in self._sessions or session_id in self._closing_sessions:
                 raise ValueError(f"session {session_id!r} is already active")
             item = self._agents.get(agent_id)
             if item is None:
@@ -151,13 +143,14 @@ class Runtime:
             if item.agent.state.value != "running":
                 raise RuntimeError(f"agent {agent_id!r} is not running")
 
-            session = await item.sessions.create(session_id, agent_id)
+            session = RuntimeSession(session_id, agent_id, item.pipeline)
+            session.start()
             session.context.metadata["agent_instructions"] = item.agent.config.instructions
             session.context.metadata["agent_tools"] = item.agent.config.tools
             session.context.metrics = self.metrics
-            self._sessions[session_id] = session
             if self._audio_ingress:
                 self._audio_ingress.add_session(session_id)
+            self._sessions[session_id] = session
             self._active_sessions.add(1)
             self._session_created.increment()
             return session
@@ -242,7 +235,7 @@ class Runtime:
                     else await session.process_next(build_sequenced_frame)
                 )
             if self._closing or self._closed:
-                raise RuntimeError("runtime is shutting down")
+                raise asyncio.CancelledError("runtime is shutting down")
             self.metrics.counter(
                 "runtime_frames_processed_total",
                 {"frame_type": frame_type_name},
@@ -272,22 +265,26 @@ class Runtime:
     async def close_session(self, session_id: str) -> None:
         """Remove session admission before cancelling and releasing its resources."""
         async with self._lock:
-            session = self._sessions.pop(session_id, None)
-            if session is not None:
-                self._closing_ids.add(session_id)
+            task = self._closing_sessions.get(session_id)
+            if task is None:
+                session = self._sessions.pop(session_id, None)
+                if session is None:
+                    return
                 self._active_sessions.add(-1)
                 self._session_closed.increment()
-        if session is None:
-            return
+                task = asyncio.create_task(self._release(session))
+                self._closing_sessions[session_id] = task
+        await asyncio.shield(task)
 
+    async def _release(self, session: RuntimeSession) -> None:
         try:
             try:
                 if self._audio_ingress is not None:
-                    await self._audio_ingress.remove_session(session_id)
+                    await self._audio_ingress.remove_session(session.session_id)
             finally:
-                await self._agents[session.agent_id].sessions.close(session_id)
+                await session.close()
         finally:
-            self._closing_ids.discard(session_id)
+            self._closing_sessions.pop(session.session_id, None)
 
     async def _audio_session_active(self, session_id: str) -> bool:
         """Check audio admission under the runtime lifecycle lock."""
@@ -322,9 +319,12 @@ class Runtime:
             with collect_cleanup_failure():
                 await self._audio_ingress.stop_accepting()
 
-        for item in agents:
-            with collect_cleanup_failure():
-                await item.sessions.close_all()
+        results = await asyncio.gather(
+            *self._closing_sessions.values(),
+            *(self.close_session(sid) for sid in self._sessions),
+            return_exceptions=True,
+        )
+        failures.extend(result for result in results if isinstance(result, BaseException))
 
         await self._process_idle.wait()
 
@@ -332,19 +332,11 @@ class Runtime:
             with collect_cleanup_failure():
                 await self._audio_ingress.close()
 
-        async with self._lock:
-            self._sessions.clear()
-
-            self._active_sessions.set(0)
-
         for item in agents:
             with collect_cleanup_failure():
                 await item.pipeline.close()
             with collect_cleanup_failure():
                 item.agent.stop()
-
-        with collect_cleanup_failure():
-            await self._workers.stop()
 
         self._closed = True
         if failures:

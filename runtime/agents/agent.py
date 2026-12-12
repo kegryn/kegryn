@@ -11,7 +11,7 @@ class Agent:
     """A configured agent instance with an explicit lifecycle.
 
     An agent describes the reusable runtime identity/configuration. Individual
-    calls remain isolated in session objects and execute on runtime workers.
+    calls remain isolated in session objects.
     """
 
     config: AgentConfig

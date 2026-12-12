@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from contextlib import AbstractContextManager, nullcontext
+from functools import partial
 from time import monotonic
 
 from ..frames.base import Frame
@@ -48,7 +49,6 @@ class Pipeline:
         """Run a frame through each stage, preserving emission order."""
         if self._closed:
             raise RuntimeError("pipeline is closed")
-        context.emit_from = lambda emitted, start: self._process_from(emitted, context, start)
         return await self._process_from(frame, context, 0)
 
     async def _process_from(
@@ -59,15 +59,14 @@ class Pipeline:
     ) -> tuple[Frame, ...]:
         if frame.session_id != context.session_id:
             raise ValueError("frame and pipeline context session IDs do not match")
-        if start_index < 0 or start_index > len(self._processors):
-            raise ValueError("pipeline start index is out of range")
+        previous = context.emit
 
         frames: tuple[Frame, ...] = (frame,)
         try:
             for index in range(start_index, len(self._processors)):
                 processor = self._processors[index]
                 processor_name = type(processor).__name__
-                context.processor_index = index
+                context.emit = partial(self._process_from, context=context, start_index=index + 1)
                 emitted: list[Frame] = []
                 for current in frames:
                     started_at = monotonic()
@@ -92,7 +91,7 @@ class Pipeline:
                     break
             return frames
         finally:
-            context.processor_index = -1
+            context.emit = previous
 
     def _span(
         self,

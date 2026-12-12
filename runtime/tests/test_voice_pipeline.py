@@ -10,8 +10,6 @@ from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.processors.contracts import TranscriptEvent
 from runtime.session import RuntimeSession
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class FakeRecognizer:
@@ -171,9 +169,7 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
             FakeSynthesizer(),
             output,
         )
-        workers = WorkerPool((Worker("worker-0"),))
-        await workers.start()
-        session = RuntimeSession("call-2", "agent-1", pipeline, workers)
+        session = RuntimeSession("call-2", "agent-1", pipeline)
         session.start()
 
         user_text = TextFrame(
@@ -198,7 +194,6 @@ def test_new_user_turn_cancels_in_flight_llm_generation() -> None:
         assert isinstance(result[0], asyncio.CancelledError)
 
         await session.close()
-        await workers.stop()
 
     asyncio.run(scenario())
 
@@ -239,5 +234,40 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
             finally:
                 resolve.reset_mock()
                 await pipeline.close()
+
+    asyncio.run(scenario())
+
+
+def test_provider_registry_rolls_back_partial_composition() -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    import pytest
+
+    pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
+    from runtime.agents.composition import AgentComposer, ProviderRegistry
+
+    async def scenario() -> None:
+        recognizer = AsyncMock()
+        model = AsyncMock()
+        stt = Mock(return_value=recognizer)
+        llm = Mock(return_value=model)
+        tts = Mock(side_effect=ValueError("invalid voice"))
+        registry = ProviderRegistry(stt={"a": stt}, llm={"b": llm}, tts={"c": tts})
+        resolver = AsyncMock(side_effect=["stt-key", "llm-key", "tts-key"])
+        composer = AgentComposer(resolver, AsyncMock(), AsyncMock(), providers=registry)
+        config = pb.AgentConfiguration(instructions="Keep it short")
+        for ref, provider in zip(
+            (config.stt, config.llm, config.tts), ("a", "b", "c"), strict=True
+        ):
+            ref.provider = provider
+            ref.model = f"{provider}-model"
+            ref.credential_ref = f"{provider}-credential"
+        with pytest.raises(ValueError, match="invalid voice"):
+            await composer.compose("org", "version", config)
+        stt.assert_called_once_with("stt-key", "a-model")
+        llm.assert_called_once_with("llm-key", "b-model", "Keep it short")
+        tts.assert_called_once_with("tts-key", "c-model")
+        recognizer.close.assert_awaited_once()
+        model.close.assert_awaited_once()
 
     asyncio.run(scenario())

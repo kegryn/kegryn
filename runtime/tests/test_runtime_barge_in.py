@@ -1,4 +1,4 @@
-"""Runtime-level barge-in tests across worker cancellation and audio output."""
+"""Runtime-level barge-in tests across session cancellation and audio output."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -15,8 +15,6 @@ from runtime.processors.base import Processor
 from runtime.processors.speech.output import AudioOutputProcessor
 from runtime.processors.speech.tts import TTSProcessor
 from runtime.runtime import Runtime
-from runtime.worker.pool import WorkerPool
-from runtime.worker.worker import Worker
 
 
 class BlockingSynthesizer:
@@ -67,8 +65,7 @@ def test_runtime_barge_in_cancels_tts_and_flushes_sink() -> None:
         async def flush(session_id: str) -> None:
             flushed.append(session_id)
 
-        workers = WorkerPool((Worker("worker-barge"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         agent = Agent(AgentConfig(agent_id="agent-barge", name="Barge"))
         pipeline = Pipeline(
             (
@@ -134,6 +131,9 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
             async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
                 return AudioChunkResult(data, 16000, 1, ())
 
+            async def flush(self, session_id: str) -> AudioChunkResult | None:
+                return None
+
             async def remove_session(self, session_id: str) -> None:
                 return None
 
@@ -142,8 +142,7 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
 
         audio_input = AudioInput(AudioSource())  # type: ignore[arg-type]
         recorder = FrameRecorder()
-        workers = WorkerPool((Worker("worker-speech-start"),))
-        runtime = Runtime(workers)
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-speech", name="Speech"))
         await runtime.register_agent(agent, Pipeline((recorder,)))
@@ -186,6 +185,9 @@ def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None
                     vad=(VADResult(0.99, True),),
                 )
 
+            async def flush(self, session_id: str) -> AudioChunkResult | None:
+                return None
+
             async def remove_session(self, session_id: str) -> None:
                 return None
 
@@ -202,7 +204,7 @@ def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None
             flushed.append(session_id)
 
         audio_input = AudioInput(VADSource())  # type: ignore[arg-type]
-        runtime = Runtime(WorkerPool((Worker("worker-vad-barge"),)))
+        runtime = Runtime()
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="agent-vad-barge", name="VAD Barge"))
         pipeline = Pipeline(

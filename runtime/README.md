@@ -10,7 +10,7 @@ individual provider operations; neither changes the execution model.
 
 ## Runtime status
 
-The repository contains the core runtime, audio processing, session and worker
+The repository contains the core runtime, audio processing, session
 lifecycle, provider adapters, and canonical voice-pipeline components. The
 service is not yet a complete call-execution deployment.
 
@@ -91,7 +91,34 @@ Audio Input
 
 Kegryn owns sequencing, interruption, session state, provider orchestration,
 tool authorization, and output delivery. Provider adapters implement discrete
-STT, LLM, and TTS contracts; they do not own the call loop.
+STT, LLM, and TTS contracts.
+
+The provider registry in `agents/composition.py` selects a constructor for
+each role before resolving organization credentials. Trusted application code
+can inject a registry. Agent configuration supplies approved provider names,
+model IDs, and credential references.
+
+| Role | Default providers |
+| --- | --- |
+| Streaming STT | AssemblyAI, Deepgram |
+| LLM | Gemini, OpenAI |
+| TTS | Deepgram, OpenAI |
+
+## Session concurrency
+
+`Runtime` owns active sessions and waits for cleanup before reusing an ID.
+The gRPC service tracks media assignments, leases, and retry identity.
+Each session runs one pipeline operation at a time. Ordinary producers await
+a FIFO asyncio lock. Speech-start controls bypass that wait, cancel the active
+operation, and wait for its cleanup before flushing output.
+
+The audio consumer keeps scoring VAD during responses. At a turn boundary it
+sends the resampler tail before STT finalization. A new speech start can
+therefore interrupt generation while the caller stays on the same media leg.
+
+Use `Runtime()` without a worker pool. Remove `RUNTIME_WORKERS` from existing
+deployments. `RUNTIME_MAX_SESSIONS` continues to limit concurrent calls per
+process.
 
 The OpenAI transcription adapter currently accepts a completed recording.
 Its HTTP response can stream transcript events, but the audio upload itself is
@@ -130,7 +157,6 @@ not download model artifacts.
 | `session/` | Per-call state, sequencing, and lifecycle |
 | `telemetry/` | Metrics and tracing |
 | `turns/` | Speech-turn detection and coordination |
-| `worker/` | Per-session work scheduling and execution |
 | `tests/` | Unit, integration, provider-contract, and opt-in acceptance tests |
 
 ## Security and lifecycle invariants
@@ -146,7 +172,7 @@ not download model artifacts.
   original transcript.
 - Every tool invocation must be authorized against current call/session state
   and use a task-scoped, single-use ephemeral token.
-- Session sequencing, turn coordination, interruption, worker lifecycle,
+- Session sequencing, turn coordination, interruption,
   cancellation, and audio output remain runtime responsibilities.
 - Provider-specific SDK types stay inside adapter packages.
 - Application code uses asyncio APIs. Event-loop selection belongs to the

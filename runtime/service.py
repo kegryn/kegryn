@@ -14,6 +14,8 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
+from .runtime import Runtime
+
 LOGGER = logging.getLogger("kegryn.runtime.service")
 TLS_DIR = Path("/run/kegryn/runtime-tls")
 GRPC_PORT = 8090
@@ -23,6 +25,62 @@ SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
     """Implements the protobuf runtime control-plane contract."""
+
+    def __init__(self, runtime: Runtime | None = None) -> None:
+        self._runtime = runtime
+        self._lock = asyncio.Lock()
+        self._sessions: dict[str, tuple[int, str, str, str, bool]] = {}
+
+    async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
+        names = context.auth_context().get("x509_common_name", ())
+        if names != [b"Kegryn Go runtime client"] and tuple(names) != (
+            b"Kegryn Go runtime client",
+        ):
+            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control client required")
+
+    async def StartSession(self, request, context):
+        await self._require_control_client(context)
+        if not all((request.session_id, request.organization_id, request.call_id,
+                    request.agent_version_id, request.generation)):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
+        if self._runtime is None or not self._runtime.started:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
+        async with self._lock:
+            binding = (request.generation, request.organization_id, request.call_id,
+                       request.agent_version_id, True)
+            previous = self._sessions.get(request.session_id)
+            if previous == binding:
+                return runtime_pb2.StartSessionResponse(generation=request.generation)
+            if previous is not None:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session already fenced")
+            try:
+                session = await self._runtime.create_session(
+                    request.session_id, request.agent_version_id
+                )
+            except (KeyError, ValueError, RuntimeError):
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session admission failed")
+            session.context.metadata.update(
+                organization_id=request.organization_id,
+                call_id=request.call_id,
+                session_generation=request.generation,
+            )
+            self._sessions[request.session_id] = binding
+            return runtime_pb2.StartSessionResponse(generation=request.generation)
+
+    async def StopSession(self, request, context):
+        await self._require_control_client(context)
+        if not request.session_id or not request.generation:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
+        if self._runtime is None:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
+        async with self._lock:
+            previous = self._sessions.get(request.session_id)
+            if previous is None or previous[0] != request.generation:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "unknown or stale session")
+            if previous[4]:
+                await self._runtime.close_session(request.session_id)
+                self._sessions[request.session_id] = (*previous[:4], False)
+            return runtime_pb2.StopSessionResponse(generation=request.generation)
 
     async def GetRuntimeStatus(
         self,
@@ -37,7 +95,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
 
 async def create_server(
-    address: str, credentials: grpc.ServerCredentials
+    address: str, credentials: grpc.ServerCredentials, runtime: Runtime | None = None
 ) -> tuple[grpc.aio.Server, int]:
     """Register the runtime and its readiness service on an mTLS listener."""
     server = grpc.aio.server(
@@ -46,7 +104,7 @@ async def create_server(
             ("grpc.max_send_message_length", 1024 * 1024),
         )
     )
-    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
+    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(runtime), server)
 
     health_servicer = health.aio.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)

@@ -127,3 +127,23 @@ func (c *fileTransportCredentials) loadTLSConfig() (*tls.Config, error) {
 		ServerName:   cfg.ServerName,
 	}, nil
 }
+
+// StartSession admits a version-pinned session on the assigned runtime.
+func (c *Client) StartSession(ctx context.Context, req *runtimepb.StartSessionRequest) (*runtimepb.StartSessionResponse, error) {
+	ctx, cancel, err := c.requestContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return c.rpc.StartSession(ctx, req)
+}
+
+// StopSession terminates only the specified generation.
+func (c *Client) StopSession(ctx context.Context, req *runtimepb.StopSessionRequest) (*runtimepb.StopSessionResponse, error) {
+	ctx, cancel, err := c.requestContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return c.rpc.StopSession(ctx, req)
+}

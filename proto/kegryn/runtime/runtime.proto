@@ -26,6 +26,9 @@ message AuthorizeToolRequest {
   string task_id = 3;
   string tool_name = 4;
   string operation = 5;
+  string session_id = 6;
+  uint64 session_generation = 7;
+  bytes arguments_digest = 8;
 }
 
 message AuthorizeToolResponse {

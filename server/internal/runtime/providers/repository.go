@@ -49,11 +49,11 @@ func (r *Repository) encrypted(ctx context.Context, org, id uuid.UUID, provider 
 	)
 }
 
-// BindVersion uses the agent publication transaction for all three roles.
-func BindVersion(
+// BindAgent uses the agent save transaction for all three roles.
+func BindAgent(
 	ctx context.Context,
 	q *sqlc.Queries,
-	org, versionID uuid.UUID,
+	org, agentID uuid.UUID,
 	models ModelConfiguration,
 ) error {
 	for _, stage := range []struct {
@@ -68,9 +68,9 @@ func BindVersion(
 		if err != nil || id == uuid.Nil {
 			return apperror.NewBadRequest("credential_id must be a UUID")
 		}
-		_, err = q.CreateProviderBinding(ctx, sqlc.CreateProviderBindingParams{
+		_, err = q.UpsertProviderBinding(ctx, sqlc.UpsertProviderBindingParams{
 			OrganizationID: org,
-			AgentVersionID: versionID,
+			AgentID:        agentID,
 			Role:           stage.role,
 			Model:          stage.ref.Model,
 			Provider:       stage.ref.Provider,

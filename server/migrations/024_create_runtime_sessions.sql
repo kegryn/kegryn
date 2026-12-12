@@ -23,7 +23,11 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
     call_id UUID NOT NULL,
-    agent_version_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
+    -- Session retries use the same prompt and credential IDs. No keys are stored here.
+    instructions TEXT NOT NULL,
+    model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
+    allow_call_status BOOLEAN NOT NULL,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
     generation BIGINT NOT NULL DEFAULT 1,
@@ -32,14 +36,14 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    CONSTRAINT uq_runtime_sessions_id_organization_agent_version UNIQUE (id, organization_id, agent_version_id),
+    CONSTRAINT uq_runtime_sessions_id_organization_agent UNIQUE (id, organization_id, agent_id),
     CONSTRAINT fk_runtime_sessions_call_scope
         FOREIGN KEY (call_id, organization_id)
         REFERENCES calls(id, organization_id)
         ON DELETE RESTRICT,
-    CONSTRAINT fk_runtime_sessions_agent_version_scope
-        FOREIGN KEY (agent_version_id, organization_id)
-        REFERENCES agent_versions(id, organization_id)
+    CONSTRAINT fk_runtime_sessions_agent_scope
+        FOREIGN KEY (agent_id, organization_id)
+        REFERENCES agents(id, organization_id)
         ON DELETE RESTRICT,
     CONSTRAINT chk_runtime_sessions_assignment CHECK (
         state NOT IN ('starting', 'active', 'stopping') OR runtime_instance_id IS NOT NULL

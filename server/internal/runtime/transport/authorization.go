@@ -37,7 +37,7 @@ func (s *authorizationServer) AuthorizeTool(
 	if err != nil {
 		return nil, denied
 	}
-	versionID, err := uuid.Parse(r.AgentId)
+	agentID, err := uuid.Parse(r.AgentId)
 	if err != nil {
 		return nil, denied
 	}
@@ -45,7 +45,7 @@ func (s *authorizationServer) AuthorizeTool(
 	grant, err := s.authorizer.Authorize(ctx, authorization.Request{
 		SessionID:       sessionID,
 		CallID:          callID,
-		AgentVersionID:  versionID,
+		AgentID:         agentID,
 		Generation:      r.SessionGeneration,
 		ToolName:        r.ToolName,
 		Operation:       r.Operation,

@@ -33,7 +33,7 @@ func (q *Queries) ConfirmVoiceCall(ctx context.Context, arg ConfirmVoiceCallPara
 }
 
 const endedInboundSession = `-- name: EndedInboundSession :one
-SELECT s.id, s.organization_id, s.call_id, s.agent_version_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.allow_call_status, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 FROM runtime_sessions s
 JOIN calls c
   ON c.id = s.call_id
@@ -57,7 +57,10 @@ func (q *Queries) EndedInboundSession(ctx context.Context, arg EndedInboundSessi
 		&i.ID,
 		&i.OrganizationID,
 		&i.CallID,
-		&i.AgentVersionID,
+		&i.AgentID,
+		&i.Instructions,
+		&i.ModelConfiguration,
+		&i.AllowCallStatus,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -147,13 +150,12 @@ func (q *Queries) RingVoiceCall(ctx context.Context, arg RingVoiceCallParams) er
 }
 
 const routeVoiceCall = `-- name: RouteVoiceCall :one
-SELECT b.organization_id, b.agent_version_id
+SELECT b.organization_id, b.agent_id
 FROM agent_bindings b
 JOIN phone_numbers p ON p.id = b.phone_number_id AND p.organization_id = b.organization_id
 JOIN organizations o ON o.id = b.organization_id
 JOIN trunks t ON t.id = p.trunk_id AND t.organization_id = b.organization_id
-JOIN agent_versions v ON v.id = b.agent_version_id AND v.organization_id = b.organization_id
-JOIN agents a ON a.id = v.agent_id AND a.organization_id = b.organization_id
+JOIN agents a ON a.id = b.agent_id AND a.organization_id = b.organization_id
 WHERE p.number = $1 AND t.id = $2
   AND p.voice_enabled AND p.status = 'active'
   AND o.status = 'active' AND o.deleted_at IS NULL
@@ -173,13 +175,13 @@ type RouteVoiceCallParams struct {
 
 type RouteVoiceCallRow struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
 func (q *Queries) RouteVoiceCall(ctx context.Context, arg RouteVoiceCallParams) (RouteVoiceCallRow, error) {
 	row := q.db.QueryRow(ctx, routeVoiceCall, arg.Number, arg.TrunkID)
 	var i RouteVoiceCallRow
-	err := row.Scan(&i.OrganizationID, &i.AgentVersionID)
+	err := row.Scan(&i.OrganizationID, &i.AgentID)
 	return i, err
 }
 

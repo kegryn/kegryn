@@ -43,7 +43,7 @@ class Composer:
         cfg = PrivacyConfig()
         self.privacy = PIIAnonymizationProcessor(PresidioAnalyzer(cfg), PresidioAnonymizer(cfg))
 
-    async def compose(self, org, version, config):
+    async def compose(self, org, agent_id, config):
         assert config.allow_call_status and config.instructions == "fixture"
         assert config.stt.credential == "fixture-secret-stt"
         assert config.llm.credential == config.tts.credential == "fixture-secret-llm"
@@ -53,7 +53,7 @@ class Composer:
             raise AssertionError("missing output")
 
         tool = ToolDefinition("call_status", "Current call", "read", {"type": "object"})
-        return Agent(AgentConfig(version, version, tools=(tool,))), build_voice_pipeline(
+        return Agent(AgentConfig(agent_id, agent_id, tools=(tool,))), build_voice_pipeline(
             provider,
             provider,
             provider,

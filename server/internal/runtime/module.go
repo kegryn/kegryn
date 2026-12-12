@@ -27,6 +27,6 @@ func New(
 	return &Module{
 		Agents:    agents.NewService(repo),
 		Providers: credentials,
-		Sessions:  sessions.NewController(db, q, placement.NewService(workers), repo, credentials),
+		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials),
 	}
 }

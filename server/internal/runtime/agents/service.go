@@ -15,18 +15,10 @@ func NewService(repository *Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) Publish(
-	ctx context.Context,
-	org, id uuid.UUID,
-	req PublishRequest,
-) (sqlc.ConfiguredAgentVersion, error) {
-	models, err := validatePublish(req)
+func (s *Service) Save(ctx context.Context, org, id uuid.UUID, req SaveRequest) (sqlc.ConfiguredAgent, error) {
+	models, err := validateSave(&req, id == uuid.Nil)
 	if err != nil {
-		return sqlc.ConfiguredAgentVersion{}, err
+		return sqlc.ConfiguredAgent{}, err
 	}
-	return s.repository.publish(ctx, sqlc.CreateAgentVersionParams{
-		OrganizationID: org,
-		AgentID:        id,
-		Instructions:   req.Instructions,
-	}, models)
+	return s.repository.save(ctx, org, id, req, models)
 }

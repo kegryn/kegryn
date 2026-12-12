@@ -57,5 +57,5 @@ type ListRequest struct {
 }
 
 type SetAgentRequest struct {
-	AgentVersionID uuid.UUID `json:"agent_version_id"`
+	AgentID uuid.UUID `json:"agent_id"`
 }

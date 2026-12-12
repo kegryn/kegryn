@@ -12,54 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createProviderBinding = `-- name: CreateProviderBinding :one
-INSERT INTO provider_bindings (
-    organization_id,
-    agent_version_id,
-    role,
-    provider,
-    model,
-    credential_id
-)
-SELECT
-    c.organization_id,
-    $1,
-    $2,
-    c.provider,
-    $3,
-    c.id
-FROM provider_credentials c
-WHERE c.organization_id = $4
-  AND c.id = $5
-  AND c.provider = $6
-  AND c.revoked_at IS NULL
-FOR SHARE OF c
-RETURNING credential_id
-`
-
-type CreateProviderBindingParams struct {
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
-	Role           string    `db:"role" json:"role"`
-	Model          string    `db:"model" json:"model"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
-	Provider       string    `db:"provider" json:"provider"`
-}
-
-func (q *Queries) CreateProviderBinding(ctx context.Context, arg CreateProviderBindingParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, createProviderBinding,
-		arg.AgentVersionID,
-		arg.Role,
-		arg.Model,
-		arg.OrganizationID,
-		arg.CredentialID,
-		arg.Provider,
-	)
-	var credential_id uuid.UUID
-	err := row.Scan(&credential_id)
-	return credential_id, err
-}
-
 const createProviderCredential = `-- name: CreateProviderCredential :one
 INSERT INTO provider_credentials (
     id,
@@ -196,4 +148,57 @@ func (q *Queries) RevokeProviderCredential(ctx context.Context, arg RevokeProvid
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const upsertProviderBinding = `-- name: UpsertProviderBinding :one
+INSERT INTO provider_bindings (
+    organization_id,
+    agent_id,
+    role,
+    provider,
+    model,
+    credential_id
+)
+SELECT
+    c.organization_id,
+    $1,
+    $2,
+    c.provider,
+    $3,
+    c.id
+FROM provider_credentials c
+WHERE c.organization_id = $4
+  AND c.id = $5
+  AND c.provider = $6
+  AND c.revoked_at IS NULL
+FOR SHARE OF c
+ON CONFLICT (agent_id, role) DO UPDATE
+SET provider = EXCLUDED.provider,
+    model = EXCLUDED.model,
+    credential_id = EXCLUDED.credential_id
+WHERE provider_bindings.organization_id = EXCLUDED.organization_id
+RETURNING credential_id
+`
+
+type UpsertProviderBindingParams struct {
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+	Role           string    `db:"role" json:"role"`
+	Model          string    `db:"model" json:"model"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
+	Provider       string    `db:"provider" json:"provider"`
+}
+
+func (q *Queries) UpsertProviderBinding(ctx context.Context, arg UpsertProviderBindingParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, upsertProviderBinding,
+		arg.AgentID,
+		arg.Role,
+		arg.Model,
+		arg.OrganizationID,
+		arg.CredentialID,
+		arg.Provider,
+	)
+	var credential_id uuid.UUID
+	err := row.Scan(&credential_id)
+	return credential_id, err
 }

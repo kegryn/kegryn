@@ -20,7 +20,7 @@ func NewRepository(db Database, queries *sqlc.Queries) *Repository {
 
 func (r *Repository) Create(
 	ctx context.Context,
-	organizationID, callID, agentVersionID uuid.UUID,
+	organizationID, callID, agentID uuid.UUID,
 ) (sqlc.RuntimeSession, error) {
 	return transition(
 		ctx,
@@ -29,7 +29,7 @@ func (r *Repository) Create(
 		sqlc.CreateRuntimeSessionParams{
 			OrganizationID: organizationID,
 			CallID:         callID,
-			AgentVersionID: agentVersionID,
+			AgentID:        agentID,
 		},
 		1,
 	)
@@ -52,12 +52,15 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 		return Session{}, conflict(err)
 	}
 	s := Session{
-		ID:             row.ID.String(),
-		OrganizationID: row.OrganizationID.String(),
-		CallID:         row.CallID.String(),
-		AgentVersionID: row.AgentVersionID.String(),
-		Generation:     row.Generation,
-		State:          row.State,
+		Instructions:       row.Instructions,
+		ModelConfiguration: row.ModelConfiguration,
+		AllowCallStatus:    row.AllowCallStatus,
+		ID:                 row.ID.String(),
+		OrganizationID:     row.OrganizationID.String(),
+		CallID:             row.CallID.String(),
+		AgentID:            row.AgentID.String(),
+		Generation:         row.Generation,
+		State:              row.State,
 	}
 	if row.RuntimeInstanceID != nil {
 		s.RuntimeInstanceID = row.RuntimeInstanceID.String()

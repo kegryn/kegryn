@@ -56,7 +56,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._source = source
         self._relay = relay
         self._control = control
-        self._agent_bindings: dict[str, tuple[str, bytes]] = {}
         self._lock = asyncio.Lock()
         self._sessions: dict[str, Admission] = {}
         self._capacity = int(os.getenv("RUNTIME_MAX_SESSIONS", "128"))
@@ -72,7 +71,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             ready = (
                 self._runtime
                 and self._runtime.started
-                and self._agent_bindings
+                and self._composer is not None
                 and self._available()
             )
             state = health_pb2.HealthCheckResponse
@@ -130,7 +129,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 request.session_id,
                 request.organization_id,
                 request.call_id,
-                request.agent_version_id,
+                request.agent_id,
                 request.generation,
             )
         ):
@@ -154,24 +153,22 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 )
             if not self._available():
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker full")
-            config_binding = (
-                request.organization_id,
-                hashlib.sha256(request.agent.SerializeToString(deterministic=True)).digest(),
-            )
-            known = self._agent_bindings.get(request.agent_version_id)
-            if known is not None and known != config_binding:
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent version conflict")
-            if known is None:
-                if self._composer is None or not request.HasField("agent"):
-                    await context.abort(
-                        grpc.StatusCode.UNAVAILABLE, "agent composition unavailable"
-                    )
+            if self._composer is None or not request.HasField("agent"):
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
+            sid = request.session_id
+            async with AsyncExitStack() as rollback:
+                leg = MediaLeg(sid, self._source)
+                port = await leg.open(self._relay, request.relay_port)
+                rollback.push_async_callback(leg.close)
+                # A saved agent can change while another call is still using it.
                 try:
                     agent, pipeline = await self._composer.compose(
-                        request.organization_id, request.agent_version_id, request.agent
+                        request.organization_id, request.agent_id, request.agent
                     )
                     try:
-                        await self._runtime.load_agent(agent, pipeline)
+                        session = await self._runtime.create_session(
+                            sid, request.agent_id, composed=(agent, pipeline)
+                        )
                     except BaseException:
                         await pipeline.close()
                         raise
@@ -179,13 +176,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                     await context.abort(
                         grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed"
                     )
-                self._agent_bindings[request.agent_version_id] = config_binding
-            sid = request.session_id
-            async with AsyncExitStack() as rollback:
-                leg = MediaLeg(sid, self._source)
-                port = await leg.open(self._relay, request.relay_port)
-                rollback.push_async_callback(leg.close)
-                session = await self._runtime.create_session(sid, request.agent_version_id)
                 rollback.push_async_callback(self._runtime.close_session, sid)
                 session.context.metadata.update(
                     organization_id=request.organization_id,
@@ -229,7 +219,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             instance_id=self.instance_id,
             available_sessions=self._available(),
             runtime_configured=bool(
-                self._runtime and self._runtime.started and self._agent_bindings
+                self._runtime and self._runtime.started and self._composer is not None
             ),
             media_bridge_configured=bool(self._source and self._relay and self._control),
         )

@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
     session_id UUID NOT NULL,
-    agent_version_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
     tool_id UUID NOT NULL,
     operation TEXT NOT NULL,
     task_id TEXT NOT NULL,
@@ -18,12 +18,12 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
 
     CONSTRAINT uq_tool_invocations_session_task UNIQUE (session_id, task_id),
     CONSTRAINT fk_tool_invocations_session_scope
-        FOREIGN KEY (session_id, organization_id, agent_version_id)
-        REFERENCES runtime_sessions(id, organization_id, agent_version_id)
+        FOREIGN KEY (session_id, organization_id, agent_id)
+        REFERENCES runtime_sessions(id, organization_id, agent_id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_tool_invocations_binding_scope
-        FOREIGN KEY (agent_version_id, tool_id, operation, organization_id)
-        REFERENCES agent_tools(agent_version_id, tool_id, operation, organization_id)
+        FOREIGN KEY (agent_id, tool_id, operation, organization_id)
+        REFERENCES agent_tools(agent_id, tool_id, operation, organization_id)
         ON DELETE RESTRICT,
     CONSTRAINT chk_tool_invocations_authorization_timestamps CHECK ((authorized_at IS NULL) = (expires_at IS NULL)),
     CONSTRAINT chk_tool_invocations_expiry CHECK (expires_at IS NULL OR expires_at > authorized_at),

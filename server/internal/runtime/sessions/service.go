@@ -10,7 +10,6 @@ import (
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
-	"github.com/kegryn/kegryn/server/internal/runtime/agents"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 )
@@ -27,19 +26,16 @@ type Service struct {
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
-	agents     *agents.Repository
 }
 
 func NewService(
 	repository *Repository,
 	client RuntimeClient,
-	agentRepository *agents.Repository,
 	credentials *providers.Service,
 ) *Service {
 	return &Service{
 		repository: repository,
 		client:     client,
-		agents:     agentRepository,
 		providers:  credentials,
 	}
 }
@@ -58,15 +54,7 @@ func (s *Service) Start(
 	if err != nil {
 		return nil, err
 	}
-	versionID, err := uuid.Parse(session.AgentVersionID)
-	if err != nil {
-		return nil, err
-	}
-	version, err := s.agents.GetVersion(ctx, org, versionID)
-	if err != nil {
-		return nil, err
-	}
-	models, err := providers.DecodeModelConfiguration(version.ModelConfiguration)
+	models, err := providers.DecodeModelConfiguration(session.ModelConfiguration)
 	if err != nil {
 		return nil, err
 	}
@@ -85,16 +73,6 @@ func (s *Service) Start(
 			CredentialRef: m.CredentialRef,
 			Credential:    keys[m],
 		}
-	}
-	allowed, err := s.repository.queries.AllowsCallStatus(
-		ctx,
-		sqlc.AllowsCallStatusParams{
-			OrganizationID: org,
-			AgentVersionID: versionID,
-		},
-	)
-	if err != nil {
-		return nil, err
 	}
 	switch session.State {
 	case "pending":
@@ -115,11 +93,11 @@ func (s *Service) Start(
 		RelayPort:      relayPort,
 		OrganizationId: session.OrganizationID,
 		CallId:         session.CallID,
-		AgentVersionId: session.AgentVersionID,
+		AgentId:        session.AgentID,
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
-			AllowCallStatus: allowed,
-			Instructions:    version.Instructions,
+			AllowCallStatus: session.AllowCallStatus,
+			Instructions:    session.Instructions,
 			Stt:             ref(models.STT),
 			Llm:             ref(models.LLM),
 			Tts:             ref(models.TTS),
@@ -159,27 +137,24 @@ type Controller struct {
 	db        Database
 	q         *sqlc.Queries
 	placement *placement.Service
-	agents    *agents.Repository
 }
 
 func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
-	repo *agents.Repository,
 	credentials *providers.Service,
 ) *Controller {
 	return &Controller{
 		db:        db,
 		q:         q,
 		placement: workers,
-		agents:    repo,
 		providers: credentials,
 	}
 }
 
 func (c *Controller) service(client *integration.Client) *Service {
-	return NewService(NewRepository(c.db, c.q), client, c.agents, c.providers)
+	return NewService(NewRepository(c.db, c.q), client, c.providers)
 }
 
 func (c *Controller) Start(

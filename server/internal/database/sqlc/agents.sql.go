@@ -35,23 +35,31 @@ func (q *Queries) ArchiveAgent(ctx context.Context, arg ArchiveAgentParams) (uui
 }
 
 const createAgent = `-- name: CreateAgent :one
-INSERT INTO agents (organization_id, name)
-VALUES ($1, $2)
-RETURNING id, organization_id, name, status, created_at, updated_at, deleted_at
+INSERT INTO agents (organization_id, name, instructions, status)
+VALUES ($1, $2, $3, COALESCE($4::text, 'active'))
+RETURNING id, organization_id, name, instructions, status, created_at, updated_at, deleted_at
 `
 
 type CreateAgentParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	Name           string    `db:"name" json:"name"`
+	Instructions   string    `db:"instructions" json:"instructions"`
+	Status         *string   `db:"status" json:"status"`
 }
 
 func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent, error) {
-	row := q.db.QueryRow(ctx, createAgent, arg.OrganizationID, arg.Name)
+	row := q.db.QueryRow(ctx, createAgent,
+		arg.OrganizationID,
+		arg.Name,
+		arg.Instructions,
+		arg.Status,
+	)
 	var i Agent
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
 		&i.Name,
+		&i.Instructions,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -60,52 +68,9 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent
 	return i, err
 }
 
-const createAgentVersion = `-- name: CreateAgentVersion :one
-INSERT INTO agent_versions (
-    organization_id,
-    agent_id,
-    version,
-    instructions,
-    model_configuration
-)
-SELECT
-    a.organization_id,
-    a.id,
-    (SELECT COALESCE(MAX(v.version), 0) + 1 FROM agent_versions v WHERE v.agent_id = a.id),
-    $1,
-    '{}'::jsonb
-FROM agents AS a
-WHERE a.organization_id = $2
-  AND a.id = $3
-  AND a.status = 'active'
-  AND a.deleted_at IS NULL
-RETURNING id, organization_id, agent_id, version, instructions, model_configuration, created_at
-`
-
-type CreateAgentVersionParams struct {
-	Instructions   string    `db:"instructions" json:"instructions"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
-}
-
-func (q *Queries) CreateAgentVersion(ctx context.Context, arg CreateAgentVersionParams) (AgentVersion, error) {
-	row := q.db.QueryRow(ctx, createAgentVersion, arg.Instructions, arg.OrganizationID, arg.AgentID)
-	var i AgentVersion
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.AgentID,
-		&i.Version,
-		&i.Instructions,
-		&i.ModelConfiguration,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getAgent = `-- name: GetAgent :one
-SELECT id, organization_id, name, status, created_at, updated_at, deleted_at
-FROM agents
+SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, model_configuration, allow_call_status
+FROM configured_agents
 WHERE organization_id = $1
   AND id = $2
   AND deleted_at IS NULL
@@ -117,98 +82,27 @@ type GetAgentParams struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, error) {
+func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (ConfiguredAgent, error) {
 	row := q.db.QueryRow(ctx, getAgent, arg.OrganizationID, arg.ID)
-	var i Agent
+	var i ConfiguredAgent
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
 		&i.Name,
+		&i.Instructions,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-	)
-	return i, err
-}
-
-const getAgentVersion = `-- name: GetAgentVersion :one
-SELECT v.id, v.organization_id, v.agent_id, v.version, v.instructions, v.model_configuration, v.created_at
-FROM configured_agent_versions AS v
-JOIN agents AS a
-  ON a.id = v.agent_id
- AND a.organization_id = v.organization_id
-WHERE v.organization_id = $1
-  AND v.id = $2
-  AND a.status = 'active'
-  AND a.deleted_at IS NULL
-LIMIT 1
-`
-
-type GetAgentVersionParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams) (ConfiguredAgentVersion, error) {
-	row := q.db.QueryRow(ctx, getAgentVersion, arg.OrganizationID, arg.ID)
-	var i ConfiguredAgentVersion
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.AgentID,
-		&i.Version,
-		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CreatedAt,
+		&i.AllowCallStatus,
 	)
 	return i, err
-}
-
-const listAgentVersions = `-- name: ListAgentVersions :many
-SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at
-FROM configured_agent_versions
-WHERE organization_id = $1
-  AND agent_id = $2
-ORDER BY version DESC
-`
-
-type ListAgentVersionsParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
-}
-
-func (q *Queries) ListAgentVersions(ctx context.Context, arg ListAgentVersionsParams) ([]ConfiguredAgentVersion, error) {
-	rows, err := q.db.Query(ctx, listAgentVersions, arg.OrganizationID, arg.AgentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ConfiguredAgentVersion{}
-	for rows.Next() {
-		var i ConfiguredAgentVersion
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.AgentID,
-			&i.Version,
-			&i.Instructions,
-			&i.ModelConfiguration,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, organization_id, name, status, created_at, updated_at, deleted_at
-FROM agents
+SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, model_configuration, allow_call_status
+FROM configured_agents
 WHERE organization_id = $1
   AND deleted_at IS NULL
 ORDER BY created_at DESC, id
@@ -218,23 +112,26 @@ type ListAgentsParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Agent, error) {
+func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ConfiguredAgent, error) {
 	rows, err := q.db.Query(ctx, listAgents, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Agent{}
+	items := []ConfiguredAgent{}
 	for rows.Next() {
-		var i Agent
+		var i ConfiguredAgent
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
 			&i.Name,
+			&i.Instructions,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.ModelConfiguration,
+			&i.AllowCallStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -246,41 +143,21 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Agent
 	return items, nil
 }
 
-const lockAgentForPublish = `-- name: LockAgentForPublish :one
-SELECT id
-FROM agents
-WHERE organization_id = $1
-  AND id = $2
-  AND status = 'active'
-  AND deleted_at IS NULL
-FOR UPDATE
-`
-
-type LockAgentForPublishParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) LockAgentForPublish(ctx context.Context, arg LockAgentForPublishParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockAgentForPublish, arg.OrganizationID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const updateAgent = `-- name: UpdateAgent :one
 UPDATE agents
 SET
     name = COALESCE($1, name),
-    status = COALESCE($2, status)
-WHERE organization_id = $3
-  AND id = $4
+    instructions = COALESCE($2, instructions),
+    status = COALESCE($3, status)
+WHERE organization_id = $4
+  AND id = $5
   AND deleted_at IS NULL
-RETURNING id, organization_id, name, status, created_at, updated_at, deleted_at
+RETURNING id, organization_id, name, instructions, status, created_at, updated_at, deleted_at
 `
 
 type UpdateAgentParams struct {
 	Name           *string   `db:"name" json:"name"`
+	Instructions   *string   `db:"instructions" json:"instructions"`
 	Status         *string   `db:"status" json:"status"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	ID             uuid.UUID `db:"id" json:"id"`
@@ -289,6 +166,7 @@ type UpdateAgentParams struct {
 func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent, error) {
 	row := q.db.QueryRow(ctx, updateAgent,
 		arg.Name,
+		arg.Instructions,
 		arg.Status,
 		arg.OrganizationID,
 		arg.ID,
@@ -298,6 +176,7 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 		&i.ID,
 		&i.OrganizationID,
 		&i.Name,
+		&i.Instructions,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,

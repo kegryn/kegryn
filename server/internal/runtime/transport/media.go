@@ -39,8 +39,8 @@ func (m *mediaServer) Attach(
 	sessionID, sessionErr := uuid.Parse(r.SessionId)
 	orgID, orgErr := uuid.Parse(r.OrganizationId)
 	callID, callErr := uuid.Parse(r.CallId)
-	versionID, versionErr := uuid.Parse(r.AgentVersionId)
-	if sessionErr != nil || orgErr != nil || callErr != nil || versionErr != nil {
+	agentID, agentErr := uuid.Parse(r.AgentId)
+	if sessionErr != nil || orgErr != nil || callErr != nil || agentErr != nil {
 		return nil, denied
 	}
 	if sessionID == uuid.Nil || !validRelayPort(r.RelayPort) {
@@ -51,7 +51,7 @@ func (m *mediaServer) Attach(
 		SessionID:      sessionID,
 		OrganizationID: orgID,
 		CallID:         callID,
-		AgentVersionID: versionID,
+		AgentID:        agentID,
 	})
 	if err != nil {
 		return nil, unavailable
@@ -60,7 +60,7 @@ func (m *mediaServer) Attach(
 		ID:             sessionID,
 		OrganizationID: orgID,
 	})
-	if err != nil || row.AgentVersionID != versionID || row.CallID != callID {
+	if err != nil || row.AgentID != agentID || row.CallID != callID {
 		return nil, denied
 	}
 	response, err := m.controller.Start(ctx, row, r.RelayPort)

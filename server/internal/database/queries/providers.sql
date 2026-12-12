@@ -36,10 +36,10 @@ WHERE organization_id = $1
   AND revoked_at IS NULL
 RETURNING id;
 
--- name: CreateProviderBinding :one
+-- name: UpsertProviderBinding :one
 INSERT INTO provider_bindings (
     organization_id,
-    agent_version_id,
+    agent_id,
     role,
     provider,
     model,
@@ -47,7 +47,7 @@ INSERT INTO provider_bindings (
 )
 SELECT
     c.organization_id,
-    sqlc.arg(agent_version_id),
+    sqlc.arg(agent_id),
     sqlc.arg(role),
     c.provider,
     sqlc.arg(model),
@@ -58,4 +58,9 @@ WHERE c.organization_id = sqlc.arg(organization_id)
   AND c.provider = sqlc.arg(provider)
   AND c.revoked_at IS NULL
 FOR SHARE OF c
+ON CONFLICT (agent_id, role) DO UPDATE
+SET provider = EXCLUDED.provider,
+    model = EXCLUDED.model,
+    credential_id = EXCLUDED.credential_id
+WHERE provider_bindings.organization_id = EXCLUDED.organization_id
 RETURNING credential_id;

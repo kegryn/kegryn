@@ -138,7 +138,7 @@ func (q *Queries) GetPhoneNumberByNumber(ctx context.Context, arg GetPhoneNumber
 }
 
 const getVoiceRoute = `-- name: GetVoiceRoute :one
-SELECT phone_number_id, organization_id, agent_version_id
+SELECT phone_number_id, organization_id, agent_id
 FROM agent_bindings
 WHERE organization_id = $1
   AND phone_number_id = $2
@@ -152,7 +152,7 @@ type GetVoiceRouteParams struct {
 func (q *Queries) GetVoiceRoute(ctx context.Context, arg GetVoiceRouteParams) (AgentBinding, error) {
 	row := q.db.QueryRow(ctx, getVoiceRoute, arg.OrganizationID, arg.PhoneNumberID)
 	var i AgentBinding
-	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentID)
 	return i, err
 }
 
@@ -353,38 +353,34 @@ const setVoiceRoute = `-- name: SetVoiceRoute :one
 INSERT INTO agent_bindings (
     organization_id,
     phone_number_id,
-    agent_version_id
+    agent_id
 )
-SELECT p.organization_id, p.id, v.id
+SELECT p.organization_id, p.id, a.id
 FROM phone_numbers p
-JOIN agent_versions v
-  ON v.organization_id = p.organization_id
-JOIN agents a
-  ON a.id = v.agent_id
- AND a.organization_id = v.organization_id
+JOIN agents a ON a.organization_id = p.organization_id
 WHERE p.organization_id = $1
   AND p.id = $2
   AND p.voice_enabled
   AND p.status = 'active'
-  AND v.id = $3
+  AND a.id = $3
   AND a.status = 'active'
   AND a.deleted_at IS NULL
 ON CONFLICT (phone_number_id) DO UPDATE
-SET agent_version_id = EXCLUDED.agent_version_id
+SET agent_id = EXCLUDED.agent_id
 WHERE agent_bindings.organization_id = EXCLUDED.organization_id
-RETURNING phone_number_id, organization_id, agent_version_id
+RETURNING phone_number_id, organization_id, agent_id
 `
 
 type SetVoiceRouteParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
 func (q *Queries) SetVoiceRoute(ctx context.Context, arg SetVoiceRouteParams) (AgentBinding, error) {
-	row := q.db.QueryRow(ctx, setVoiceRoute, arg.OrganizationID, arg.PhoneNumberID, arg.AgentVersionID)
+	row := q.db.QueryRow(ctx, setVoiceRoute, arg.OrganizationID, arg.PhoneNumberID, arg.AgentID)
 	var i AgentBinding
-	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentVersionID)
+	err := row.Scan(&i.PhoneNumberID, &i.OrganizationID, &i.AgentID)
 	return i, err
 }
 

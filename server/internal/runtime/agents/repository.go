@@ -22,52 +22,56 @@ func NewRepository(db Database, queries *sqlc.Queries) *Repository {
 	return &Repository{db: db, queries: queries}
 }
 
-func (r *Repository) GetVersion(ctx context.Context, org, id uuid.UUID) (sqlc.ConfiguredAgentVersion, error) {
-	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{
-		OrganizationID: org,
-		ID:             id,
-	})
-}
-
-// Take a per-agent lock before the MAX(version) query takes its snapshot.
-func (r *Repository) publish(
+// Save instructions and all three stage bindings in the same transaction.
+func (r *Repository) save(
 	ctx context.Context,
-	params sqlc.CreateAgentVersionParams,
-	models providers.ModelConfiguration,
-) (sqlc.ConfiguredAgentVersion, error) {
-	var version sqlc.ConfiguredAgentVersion
+	org, id uuid.UUID,
+	req SaveRequest,
+	models *providers.ModelConfiguration,
+) (sqlc.ConfiguredAgent, error) {
+	var zero sqlc.ConfiguredAgent
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return version, err
+		return zero, err
 	}
 	defer tx.Rollback(ctx)
 	q := r.queries.WithTx(tx)
-	_, err = q.LockAgentForPublish(
-		ctx,
-		sqlc.LockAgentForPublishParams{
-			OrganizationID: params.OrganizationID,
-			ID:             params.AgentID,
-		},
-	)
+
+	if id == uuid.Nil {
+		created, err := q.CreateAgent(ctx, sqlc.CreateAgentParams{
+			OrganizationID: org,
+			Name:           *req.Name,
+			Instructions:   *req.Instructions,
+			Status:         req.Status,
+		})
+		if err != nil {
+			return zero, err
+		}
+		id = created.ID
+	} else {
+		_, err = q.UpdateAgent(ctx, sqlc.UpdateAgentParams{
+			OrganizationID: org,
+			ID:             id,
+			Name:           req.Name,
+			Status:         req.Status,
+			Instructions:   req.Instructions,
+		})
+		if err != nil {
+			return zero, err
+		}
+	}
+
+	if models != nil {
+		if err := providers.BindAgent(ctx, q, org, id, *models); err != nil {
+			return zero, err
+		}
+	}
+	row, err := q.GetAgent(ctx, sqlc.GetAgentParams{
+		OrganizationID: org,
+		ID:             id,
+	})
 	if err != nil {
-		return version, err
+		return zero, err
 	}
-	created, err := q.CreateAgentVersion(ctx, params)
-	if err != nil {
-		return version, err
-	}
-	if err := providers.BindVersion(ctx, q, params.OrganizationID, created.ID, models); err != nil {
-		return version, err
-	}
-	version, err = q.GetAgentVersion(
-		ctx,
-		sqlc.GetAgentVersionParams{
-			OrganizationID: params.OrganizationID,
-			ID:             created.ID,
-		},
-	)
-	if err != nil {
-		return version, err
-	}
-	return version, tx.Commit(ctx)
+	return row, tx.Commit(ctx)
 }

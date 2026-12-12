@@ -1,23 +1,24 @@
 -- name: AuthorizeToolInvocation :one
 INSERT INTO tool_invocations (
-    organization_id, session_id, agent_version_id, tool_id,
+    organization_id, session_id, agent_id, tool_id,
     operation, task_id, session_generation, arguments_digest,
     state, authorized_at, expires_at
 )
 SELECT
-    s.organization_id, s.id, s.agent_version_id, b.tool_id,
+    s.organization_id, s.id, s.agent_id, b.tool_id,
     b.operation, sqlc.arg(task_id), s.generation, sqlc.arg(arguments_digest),
     'authorized', statement_timestamp(), statement_timestamp() + INTERVAL '10 seconds'
 FROM runtime_sessions AS s
 JOIN calls AS c
   ON c.id = s.call_id AND c.organization_id = s.organization_id
 JOIN agent_tools AS b
-  ON b.agent_version_id = s.agent_version_id AND b.organization_id = s.organization_id
+  ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
 WHERE s.id = sqlc.arg(session_id)
   AND s.call_id = sqlc.arg(call_id)
-  AND s.agent_version_id = sqlc.arg(agent_version_id)
+  AND s.agent_id = sqlc.arg(agent_id)
   AND s.generation = sqlc.arg(session_generation)
   AND s.state = 'active'
+  AND s.allow_call_status
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
   AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
@@ -48,6 +49,7 @@ WHERE i.id = sqlc.arg(id)
   AND s.organization_id = i.organization_id
   AND s.generation = i.session_generation
   AND s.state = 'active'
+  AND s.allow_call_status
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.ended_at IS NULL
   AND (s.id <> c.id OR c.updated_at > statement_timestamp() - interval '20 seconds')
@@ -56,7 +58,7 @@ WHERE i.id = sqlc.arg(id)
   AND c.id = s.call_id
   AND c.organization_id = s.organization_id
   AND c.state IN ('answered', 'active')
-  AND b.agent_version_id = i.agent_version_id
+  AND b.agent_id = i.agent_id
   AND b.tool_id = i.tool_id
   AND b.operation = i.operation
   AND b.organization_id = i.organization_id

@@ -1,13 +1,14 @@
 -- name: CreateRuntimeSession :one
 INSERT INTO runtime_sessions (
-    organization_id,
-    call_id,
-    agent_version_id
-) VALUES (
-    sqlc.arg(organization_id),
-    sqlc.arg(call_id),
-    sqlc.arg(agent_version_id)
+    organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status
 )
+SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_configuration, a.allow_call_status
+FROM configured_agents a
+WHERE a.organization_id = sqlc.arg(organization_id)
+  AND a.id = sqlc.arg(agent_id)
+  AND a.status = 'active'
+  AND a.deleted_at IS NULL
+  AND a.model_configuration IS NOT NULL
 RETURNING *;
 
 -- name: GetRuntimeSession :one
@@ -135,29 +136,24 @@ WHERE s.id = sqlc.arg(session_id)
   AND c.id = s.call_id AND c.organization_id = s.organization_id
   AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL;
 
--- name: AllowsCallStatus :one
-SELECT EXISTS (
-    SELECT 1
-    FROM agent_tools
-    WHERE organization_id = sqlc.arg(organization_id)
-      AND agent_version_id = sqlc.arg(agent_version_id)
-      AND name = 'call_status'
-      AND operation = 'read'
-      AND status = 'active'
-      AND deleted_at IS NULL
-)::boolean AS allowed;
-
 -- name: EnsureRuntimeSession :one
 INSERT INTO runtime_sessions (
     id,
     organization_id,
     call_id,
-    agent_version_id
+    agent_id,
+    instructions,
+    model_configuration,
+    allow_call_status
 )
-SELECT sqlc.arg(session_id), c.organization_id, c.id, v.id
+SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
+    a.instructions, a.model_configuration, a.allow_call_status
 FROM calls c
-JOIN agent_versions v
-  ON v.organization_id = c.organization_id
+JOIN configured_agents a
+  ON a.organization_id = c.organization_id
+ AND a.status = 'active'
+ AND a.deleted_at IS NULL
+ AND a.model_configuration IS NOT NULL
 WHERE c.id = sqlc.arg(call_id)
   AND c.organization_id = sqlc.arg(organization_id)
   AND (
@@ -169,7 +165,7 @@ WHERE c.id = sqlc.arg(call_id)
       )
   )
   AND c.ended_at IS NULL
-  AND v.id = sqlc.arg(agent_version_id)
+  AND a.id = sqlc.arg(agent_id)
 ON CONFLICT DO NOTHING
 RETURNING *;
 
@@ -188,3 +184,9 @@ WHERE organization_id = $1
   AND generation = $3
   AND state = 'pending'
 RETURNING *;
+
+-- name: GetSessionStatus :one
+SELECT id, organization_id, call_id, agent_id, runtime_instance_id,
+    state, generation, started_at, ended_at, created_at, updated_at
+FROM runtime_sessions
+WHERE organization_id = $1 AND id = $2;

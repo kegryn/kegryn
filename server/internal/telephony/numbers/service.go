@@ -148,10 +148,10 @@ func (s *Service) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.AgentBi
 }
 
 func (s *Service) SetAgent(ctx context.Context, org, id uuid.UUID, req SetAgentRequest) (sqlc.AgentBinding, error) {
-	if req.AgentVersionID == uuid.Nil {
-		return sqlc.AgentBinding{}, apperror.NewBadRequest("agent version required")
+	if req.AgentID == uuid.Nil {
+		return sqlc.AgentBinding{}, apperror.NewBadRequest("agent required")
 	}
-	row, err := s.repo.SetAgent(ctx, org, id, req.AgentVersionID)
+	row, err := s.repo.SetAgent(ctx, org, id, req.AgentID)
 	return row, assignmentError(err)
 }
 

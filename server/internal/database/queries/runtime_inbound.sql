@@ -1,11 +1,10 @@
 -- name: RouteVoiceCall :one
-SELECT b.organization_id, b.agent_version_id
+SELECT b.organization_id, b.agent_id
 FROM agent_bindings b
 JOIN phone_numbers p ON p.id = b.phone_number_id AND p.organization_id = b.organization_id
 JOIN organizations o ON o.id = b.organization_id
 JOIN trunks t ON t.id = p.trunk_id AND t.organization_id = b.organization_id
-JOIN agent_versions v ON v.id = b.agent_version_id AND v.organization_id = b.organization_id
-JOIN agents a ON a.id = v.agent_id AND a.organization_id = b.organization_id
+JOIN agents a ON a.id = b.agent_id AND a.organization_id = b.organization_id
 WHERE p.number = sqlc.arg(number) AND t.id = sqlc.arg(trunk_id)
   AND p.voice_enabled AND p.status = 'active'
   AND o.status = 'active' AND o.deleted_at IS NULL

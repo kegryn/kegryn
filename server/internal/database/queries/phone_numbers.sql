@@ -107,24 +107,20 @@ RETURNING *;
 INSERT INTO agent_bindings (
     organization_id,
     phone_number_id,
-    agent_version_id
+    agent_id
 )
-SELECT p.organization_id, p.id, v.id
+SELECT p.organization_id, p.id, a.id
 FROM phone_numbers p
-JOIN agent_versions v
-  ON v.organization_id = p.organization_id
-JOIN agents a
-  ON a.id = v.agent_id
- AND a.organization_id = v.organization_id
+JOIN agents a ON a.organization_id = p.organization_id
 WHERE p.organization_id = sqlc.arg(organization_id)
   AND p.id = sqlc.arg(phone_number_id)
   AND p.voice_enabled
   AND p.status = 'active'
-  AND v.id = sqlc.arg(agent_version_id)
+  AND a.id = sqlc.arg(agent_id)
   AND a.status = 'active'
   AND a.deleted_at IS NULL
 ON CONFLICT (phone_number_id) DO UPDATE
-SET agent_version_id = EXCLUDED.agent_version_id
+SET agent_id = EXCLUDED.agent_id
 WHERE agent_bindings.organization_id = EXCLUDED.organization_id
 RETURNING *;
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -70,64 +69,45 @@ func decode(r request, v any) error {
 	return nil
 }
 
+type agentResponse struct {
+	sqlc.ConfiguredAgent
+	Models json.RawMessage `json:"model_configuration"`
+}
+
+func response(row sqlc.ConfiguredAgent) agentResponse {
+	return agentResponse{ConfiguredAgent: row, Models: row.ModelConfiguration}
+}
+
 func (h Handler) list(r request) (any, error) {
-	return h.q.ListAgents(r.Context(), sqlc.ListAgentsParams{OrganizationID: r.org})
+	rows, err := h.q.ListAgents(r.Context(), sqlc.ListAgentsParams{OrganizationID: r.org})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]agentResponse, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, response(row))
+	}
+	return result, nil
 }
 
 func (h Handler) get(r request) (any, error) {
-	return h.q.GetAgent(r.Context(), sqlc.GetAgentParams{
+	row, err := h.q.GetAgent(r.Context(), sqlc.GetAgentParams{
 		OrganizationID: r.org,
 		ID:             r.id,
 	})
+	return response(row), err
 }
 
-func (h Handler) create(r request) (any, error) {
-	var body struct {
-		Name string `json:"name"`
-	}
+func (h Handler) save(r request) (any, error) {
+	var body SaveRequest
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
-
-	name := strings.TrimSpace(body.Name)
-	if name == "" || len(name) > 255 {
-		return nil, apperror.NewBadRequest("invalid agent name")
+	if r.Method == http.MethodPatch && r.id == uuid.Nil {
+		return nil, apperror.NewBadRequest("invalid agent id")
 	}
-	return h.q.CreateAgent(r.Context(), sqlc.CreateAgentParams{
-		OrganizationID: r.org,
-		Name:           name,
-	})
-}
-
-func (h Handler) update(r request) (any, error) {
-	var body struct {
-		Name   *string `json:"name"`
-		Status *string `json:"status"`
-	}
-	if err := decode(r, &body); err != nil {
-		return nil, err
-	}
-	if body.Name == nil && body.Status == nil {
-		return nil, apperror.NewBadRequest("no agent changes")
-	}
-	if body.Name != nil {
-		*body.Name = strings.TrimSpace(*body.Name)
-		if *body.Name == "" || len(*body.Name) > 255 {
-			return nil, apperror.NewBadRequest("invalid agent name")
-		}
-	}
-	if body.Status != nil && *body.Status != "active" && *body.Status != "disabled" {
-		return nil, apperror.NewBadRequest("invalid agent status")
-	}
-	return h.q.UpdateAgent(
-		r.Context(),
-		sqlc.UpdateAgentParams{
-			OrganizationID: r.org,
-			ID:             r.id,
-			Name:           body.Name,
-			Status:         body.Status,
-		},
-	)
+	row, err := h.service.Save(r.Context(), r.org, r.id, body)
+	return response(row), err
 }
 
 func (h Handler) archive(r request) (any, error) {
@@ -135,38 +115,4 @@ func (h Handler) archive(r request) (any, error) {
 		OrganizationID: r.org,
 		ID:             r.id,
 	})
-}
-
-type versionResponse struct {
-	sqlc.ConfiguredAgentVersion
-	Models json.RawMessage `json:"model_configuration"`
-}
-
-func (h Handler) publish(r request) (any, error) {
-	var body PublishRequest
-	if err := decode(r, &body); err != nil {
-		return nil, err
-	}
-
-	v, err := h.service.Publish(r.Context(), r.org, r.id, body)
-	return versionResponse{v, v.ModelConfiguration}, err
-}
-
-func (h Handler) versions(r request) (any, error) {
-	if _, err := h.get(r); err != nil {
-		return nil, err
-	}
-
-	rows, err := h.q.ListAgentVersions(
-		r.Context(),
-		sqlc.ListAgentVersionsParams{
-			OrganizationID: r.org,
-			AgentID:        r.id,
-		},
-	)
-	result := make([]versionResponse, 0, len(rows))
-	for _, v := range rows {
-		result = append(result, versionResponse{v, v.ModelConfiguration})
-	}
-	return result, err
 }

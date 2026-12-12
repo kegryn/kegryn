@@ -43,7 +43,7 @@ func transition[P any](
 
 func Ensure(ctx context.Context, db Database, params sqlc.EnsureRuntimeSessionParams) error {
 	_, err := transition(ctx, db, (*sqlc.Queries).EnsureRuntimeSession, params, 1)
-	// An attach retry reads and verifies the existing pin before starting.
+	// An attach retry reads and verifies the existing assignment before starting.
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -54,7 +54,7 @@ type sessionEvent struct {
 	OrganizationID uuid.UUID `json:"organization_id"`
 	SessionID      uuid.UUID `json:"session_id"`
 	CallID         uuid.UUID `json:"call_id"`
-	AgentVersionID uuid.UUID `json:"agent_version_id"`
+	AgentID        uuid.UUID `json:"agent_id"`
 	Generation     int64     `json:"generation"`
 	State          string    `json:"state"`
 	OccurredAt     time.Time `json:"occurred_at"`
@@ -68,7 +68,7 @@ func publish(ctx context.Context, q *sqlc.Queries, row sqlc.RuntimeSession, gene
 		OrganizationID: row.OrganizationID,
 		SessionID:      row.ID,
 		CallID:         row.CallID,
-		AgentVersionID: row.AgentVersionID,
+		AgentID:        row.AgentID,
 		Generation:     generation,
 		State:          row.State,
 		OccurredAt:     time.Now().UTC(),

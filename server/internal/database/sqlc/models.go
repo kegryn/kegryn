@@ -15,6 +15,7 @@ type Agent struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	Name           string             `db:"name" json:"name"`
+	Instructions   string             `db:"instructions" json:"instructions"`
 	Status         string             `db:"status" json:"status"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
@@ -24,12 +25,12 @@ type Agent struct {
 type AgentBinding struct {
 	PhoneNumberID  uuid.UUID `db:"phone_number_id" json:"phone_number_id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
 type AgentTool struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	AgentVersionID uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
+	AgentID        uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID         uuid.UUID          `db:"tool_id" json:"tool_id"`
 	Operation      string             `db:"operation" json:"operation"`
 	InputSchema    []byte             `db:"input_schema" json:"input_schema"`
@@ -39,16 +40,6 @@ type AgentTool struct {
 	Description    string             `db:"description" json:"description"`
 	Status         string             `db:"status" json:"status"`
 	DeletedAt      pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
-}
-
-type AgentVersion struct {
-	ID                 uuid.UUID          `db:"id" json:"id"`
-	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
-	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
-	Version            int32              `db:"version" json:"version"`
-	Instructions       string             `db:"instructions" json:"instructions"`
-	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type AuditEvent struct {
@@ -82,14 +73,17 @@ type Call struct {
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type ConfiguredAgentVersion struct {
+type ConfiguredAgent struct {
 	ID                 uuid.UUID          `db:"id" json:"id"`
 	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
-	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
-	Version            int32              `db:"version" json:"version"`
+	Name               string             `db:"name" json:"name"`
 	Instructions       string             `db:"instructions" json:"instructions"`
-	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
+	Status             string             `db:"status" json:"status"`
 	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	DeletedAt          pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
+	AllowCallStatus    bool               `db:"allow_call_status" json:"allow_call_status"`
 }
 
 type EmailDelivery struct {
@@ -244,7 +238,7 @@ type ProcessedEvent struct {
 
 type ProviderBinding struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 	Role           string    `db:"role" json:"role"`
 	Provider       string    `db:"provider" json:"provider"`
 	Model          string    `db:"model" json:"model"`
@@ -302,17 +296,20 @@ type RuntimeInstance struct {
 }
 
 type RuntimeSession struct {
-	ID                uuid.UUID          `db:"id" json:"id"`
-	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID            uuid.UUID          `db:"call_id" json:"call_id"`
-	AgentVersionID    uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
-	RuntimeInstanceID *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
-	State             string             `db:"state" json:"state"`
-	Generation        int64              `db:"generation" json:"generation"`
-	StartedAt         pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	EndedAt           pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID                 uuid.UUID          `db:"id" json:"id"`
+	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID             uuid.UUID          `db:"call_id" json:"call_id"`
+	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
+	Instructions       string             `db:"instructions" json:"instructions"`
+	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
+	AllowCallStatus    bool               `db:"allow_call_status" json:"allow_call_status"`
+	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
+	State              string             `db:"state" json:"state"`
+	Generation         int64              `db:"generation" json:"generation"`
+	StartedAt          pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	EndedAt            pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type StorageIntegration struct {
@@ -335,7 +332,7 @@ type ToolInvocation struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
 	SessionID         uuid.UUID          `db:"session_id" json:"session_id"`
-	AgentVersionID    uuid.UUID          `db:"agent_version_id" json:"agent_version_id"`
+	AgentID           uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID            uuid.UUID          `db:"tool_id" json:"tool_id"`
 	Operation         string             `db:"operation" json:"operation"`
 	TaskID            string             `db:"task_id" json:"task_id"`

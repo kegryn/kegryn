@@ -23,7 +23,7 @@ const Audience = "kegryn-tool-gateway"
 type Request struct {
 	SessionID       uuid.UUID
 	CallID          uuid.UUID
-	AgentVersionID  uuid.UUID
+	AgentID         uuid.UUID
 	Generation      uint64
 	ToolName        string
 	Operation       string

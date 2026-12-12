@@ -147,17 +147,12 @@ assigned on its first upload, so the retired bucket and its credentials must
 remain available for playback, deletion, and retries. Uploads without an active
 destination follow the worker's existing retry policy.
 
-The migration sequence places storage at version 014 and recordings at 015.
-This layout is for fresh databases. Databases that already applied version 014
-or later need a separate forward migration and an explicit backfill of existing
-recording destinations before switching to this deployment.
-
 ## Voice deployment
 
 The [Compose stack](docker.yaml) includes voice signaling and media processing.
 Supply absolute paths in `SILERO_VAD_FILE` and
 `RUNTIME_PROVIDERS_FILE` readable by UID 10001. For managed credentials,
-mount an empty JSON object (`{}`). Legacy versions use a file mapping
+mount an empty JSON object (`{}`). Local credentials use a file mapping
 organization UUID → provider → credential reference → key. Keep this file
 outside the checkout. Set `RTPENGINE_ADVERTISED_IP` to the public media IP.
 Use `RUNTIME_ENDPOINTS` for a comma-separated list of individually addressable
@@ -181,24 +176,21 @@ audio directly with Python. The adapter never handles audio packets.
 ### Routing an inbound call
 
 Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
-Apply migrations through 025 and deploy the updated worker before provisioning.
-For databases with the previous runtime migrations, follow the
-[Atlas cutover guide](../../server/upgrades/README.md) first.
+Apply migrations 001–025 to a fresh database before provisioning.
 Use the following endpoints under `/v1` in the same organization.
 GET `/providers` lists the supported STT, LLM and TTS roles for each provider.
 
 1. As an owner or admin, POST `/provider-credentials` with `name`, `provider` and `api_key`.
    Use the returned UUID as `credential_id` for each matching stage. Go encrypts the
    key at rest and sends it to the selected worker over mTLS.
-2. POST `/agents` with `name`, then POST `/agents/{id}/versions` with
-   `instructions` and `model_configuration`. Each of `stt`, `llm` and `tts`
-   requires `provider`, `model` and `credential_id`. All three bindings are
-   published atomically.
-3. PUT `/numbers/{id}/agent` with `agent_version_id`. GET inspects the pin
-   and DELETE removes it. Publishing another version leaves the pin unchanged.
-   To rotate keys, publish and repin before deleting the old credential.
-   Revocation erases the key and blocks new admissions. Existing calls
-   retain their clients.
+2. POST `/agents` with `name`, `instructions` and `model_configuration`.
+   Each of `stt`, `llm` and `tts` requires `provider`, `model` and `credential_id`.
+3. PUT `/numbers/{id}/agent` with `agent_id`. GET shows the assignment and
+   DELETE removes it.
+4. PATCH `/agents/{id}` to change the name, instructions, status or models.
+   When changing models, supply all three stages together. New calls use the
+   saved settings. Existing calls keep their initial configuration.
+   To rotate a key, update the agent before revoking the old credential.
 
 GET `/sessions/{id}` returns the current generation. POST that `generation`
 to `/sessions/{id}/stop` for immediate media termination. The worker publishes

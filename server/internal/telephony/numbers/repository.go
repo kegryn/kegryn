@@ -104,11 +104,11 @@ func (r *Repository) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.Agen
 	})
 }
 
-func (r *Repository) SetAgent(ctx context.Context, org, id, version uuid.UUID) (sqlc.AgentBinding, error) {
+func (r *Repository) SetAgent(ctx context.Context, org, id, agentID uuid.UUID) (sqlc.AgentBinding, error) {
 	return r.queries.SetVoiceRoute(ctx, sqlc.SetVoiceRouteParams{
 		OrganizationID: org,
 		PhoneNumberID:  id,
-		AgentVersionID: version,
+		AgentID:        agentID,
 	})
 }
 

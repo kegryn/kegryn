@@ -22,11 +22,11 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	params := sqlc.GetRuntimeSessionParams{
+	params := sqlc.GetSessionStatusParams{
 		OrganizationID: org,
 		ID:             id,
 	}
-	row, err := c.q.GetRuntimeSession(r.Context(), params)
+	row, err := c.q.GetSessionStatus(r.Context(), params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httputil.Error(w, apperror.NewNotFound("session not found"))
 		return
@@ -55,7 +55,7 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		row, err = c.q.GetRuntimeSession(r.Context(), params)
+		row, err = c.q.GetSessionStatus(r.Context(), params)
 		if err != nil {
 			httputil.Error(w, err)
 			return

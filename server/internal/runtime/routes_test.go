@@ -38,7 +38,7 @@ func TestRuntimeRoutesRejectUnscopedWrites(t *testing.T) {
 
 	for _, tc := range []struct{ method, path string }{
 		{"POST", "/agents"},
-		{"POST", "/agents/" + uuid.NewString() + "/versions"},
+		{"PATCH", "/agents/" + uuid.NewString()},
 		{"PUT", "/numbers/" + uuid.NewString() + "/agent"},
 		{"POST", "/sessions/" + uuid.NewString() + "/stop"},
 		{"POST", "/provider-credentials"},

@@ -34,7 +34,7 @@ func TestRequestValidation(t *testing.T) {
 	valid := Request{
 		SessionID:       uuid.New(),
 		CallID:          uuid.New(),
-		AgentVersionID:  uuid.New(),
+		AgentID:         uuid.New(),
 		Generation:      1,
 		ToolName:        "call_status",
 		Operation:       "read",

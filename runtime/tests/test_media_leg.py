@@ -69,11 +69,14 @@ def test_udp_roundtrip():
         provider = Providers()
         try:
             async with runtime:
-                await runtime.load_agent(
-                    Agent(AgentConfig("version", "test")),
-                    build_voice_pipeline(provider, provider, provider, leg.output),
+                await runtime.create_session(
+                    "call",
+                    "agent",
+                    composed=(
+                        Agent(AgentConfig("agent", "test")),
+                        build_voice_pipeline(provider, provider, provider, leg.output),
+                    ),
                 )
-                await runtime.create_session("call", "version")
                 await runtime.set_audio_output(
                     "call", leg.output, flush=leg.flush, finish=leg.finish
                 )
@@ -160,5 +163,49 @@ def test_barge_in_releases_backpressured_playback() -> None:
             await leg.flush("call")
         assert writing.cancelled()
         assert leg.outgoing.empty()
+
+    asyncio.run(scenario())
+
+
+def test_agent_edits_apply_only_to_new_calls():
+    from unittest.mock import AsyncMock
+
+    async def scenario():
+        first, second = Mock(), Mock()
+        for pipeline in (first, second):
+            pipeline.close = AsyncMock()
+            pipeline.on_session_end = AsyncMock()
+        async with Runtime() as runtime:
+            old = await runtime.create_session(
+                "first",
+                "support",
+                composed=(Agent(AgentConfig("support", "Support", "old")), first),
+            )
+            new = await runtime.create_session(
+                "second",
+                "support",
+                composed=(Agent(AgentConfig("support", "Support", "new")), second),
+            )
+            assert old.context.metadata["agent_instructions"] == "old"
+            assert new.context.metadata["agent_instructions"] == "new"
+            await runtime.close_session("first")
+            first.close.assert_awaited_once()
+            second.close.assert_not_awaited()
+        second.close.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def test_closing_one_pipeline_keeps_worker_control_connected():
+    from unittest.mock import AsyncMock
+
+    async def scenario():
+        control = AsyncMock()
+        provider = Providers()
+        pipeline = build_voice_pipeline(
+            provider, provider, provider, AsyncMock(), tool_authorizer=control, tool_gateway=control
+        )
+        await pipeline.close()
+        control.close.assert_not_awaited()
 
     asyncio.run(scenario())

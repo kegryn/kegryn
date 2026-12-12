@@ -40,7 +40,7 @@ func credentialScope(org, id uuid.UUID, provider string) string {
 	return "runtime/" + org.String() + "/" + provider + "/" + id.String()
 }
 
-// Resolve only managed references. Older published versions use mounted worker secrets.
+// Resolve only managed references. Local configurations can use mounted worker secrets.
 func (s *Service) Resolve(ctx context.Context, org uuid.UUID, ref ModelReference) (string, error) {
 	if ref.CredentialID == "" {
 		return "", nil

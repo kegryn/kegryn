@@ -17,7 +17,7 @@ type txStarter interface {
 }
 
 // Serialize admission on the authenticated trunk before evaluating both
-// limits. Commit the call and pinned pending session before network I/O.
+// limits. Commit the call and pending session before network I/O.
 func (m *mediaServer) OfferInbound(
 	ctx context.Context,
 	r *pb.InboundOffer,
@@ -62,7 +62,7 @@ func (m *mediaServer) OfferInbound(
 		SessionID:      id,
 		CallID:         id,
 		OrganizationID: route.OrganizationID,
-		AgentVersionID: route.AgentVersionID,
+		AgentID:        route.AgentID,
 	})
 	if err != nil || tx.Commit(ctx) != nil {
 		return nil, unavailable
@@ -71,7 +71,7 @@ func (m *mediaServer) OfferInbound(
 		SessionId:      id.String(),
 		CallId:         id.String(),
 		OrganizationId: route.OrganizationID.String(),
-		AgentVersionId: route.AgentVersionID.String(),
+		AgentId:        route.AgentID.String(),
 		RelayPort:      r.RelayPort,
 	})
 	if err != nil {

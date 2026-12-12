@@ -180,19 +180,19 @@ audio directly with Python. The adapter never handles audio packets.
 ### Routing an inbound call
 
 Configure an active inbound trunk with PCMU and a voice-enabled E.164 number.
-Apply migration 030 and deploy the updated worker before provisioning.
+Apply migrations 030 and 031 and deploy the updated worker before provisioning.
 Use the following endpoints under `/v1/runtime` in the same organization.
 
-1. As an owner or admin, POST `/credentials` with `provider` and `api_key`.
-   Use `managed:<returned UUID>` for each matching stage. Go encrypts the
+1. As an owner or admin, POST `/credentials` with `name`, `provider` and `api_key`.
+   Use the returned UUID as `credential_id` for each matching stage. Go encrypts the
    key at rest and sends it to the selected worker over mTLS.
 2. POST `/agents` with `name`, then POST `/agents/{id}/versions` with
    `instructions` and `model_configuration`. Each of `stt`, `llm` and `tts`
-   requires `provider`, `model` and `credential_ref`.
+   requires `provider`, `model` and `credential_id`. All three bindings are published atomically.
 3. PUT `/numbers/{id}/route` with `agent_version_id`. GET inspects the pin
    and DELETE removes it. Publishing another version leaves the pin unchanged.
    To rotate keys, publish and repin before deleting the old credential.
-   Revocation blocks new admissions. Existing calls retain their clients.
+   Revocation erases the key and blocks new admissions. Existing calls retain their clients.
 
 GET `/sessions/{id}` returns the current generation. POST that `generation`
 to `/sessions/{id}/stop` for immediate media termination. The worker publishes

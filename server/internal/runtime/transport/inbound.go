@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 )
 
 type txStarter interface {
@@ -54,7 +55,7 @@ func (m *mediaServer) OfferInbound(
 	if err != nil {
 		return nil, denied
 	}
-	err = q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{
+	err = sessions.Ensure(ctx, tx, sqlc.EnsureRuntimeSessionParams{
 		SessionID:      id,
 		CallID:         id,
 		OrganizationID: route.OrganizationID,

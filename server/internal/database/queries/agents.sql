@@ -24,7 +24,7 @@ SELECT
     a.id,
     (SELECT COALESCE(MAX(v.version), 0) + 1 FROM agent_versions v WHERE v.agent_id = a.id),
     sqlc.arg(instructions),
-    sqlc.arg(model_configuration)
+    '{}'::jsonb
 FROM agents AS a
 WHERE a.organization_id = sqlc.arg(organization_id)
   AND a.id = sqlc.arg(agent_id)
@@ -34,7 +34,7 @@ RETURNING *;
 
 -- name: GetAgentVersion :one
 SELECT v.*
-FROM agent_versions AS v
+FROM configured_agent_versions AS v
 JOIN agents AS a
   ON a.id = v.agent_id
  AND a.organization_id = v.organization_id
@@ -65,24 +65,35 @@ SELECT id FROM agents WHERE organization_id = $1 AND id = $2
     AND status = 'active' AND deleted_at IS NULL FOR UPDATE;
 
 -- name: ListAgentVersions :many
-SELECT * FROM agent_versions WHERE organization_id = $1 AND agent_id = $2
+SELECT * FROM configured_agent_versions WHERE organization_id = $1 AND agent_id = $2
 ORDER BY version DESC;
 
--- name: CreateRuntimeCredential :one
-INSERT INTO runtime_credentials (id, organization_id, provider, ciphertext)
-VALUES ($1, $2, $3, $4)
-RETURNING id, provider, created_at;
+-- name: CreateProviderCredential :one
+INSERT INTO provider_credentials (id, organization_id, provider, name, ciphertext)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (organization_id, provider, name) WHERE revoked_at IS NULL DO NOTHING
+RETURNING id, provider, name, created_at;
 
--- name: ListRuntimeCredentials :many
-SELECT id, provider, created_at FROM runtime_credentials
+-- name: ListProviderCredentials :many
+SELECT id, provider, name, created_at, revoked_at FROM provider_credentials
 WHERE organization_id = $1 ORDER BY created_at DESC, id;
 
--- name: GetRuntimeCredential :one
-SELECT ciphertext FROM runtime_credentials
-WHERE organization_id = $1 AND id = $2 AND provider = $3;
+-- name: GetProviderCredential :one
+SELECT ciphertext FROM provider_credentials
+WHERE organization_id = $1 AND id = $2 AND provider = $3 AND revoked_at IS NULL;
 
--- name: RevokeRuntimeCredential :one
-DELETE FROM runtime_credentials WHERE organization_id = $1 AND id = $2 RETURNING id;
+-- name: RevokeProviderCredential :one
+UPDATE provider_credentials SET revoked_at = statement_timestamp(), ciphertext = ''
+WHERE organization_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING id;
+
+-- name: CreateProviderBinding :one
+INSERT INTO provider_bindings (organization_id, agent_version_id, role, provider, model, credential_id)
+SELECT c.organization_id, sqlc.arg(agent_version_id), sqlc.arg(role), c.provider, sqlc.arg(model), c.id
+FROM provider_credentials c
+WHERE c.organization_id = sqlc.arg(organization_id) AND c.id = sqlc.arg(credential_id)
+  AND c.provider = sqlc.arg(provider) AND c.revoked_at IS NULL
+FOR SHARE OF c
+RETURNING credential_id;
 
 -- name: SetVoiceRoute :one
 INSERT INTO inbound_voice_versions (organization_id, phone_number_id, agent_version_id)

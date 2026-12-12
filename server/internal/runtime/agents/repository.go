@@ -2,7 +2,6 @@ package agents
 
 import (
 	"context"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,7 +24,7 @@ func NewRepository(db Database, queries *sqlc.Queries, cipher *encryption.Cipher
 	return &Repository{db: db, queries: queries, cipher: cipher}
 }
 
-func (r *Repository) GetVersion(ctx context.Context, org, id uuid.UUID) (sqlc.AgentVersion, error) {
+func (r *Repository) GetVersion(ctx context.Context, org, id uuid.UUID) (sqlc.ConfiguredAgentVersion, error) {
 	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{OrganizationID: org, ID: id})
 }
 
@@ -35,17 +34,16 @@ func credentialScope(org, id uuid.UUID, provider string) string {
 
 // Resolve only managed references. Older published versions use mounted worker secrets.
 func (r *Repository) Resolve(ctx context.Context, org uuid.UUID, ref ModelReference) (string, error) {
-	raw, managed := strings.CutPrefix(ref.CredentialRef, "managed:")
-	if !managed {
+	if ref.CredentialID == "" {
 		return "", nil
 	}
-	id, err := uuid.Parse(raw)
+	id, err := uuid.Parse(ref.CredentialID)
 	if err != nil {
 		return "", apperror.NewBadRequest("invalid credential reference")
 	}
-	encrypted, err := r.queries.GetRuntimeCredential(
+	encrypted, err := r.queries.GetProviderCredential(
 		ctx,
-		sqlc.GetRuntimeCredentialParams{OrganizationID: org, ID: id, Provider: ref.Provider},
+		sqlc.GetProviderCredentialParams{OrganizationID: org, ID: id, Provider: ref.Provider},
 	)
 	if err != nil {
 		return "", err
@@ -57,8 +55,9 @@ func (r *Repository) Resolve(ctx context.Context, org uuid.UUID, ref ModelRefere
 func (r *Repository) publish(
 	ctx context.Context,
 	params sqlc.CreateAgentVersionParams,
-) (sqlc.AgentVersion, error) {
-	var version sqlc.AgentVersion
+	models ModelConfiguration,
+) (sqlc.ConfiguredAgentVersion, error) {
+	var version sqlc.ConfiguredAgentVersion
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return version, err
@@ -72,7 +71,38 @@ func (r *Repository) publish(
 	if err != nil {
 		return version, err
 	}
-	version, err = q.CreateAgentVersion(ctx, params)
+	created, err := q.CreateAgentVersion(ctx, params)
+	if err != nil {
+		return version, err
+	}
+	for _, stage := range []struct {
+		role string
+		ref  ModelReference
+	}{
+		{"stt", models.STT},
+		{"llm", models.LLM},
+		{"tts", models.TTS},
+	} {
+		id, err := uuid.Parse(stage.ref.CredentialID)
+		if err != nil || id == uuid.Nil {
+			return version, apperror.NewBadRequest("credential_id must be a UUID")
+		}
+		_, err = q.CreateProviderBinding(ctx, sqlc.CreateProviderBindingParams{
+			OrganizationID: params.OrganizationID,
+			AgentVersionID: created.ID,
+			Role:           stage.role,
+			Model:          stage.ref.Model,
+			Provider:       stage.ref.Provider,
+			CredentialID:   id,
+		})
+		if err != nil {
+			return version, err
+		}
+	}
+	version, err = q.GetAgentVersion(
+		ctx,
+		sqlc.GetAgentVersionParams{OrganizationID: params.OrganizationID, ID: created.ID},
+	)
 	if err != nil {
 		return version, err
 	}

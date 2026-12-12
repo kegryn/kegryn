@@ -38,7 +38,7 @@ func (m *mediaServer) Attach(
 		return nil, denied
 	}
 
-	err := m.q.EnsureRuntimeSession(ctx, sqlc.EnsureRuntimeSessionParams{
+	err := sessions.Ensure(ctx, m.db, sqlc.EnsureRuntimeSessionParams{
 		SessionID:      sessionID,
 		OrganizationID: orgID,
 		CallID:         callID,

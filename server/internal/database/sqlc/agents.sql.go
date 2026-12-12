@@ -69,29 +69,23 @@ SELECT
     a.id,
     (SELECT COALESCE(MAX(v.version), 0) + 1 FROM agent_versions v WHERE v.agent_id = a.id),
     $1,
-    $2
+    '{}'::jsonb
 FROM agents AS a
-WHERE a.organization_id = $3
-  AND a.id = $4
+WHERE a.organization_id = $2
+  AND a.id = $3
   AND a.status = 'active'
   AND a.deleted_at IS NULL
 RETURNING id, organization_id, agent_id, version, instructions, model_configuration, created_at
 `
 
 type CreateAgentVersionParams struct {
-	Instructions       string    `db:"instructions" json:"instructions"`
-	ModelConfiguration []byte    `db:"model_configuration" json:"model_configuration"`
-	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentID            uuid.UUID `db:"agent_id" json:"agent_id"`
+	Instructions   string    `db:"instructions" json:"instructions"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
 func (q *Queries) CreateAgentVersion(ctx context.Context, arg CreateAgentVersionParams) (AgentVersion, error) {
-	row := q.db.QueryRow(ctx, createAgentVersion,
-		arg.Instructions,
-		arg.ModelConfiguration,
-		arg.OrganizationID,
-		arg.AgentID,
-	)
+	row := q.db.QueryRow(ctx, createAgentVersion, arg.Instructions, arg.OrganizationID, arg.AgentID)
 	var i AgentVersion
 	err := row.Scan(
 		&i.ID,
@@ -105,34 +99,76 @@ func (q *Queries) CreateAgentVersion(ctx context.Context, arg CreateAgentVersion
 	return i, err
 }
 
-const createRuntimeCredential = `-- name: CreateRuntimeCredential :one
-INSERT INTO runtime_credentials (id, organization_id, provider, ciphertext)
-VALUES ($1, $2, $3, $4)
-RETURNING id, provider, created_at
+const createProviderBinding = `-- name: CreateProviderBinding :one
+INSERT INTO provider_bindings (organization_id, agent_version_id, role, provider, model, credential_id)
+SELECT c.organization_id, $1, $2, c.provider, $3, c.id
+FROM provider_credentials c
+WHERE c.organization_id = $4 AND c.id = $5
+  AND c.provider = $6 AND c.revoked_at IS NULL
+FOR SHARE OF c
+RETURNING credential_id
 `
 
-type CreateRuntimeCredentialParams struct {
+type CreateProviderBindingParams struct {
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	Role           string    `db:"role" json:"role"`
+	Model          string    `db:"model" json:"model"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
+	Provider       string    `db:"provider" json:"provider"`
+}
+
+func (q *Queries) CreateProviderBinding(ctx context.Context, arg CreateProviderBindingParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createProviderBinding,
+		arg.AgentVersionID,
+		arg.Role,
+		arg.Model,
+		arg.OrganizationID,
+		arg.CredentialID,
+		arg.Provider,
+	)
+	var credential_id uuid.UUID
+	err := row.Scan(&credential_id)
+	return credential_id, err
+}
+
+const createProviderCredential = `-- name: CreateProviderCredential :one
+INSERT INTO provider_credentials (id, organization_id, provider, name, ciphertext)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (organization_id, provider, name) WHERE revoked_at IS NULL DO NOTHING
+RETURNING id, provider, name, created_at
+`
+
+type CreateProviderCredentialParams struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	Provider       string    `db:"provider" json:"provider"`
+	Name           string    `db:"name" json:"name"`
 	Ciphertext     string    `db:"ciphertext" json:"ciphertext"`
 }
 
-type CreateRuntimeCredentialRow struct {
+type CreateProviderCredentialRow struct {
 	ID        uuid.UUID          `db:"id" json:"id"`
 	Provider  string             `db:"provider" json:"provider"`
+	Name      string             `db:"name" json:"name"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
-func (q *Queries) CreateRuntimeCredential(ctx context.Context, arg CreateRuntimeCredentialParams) (CreateRuntimeCredentialRow, error) {
-	row := q.db.QueryRow(ctx, createRuntimeCredential,
+func (q *Queries) CreateProviderCredential(ctx context.Context, arg CreateProviderCredentialParams) (CreateProviderCredentialRow, error) {
+	row := q.db.QueryRow(ctx, createProviderCredential,
 		arg.ID,
 		arg.OrganizationID,
 		arg.Provider,
+		arg.Name,
 		arg.Ciphertext,
 	)
-	var i CreateRuntimeCredentialRow
-	err := row.Scan(&i.ID, &i.Provider, &i.CreatedAt)
+	var i CreateProviderCredentialRow
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.Name,
+		&i.CreatedAt,
+	)
 	return i, err
 }
 
@@ -167,7 +203,7 @@ func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, erro
 
 const getAgentVersion = `-- name: GetAgentVersion :one
 SELECT v.id, v.organization_id, v.agent_id, v.version, v.instructions, v.model_configuration, v.created_at
-FROM agent_versions AS v
+FROM configured_agent_versions AS v
 JOIN agents AS a
   ON a.id = v.agent_id
  AND a.organization_id = v.organization_id
@@ -183,9 +219,9 @@ type GetAgentVersionParams struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams) (AgentVersion, error) {
+func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams) (ConfiguredAgentVersion, error) {
 	row := q.db.QueryRow(ctx, getAgentVersion, arg.OrganizationID, arg.ID)
-	var i AgentVersion
+	var i ConfiguredAgentVersion
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -198,19 +234,19 @@ func (q *Queries) GetAgentVersion(ctx context.Context, arg GetAgentVersionParams
 	return i, err
 }
 
-const getRuntimeCredential = `-- name: GetRuntimeCredential :one
-SELECT ciphertext FROM runtime_credentials
-WHERE organization_id = $1 AND id = $2 AND provider = $3
+const getProviderCredential = `-- name: GetProviderCredential :one
+SELECT ciphertext FROM provider_credentials
+WHERE organization_id = $1 AND id = $2 AND provider = $3 AND revoked_at IS NULL
 `
 
-type GetRuntimeCredentialParams struct {
+type GetProviderCredentialParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	ID             uuid.UUID `db:"id" json:"id"`
 	Provider       string    `db:"provider" json:"provider"`
 }
 
-func (q *Queries) GetRuntimeCredential(ctx context.Context, arg GetRuntimeCredentialParams) (string, error) {
-	row := q.db.QueryRow(ctx, getRuntimeCredential, arg.OrganizationID, arg.ID, arg.Provider)
+func (q *Queries) GetProviderCredential(ctx context.Context, arg GetProviderCredentialParams) (string, error) {
+	row := q.db.QueryRow(ctx, getProviderCredential, arg.OrganizationID, arg.ID, arg.Provider)
 	var ciphertext string
 	err := row.Scan(&ciphertext)
 	return ciphertext, err
@@ -233,7 +269,7 @@ func (q *Queries) GetVoiceRoute(ctx context.Context, arg GetVoiceRouteParams) (I
 }
 
 const listAgentVersions = `-- name: ListAgentVersions :many
-SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at FROM agent_versions WHERE organization_id = $1 AND agent_id = $2
+SELECT id, organization_id, agent_id, version, instructions, model_configuration, created_at FROM configured_agent_versions WHERE organization_id = $1 AND agent_id = $2
 ORDER BY version DESC
 `
 
@@ -242,15 +278,15 @@ type ListAgentVersionsParams struct {
 	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
-func (q *Queries) ListAgentVersions(ctx context.Context, arg ListAgentVersionsParams) ([]AgentVersion, error) {
+func (q *Queries) ListAgentVersions(ctx context.Context, arg ListAgentVersionsParams) ([]ConfiguredAgentVersion, error) {
 	rows, err := q.db.Query(ctx, listAgentVersions, arg.OrganizationID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AgentVersion{}
+	items := []ConfiguredAgentVersion{}
 	for rows.Next() {
-		var i AgentVersion
+		var i ConfiguredAgentVersion
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
@@ -308,31 +344,39 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Agent
 	return items, nil
 }
 
-const listRuntimeCredentials = `-- name: ListRuntimeCredentials :many
-SELECT id, provider, created_at FROM runtime_credentials
+const listProviderCredentials = `-- name: ListProviderCredentials :many
+SELECT id, provider, name, created_at, revoked_at FROM provider_credentials
 WHERE organization_id = $1 ORDER BY created_at DESC, id
 `
 
-type ListRuntimeCredentialsParams struct {
+type ListProviderCredentialsParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-type ListRuntimeCredentialsRow struct {
+type ListProviderCredentialsRow struct {
 	ID        uuid.UUID          `db:"id" json:"id"`
 	Provider  string             `db:"provider" json:"provider"`
+	Name      string             `db:"name" json:"name"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	RevokedAt pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
 }
 
-func (q *Queries) ListRuntimeCredentials(ctx context.Context, arg ListRuntimeCredentialsParams) ([]ListRuntimeCredentialsRow, error) {
-	rows, err := q.db.Query(ctx, listRuntimeCredentials, arg.OrganizationID)
+func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error) {
+	rows, err := q.db.Query(ctx, listProviderCredentials, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListRuntimeCredentialsRow{}
+	items := []ListProviderCredentialsRow{}
 	for rows.Next() {
-		var i ListRuntimeCredentialsRow
-		if err := rows.Scan(&i.ID, &i.Provider, &i.CreatedAt); err != nil {
+		var i ListProviderCredentialsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Provider,
+			&i.Name,
+			&i.CreatedAt,
+			&i.RevokedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -377,17 +421,18 @@ func (q *Queries) RemoveVoiceRoute(ctx context.Context, arg RemoveVoiceRoutePara
 	return phone_number_id, err
 }
 
-const revokeRuntimeCredential = `-- name: RevokeRuntimeCredential :one
-DELETE FROM runtime_credentials WHERE organization_id = $1 AND id = $2 RETURNING id
+const revokeProviderCredential = `-- name: RevokeProviderCredential :one
+UPDATE provider_credentials SET revoked_at = statement_timestamp(), ciphertext = ''
+WHERE organization_id = $1 AND id = $2 AND revoked_at IS NULL RETURNING id
 `
 
-type RevokeRuntimeCredentialParams struct {
+type RevokeProviderCredentialParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) RevokeRuntimeCredential(ctx context.Context, arg RevokeRuntimeCredentialParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, revokeRuntimeCredential, arg.OrganizationID, arg.ID)
+func (q *Queries) RevokeProviderCredential(ctx context.Context, arg RevokeProviderCredentialParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, revokeProviderCredential, arg.OrganizationID, arg.ID)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

@@ -49,7 +49,7 @@ WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.id = sqlc.arg(id)
   AND runtime_sessions.generation = sqlc.arg(generation)
   AND runtime_sessions.runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND runtime_sessions.state IN ('starting', 'active')
+  AND runtime_sessions.state = 'starting'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -144,14 +144,14 @@ SELECT EXISTS (
       AND t.status = 'active' AND t.deleted_at IS NULL AND b.operation = 'read'
 )::boolean AS allowed;
 
--- name: EnsureRuntimeSession :exec
+-- name: EnsureRuntimeSession :one
 INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
 SELECT sqlc.arg(session_id), c.organization_id, c.id, v.id
 FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
 WHERE c.id = sqlc.arg(call_id) AND c.organization_id = sqlc.arg(organization_id)
   AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=sqlc.arg(session_id))) AND c.ended_at IS NULL
   AND v.id = sqlc.arg(agent_version_id)
-ON CONFLICT DO NOTHING;
+ON CONFLICT DO NOTHING RETURNING *;
 
 -- name: RegisterRuntimeBoot :exec
 INSERT INTO runtime_instances (id,identity,endpoint)
@@ -162,4 +162,4 @@ ON CONFLICT DO NOTHING;
 UPDATE runtime_sessions
 SET state = 'cancelled', ended_at = statement_timestamp()
 WHERE organization_id = $1 AND id = $2 AND generation = $3 AND state = 'pending'
-RETURNING id;
+RETURNING *;

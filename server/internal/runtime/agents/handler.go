@@ -121,7 +121,7 @@ func (h Handler) archive(r request) (any, error) {
 }
 
 type versionResponse struct {
-	sqlc.AgentVersion
+	sqlc.ConfiguredAgentVersion
 	Models json.RawMessage `json:"model_configuration"`
 }
 
@@ -158,13 +158,13 @@ func (h Handler) createCredential(r request) (any, error) {
 }
 
 func (h Handler) credentials(r request) (any, error) {
-	return h.q.ListRuntimeCredentials(r.Context(), sqlc.ListRuntimeCredentialsParams{OrganizationID: r.org})
+	return h.q.ListProviderCredentials(r.Context(), sqlc.ListProviderCredentialsParams{OrganizationID: r.org})
 }
 
 func (h Handler) revoke(r request) (any, error) {
-	return h.q.RevokeRuntimeCredential(
+	return h.q.RevokeProviderCredential(
 		r.Context(),
-		sqlc.RevokeRuntimeCredentialParams{OrganizationID: r.org, ID: r.id},
+		sqlc.RevokeProviderCredentialParams{OrganizationID: r.org, ID: r.id},
 	)
 }
 

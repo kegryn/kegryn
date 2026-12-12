@@ -141,17 +141,18 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
+	db        Database
 	q         *sqlc.Queries
 	placement *placement.Service
 	agents    *agents.Repository
 }
 
-func NewController(q *sqlc.Queries, workers *placement.Service, repo *agents.Repository) *Controller {
-	return &Controller{q: q, placement: workers, agents: repo}
+func NewController(db Database, q *sqlc.Queries, workers *placement.Service, repo *agents.Repository) *Controller {
+	return &Controller{db: db, q: q, placement: workers, agents: repo}
 }
 
 func (c *Controller) service(client *integration.Client) *Service {
-	return NewService(NewRepository(c.q), client, c.agents)
+	return NewService(NewRepository(c.db, c.q), client, c.agents)
 }
 
 func (c *Controller) Start(
@@ -184,7 +185,7 @@ func (c *Controller) Start(
 }
 
 func (c *Controller) Stop(ctx context.Context, org, id string, generation int64) error {
-	repo := NewRepository(c.q)
+	repo := NewRepository(c.db, c.q)
 	row, err := repo.Get(ctx, org, id)
 	if err != nil {
 		return conflict(err)
@@ -198,9 +199,9 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	case "completed", "cancelled", "failed":
 		return nil
 	case "pending":
-		_, err := c.q.CancelPendingSession(ctx, sqlc.CancelPendingSessionParams{
+		_, err := transition(ctx, c.db, (*sqlc.Queries).CancelPendingSession, sqlc.CancelPendingSessionParams{
 			OrganizationID: uuid.MustParse(row.OrganizationID), ID: uuid.MustParse(row.ID), Generation: generation,
-		})
+		}, generation)
 		return conflict(err)
 	case "starting", "active":
 		if err := repo.Transition(ctx, row, row.State, "stopping"); err != nil {

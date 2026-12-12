@@ -72,6 +72,16 @@ type Call struct {
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type ConfiguredAgentVersion struct {
+	ID                 uuid.UUID          `db:"id" json:"id"`
+	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
+	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
+	Version            int32              `db:"version" json:"version"`
+	Instructions       string             `db:"instructions" json:"instructions"`
+	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type EmailDelivery struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	Recipient         string             `db:"recipient" json:"recipient"`
@@ -228,6 +238,25 @@ type ProcessedEvent struct {
 	Metadata     []byte             `db:"metadata" json:"metadata"`
 }
 
+type ProviderBinding struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
+	Role           string    `db:"role" json:"role"`
+	Provider       string    `db:"provider" json:"provider"`
+	Model          string    `db:"model" json:"model"`
+	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
+}
+
+type ProviderCredential struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Provider       string             `db:"provider" json:"provider"`
+	Name           string             `db:"name" json:"name"`
+	Ciphertext     string             `db:"ciphertext" json:"ciphertext"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	RevokedAt      pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+}
+
 type Recording struct {
 	ID                   uuid.UUID          `db:"id" json:"id"`
 	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -256,14 +285,6 @@ type RetentionPolicy struct {
 	Enabled        bool               `db:"enabled" json:"enabled"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type RuntimeCredential struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	Provider       string             `db:"provider" json:"provider"`
-	Ciphertext     string             `db:"ciphertext" json:"ciphertext"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type RuntimeInstance struct {

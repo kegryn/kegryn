@@ -18,6 +18,6 @@ func New(db agents.Database, q *sqlc.Queries, cipher *encryption.Cipher, workers
 	repo := agents.NewRepository(db, q, cipher)
 	return &Module{
 		Agents:   agents.NewService(repo),
-		Sessions: sessions.NewController(q, placement.NewService(workers), repo),
+		Sessions: sessions.NewController(db, q, placement.NewService(workers), repo),
 	}
 }

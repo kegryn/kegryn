@@ -20,8 +20,10 @@ func DecodeModelConfiguration(data []byte) (ModelConfiguration, error) {
 		return cfg, errors.New("invalid model configuration")
 	}
 	for _, ref := range []ModelReference{cfg.STT, cfg.LLM, cfg.TTS} {
+		hasID := ref.CredentialID != ""
+		hasLegacyRef := strings.TrimSpace(ref.CredentialRef) != ""
 		if strings.TrimSpace(ref.Provider) == "" || strings.TrimSpace(ref.Model) == "" ||
-			strings.TrimSpace(ref.CredentialRef) == "" {
+			len(ref.Model) > 255 || hasID == hasLegacyRef {
 			return cfg, errors.New("provider, model and credential reference are required")
 		}
 	}

@@ -289,7 +289,7 @@ def test_managed_keys_never_fall_back_to_worker_files() -> None:
         config.llm.provider = config.tts.provider = "openai"
         for ref in (config.stt, config.llm, config.tts):
             ref.model = "test"
-            ref.credential_ref = "managed:missing"
+            ref.credential = ""
         with pytest.raises(ValueError, match="credential unavailable"):
             await composer.compose("org", "version", config)
         resolver.assert_not_awaited()

@@ -61,7 +61,7 @@ func Run(ctx context.Context) error {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			job := sessions.NewRecoveryJob(modules.queries)
+			job := sessions.NewRecoveryJob(modules.postgres.Pool(), modules.queries)
 			job.Serve(recoveryCtx, func(err error) {
 				logger.Warn(ctx, "runtime recovery failed", "error", err)
 			})

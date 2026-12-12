@@ -231,11 +231,11 @@ class AgentComposer:
         tts = self._providers.tts.get(config.tts.provider)
         if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
-        if not all(ref.model and ref.credential_ref for ref in refs):
+        if not all(ref.model for ref in refs):
             raise ValueError("model and credential reference required")
         keys = [
             ref.credential
-            if ref.credential_ref.startswith("managed:")
+            if not ref.credential_ref
             else await self._resolver(organization_id, ref.provider, ref.credential_ref)
             for ref in refs
         ]

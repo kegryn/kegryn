@@ -3,9 +3,11 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
@@ -19,8 +21,12 @@ type PublishRequest struct {
 	Models       json.RawMessage `json:"model_configuration"`
 }
 
-func (s *Service) Publish(ctx context.Context, org, id uuid.UUID, req PublishRequest) (sqlc.AgentVersion, error) {
-	var zero sqlc.AgentVersion
+func (s *Service) Publish(
+	ctx context.Context,
+	org, id uuid.UUID,
+	req PublishRequest,
+) (sqlc.ConfiguredAgentVersion, error) {
+	var zero sqlc.ConfiguredAgentVersion
 	models, err := DecodeModelConfiguration(req.Models)
 	if err != nil || strings.TrimSpace(req.Instructions) == "" || len(req.Instructions) > 65536 {
 		return zero, apperror.NewBadRequest("instructions and model configuration required")
@@ -28,31 +34,13 @@ func (s *Service) Publish(ctx context.Context, org, id uuid.UUID, req PublishReq
 	if !supported(models) {
 		return zero, apperror.NewBadRequest("unsupported provider for model stage")
 	}
-	for _, ref := range []ModelReference{models.STT, models.LLM, models.TTS} {
-		if !strings.HasPrefix(ref.CredentialRef, "managed:") {
-			return zero, apperror.NewBadRequest("managed credential required")
-		}
-		if _, err := s.repository.Resolve(ctx, org, ref); err != nil {
-			return zero, err
-		}
-	}
-	// Store the validated representation only.
-	config, err := json.Marshal(models)
-	if err != nil {
-		return zero, err
-	}
-	return s.repository.publish(
-		ctx,
-		sqlc.CreateAgentVersionParams{
-			OrganizationID:     org,
-			AgentID:            id,
-			Instructions:       req.Instructions,
-			ModelConfiguration: config,
-		},
-	)
+	return s.repository.publish(ctx, sqlc.CreateAgentVersionParams{
+		OrganizationID: org, AgentID: id, Instructions: req.Instructions,
+	}, models)
 }
 
 type CredentialRequest struct {
+	Name     string `json:"name"`
 	Provider string `json:"provider"`
 	Key      string `json:"api_key"`
 }
@@ -61,8 +49,12 @@ func (s *Service) CreateCredential(
 	ctx context.Context,
 	org uuid.UUID,
 	req CredentialRequest,
-) (sqlc.CreateRuntimeCredentialRow, error) {
-	var zero sqlc.CreateRuntimeCredentialRow
+) (sqlc.CreateProviderCredentialRow, error) {
+	var zero sqlc.CreateProviderCredentialRow
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" || len(req.Name) > 128 {
+		return zero, apperror.NewBadRequest("credential name required (maximum 128 bytes)")
+	}
 	switch req.Provider {
 	case "assemblyai", "deepgram", "openai", "gemini":
 	default:
@@ -76,13 +68,18 @@ func (s *Service) CreateCredential(
 	if err != nil {
 		return zero, err
 	}
-	return s.repository.queries.CreateRuntimeCredential(
+	created, err := s.repository.queries.CreateProviderCredential(
 		ctx,
-		sqlc.CreateRuntimeCredentialParams{
+		sqlc.CreateProviderCredentialParams{
 			ID:             id,
 			OrganizationID: org,
 			Provider:       req.Provider,
+			Name:           req.Name,
 			Ciphertext:     encrypted,
 		},
 	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return zero, apperror.NewConflict("credential name already in use for this provider")
+	}
+	return created, err
 }

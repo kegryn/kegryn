@@ -88,23 +88,46 @@ func TestVoiceControl(t *testing.T) {
 	check(err)
 	api := testRuntimeAPI(t, runtimeapi.New(tx, q, cipher, nil))
 	agent := api(org, "POST", "/agents", `{"name":"agent"}`, 201)
-	deepgram := api(org, "POST", "/credentials", `{"provider":"deepgram","api_key":"fixture-secret-stt"}`, 201)
-	openai := api(org, "POST", "/credentials", `{"provider":"openai","api_key":"fixture-secret-llm"}`, 201)
+	deepgram := api(
+		org,
+		"POST",
+		"/credentials",
+		`{"name":"speech","provider":"deepgram","api_key":"fixture-secret-stt"}`,
+		201,
+	)
+	openai := api(
+		org,
+		"POST",
+		"/credentials",
+		`{"name":"language","provider":"openai","api_key":"fixture-secret-llm"}`,
+		201,
+	)
+	api(org, "POST", "/credentials", `{"name":"speech","provider":"deepgram","api_key":"duplicate"}`, 409)
 	api(other, "DELETE", "/credentials/"+openai.String(), "", 404)
 	api(other, "GET", "/agents/"+agent.String(), "", 404)
 	path := "/agents/" + agent.String() + "/versions"
 	body := fmt.Sprintf(`{"instructions":"fixture","model_configuration":{
- "stt":{"provider":"deepgram","model":"test","credential_ref":"managed:%s"},
- "llm":{"provider":"openai","model":"test","credential_ref":"managed:%s"},
- "tts":{"provider":"openai","model":"test","credential_ref":"managed:%s"}}}`, deepgram, openai, openai)
+ "stt":{"provider":"deepgram","model":"test","credential_id":"%s"},
+ "llm":{"provider":"openai","model":"test","credential_id":"%s"},
+ "tts":{"provider":"openai","model":"test","credential_id":"%s"}}}`, deepgram, openai, openai)
 	api(other, "POST", path, body, 404)
 	api(org, "POST", path, strings.Replace(body, "deepgram", "assemblyai", 1), 404)
+	// Fail after inserting the STT binding. No partial version may survive.
+	foreign := api(
+		other,
+		"POST",
+		"/credentials",
+		`{"name":"language","provider":"openai","api_key":"foreign"}`,
+		201,
+	)
+	api(org, "POST", path, strings.Replace(body, openai.String(), foreign.String(), 1), 404)
 	version := api(org, "POST", path, body, 201)
 	api(org, "POST", path, strings.Replace(body, "fixture", "second", 1), 201)
 	api(org, "GET", path, "", 200)
 	versions, err := q.ListAgentVersions(ctx, sqlc.ListAgentVersionsParams{OrganizationID: org, AgentID: agent})
 	check(err)
-	if len(versions) != 2 || versions[0].Version != 2 || versions[1].ID != version || versions[1].Instructions != "fixture" {
+	if len(versions) != 2 || versions[0].Version != 2 || versions[1].ID != version ||
+		versions[1].Instructions != "fixture" {
 		t.Fatal("publishing changed the previous version")
 	}
 	savepoint, err := tx.Begin(ctx)
@@ -113,10 +136,38 @@ func TestVoiceControl(t *testing.T) {
 		t.Fatal("published version was mutable")
 	}
 	check(savepoint.Rollback(ctx))
+	savepoint, err = tx.Begin(ctx)
+	check(err)
+	if _, err := savepoint.Exec(ctx, "DELETE FROM provider_bindings WHERE agent_version_id=$1", version); err == nil {
+		t.Fatal("published provider bindings were mutable")
+	}
+	check(savepoint.Rollback(ctx))
+	var bindings int
+	check(
+		tx.QueryRow(ctx, "SELECT count(*) FROM provider_bindings WHERE agent_version_id=$1", version).
+			Scan(&bindings),
+	)
+	if bindings != 3 {
+		t.Fatalf("expected three provider bindings, got %d", bindings)
+	}
 	run(`
 		INSERT INTO calls (id, organization_id, direction, state, from_uri, to_uri)
 		VALUES ($1, $2, 'inbound', 'active', 'a', 'b')
 	`, call, org)
+	// A failed outbox insert must roll back the associated admission.
+	run("ALTER TABLE outbox_events ADD CONSTRAINT reject_pending CHECK (subject <> 'runtime.session.pending')")
+	err = sessions.Ensure(ctx, tx, sqlc.EnsureRuntimeSessionParams{
+		SessionID: sid, OrganizationID: org, CallID: call, AgentVersionID: version,
+	})
+	if err == nil {
+		t.Fatal("outbox failure was ignored")
+	}
+	var exists bool
+	check(tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM runtime_sessions WHERE id=$1)", sid).Scan(&exists))
+	if exists {
+		t.Fatal("session persisted without its event")
+	}
+	run("ALTER TABLE outbox_events DROP CONSTRAINT reject_pending")
 	run(`
 		INSERT INTO tools (id, organization_id, name)
 		VALUES ($1, $2, 'call_status')
@@ -280,7 +331,7 @@ func TestVoiceControl(t *testing.T) {
 		FROM runtime_sessions
 		WHERE id = $5
 	`, orphan, org, lostCall, version, sid)
-	check(sessions.NewRecoveryJob(q).Run(ctx, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 10}))
+	check(sessions.NewRecoveryJob(tx, q).Run(ctx, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 10}))
 	for id, want := range map[uuid.UUID]string{pending: "cancelled", orphan: "failed"} {
 		row, err := q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{ID: id, OrganizationID: org})
 		check(err)
@@ -374,6 +425,14 @@ func TestVoiceControl(t *testing.T) {
 	api(org, "DELETE", route, "", 204)
 	api(org, "DELETE", "/credentials/"+openai.String(), "", 204)
 	api(org, "POST", path, body, 404)
+	var erased bool
+	check(
+		tx.QueryRow(ctx, "SELECT ciphertext = '' AND revoked_at IS NOT NULL FROM provider_credentials WHERE id=$1", openai).
+			Scan(&erased),
+	)
+	if !erased {
+		t.Fatal("revocation retained key material")
+	}
 	revokedCall := uuid.New()
 	run(`INSERT INTO calls (id, organization_id, direction, state, from_uri, to_uri)
  VALUES ($1,$2,'inbound','active','a','b')`, revokedCall, org)

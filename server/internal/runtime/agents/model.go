@@ -4,7 +4,8 @@ package agents
 type ModelReference struct {
 	Provider      string `json:"provider"`
 	Model         string `json:"model"`
-	CredentialRef string `json:"credential_ref"`
+	CredentialID  string `json:"credential_id,omitempty"`
+	CredentialRef string `json:"credential_ref,omitempty"` // Legacy mounted secret only.
 }
 
 type ModelConfiguration struct {

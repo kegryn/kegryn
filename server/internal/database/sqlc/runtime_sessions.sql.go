@@ -20,7 +20,7 @@ WHERE runtime_sessions.organization_id = $1
   AND runtime_sessions.id = $2
   AND runtime_sessions.generation = $3
   AND runtime_sessions.runtime_instance_id = $4
-  AND runtime_sessions.state IN ('starting', 'active')
+  AND runtime_sessions.state = 'starting'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -185,7 +185,7 @@ const cancelPendingSession = `-- name: CancelPendingSession :one
 UPDATE runtime_sessions
 SET state = 'cancelled', ended_at = statement_timestamp()
 WHERE organization_id = $1 AND id = $2 AND generation = $3 AND state = 'pending'
-RETURNING id
+RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type CancelPendingSessionParams struct {
@@ -194,11 +194,23 @@ type CancelPendingSessionParams struct {
 	Generation     int64     `db:"generation" json:"generation"`
 }
 
-func (q *Queries) CancelPendingSession(ctx context.Context, arg CancelPendingSessionParams) (uuid.UUID, error) {
+func (q *Queries) CancelPendingSession(ctx context.Context, arg CancelPendingSessionParams) (RuntimeSession, error) {
 	row := q.db.QueryRow(ctx, cancelPendingSession, arg.OrganizationID, arg.ID, arg.Generation)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentVersionID,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const completeRuntimeSession = `-- name: CompleteRuntimeSession :one
@@ -282,14 +294,14 @@ func (q *Queries) CreateRuntimeSession(ctx context.Context, arg CreateRuntimeSes
 	return i, err
 }
 
-const ensureRuntimeSession = `-- name: EnsureRuntimeSession :exec
+const ensureRuntimeSession = `-- name: EnsureRuntimeSession :one
 INSERT INTO runtime_sessions (id, organization_id, call_id, agent_version_id)
 SELECT $1, c.organization_id, c.id, v.id
 FROM calls c JOIN agent_versions v ON v.organization_id = c.organization_id
 WHERE c.id = $2 AND c.organization_id = $3
   AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=$1)) AND c.ended_at IS NULL
   AND v.id = $4
-ON CONFLICT DO NOTHING
+ON CONFLICT DO NOTHING RETURNING id, organization_id, call_id, agent_version_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type EnsureRuntimeSessionParams struct {
@@ -299,14 +311,28 @@ type EnsureRuntimeSessionParams struct {
 	AgentVersionID uuid.UUID `db:"agent_version_id" json:"agent_version_id"`
 }
 
-func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSessionParams) error {
-	_, err := q.db.Exec(ctx, ensureRuntimeSession,
+func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSessionParams) (RuntimeSession, error) {
+	row := q.db.QueryRow(ctx, ensureRuntimeSession,
 		arg.SessionID,
 		arg.CallID,
 		arg.OrganizationID,
 		arg.AgentVersionID,
 	)
-	return err
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentVersionID,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const fenceOrphanedRuntimeSession = `-- name: FenceOrphanedRuntimeSession :one

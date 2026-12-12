@@ -11,15 +11,15 @@ import (
 
 func main() {
 	store := certificateStore{
-		authority:  "/pki/authority/ca.pem",
-		goCA:       "/pki/client/ca.crt",
-		pythonCA:   "/pki/python/ca.crt",
-		client:     "/pki/client/client.pem",
-		server:     "/pki/python/server.pem",
-		probe:      "/pki/python/probe.pem",
+		authority:     "/pki/authority/ca.pem",
+		goCA:          "/pki/client/ca.crt",
+		pythonCA:      "/pki/python/ca.crt",
+		client:        "/pki/client/client.pem",
+		server:        "/pki/python/server.pem",
+		probe:         "/pki/python/probe.pem",
 		controlServer: "/pki/client/control-server.pem",
 		controlClient: "/pki/python/control-client.pem",
-		serviceUID: 10001,
+		serviceUID:    10001,
 	}
 	if len(os.Args) == 2 && os.Args[1] == "check" {
 		if err := store.check(time.Now()); err != nil {

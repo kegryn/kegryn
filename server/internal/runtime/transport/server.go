@@ -30,11 +30,11 @@ func New(caFile, identityFile string) (*grpc.Server, error) {
 			return nil, err
 		}
 		return &tls.Config{
-			MinVersion: tls.VersionTLS13,
+			MinVersion:   tls.VersionTLS13,
 			Certificates: []tls.Certificate{pair},
-			ClientCAs: roots,
-			ClientAuth: tls.RequireAndVerifyClientCert,
-			NextProtos: []string{"h2"},
+			ClientCAs:    roots,
+			ClientAuth:   tls.RequireAndVerifyClientCert,
+			NextProtos:   []string{"h2"},
 		}, nil
 	}
 	cfg, err := load()

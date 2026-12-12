@@ -25,10 +25,10 @@ const (
 )
 
 type certificateStore struct {
-	authority, goCA, pythonCA string
-	client, server, probe     string
+	authority, goCA, pythonCA    string
+	client, server, probe        string
 	controlServer, controlClient string
-	serviceUID                int
+	serviceUID                   int
 }
 
 type identity struct {

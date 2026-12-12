@@ -11,15 +11,15 @@ import (
 func TestCertificateLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	store := certificateStore{
-		authority:  filepath.Join(dir, "ca.pem"),
-		goCA:       filepath.Join(dir, "client-ca.crt"),
-		pythonCA:   filepath.Join(dir, "python-ca.crt"),
-		client:     filepath.Join(dir, "client.pem"),
-		server:     filepath.Join(dir, "server.pem"),
-		probe:      filepath.Join(dir, "probe.pem"),
+		authority:     filepath.Join(dir, "ca.pem"),
+		goCA:          filepath.Join(dir, "client-ca.crt"),
+		pythonCA:      filepath.Join(dir, "python-ca.crt"),
+		client:        filepath.Join(dir, "client.pem"),
+		server:        filepath.Join(dir, "server.pem"),
+		probe:         filepath.Join(dir, "probe.pem"),
 		controlServer: filepath.Join(dir, "control-server.pem"),
 		controlClient: filepath.Join(dir, "control-client.pem"),
-		serviceUID: -1,
+		serviceUID:    -1,
 	}
 	now := time.Now()
 	if err := store.check(now); err == nil {

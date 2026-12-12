@@ -2,8 +2,8 @@ package agents
 
 // ModelReference identifies a customer-selected model without embedding secrets.
 type ModelReference struct {
-	Provider string `json:"provider"`
-	Model string `json:"model"`
+	Provider      string `json:"provider"`
+	Model         string `json:"model"`
 	CredentialRef string `json:"credential_ref"`
 }
 

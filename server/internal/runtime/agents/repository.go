@@ -18,6 +18,6 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 func (r *Repository) GetVersion(ctx context.Context, organizationID, id uuid.UUID) (sqlc.AgentVersion, error) {
 	return r.queries.GetAgentVersion(ctx, sqlc.GetAgentVersionParams{
 		OrganizationID: organizationID,
-		ID: id,
+		ID:             id,
 	})
 }

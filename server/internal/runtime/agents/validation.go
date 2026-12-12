@@ -1,11 +1,11 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
-	"strings"
 	"io"
-	"bytes"
+	"strings"
 )
 
 // DecodeModelConfiguration rejects unknown fields, including inline secrets.

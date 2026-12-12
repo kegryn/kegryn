@@ -36,6 +36,7 @@ class ControlPlaneClient:
             target,
             credentials,
             options=(
+                ("grpc.enable_http_proxy", 0),
                 ("grpc.keepalive_time_ms", 30_000),
                 ("grpc.keepalive_timeout_ms", 10_000),
                 ("grpc.keepalive_permit_without_calls", 1),

@@ -17,6 +17,8 @@ func main() {
 		client:     "/pki/client/client.pem",
 		server:     "/pki/python/server.pem",
 		probe:      "/pki/python/probe.pem",
+		controlServer: "/pki/client/control-server.pem",
+		controlClient: "/pki/python/control-client.pem",
 		serviceUID: 10001,
 	}
 	if len(os.Args) == 2 && os.Args[1] == "check" {

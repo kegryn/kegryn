@@ -27,6 +27,7 @@ const (
 type certificateStore struct {
 	authority, goCA, pythonCA string
 	client, server, probe     string
+	controlServer, controlClient string
 	serviceUID                int
 }
 
@@ -35,8 +36,10 @@ type identity struct {
 	usage           x509.ExtKeyUsage
 }
 
-func (s certificateStore) identities() [3]identity {
-	return [3]identity{
+func (s certificateStore) identities() [5]identity {
+	return [5]identity{
+		{path: s.controlServer, name: "Kegryn Go control plane", dns: "server", usage: x509.ExtKeyUsageServerAuth},
+		{path: s.controlClient, name: "Kegryn Python control client", usage: x509.ExtKeyUsageClientAuth},
 		{path: s.client, name: "Kegryn Go runtime client", usage: x509.ExtKeyUsageClientAuth},
 		{path: s.server, name: "Kegryn Python runtime", dns: "runtime", usage: x509.ExtKeyUsageServerAuth},
 		{path: s.probe, name: "Kegryn Python runtime probe", usage: x509.ExtKeyUsageClientAuth},
@@ -108,7 +111,7 @@ func (s certificateStore) reconcileCA(now time.Time) (tls.Certificate, error) {
 			return tls.Certificate{}, errors.New("invalid runtime CA key type")
 		}
 	case errors.Is(err, os.ErrNotExist):
-		for _, path := range []string{s.goCA, s.pythonCA, s.client, s.server, s.probe} {
+		for _, path := range []string{s.goCA, s.pythonCA, s.client, s.server, s.probe, s.controlServer, s.controlClient} {
 			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 				return tls.Certificate{}, fmt.Errorf("runtime CA is missing while checking %s", path)
 			}

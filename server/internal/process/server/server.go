@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
@@ -38,6 +40,25 @@ func Run(ctx context.Context) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	controlErr := make(chan error, 1)
+	if modules.runtime != nil {
+		const tlsDir = "/run/kegryn/runtime-tls"
+		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem")
+		if err != nil {
+			return fmt.Errorf("initialize control plane: %w", err)
+		}
+		listener, err := transport.Listen(":8091")
+		if err != nil {
+			return fmt.Errorf("listen control plane: %w", err)
+		}
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			transport.Shutdown(shutdownCtx, control)
+		}()
+		go func() { controlErr <- control.Serve(listener) }()
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		logger.Info(ctx, "server listening", "address", httpServer.Addr)
@@ -54,6 +75,9 @@ func Run(ctx context.Context) error {
 			return fmt.Errorf("serve HTTP: %w", err)
 		}
 		return nil
+	case err := <-controlErr:
+		_ = httpServer.Close()
+		return fmt.Errorf("serve control plane: %w", err)
 	case <-ctx.Done():
 	}
 

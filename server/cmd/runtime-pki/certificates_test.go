@@ -17,6 +17,8 @@ func TestCertificateLifecycle(t *testing.T) {
 		client:     filepath.Join(dir, "client.pem"),
 		server:     filepath.Join(dir, "server.pem"),
 		probe:      filepath.Join(dir, "probe.pem"),
+		controlServer: filepath.Join(dir, "control-server.pem"),
+		controlClient: filepath.Join(dir, "control-client.pem"),
 		serviceUID: -1,
 	}
 	now := time.Now()

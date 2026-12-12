@@ -27,6 +27,12 @@ func registerHealthRoutes(router chi.Router, modules *modules) {
 			http.Error(w, "Valkey unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		if modules.runtime != nil {
+			if _, err := modules.runtime.GetStatus(ctx); err != nil {
+				http.Error(w, "Python runtime unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready\n"))

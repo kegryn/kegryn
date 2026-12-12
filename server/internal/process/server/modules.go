@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -10,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -29,6 +31,7 @@ type modules struct {
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
+	runtime              *runtimeintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
 	platform             *platform.Module
@@ -57,12 +60,21 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	var opensipsClient *opensipsintegration.Client
+	var runtimeClient *runtimeintegration.Client
 	closeDependencies := func() {
+		if runtimeClient != nil {
+			_ = runtimeClient.Close()
+		}
 		if opensipsClient != nil {
 			_ = opensipsClient.Close()
 		}
 		valkeyClient.Close()
 		postgresClient.Close()
+	}
+	runtimeClient, err = newRuntimeClient()
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize Python runtime integration: %w", err)
 	}
 	opensipsClient, err = opensipsintegration.New(ctx, opensipsintegration.DefaultConfig(cfg.OpenSIPSMIURL))
 	if err != nil {
@@ -165,6 +177,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
 		valkey:               valkeyClient,
+		runtime:              runtimeClient,
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
@@ -179,9 +192,30 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}, nil
 }
 
+func newRuntimeClient() (*runtimeintegration.Client, error) {
+	const tlsDir = "/run/kegryn/runtime-tls"
+	if _, err := os.Stat(tlsDir); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("check managed runtime TLS directory: %w", err)
+	}
+
+	clientConfig := runtimeintegration.DefaultConfig("runtime:8090")
+	clientConfig.ServerName = "runtime"
+	clientConfig.CAFile = tlsDir + "/ca.crt"
+	clientConfig.CertFile = tlsDir + "/client.pem"
+	clientConfig.KeyFile = clientConfig.CertFile
+	return runtimeintegration.New(clientConfig)
+}
+
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.runtime != nil {
+		if err := m.runtime.Close(); err != nil {
+			logger.Warn(context.Background(), "close Python runtime client", "error", err)
+		}
 	}
 	if m.opensipsEvents != nil {
 		if err := m.opensipsEvents.Close(); err != nil {

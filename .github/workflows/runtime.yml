@@ -29,3 +29,14 @@ jobs:
       - run: uv run --locked --project runtime ruff check runtime
       - run: uv run --locked --project runtime ruff format --check runtime
       - run: uv run --locked --project runtime python -m pytest -vv -ra runtime/tests
+      - uses: bufbuild/buf-setup-action@v1
+      - run: buf generate proto --template proto/buf.gen.yaml
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Test Go and Python runtime over mTLS
+        working-directory: server
+        env:
+          KEGRYN_RUNTIME_TEST_PYTHON: ${{ github.workspace }}/runtime/.venv/bin/python
+        run: go test ./internal/integrations/runtime -run '^TestPythonRuntimeMTLS$' -count=1

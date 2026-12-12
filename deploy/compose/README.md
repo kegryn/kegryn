@@ -29,14 +29,15 @@ until SIP authentication, tenant admission, and carrier routing are implemented.
 Create the Coturn shared secret file:
 
 ```sh
-mkdir -p deploy/compose/secrets
+install -d -m 700 deploy/compose/secrets
 openssl rand -hex 32 > deploy/compose/secrets/turn_shared_secret
-chmod 600 deploy/compose/secrets/turn_shared_secret
+chmod 444 deploy/compose/secrets/turn_shared_secret
 ```
 
-The secret is mounted into Coturn at `/run/secrets/turn_shared_secret`.
-It is deliberately not supplied through an environment variable and must
-never be committed.
+Compose mounts the file into Coturn and the Go server at
+`/run/secrets/turn_shared_secret`. Keep the host directory private. The file
+is readable by both container users through their individual mounts and must
+stay out of version control.
 
 Optional Coturn TLS certificates can be mounted at:
 
@@ -46,6 +47,28 @@ Optional Coturn TLS certificates can be mounted at:
 When both files exist, Coturn enables its TLS listener on TCP 5349. Without
 both files, TLS is disabled. Provision and renew certificates outside the
 container.
+
+## Python runtime certificates
+
+Compose creates a private CA and separate certificates for the Go client,
+Python listener, and Python health probe on first startup. Both services
+wait until the certificates are ready. The services use the certificate
+volumes at `/run/kegryn/runtime-tls` and the internal address `runtime:8090`
+with no runtime TLS environment variables.
+
+The `runtime-pki` service stores the CA key in its own persistent volume.
+Go and Python mount their respective credential volumes read-only.
+The issuer checks every hour and renews 90-day service certificates when
+30 days of validity remain. It renews the CA certificate under the same
+signing key before expiry. New TLS connections pick up renewed credentials
+without a service restart.
+
+Keep the certificate volumes across restarts and upgrades. The CA volume
+holds the signing identity for the deployment. If it is lost, replacing the
+CA requires resetting all three runtime certificate volumes together.
+
+The Python health probe and Go's `/readyz` verify the status RPC over mTLS.
+Voice readiness also requires the voice pipeline and media bridge.
 
 ## Start
 
@@ -63,6 +86,7 @@ docker compose --env-file .env \
 | RTPengine | UDP 30000-39999 | Public media relay |
 | Coturn | UDP/TCP 3478, TCP 5349 (TLS), UDP 49160-49200 | Public TURN |
 | RTPengine NG | UDP 2223 | Private SIP-control network only |
+| Python runtime gRPC | TCP 8090 | Private runtime-control network only |
 | PostgreSQL | TCP 5432 | Private data network only |
 | Valkey | TCP 6379 | Private data network only |
 | NATS | TCP 4222/8222 | Private events network only |
@@ -77,6 +101,7 @@ and must remain aligned with the published Compose ranges.
 - `egress`: outbound connectivity for the API server.
 - `data`: API, PostgreSQL, and Valkey.
 - `events`: API and NATS.
+- `runtime_control`: private Go-to-Python gRPC path.
 - `sip_control`: OpenSIPS and RTPengine NG control.
 - `media`: RTPengine and Coturn media traffic.
 

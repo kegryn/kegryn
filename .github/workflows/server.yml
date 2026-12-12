@@ -33,9 +33,13 @@ jobs:
         working-directory: server
 
   compose:
-    name: Compose configuration
+    name: Compose configuration and Go image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: cp .env.example .env
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q
+      - run: docker compose --env-file .env -f deploy/compose/docker.yaml build server
+      - run: docker compose --env-file .env -f deploy/compose/docker.yaml up --build --wait --wait-timeout 90 runtime
+      - if: always()
+        run: docker compose --env-file .env -f deploy/compose/docker.yaml down --volumes

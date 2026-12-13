@@ -2,7 +2,7 @@
   "title": "Overview",
   "uid": "overview",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "tags": [
     "kegryn"
@@ -21,7 +21,7 @@
       },
       "targets": [
         {
-          "expr": "up{job=\"kegryn\",component=\"api\"}",
+          "expr": "up{job=\"kegryn\",component=\"server\"}",
           "refId": "A"
         }
       ],
@@ -32,7 +32,7 @@
     },
     {
       "type": "stat",
-      "title": "Media metrics up",
+      "title": "Worker metrics up",
       "id": 2,
       "gridPos": {
         "h": 7,
@@ -42,7 +42,7 @@
       },
       "targets": [
         {
-          "expr": "up{job=\"kegryn\",component=\"media\"}",
+          "expr": "up{job=\"kegryn\",component=\"worker\"}",
           "refId": "A"
         }
       ],
@@ -63,7 +63,7 @@
       },
       "targets": [
         {
-          "expr": "rate(kegryn_http_requests_total[5m])",
+          "expr": "rate(kegryn_http_requests_total{component=\"server\"}[5m])",
           "refId": "A"
         }
       ],

@@ -19,3 +19,6 @@ scrape_configs:
       file_sd_configs:
           - files: [/etc/prometheus/targets/*.yml]
             refresh_interval: 30s
+    - job_name: collection
+      static_configs:
+          - targets: [alloy:12345, loki:3100, tempo:3200, grafana:3000, alertmanager:9093]

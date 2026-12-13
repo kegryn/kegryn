@@ -1,4 +1,27 @@
+# Overlay for docker.yaml. Docker forwards stdout without granting Alloy socket access.
+x-logging: &logging
+    driver: syslog
+    options:
+        syslog-address: "udp://127.0.0.1:${ALLOY_SYSLOG_PORT:-1514}"
+        syslog-format: rfc5424
+        mode: non-blocking
+        tag: "{{.Name}}"
+
+x-telemetry: &telemetry
+    environment:
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://alloy:4317}
+    networks: [telemetry]
+    logging: *logging
+    depends_on:
+        alloy:
+            condition: service_started
+
 services:
+    server:
+        <<: *telemetry
+    worker:
+        <<: *telemetry
+
     prometheus:
         image: prom/prometheus:v3.15.0
         restart: unless-stopped
@@ -11,7 +34,7 @@ services:
             - ../observability/prometheus/alerts:/etc/prometheus/alerts:ro
             - ../observability/prometheus/targets:/etc/prometheus/targets:ro
             - prometheus-data:/prometheus
-        networks: [control]
+        networks: [monitoring, telemetry]
 
     alertmanager:
         image: prom/alertmanager:v0.34.1
@@ -22,7 +45,7 @@ services:
         volumes:
             - ../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
             - alertmanager-data:/alertmanager
-        networks: [control]
+        networks: [monitoring]
 
     loki:
         image: grafana/loki:3.7.8
@@ -31,7 +54,7 @@ services:
         volumes:
             - ../observability/loki/loki.yml:/etc/loki/loki.yml:ro
             - loki-data:/loki
-        networks: [control]
+        networks: [monitoring]
 
     tempo:
         image: grafana/tempo:2.9.0
@@ -40,37 +63,45 @@ services:
         volumes:
             - ../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
             - tempo-data:/var/tempo
-        networks: [control]
+        networks: [monitoring]
 
     alloy:
         image: grafana/alloy:v1.11.2
         restart: unless-stopped
         command:
             - run
+            - --server.http.listen-addr=0.0.0.0:12345
             - --storage.path=/var/lib/alloy/data
             - /etc/alloy/config.alloy
         volumes:
             - ../observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
             - alloy-data:/var/lib/alloy/data
+        ports:
+            - "127.0.0.1:${ALLOY_SYSLOG_PORT:-1514}:1514/udp"
         depends_on: [loki, tempo]
-        networks: [control]
+        networks: [monitoring, telemetry]
 
     grafana:
         image: grafana/grafana:12.2.0
         restart: unless-stopped
         environment:
+            KEGRYN_PROMETHEUS_URL: http://prometheus:9090
+            KEGRYN_LOKI_URL: http://loki:3100
+            KEGRYN_TEMPO_URL: http://tempo:3200
+            KEGRYN_DASHBOARD_PATH: /var/lib/grafana/dashboards
             GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
             GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD before starting monitoring}
             GF_USERS_ALLOW_SIGN_UP: "false"
             GF_ANALYTICS_REPORTING_ENABLED: "false"
         ports:
-            - "127.0.0.1:3000"
+            - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
         volumes:
-            - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+            - ../observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+            - ../observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
             - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
             - grafana-data:/var/lib/grafana
         depends_on: [prometheus, loki, tempo]
-        networks: [control]
+        networks: [monitoring]
 
 volumes:
     prometheus-data:
@@ -79,3 +110,9 @@ volumes:
     tempo-data:
     alloy-data:
     grafana-data:
+
+networks:
+    telemetry:
+        internal: true
+    monitoring:
+        driver: bridge

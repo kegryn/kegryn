@@ -11,7 +11,8 @@
     "lint": "biome check",
     "format": "biome format --write",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "build": "bun run build.ts"
   },
   "dependencies": {
     "react-email": "6.11.1",

@@ -1,0 +1,7 @@
+{{.Inviter}} invited you to join {{.Organization}} on Kegryn as a {{.Role}}.
+
+Accept invitation: {{.AcceptURL}}
+
+This invitation expires {{.Expiry}}.
+
+If you were not expecting this invitation, you can ignore this email.

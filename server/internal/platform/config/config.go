@@ -21,6 +21,8 @@ type Config struct {
 	NATSURL               string   `env:"NATS_URL"`
 	OpenSIPSMIURL         string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
 	EncryptionKey         string   `env:"ENCRYPTION_KEY"`
+	ReloopKey             string   `env:"RELOOP_KEY"`
+	ReloopFrom            string   `env:"RELOOP_FROM"`
 	TURNAuthSecret        string   `env:"TURN_AUTH_SECRET"`
 	TURNAuthSecretFile    string   `env:"TURN_AUTH_SECRET_FILE"`
 	TURNPublicURLs        []string `env:"TURN_PUBLIC_URLS" envSeparator:"," envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"`

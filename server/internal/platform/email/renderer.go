@@ -21,9 +21,9 @@ func NewRenderer() *Renderer {
 	return &Renderer{templates: templates}
 }
 
-func (r *Renderer) Render(name string, data Data) (Message, error) {
+func (r *Renderer) Render(name string, data Data) (string, error) {
 	if err := validateData(name, data); err != nil {
-		return Message{}, err
+		return "", err
 	}
 
 	values := struct {
@@ -40,26 +40,7 @@ func (r *Renderer) Render(name string, data Data) (Message, error) {
 		DisabledAt: formatEventTime(data.DisabledAt),
 	}
 
-	return renderMessage(r.templates, name, subjectFor(name, data), values)
-}
-
-func subjectFor(name string, data Data) string {
-	switch name {
-	case TemplateAccountDeletion:
-		return "Account deletion confirmed"
-	case TemplateOrganizationInvitation:
-		return "You’re invited to join " + data.Organization + " on Kegryn"
-	case TemplateRuntimeUnavailable:
-		return "Runtime unavailable"
-	case TemplateSecurityAlert:
-		return "Security alert"
-	case TemplateStorageUnavailable:
-		return "Storage integration unavailable"
-	case TemplateWebhookDisabled:
-		return "Webhook endpoint disabled"
-	default:
-		return ""
-	}
+	return renderHTML(r.templates, name, values)
 }
 
 func formatEventTime(value *time.Time) string {
@@ -69,40 +50,33 @@ func formatEventTime(value *time.Time) string {
 	return value.UTC().Format("15:04 UTC on 02 Jan 2006")
 }
 
-func renderMessage(source fs.FS, name, subject string, values any) (Message, error) {
+func renderHTML(source fs.FS, name string, values any) (string, error) {
 	if !templateNamePattern.MatchString(name) {
-		return Message{}, fmt.Errorf("invalid template name")
+		return "", fmt.Errorf("invalid template name")
 	}
 
 	htmlSource, err := fs.ReadFile(source, "templates/"+name+".html")
 	if err != nil {
-		return Message{}, fmt.Errorf("read email HTML template: %w", err)
+		return "", fmt.Errorf("read email HTML template: %w", err)
 	}
 
 	bodyTemplate, err := template.New(name).Option("missingkey=error").Parse(string(htmlSource))
 	if err != nil {
-		return Message{}, fmt.Errorf("parse email HTML: %w", err)
-	}
-
-	if strings.TrimSpace(subject) == "" || strings.ContainsAny(subject, "\r\n\x00") {
-		return Message{}, fmt.Errorf("invalid email subject")
+		return "", fmt.Errorf("parse email HTML: %w", err)
 	}
 
 	var body bytes.Buffer
 	if err := bodyTemplate.Execute(&body, values); err != nil {
-		return Message{}, fmt.Errorf("render email HTML: %w", err)
+		return "", fmt.Errorf("render email HTML: %w", err)
 	}
 
 	if strings.Contains(body.String(), "#ZgotmplZ") {
-		return Message{}, fmt.Errorf("unsafe email HTML context")
+		return "", fmt.Errorf("unsafe email HTML context")
 	}
 
 	if strings.TrimSpace(body.String()) == "" {
-		return Message{}, fmt.Errorf("empty email body")
+		return "", fmt.Errorf("empty email body")
 	}
 
-	return Message{
-		Subject: subject,
-		HTML:    body.String(),
-	}, nil
+	return body.String(), nil
 }

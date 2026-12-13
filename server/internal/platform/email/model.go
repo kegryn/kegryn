@@ -16,9 +16,10 @@ const (
 	TemplateWebhookDisabled        = "webhook-disabled"
 )
 
-type Message struct {
-	Subject string
-	HTML    string
+// Embed Data to preserve the flat JSON layout during rolling deployments.
+type deliveryPayload struct {
+	Subject string `json:"subject"`
+	Data
 }
 
 type Data struct {
@@ -43,6 +44,7 @@ type Data struct {
 }
 
 type Request struct {
+	Subject         string
 	To              string
 	Template        string
 	Data            Data

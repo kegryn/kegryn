@@ -55,12 +55,13 @@ func (j *DeliveryJob) Run(ctx context.Context) error {
 }
 
 func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) error {
-	payload, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
-	var data Data
-	if err != nil || json.Unmarshal([]byte(payload), &data) != nil {
+	plaintext, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
+	// Older queued records contain only Data. New requests must supply a subject.
+	payload := deliveryPayload{Subject: "Kegryn notification"}
+	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil || !requiredText(payload.Subject) {
 		return j.repository.Fail(ctx, d, lease, "invalid_payload", true)
 	}
-	msg, err := j.renderer.Render(d.Template, data)
+	html, err := j.renderer.Render(d.Template, payload.Data)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "invalid_template", true)
 	}
@@ -73,7 +74,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	if sendCtx.Err() != nil {
 		return nil
 	}
-	id, err := j.client.Send(sendCtx, d.To, msg.Subject, msg.HTML)
+	id, err := j.client.Send(sendCtx, d.To, payload.Subject, html)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "provider_error", errors.Is(err, reloop.ErrRejected))
 	}

@@ -119,7 +119,8 @@ func (s *Service) Create(ctx context.Context, userID, organizationID uuid.UUID, 
 	key := cancellationKey(invitation.ID)
 	if _, err := s.emails.QueueTx(ctx, tx, email.Request{
 		To:              req.Email,
-		Template:        "organization-invitation",
+		Subject:         "You’re invited to join " + organization.Name + " on Kegryn",
+		Template:        email.TemplateOrganizationInvitation,
 		CancellationKey: &key,
 		Data: email.Data{
 			Organization: organization.Name,

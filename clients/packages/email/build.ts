@@ -45,7 +45,7 @@ async function compile(
   return {
     name,
     html: `{{define "subject"}}${subject}{{end}}\n{{define "body"}}\n${substitute(html)}\n{{end}}\n`,
-    text: substitute(plain) + "\n",
+    text: `${substitute(plain)}\n`,
   };
 }
 
@@ -60,7 +60,8 @@ function validateMetadata(name: string, value: unknown) {
   if (
     typeof subject !== "string" ||
     !subject.trim() ||
-    /[\r\n\x00]/.test(subject) ||
+    /[\r\n]/.test(subject) ||
+    subject.includes("\0") ||
     !fields ||
     typeof fields !== "object" ||
     Array.isArray(fields)
@@ -83,12 +84,15 @@ function validateMetadata(name: string, value: unknown) {
   }
 
   const allowed = new Set(mapping.map(([, field]) => field));
-  const remainder = subject.replace(/\{\{\.([A-Z][a-zA-Z0-9]*)\}\}/g, (_, field) => {
-    if (!allowed.has(field)) {
-      throw new Error(`Unknown subject field in ${name}: ${field}`);
-    }
-    return "";
-  });
+  const remainder = subject.replace(
+    /\{\{\.([A-Z][a-zA-Z0-9]*)\}\}/g,
+    (_, field) => {
+      if (!allowed.has(field)) {
+        throw new Error(`Unknown subject field in ${name}: ${field}`);
+      }
+      return "";
+    },
+  );
   if (remainder.includes("{{") || remainder.includes("}}")) {
     throw new Error(`Invalid subject template in ${name}`);
   }

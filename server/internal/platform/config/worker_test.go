@@ -6,7 +6,14 @@ import (
 )
 
 func TestWorkerRequiresReloop(t *testing.T) {
-	cfg := Config{DatabaseURL: "db", ValkeyAddress: "cache", NATSURL: "events", EncryptionKey: "key", ReloopKey: "test-key", ReloopFrom: "Kegryn <noreply@kegryn.com>"}
+	cfg := Config{
+		DatabaseURL:   "db",
+		ValkeyAddress: "cache",
+		NATSURL:       "events",
+		EncryptionKey: "key",
+		ReloopKey:     "test-key",
+		ReloopFrom:    "Kegryn <noreply@kegryn.com>",
+	}
 	if err := cfg.ValidateForWorker(); err != nil {
 		t.Fatal(err)
 	}

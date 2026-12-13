@@ -42,8 +42,19 @@ func (c *Client) Send(ctx context.Context, to, subject, html, text string) (stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	client.SetHTTPClient(&http.Client{Transport: transport{ctx}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
-	result, err := client.Mail.Send(sdk.SendMailParams{From: c.from, To: []string{to}, Subject: subject, HTML: &html, Text: &text})
+	client.SetHTTPClient(&http.Client{
+		Transport: transport{ctx},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	})
+	result, err := client.Mail.Send(sdk.SendMailParams{
+		From:    c.from,
+		To:      []string{to},
+		Subject: subject,
+		HTML:    &html,
+		Text:    &text,
+	})
 	if err != nil {
 		var api *sdk.APIError
 		if errors.As(err, &api) && (api.Status == 400 || api.Status == 413 || api.Status == 422) {

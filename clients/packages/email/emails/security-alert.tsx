@@ -1,5 +1,10 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface SecurityAlertProps {
   organization: string;
@@ -29,7 +34,9 @@ export default function SecurityAlert({
 }: SecurityAlertProps) {
   return (
     <Layout preview="Security alert">
-      <Heading as="h1" style={headingStyle}>Security alert</Heading>
+      <Heading as="h1" style={headingStyle}>
+        Security alert
+      </Heading>
       <Text style={textStyle}>
         A security event was detected in {organization}.
       </Text>
@@ -37,8 +44,8 @@ export default function SecurityAlert({
         Event: {event}. Detected at: {detectedAt}.
       </Text>
       <Text style={textStyle}>
-        Review the activity in your console. If you do not recognize it,
-        contact your organization administrator.
+        Review the activity in your console. If you do not recognize it, contact
+        your organization administrator.
       </Text>
       <Button href={securityUrl} style={buttonStyle}>
         Review security activity

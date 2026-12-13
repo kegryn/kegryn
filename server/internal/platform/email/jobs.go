@@ -27,7 +27,12 @@ type DeliveryJob struct {
 }
 
 func NewDeliveryJob(repo *Repository, cipher *encryption.Cipher, client *reloop.Client) *DeliveryJob {
-	return &DeliveryJob{store: repo, cipher: cipher, renderer: NewRenderer(), send: client.Send}
+	return &DeliveryJob{
+		store:    repo,
+		cipher:   cipher,
+		renderer: NewRenderer(),
+		send:     client.Send,
+	}
 }
 
 func (j *DeliveryJob) Run(ctx context.Context) error {

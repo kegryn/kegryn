@@ -20,7 +20,9 @@ export default function AccountDeletion({
 }: AccountDeletionProps) {
   return (
     <Layout preview="Account deletion confirmed">
-      <Heading as="h1" style={headingStyle}>Account deletion confirmed</Heading>
+      <Heading as="h1" style={headingStyle}>
+        Account deletion confirmed
+      </Heading>
       <Text style={textStyle}>
         Hello {name}, your Kegryn account deletion has been completed.
       </Text>

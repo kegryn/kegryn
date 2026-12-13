@@ -1,5 +1,10 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface RuntimeUnavailableProps {
   organization: string;
@@ -29,7 +34,9 @@ export default function RuntimeUnavailable({
 }: RuntimeUnavailableProps) {
   return (
     <Layout preview="Runtime unavailable">
-      <Heading as="h1" style={headingStyle}>Runtime unavailable</Heading>
+      <Heading as="h1" style={headingStyle}>
+        Runtime unavailable
+      </Heading>
       <Text style={textStyle}>
         The runtime {runtime} in {organization} is currently unavailable.
       </Text>

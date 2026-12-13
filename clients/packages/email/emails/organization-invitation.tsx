@@ -1,5 +1,10 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface OrganizationInvitationProps {
   organization: string;

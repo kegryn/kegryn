@@ -1,5 +1,10 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface WebhookDisabledProps {
   organization: string;
@@ -32,7 +37,9 @@ export default function WebhookDisabled({
 }: WebhookDisabledProps) {
   return (
     <Layout preview="Webhook endpoint disabled">
-      <Heading as="h1" style={headingStyle}>Webhook endpoint disabled</Heading>
+      <Heading as="h1" style={headingStyle}>
+        Webhook endpoint disabled
+      </Heading>
       <Text style={textStyle}>
         The webhook endpoint {endpointName} in {organization} has been disabled.
       </Text>

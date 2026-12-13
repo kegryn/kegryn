@@ -1,5 +1,10 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface StorageUnavailableProps {
   organization: string;
@@ -37,8 +42,8 @@ export default function StorageUnavailable({
       </Text>
       <Text style={textStyle}>Detected at: {detectedAt}.</Text>
       <Text style={textStyle}>
-        Review the storage configuration and provider availability. Recording
-        or export operations that depend on this integration may be affected.
+        Review the storage configuration and provider availability. Recording or
+        export operations that depend on this integration may be affected.
       </Text>
       <Button href={storageUrl} style={buttonStyle}>
         Review storage

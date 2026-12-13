@@ -13,19 +13,6 @@ export interface SecurityAlertProps {
   securityUrl: string;
 }
 
-export const metadata = {
-  subject: "Security alert",
-  fields: {
-    organization: "Organization",
-    event: "Event",
-    detectedAt: "DetectedAt",
-    securityUrl: "SecurityURL",
-  },
-} as const satisfies {
-  subject: string;
-  fields: Record<keyof SecurityAlertProps, string>;
-};
-
 export default function SecurityAlert({
   organization,
   event,

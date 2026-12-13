@@ -13,19 +13,6 @@ export interface StorageUnavailableProps {
   storageUrl: string;
 }
 
-export const metadata = {
-  subject: "Storage integration unavailable",
-  fields: {
-    organization: "Organization",
-    storage: "Storage",
-    detectedAt: "DetectedAt",
-    storageUrl: "StorageURL",
-  },
-} as const satisfies {
-  subject: string;
-  fields: Record<keyof StorageUnavailableProps, string>;
-};
-
 export default function StorageUnavailable({
   organization,
   storage,

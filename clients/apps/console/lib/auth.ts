@@ -1,9 +1,10 @@
 import "server-only";
 
-import { renderMagicLink } from "@kegryn/email";
+import { MagicLink } from "@kegryn/email";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { magicLink } from "better-auth/plugins";
+import { createElement } from "react";
 
 import { env } from "@/env";
 import { prisma } from "@/lib/prisma";
@@ -55,10 +56,11 @@ export const auth = betterAuth({
         await reloop.mail.send({
           from: env.RELOOP_FROM,
           to: email,
-          ...(await renderMagicLink({
+          subject: "Sign in to Kegryn",
+          react: createElement(MagicLink, {
             url,
             expiresInMinutes: magicLinkMinutes,
-          })),
+          }),
         });
       },
     }),

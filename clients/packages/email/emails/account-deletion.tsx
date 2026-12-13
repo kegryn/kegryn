@@ -6,14 +6,6 @@ export interface AccountDeletionProps {
   deletedAt: string;
 }
 
-export const metadata = {
-  subject: "Account deletion confirmed",
-  fields: { name: "Name", deletedAt: "DeletedAt" },
-} as const satisfies {
-  subject: string;
-  fields: Record<keyof AccountDeletionProps, string>;
-};
-
 export default function AccountDeletion({
   name,
   deletedAt,

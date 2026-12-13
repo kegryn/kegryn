@@ -1,10 +1,10 @@
-import { Button, Heading, render, Text } from "react-email";
+import { Button, Heading, Text } from "react-email";
 import {
   buttonStyle,
   headingStyle,
   Layout,
   textStyle,
-} from "../../components/layout";
+} from "../components/layout";
 
 export interface MagicLinkProps {
   url: string;
@@ -35,10 +35,3 @@ MagicLink.PreviewProps = {
   url: "https://example.com/sign-in",
   expiresInMinutes: 5,
 } satisfies MagicLinkProps;
-
-export async function renderMagicLink(props: MagicLinkProps) {
-  return {
-    subject: "Sign in to Kegryn",
-    html: await render(<MagicLink {...props} />),
-  };
-}

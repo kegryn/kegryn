@@ -4,8 +4,7 @@ export { default as AccountDeletion } from "./emails/account-deletion";
 export {
   default as MagicLink,
   type MagicLinkProps,
-  renderMagicLink,
-} from "./emails/console/magic-link";
+} from "./emails/magic-link";
 export type { OrganizationInvitationProps } from "./emails/organization-invitation";
 export { default as OrganizationInvitation } from "./emails/organization-invitation";
 export type { RuntimeUnavailableProps } from "./emails/runtime-unavailable";

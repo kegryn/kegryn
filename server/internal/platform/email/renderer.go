@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"io/fs"
 	"strings"
-	texttemplate "text/template"
 	"time"
 )
 
@@ -41,7 +40,26 @@ func (r *Renderer) Render(name string, data Data) (Message, error) {
 		DisabledAt: formatEventTime(data.DisabledAt),
 	}
 
-	return renderMessage(r.templates, name, values)
+	return renderMessage(r.templates, name, subjectFor(name, data), values)
+}
+
+func subjectFor(name string, data Data) string {
+	switch name {
+	case TemplateAccountDeletion:
+		return "Account deletion confirmed"
+	case TemplateOrganizationInvitation:
+		return "You’re invited to join " + data.Organization + " on Kegryn"
+	case TemplateRuntimeUnavailable:
+		return "Runtime unavailable"
+	case TemplateSecurityAlert:
+		return "Security alert"
+	case TemplateStorageUnavailable:
+		return "Storage integration unavailable"
+	case TemplateWebhookDisabled:
+		return "Webhook endpoint disabled"
+	default:
+		return ""
+	}
 }
 
 func formatEventTime(value *time.Time) string {
@@ -51,7 +69,7 @@ func formatEventTime(value *time.Time) string {
 	return value.UTC().Format("15:04 UTC on 02 Jan 2006")
 }
 
-func renderMessage(source fs.FS, name string, values any) (Message, error) {
+func renderMessage(source fs.FS, name, subject string, values any) (Message, error) {
 	if !templateNamePattern.MatchString(name) {
 		return Message{}, fmt.Errorf("invalid template name")
 	}
@@ -61,28 +79,17 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 		return Message{}, fmt.Errorf("read email HTML template: %w", err)
 	}
 
-	subjectTemplate, err := texttemplate.New(name).Option("missingkey=error").Parse(string(htmlSource))
-	if err != nil {
-		return Message{}, fmt.Errorf("parse email subject: %w", err)
-	}
-
 	bodyTemplate, err := template.New(name).Option("missingkey=error").Parse(string(htmlSource))
 	if err != nil {
 		return Message{}, fmt.Errorf("parse email HTML: %w", err)
 	}
 
-	var subject bytes.Buffer
-	if err := subjectTemplate.ExecuteTemplate(&subject, "subject", values); err != nil {
-		return Message{}, fmt.Errorf("render email subject: %w", err)
-	}
-
-	subjectValue := strings.TrimSpace(subject.String())
-	if subjectValue == "" || strings.ContainsAny(subject.String(), "\r\n\x00") {
+	if strings.TrimSpace(subject) == "" || strings.ContainsAny(subject, "\r\n\x00") {
 		return Message{}, fmt.Errorf("invalid email subject")
 	}
 
 	var body bytes.Buffer
-	if err := bodyTemplate.ExecuteTemplate(&body, "body", values); err != nil {
+	if err := bodyTemplate.Execute(&body, values); err != nil {
 		return Message{}, fmt.Errorf("render email HTML: %w", err)
 	}
 
@@ -95,7 +102,7 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 	}
 
 	return Message{
-		Subject: subjectValue,
+		Subject: subject,
 		HTML:    body.String(),
 	}, nil
 }

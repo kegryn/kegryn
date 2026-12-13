@@ -42,6 +42,7 @@ jobs:
           for source in clients/packages/email/emails/*.tsx; do
             test -f "$source"
             name="$(basename "$source" .tsx)"
+            if [ "$name" = magic-link ]; then continue; fi
             test -s "clients/packages/email/out/$name.html"
             count=$((count + 1))
           done

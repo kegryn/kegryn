@@ -3,8 +3,6 @@ package sessions
 import (
 	"context"
 	"errors"
-	"os"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -74,51 +72,14 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	return s
 }
 
-var ErrOrgCapacity = errors.New("organization session limit reached")
-
-// Serialize only competing admissions. Count in a separate statement so that
-// READ COMMITTED sees the winner of any preceding lock wait.
-func reserveCapacity(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	limit := 128
-	if raw, ok := os.LookupEnv("RUNTIME_ORG_MAX_SESSIONS"); ok {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			return errors.New("invalid RUNTIME_ORG_MAX_SESSIONS")
-		}
-		limit = n
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"runtime:capacity:"+org.String()); err != nil {
-		return err
-	}
-	var used int64
-	err := tx.QueryRow(ctx, `SELECT count(*) FROM runtime_sessions
- WHERE organization_id=$1 AND state IN ('starting','active','stopping')`, org).Scan(&used)
-	if err != nil {
-		return err
-	}
-	if used >= int64(limit) {
-		return ErrOrgCapacity
-	}
-	return nil
-}
-
 func (r *Repository) Admit(ctx context.Context, s Session) error {
 	org, id, instance, err := identifiers(s)
 	if err != nil {
 		return err
 	}
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if err = reserveCapacity(ctx, tx, org); err != nil {
-		return err
-	}
 	_, err = transition(
 		ctx,
-		tx,
+		r.db,
 		(*sqlc.Queries).AdmitRuntimeSession,
 		sqlc.AdmitRuntimeSessionParams{
 			OrganizationID:    org,
@@ -128,10 +89,7 @@ func (r *Repository) Admit(ctx context.Context, s Session) error {
 		},
 		s.Generation,
 	)
-	if err != nil {
-		return conflict(err)
-	}
-	return tx.Commit(ctx)
+	return conflict(err)
 }
 
 func (r *Repository) Transition(ctx context.Context, s Session, from, to string) error {

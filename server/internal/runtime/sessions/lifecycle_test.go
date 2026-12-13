@@ -41,7 +41,7 @@ func lifecycleDB(t *testing.T) pgx.Tx {
  BEGIN NEW.updated_at = now(); RETURN NEW; END $$;
  CREATE TABLE agents(id uuid, organization_id uuid, status text, deleted_at timestamptz,
  PRIMARY KEY(id,organization_id));
- CREATE TABLE calls(id uuid, organization_id uuid, direction text, state text, ended_at timestamptz,
+ CREATE TABLE calls(id uuid, organization_id uuid, state text, ended_at timestamptz,
  updated_at timestamptz DEFAULT now(), PRIMARY KEY(id,organization_id));`)
 	if err != nil {
 		t.Fatal(err)
@@ -79,25 +79,6 @@ func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RUNTIME_ORG_MAX_SESSIONS", "1")
-	repo := NewRepository(tx, q)
-	next := Session{ID: uuid.NewString(), OrganizationID: req.OrganizationID.String(),
-		RuntimeInstanceID: req.InstanceID.String(), Generation: 1}
-	_, err = tx.Exec(ctx, `WITH incoming AS (
-        INSERT INTO calls(id,organization_id,state) VALUES ($1,$2,'active')
-        RETURNING id,organization_id
-    )
-    INSERT INTO runtime_sessions(id,organization_id,call_id,agent_id,instructions,model_configuration)
-    SELECT id,organization_id,id,$3,'test','{}' FROM incoming`, uuid.MustParse(next.ID), req.OrganizationID, req.AgentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.Admit(ctx, next); !errors.Is(err, ErrOrgCapacity) {
-		t.Fatalf("active quota: %v", err)
-	}
-	if err := reserveCapacity(ctx, tx, uuid.New()); err != nil {
-		t.Fatalf("other tenant: %v", err)
-	}
 	keys, err := authorization.NewKeys()
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +106,7 @@ func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	}
 	req.TaskID = "pending"
 	pending := issue()
+	repo := NewRepository(tx, q)
 	session := Session{ID: req.SessionID.String(), OrganizationID: req.OrganizationID.String(), RuntimeInstanceID: req.InstanceID.String(), Generation: 1}
 	if err = repo.Transition(ctx, session, "active", "stopping"); err != nil {
 		t.Fatal(err)
@@ -141,9 +123,6 @@ func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	}
 	if err = repo.Transition(ctx, session, "stopping", "completed"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate completion: %v", err)
-	}
-	if err := repo.Admit(ctx, next); err != nil {
-		t.Fatalf("quota release: %v", err)
 	}
 	verifyUsageRedelivery(t, tx, req.SessionID)
 }

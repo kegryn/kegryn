@@ -53,10 +53,6 @@ exceeds 100 ms for five minutes. The existing stall alert checks sample count.
 
 ## Admission, draining and recovery
 
-- Set RUNTIME_ORG_MAX_SESSIONS identically on every Go instance. Default 128
-  concurrent starting, active or stopping sessions per organization across
-  workers. The PostgreSQL check uses READ COMMITTED and a transaction-scoped
-  lock per organization. RUNTIME_MAX_SESSIONS independently limits each worker.
 - Bring up a replacement worker before signaling the old one. Send SIGTERM
   during an active call. Check zero advertised slots and NOT_SERVING, route a
   new call to the replacement and hang up the original. Lease renewal and stop

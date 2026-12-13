@@ -90,9 +90,13 @@ func workerReadinessHandler(ready func(context.Context) error, registry *metrics
 	mux.Handle("GET /metrics", metrics.Handler(registry))
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		registry.IncRequests()
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		finish := registry.StartHTTP()
+		status := "200"
+		defer func() { finish(r.Method, "/readyz", status) }()
+		ctx, cancel := context.WithTimeout(metrics.WithRegistry(r.Context(), registry), 2*time.Second)
 		defer cancel()
 		if err := ready(ctx); err != nil {
+			status = "503"
 			registry.IncErrors()
 			http.Error(w, "worker dependencies unavailable", http.StatusServiceUnavailable)
 			return

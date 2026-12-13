@@ -11,6 +11,7 @@ import (
 	"time"
 
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -38,6 +39,7 @@ func New(cfg Config) (*Client, error) {
 	}
 	conn, err := grpc.NewClient(cfg.Address,
 		grpc.WithNoProxy(),
+		grpc.WithChainUnaryInterceptor(observability.UnaryClient),
 		grpc.WithTransportCredentials(&transport),
 	)
 	if err != nil {
@@ -161,5 +163,9 @@ func NewMediaController(cfg Config) (*grpc.ClientConn, error) {
 	if _, err := transport.loadTLSConfig(); err != nil {
 		return nil, err
 	}
-	return grpc.NewClient(cfg.Address, grpc.WithNoProxy(), grpc.WithTransportCredentials(&transport))
+	return grpc.NewClient(cfg.Address,
+		grpc.WithNoProxy(),
+		grpc.WithChainUnaryInterceptor(observability.UnaryClient),
+		grpc.WithTransportCredentials(&transport),
+	)
 }

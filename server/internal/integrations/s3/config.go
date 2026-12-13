@@ -13,7 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
@@ -33,7 +33,7 @@ var (
 	pathSegment = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 	accessKeyID = regexp.MustCompile(`^[a-zA-Z0-9_+=.-]{1,256}$`)
 	httpClient  = &http.Client{
-		Transport: egress.NewTransport(),
+		Transport: observability.Transport{Service: "s3", Base: egress.NewTransport()},
 		Timeout:   5 * time.Minute,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse

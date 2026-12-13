@@ -63,6 +63,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 		poolConfig.HealthCheckPeriod = cfg.HealthCheckPeriod
 	}
 
+	poolConfig.ConnConfig.Tracer = queryTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create postgres pool: %w", err)

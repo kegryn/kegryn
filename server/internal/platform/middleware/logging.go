@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"go.opentelemetry.io/otel/attribute"
@@ -25,14 +24,12 @@ func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			route := "unmatched"
-			if rc := chi.RouteContext(ctx); rc != nil && rc.RoutePattern() != "" {
-				route = rc.RoutePattern()
-			}
+			route := routePattern(r)
+			method := requestMethod(r.Method)
 			span := trace.SpanFromContext(ctx)
-			span.SetName(r.Method + " " + route)
+			span.SetName(method + " " + route)
 			span.SetAttributes(
-				attribute.String("http.request.method", r.Method),
+				attribute.String("http.request.method", method),
 				attribute.String("http.route", route),
 				attribute.Int("http.response.status_code", status),
 			)
@@ -41,7 +38,7 @@ func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
 				span.SetStatus(codes.Error, "")
 				write = log.Error
 			}
-			write(ctx, "http request", "method", r.Method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds())
+			write(ctx, "http request", "method", method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds())
 		})
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
@@ -91,7 +92,10 @@ func (j *HealthCheckJob) runPass(ctx context.Context) {
 	}
 }
 
-func (j *HealthCheckJob) Check(ctx context.Context) error {
+func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "trunk_check")
+	defer func() { end(jobErr) }()
+
 	now := j.now().UTC()
 	endpoints, err := j.repo.ListForHealthCheck(ctx, now, now.Add(-j.config.Interval), j.config.BatchSize)
 	if err != nil {

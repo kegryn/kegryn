@@ -2,11 +2,12 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
+	"golang.org/x/sync/errgroup"
 )
 
 func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules) error {
@@ -14,10 +15,17 @@ func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules)
 
 	run := func(name string, job func(context.Context) error) {
 		group.Go(func() error {
+			finish := metrics.StartOperation(groupCtx, "workload", name)
 			logger.Info(groupCtx, name+" started")
 			if err := job(groupCtx); err != nil {
+				if groupCtx.Err() != nil && errors.Is(err, groupCtx.Err()) {
+					finish("stopped")
+				} else {
+					finish("error")
+				}
 				return fmt.Errorf("%s: %w", name, err)
 			}
+			finish("stopped")
 			return nil
 		})
 	}

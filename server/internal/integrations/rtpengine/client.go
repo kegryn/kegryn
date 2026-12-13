@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"net"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // MediaProxy defines the contract for RTPEngine operations.
@@ -66,7 +69,9 @@ func (c *Client) do(ctx context.Context, command Command, params map[string]any)
 
 	var lastErr error
 	for attempt := 0; attempt <= c.maxRetry; attempt++ {
-		response, err := c.doOnce(ctx, command, params)
+		attemptCtx, end := observability.Begin(ctx, "rtpengine", string(command), trace.SpanKindClient)
+		response, err := c.doOnce(attemptCtx, command, params)
+		end(err)
 		if err == nil {
 			return response, nil
 		}

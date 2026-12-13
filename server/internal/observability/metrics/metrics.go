@@ -22,6 +22,7 @@ type sharedStore interface {
 }
 
 type Registry struct {
+	instruments
 	*prometheus.Registry
 	requests atomic.Uint64
 	errors   atomic.Uint64
@@ -31,6 +32,7 @@ type Registry struct {
 func New(store ...sharedStore) *Registry {
 	registry := &Registry{Registry: prometheus.NewRegistry()}
 	registry.registerProcess()
+	registry.registerOperations()
 	if len(store) > 0 {
 		registry.store = store[0]
 	}

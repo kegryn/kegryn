@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 )
 
@@ -30,6 +31,8 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer modules.close(logger)
+	ctx = metrics.WithRegistry(ctx, modules.metrics)
+	modules.postgres.RegisterMetrics(modules.metrics.Registry)
 
 	if err := modules.ready(ctx); err != nil {
 		return fmt.Errorf("worker readiness: %w", err)

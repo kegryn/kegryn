@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kegryn/kegryn/server/internal/observability"
 	natsgo "github.com/nats-io/nats.go"
 	natsjs "github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const MaxMessageSize = 64 * 1024
@@ -29,12 +32,21 @@ func (c *Client) PublishWithOptions(ctx context.Context, subject string, payload
 		}
 	}
 
+	ctx, end := observability.Begin(ctx, "nats", "publish", trace.SpanKindProducer)
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	for key, value := range carrier {
+		msg.Header.Set(key, value)
+	}
+
 	var opts []natsjs.PublishOpt
 	if messageID = strings.TrimSpace(messageID); messageID != "" {
 		opts = append(opts, natsjs.WithMsgID(messageID))
 	}
 
-	if _, err := c.jetStream.PublishMsg(ctx, msg, opts...); err != nil {
+	_, err := c.jetStream.PublishMsg(ctx, msg, opts...)
+	end(err)
+	if err != nil {
 		return fmt.Errorf("publish NATS message to %q: %w", subject, err)
 	}
 

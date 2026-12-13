@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 type Client struct {
@@ -45,7 +47,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	transport.DialContext = dialer.DialContext
 
 	httpClient := &http.Client{
-		Transport: transport,
+		Transport: observability.Transport{Service: "opensips", Base: transport},
 		Timeout:   cfg.RequestTimeout,
 	}
 

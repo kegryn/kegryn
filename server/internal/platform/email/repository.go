@@ -9,6 +9,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
+const maxAttempts = 5
+
 type Repository struct {
 	queries *sqlc.Queries
 }
@@ -60,7 +62,7 @@ func (r *Repository) Fail(ctx context.Context, d Delivery, lease uuid.UUID, code
 	return r.queries.FailEmailDelivery(ctx, sqlc.FailEmailDeliveryParams{
 		ID:           d.ID,
 		LockToken:    &lease,
-		Terminal:     permanent || d.Attempts >= 5,
+		Terminal:     permanent || d.Attempts >= maxAttempts,
 		ErrorCode:    &code,
 		DelaySeconds: int32(1 << uint(d.Attempts)),
 	})

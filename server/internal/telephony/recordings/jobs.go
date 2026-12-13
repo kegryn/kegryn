@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 )
 
@@ -75,7 +76,10 @@ func (j *ReconciliationJob) runPass(ctx context.Context) {
 	}
 }
 
-func (j *ReconciliationJob) Reconcile(ctx context.Context) error {
+func (j *ReconciliationJob) Reconcile(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "recording_reconcile")
+	defer func() { end(jobErr) }()
+
 	updatedBefore := j.now().UTC().Add(-j.config.Grace)
 	stale, err := j.repo.ListForReconciliation(ctx, updatedBefore, j.config.BatchSize)
 	if err != nil {
@@ -166,7 +170,10 @@ func (j *IngestionJob) runPass(ctx context.Context) {
 	}
 }
 
-func (j *IngestionJob) Ingest(ctx context.Context) error {
+func (j *IngestionJob) Ingest(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "recording_ingest")
+	defer func() { end(jobErr) }()
+
 	now := j.now().UTC()
 	items, err := j.repo.ListForUpload(
 		ctx,

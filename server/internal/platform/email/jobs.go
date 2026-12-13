@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
@@ -54,7 +56,17 @@ func (j *DeliveryJob) Run(ctx context.Context) error {
 	return nil
 }
 
-func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) error {
+func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "email_delivery")
+	outcome := "failed"
+	defer func() {
+		if jobErr != nil {
+			outcome = "storage_error"
+		}
+		metrics.RecordDelivery(ctx, "email", outcome)
+		end(jobErr)
+	}()
+
 	plaintext, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
 	// Older queued records contain only Data. New requests must supply a subject.
 	payload := deliveryPayload{Subject: "Kegryn notification"}
@@ -67,19 +79,26 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	}
 	ready, err := j.repository.Ready(ctx, d.ID, lease)
 	if err != nil || !ready {
+		outcome = "skipped"
 		return err
 	}
 	sendCtx, cancel := context.WithDeadline(ctx, d.ExpiresAt)
 	defer cancel()
 	if sendCtx.Err() != nil {
+		outcome = "skipped"
 		return nil
 	}
 	id, err := j.client.Send(sendCtx, d.To, payload.Subject, html)
 	if err != nil {
-		return j.repository.Fail(ctx, d, lease, "provider_error", errors.Is(err, reloop.ErrRejected))
+		permanent := errors.Is(err, reloop.ErrRejected)
+		if !permanent && d.Attempts < maxAttempts {
+			outcome = "retry"
+		}
+		return j.repository.Fail(ctx, d, lease, "provider_error", permanent)
 	}
 	// Finish recording an accepted send even if shutdown just began.
 	finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
+	outcome = "sent"
 	return j.repository.Complete(finish, d.ID, lease, id)
 }

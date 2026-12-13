@@ -65,13 +65,32 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._control = control
         self._lock = asyncio.Lock()
         self._sessions: dict[str, Admission] = {}
+        self._draining = False
+        self._idle = asyncio.Event()
+        self._idle.set()
         self._capacity = int(os.getenv("RUNTIME_MAX_SESSIONS", "128"))
         if not 1 <= self._capacity <= 4096:
             raise ValueError("invalid runtime capacity")
         self._health: health.aio.HealthServicer | None = None
 
     def _available(self) -> int:
+        if self._draining:
+            return 0
         return self._capacity - sum(a.leg is not None for a in self._sessions.values())
+
+    async def drain(self, seconds: float) -> None:
+        """Reject new assignments while keeping stop and lease RPCs available."""
+        self._draining = True
+        await self.update_health()
+        try:
+            async with asyncio.timeout(seconds):
+                # Wait for any start already past the capacity check.
+                async with self._lock:
+                    if self._idle.is_set():
+                        return
+                await self._idle.wait()
+        except TimeoutError:
+            LOGGER.warning("runtime drain deadline reached")
 
     async def update_health(self) -> None:
         if self._health:
@@ -113,13 +132,15 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await self._runtime.close_session(sid)
             admission.leg = None
             admission.monitor = None
+            if not any(item.leg for item in self._sessions.values()):
+                self._idle.set()
             # Retain a retry window without retaining every historical call.
             asyncio.get_running_loop().call_later(300, self._sessions.pop, sid, None)
             await self.update_health()
 
     async def close(self) -> None:
         async with self._lock:
-            for sid, admission in self._sessions.items():
+            for sid, admission in list(self._sessions.items()):
                 await self._stop(sid, admission)
 
     async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
@@ -248,6 +269,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                     sid, leg.output, flush=leg.flush, finish=leg.finish
                 )
                 admission = Admission(request.generation, digest, port, leg)
+                self._idle.clear()
                 self._sessions[sid] = admission
                 admission.monitor = asyncio.create_task(
                     self._watch(sid, request.instance_id, admission)
@@ -380,10 +402,12 @@ async def serve() -> None:
         server, port = await create_server(
             f"0.0.0.0:{GRPC_PORT}", server_credentials(), servicer=service, metrics=metrics
         )
-        await run_server(server, port)
+        await run_server(server, port, service)
 
 
-async def run_server(server: grpc.aio.Server, port: int) -> None:
+async def run_server(
+    server: grpc.aio.Server, port: int, service: RuntimeService | None = None
+) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -394,6 +418,8 @@ async def run_server(server: grpc.aio.Server, port: int) -> None:
     LOGGER.info("runtime gRPC server listening on port %s", port)
     try:
         await stop.wait()
+        if service:
+            await service.drain(60)
     finally:
         await server.stop(grace=10)
         await server.wait_for_termination()

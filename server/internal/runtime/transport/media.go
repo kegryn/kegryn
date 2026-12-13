@@ -11,6 +11,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type mediaServer struct {
@@ -68,6 +70,9 @@ func (m *mediaServer) Attach(
 		return nil, denied
 	}
 	response, err := m.controller.Start(ctx, row, r.RelayPort)
+	if errors.Is(err, sessions.ErrOrgCapacity) {
+		return nil, status.Error(codes.ResourceExhausted, "organization session capacity reached")
+	}
 	if err != nil {
 		return nil, unavailable
 	}

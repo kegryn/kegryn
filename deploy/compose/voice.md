@@ -130,3 +130,5 @@ inserted. A successful conflict-ignoring insert alone cannot establish that.
 The lifecycle integration test stores duration directly in the receipt and
 replays the outbox publisher with a test transport. It covers database
 accounting semantics independently of JetStream and payment settlement.
+
+See [voice reliability exercises](../reliability/README.md) for SIPp, worker profiling, quotas, draining, timeouts, tracing and database recovery.

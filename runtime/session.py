@@ -6,6 +6,9 @@ import asyncio
 from collections.abc import Callable
 from enum import Enum
 
+from opentelemetry import context as otel_context
+from opentelemetry import trace
+
 from .pipeline.contracts import ControlFrame, Frame, PipelineContext
 from .pipeline.voice import Pipeline
 
@@ -71,6 +74,9 @@ class RuntimeSession:
         self.session_id = session_id
         self.agent_id = agent_id
         self.context = PipelineContext(session_id=session_id, agent_id=agent_id)
+        # Media may arrive on a task unrelated to the admission RPC. Retain only
+        # its span identity, never request metadata or the recording span.
+        self._parent = trace.get_current_span().get_span_context()
         self._pipeline = pipeline
         self._lifecycle = SessionLifecycle()
         # Only the head of the FIFO competes with interruptions for execution.
@@ -130,9 +136,17 @@ class RuntimeSession:
         async with self._execution:
             if self.state is not SessionState.ACTIVE:
                 raise asyncio.CancelledError
-            self._active = asyncio.create_task(
-                self._pipeline.process(frame, self.context), name=f"pipeline-{self.session_id}"
-            )
+            token = None
+            if self._parent.is_valid:
+                parent = trace.set_span_in_context(trace.NonRecordingSpan(self._parent))
+                token = otel_context.attach(parent)
+            try:
+                self._active = asyncio.create_task(
+                    self._pipeline.process(frame, self.context), name=f"pipeline-{self.session_id}"
+                )
+            finally:
+                if token is not None:
+                    otel_context.detach(token)
             try:
                 return await self._active
             finally:

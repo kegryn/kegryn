@@ -11,7 +11,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
-from prometheus_client import CollectorRegistry, start_http_server
+from prometheus_client import CollectorRegistry, ProcessCollector, start_http_server
 from prometheus_client.core import (
     CounterMetricFamily,
     GaugeMetricFamily,
@@ -86,6 +86,7 @@ async def export(metrics: MetricRegistry) -> AsyncIterator[None]:
             trace.set_tracer_provider(provider)
         if port := os.getenv("RUNTIME_METRICS_PORT"):
             registry = CollectorRegistry()
+            ProcessCollector(registry=registry)
             registry.register(RuntimeCollector(metrics))
             server, thread = start_http_server(int(port), registry=registry)
             monitor = asyncio.create_task(monitor_loop(metrics))

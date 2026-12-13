@@ -11,7 +11,7 @@ func TestGeneratedTemplates(t *testing.T) {
 	const label = "Example <script>&"
 	const link = "https://example.com/review?a=1&b=2"
 	data := Data{
-		ExpiresAt: eventTime.Add(time.Hour),
+		ExpiresAt:    eventTime.Add(time.Hour),
 		Organization: label, Inviter: label, Role: "member", AcceptURL: link,
 		Name: label, DeletedAt: &eventTime,
 		Runtime: label, RuntimeURL: link, DetectedAt: &eventTime,

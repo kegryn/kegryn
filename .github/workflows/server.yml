@@ -32,6 +32,13 @@ jobs:
       - run: bun install --frozen-lockfile --filter @kegryn/email
         working-directory: clients
       - run: make email
+      - name: Verify deterministic email generation
+        run: |
+          first="$(mktemp -d)"
+          cp -R clients/packages/email/out/. "$first/"
+          make email
+          diff -r "$first" clients/packages/email/out
+          test "$(find clients/packages/email/out -type f | wc -l)" -eq 12
       - uses: bufbuild/buf-setup-action@v1
       - run: buf generate proto --template proto/buf.gen.yaml
       - uses: actions/setup-go@v7

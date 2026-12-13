@@ -65,7 +65,7 @@ func requiredTime(value *time.Time) bool {
 // ValidURL accepts HTTPS links and HTTP links to localhost or loopback addresses.
 func ValidURL(value string) bool {
 	u, err := url.Parse(value)
-	if err != nil || u.Hostname() == "" || u.User != nil {
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || strings.ContainsAny(value, "\\\\\r\n\t\x00") {
 		return false
 	}
 

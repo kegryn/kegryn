@@ -87,7 +87,7 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 	}
 
 	subjectValue := strings.TrimSpace(subject.String())
-	if subjectValue == "" || strings.ContainsAny(subject.String(), "\r\n") {
+	if subjectValue == "" || strings.ContainsAny(subject.String(), "\r\n\x00") {
 		return Message{}, fmt.Errorf("invalid email subject")
 	}
 
@@ -99,6 +99,10 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 	var plain bytes.Buffer
 	if err := plainTemplate.Execute(&plain, values); err != nil {
 		return Message{}, fmt.Errorf("render email text: %w", err)
+	}
+
+	if strings.Contains(body.String(), "#ZgotmplZ") {
+		return Message{}, fmt.Errorf("unsafe email HTML context")
 	}
 
 	if strings.TrimSpace(body.String()) == "" || strings.TrimSpace(plain.String()) == "" {

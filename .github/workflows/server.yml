@@ -38,7 +38,16 @@ jobs:
           cp -R clients/packages/email/out/. "$first/"
           make email
           diff -r "$first" clients/packages/email/out
-          test "$(find clients/packages/email/out -type f | wc -l)" -eq 12
+          count=0
+          for source in clients/packages/email/emails/*.tsx; do
+            test -f "$source"
+            name="$(basename "$source" .tsx)"
+            test -s "clients/packages/email/out/$name.html"
+            test -s "clients/packages/email/out/$name.txt"
+            count=$((count + 1))
+          done
+          test "$(find clients/packages/email/out -type f | wc -l)" -eq "$((count * 2))"
+          diff -r clients/packages/email/out server/internal/platform/email/templates
       - uses: bufbuild/buf-setup-action@v1
       - run: buf generate proto --template proto/buf.gen.yaml
       - uses: actions/setup-go@v7

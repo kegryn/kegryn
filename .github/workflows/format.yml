@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - "server/**"
+      - "clients/packages/email/**"
+      - "clients/bun.lock"
+      - "Makefile"
       - ".github/workflows/format.yml"
   workflow_dispatch:
 
@@ -27,6 +30,18 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install email dependencies
+        working-directory: clients
+        run: bun install --frozen-lockfile --filter @kegryn/email
+
+      - name: Generate email templates
+        run: make email
 
       - name: Set up Go
         uses: actions/setup-go@v7

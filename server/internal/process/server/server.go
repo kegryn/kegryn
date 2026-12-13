@@ -7,15 +7,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 )
 
 func Run(ctx context.Context) error {
-	logger := logging.New().With("process", "server")
-
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
@@ -24,6 +22,13 @@ func Run(ctx context.Context) error {
 	if err := cfg.ValidateForServer(); err != nil {
 		return fmt.Errorf("validate configuration: %w", err)
 	}
+
+	obs, err := observability.Start(ctx, cfg.Observability, "server", cfg.AppEnv)
+	if err != nil {
+		return fmt.Errorf("initialize observability: %w", err)
+	}
+	defer obs.Shutdown()
+	logger := obs.Logger
 
 	modules, err := newModules(ctx, cfg)
 	if err != nil {

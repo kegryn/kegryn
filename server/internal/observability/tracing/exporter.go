@@ -18,32 +18,15 @@ type ExporterConfig struct {
 	Endpoint    string
 	ServiceName string
 	Environment string
-	Insecure    bool
+	SampleRatio float64
 }
 
 // NewProvider creates and installs a global OpenTelemetry tracer provider.
 // The caller owns the returned provider and must call Shutdown during process
 // shutdown so buffered spans are flushed.
 func NewProvider(ctx context.Context, cfg ExporterConfig) (*sdktrace.TracerProvider, error) {
-	if cfg.Endpoint == "" {
-		return nil, fmt.Errorf("OTLP endpoint is required")
-	}
-
 	if cfg.ServiceName == "" {
 		cfg.ServiceName = "kegryn-server"
-	}
-
-	exporterOptions := []otlptracegrpc.Option{
-		otlptracegrpc.WithEndpoint(cfg.Endpoint),
-	}
-
-	if cfg.Insecure {
-		exporterOptions = append(exporterOptions, otlptracegrpc.WithInsecure())
-	}
-
-	exporter, err := otlptracegrpc.New(ctx, exporterOptions...)
-	if err != nil {
-		return nil, fmt.Errorf("create OTLP trace exporter: %w", err)
 	}
 
 	attributes := []attribute.KeyValue{
@@ -51,7 +34,7 @@ func NewProvider(ctx context.Context, cfg ExporterConfig) (*sdktrace.TracerProvi
 	}
 
 	if cfg.Environment != "" {
-		attributes = append(attributes, attribute.String("deployment.environment", cfg.Environment))
+		attributes = append(attributes, attribute.String("deployment.environment.name", cfg.Environment))
 	}
 
 	res, err := resource.New(
@@ -59,20 +42,23 @@ func NewProvider(ctx context.Context, cfg ExporterConfig) (*sdktrace.TracerProvi
 		resource.WithAttributes(attributes...),
 	)
 	if err != nil {
-		_ = exporter.Shutdown(ctx)
 		return nil, fmt.Errorf("create tracing resource: %w", err)
 	}
 
-	provider := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
-		sdktrace.WithResource(res),
-	)
-
+	options := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	if cfg.Endpoint != "" {
+		exporter, err := otlptracegrpc.New(ctx, otlptracegrpc.WithEndpointURL(cfg.Endpoint))
+		if err != nil {
+			return nil, fmt.Errorf("create OTLP trace exporter: %w", err)
+		}
+		sampler := sdktrace.ParentBased(sdktrace.TraceIDRatioBased(cfg.SampleRatio))
+		options = append(options, sdktrace.WithBatcher(exporter), sdktrace.WithSampler(sampler))
+	} else {
+		// Retain trace IDs and propagation without recording spans locally.
+		options = append(options, sdktrace.WithSampler(sdktrace.NeverSample()))
+	}
+	provider := sdktrace.NewTracerProvider(options...)
 	otel.SetTracerProvider(provider)
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	))
-
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 	return provider, nil
 }

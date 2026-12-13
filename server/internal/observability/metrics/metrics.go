@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const maxTelecomSeries int64 = 10_000
@@ -21,13 +22,15 @@ type sharedStore interface {
 }
 
 type Registry struct {
+	*prometheus.Registry
 	requests atomic.Uint64
 	errors   atomic.Uint64
 	store    sharedStore
 }
 
 func New(store ...sharedStore) *Registry {
-	registry := &Registry{}
+	registry := &Registry{Registry: prometheus.NewRegistry()}
+	registry.registerProcess()
 	if len(store) > 0 {
 		registry.store = store[0]
 	}

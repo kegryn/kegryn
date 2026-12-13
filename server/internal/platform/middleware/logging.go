@@ -1,26 +1,47 @@
 package middleware
 
 import (
-	"log/slog"
 	"net/http"
+	"time"
 
-	"github.com/go-chi/httplog/v3"
-
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
-// Logging records structured HTTP request logs using Kegryn's platform logger.
-// HTTP-specific instrumentation stays at the runtime boundary while the
-// platform owns logger configuration.
+// Use the matched route after routing. Raw paths and queries can contain credentials.
 func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
-	return httplog.RequestLogger(logger.Slog(), &httplog.Options{
-		Level:         slog.LevelInfo,
-		Schema:        httplog.SchemaOTEL,
-		RecoverPanics: true,
-		LogRequestHeaders: []string{
-			"Content-Type",
-			"Origin",
-		},
-		LogResponseHeaders: []string{},
-	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			log := logger.With("request_id", RequestID(r.Context()))
+			ctx := logging.With(r.Context(), log)
+			writer := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(writer, r.WithContext(ctx))
+			status := writer.Status()
+			if status == 0 {
+				status = http.StatusOK
+			}
+			route := "unmatched"
+			if rc := chi.RouteContext(ctx); rc != nil && rc.RoutePattern() != "" {
+				route = rc.RoutePattern()
+			}
+			span := trace.SpanFromContext(ctx)
+			span.SetName(r.Method + " " + route)
+			span.SetAttributes(
+				attribute.String("http.request.method", r.Method),
+				attribute.String("http.route", route),
+				attribute.Int("http.response.status_code", status),
+			)
+			write := log.Info
+			if status >= 500 {
+				span.SetStatus(codes.Error, "")
+				write = log.Error
+			}
+			write(ctx, "http request", "method", r.Method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds())
+		})
+	}
 }

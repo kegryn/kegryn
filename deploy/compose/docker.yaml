@@ -60,6 +60,10 @@ services:
             nats:
                 condition: service_healthy
         environment:
+            APP_ENV: ${APP_ENV:-production}
+            LOG_LEVEL: ${LOG_LEVEL:-info}
+            OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
             FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
             DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
@@ -102,6 +106,9 @@ services:
                 condition: service_healthy
         environment:
             APP_ENV: ${APP_ENV:-production}
+            LOG_LEVEL: ${LOG_LEVEL:-info}
+            OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
             DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222

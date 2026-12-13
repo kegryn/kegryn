@@ -12,6 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
@@ -24,6 +25,7 @@ import (
 )
 
 type modules struct {
+	metrics                 *metrics.Registry
 	emailDelivery           *email.DeliveryJob
 	postgres                *postgres.Client
 	valkey                  *valkeyintegration.Client
@@ -158,6 +160,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
+		metrics:                 metrics.New(),
 		emailDelivery:           email.NewDeliveryJob(email.NewRepository(postgresClient.Pool()), cipher, client),
 		postgres:                postgresClient,
 		valkey:                  valkeyClient,

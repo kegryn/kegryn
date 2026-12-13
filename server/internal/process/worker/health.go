@@ -9,9 +9,19 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/observability/tracing"
+	"go.opentelemetry.io/otel/codes"
 )
 
-func (m *modules) ready(ctx context.Context) error {
+func (m *modules) ready(ctx context.Context) (err error) {
+	ctx, span := tracing.New("").Start(ctx, "worker.readiness")
+	defer func() {
+		if err != nil {
+			span.SetStatus(codes.Error, "dependency unavailable")
+		}
+		span.End()
+	}()
 	if err := m.postgres.Ping(ctx); err != nil {
 		return fmt.Errorf("postgres: %w", err)
 	}
@@ -34,7 +44,7 @@ func runWorkloadsWithReadiness(ctx context.Context, logger *logging.Logger, modu
 	defer cancel()
 
 	server := &http.Server{
-		Handler:           workerReadinessHandler(modules.ready),
+		Handler:           workerReadinessHandler(modules.ready, modules.metrics),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErr := make(chan error, 1)
@@ -75,12 +85,15 @@ func runWorkloadsWithReadiness(ctx context.Context, logger *logging.Logger, modu
 	return result
 }
 
-func workerReadinessHandler(ready func(context.Context) error) http.Handler {
+func workerReadinessHandler(ready func(context.Context) error, registry *metrics.Registry) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", metrics.Handler(registry))
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		registry.IncRequests()
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if err := ready(ctx); err != nil {
+			registry.IncErrors()
 			http.Error(w, "worker dependencies unavailable", http.StatusServiceUnavailable)
 			return
 		}

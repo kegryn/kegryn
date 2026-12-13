@@ -23,3 +23,11 @@ datasources:
       type: tempo
       access: proxy
       url: ${KEGRYN_TEMPO_URL}
+    - name: Alertmanager
+      uid: alertmanager
+      type: alertmanager
+      access: proxy
+      url: http://alertmanager:9093
+      jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false

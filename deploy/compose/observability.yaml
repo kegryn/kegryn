@@ -37,6 +37,12 @@ services:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time=15d
+        healthcheck:
+            test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
+            interval: 30s
+            timeout: 5s
+            start_period: 1m
+            retries: 3
         volumes:
             - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
             - ../observability/prometheus/alerts:/etc/prometheus/alerts:ro

@@ -53,17 +53,24 @@ func (r *Registry) registerOperations() {
 		Help: "Unary RPCs by direction, method and gRPC status.",
 	}, []string{"direction", "method", "code"})
 	r.transitions = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "kegryn_call_transitions_total", Help: "Committed call lifecycle transitions.",
+		Name: "kegryn_call_transitions_total",
+		Help: "Committed call lifecycle transitions.",
 	}, []string{"event"})
 	r.answer = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name: "kegryn_call_time_to_answer_seconds", Help: "Time from call creation to answer.",
+		Name:    "kegryn_call_time_to_answer_seconds",
+		Help:    "Time from call creation to answer.",
 		Buckets: []float64{.1, .25, .5, 1, 2, 5, 10, 20, 30, 60, 120},
 	})
 	r.talk = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name: "kegryn_call_connected_seconds", Help: "Time from answer to termination for answered calls, including hold time.",
+		Name:    "kegryn_call_connected_seconds",
+		Help:    "Time from answer to termination for answered calls, including hold time.",
 		Buckets: []float64{1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200},
 	})
-	r.MustRegister(r.transitions, r.answer, r.talk, r.deliveries, r.rpc, r.duration, r.active, r.httpDuration, r.httpActive)
+	r.MustRegister(
+		r.transitions, r.answer, r.talk,
+		r.deliveries, r.rpc, r.duration, r.active,
+		r.httpDuration, r.httpActive,
+	)
 }
 
 // CallTransition accepts only fixed outbox event names.

@@ -10,7 +10,7 @@ from time import monotonic
 
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..telemetry.metrics import MetricRegistry
-from ..telemetry.tracing import Span, Tracer
+from ..telemetry.tracing import PipelineTracer, Span, Tracer
 from .contracts import (
     AudioOutput,
     Frame,
@@ -34,7 +34,7 @@ class Pipeline:
         processors: Sequence[Processor],
         *,
         metrics: MetricRegistry | None = None,
-        tracer: Tracer | None = None,
+        tracer: Tracer | PipelineTracer | None = None,
     ) -> None:
         self._processors = tuple(processors)
         self._metrics = metrics
@@ -44,7 +44,7 @@ class Pipeline:
     def configure_telemetry(
         self,
         metrics: MetricRegistry,
-        tracer: Tracer,
+        tracer: Tracer | PipelineTracer,
     ) -> None:
         """Attach the runtime's shared telemetry instruments before startup."""
         if self._closed:

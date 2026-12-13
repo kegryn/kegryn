@@ -6,3 +6,7 @@
       - worker:8081
   labels:
       component: worker
+- targets:
+      - runtime:8092
+  labels:
+      component: runtime

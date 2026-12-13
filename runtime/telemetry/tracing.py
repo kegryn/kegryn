@@ -6,9 +6,12 @@ import contextvars
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from types import TracebackType
+
+from opentelemetry import trace
 
 _TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
 _current_context: contextvars.ContextVar[TraceContext | None] = contextvars.ContextVar(
@@ -158,3 +161,31 @@ class Tracer:
         if value is None:
             return None
         return TraceContext.from_traceparent(value)
+
+
+@contextmanager
+def operation(
+    name, *, kind=trace.SpanKind.INTERNAL, context=None, attributes=None
+) -> Iterator[trace.Span]:
+    # Exception messages can contain provider responses or unredacted speech.
+    with trace.get_tracer("kegryn.runtime").start_as_current_span(
+        name,
+        kind=kind,
+        context=context,
+        attributes=attributes,
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        try:
+            yield span
+        except BaseException:
+            span.set_status(trace.StatusCode.ERROR)
+            raise
+
+
+class PipelineTracer:
+    def start_span(self, name: str, attributes: dict[str, str]):
+        # Keep packet-rate observations in histograms. Trace higher-level pipeline work.
+        if attributes.get("frame_type") in {"Frame", "AudioFrame"}:
+            return nullcontext()
+        return operation(name, attributes=attributes)

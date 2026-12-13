@@ -2,7 +2,7 @@
   "title": "Overview",
   "uid": "overview",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
   "tags": [
     "kegryn"
@@ -43,6 +43,48 @@
       "targets": [
         {
           "expr": "up{job=\"kegryn\",component=\"worker\"}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Runtime metrics up",
+      "id": 4,
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "up{job=\"kegryn\",component=\"runtime\"}",
+          "refId": "A"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Active runtime sessions",
+      "id": 5,
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(runtime_sessions_active{job=\"kegryn\",component=\"runtime\"})",
           "refId": "A"
         }
       ],

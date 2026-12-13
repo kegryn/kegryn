@@ -14,7 +14,7 @@ from .pipeline.contracts import AudioOutput, ControlFrame, Frame
 from .pipeline.voice import Pipeline
 from .session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
-from .telemetry.tracing import Tracer
+from .telemetry.tracing import PipelineTracer, Tracer
 
 
 @dataclass(slots=True)
@@ -32,7 +32,7 @@ class Runtime:
         self,
         *,
         metrics: MetricRegistry | None = None,
-        tracer: Tracer | None = None,
+        tracer: Tracer | PipelineTracer | None = None,
     ) -> None:
         self.metrics = metrics or MetricRegistry()
         self.tracer = tracer or Tracer()

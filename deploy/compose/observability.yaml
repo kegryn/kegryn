@@ -8,7 +8,7 @@ x-logging: &logging
         tag: "{{.Name}}"
 
 x-telemetry: &telemetry
-    environment:
+    environment: &tracing
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://alloy:4317}
     networks: [telemetry]
     logging: *logging
@@ -21,6 +21,14 @@ services:
         <<: *telemetry
     worker:
         <<: *telemetry
+
+    runtime:
+        <<: *telemetry
+        environment:
+            <<: *tracing
+            RUNTIME_METRICS_PORT: "8092"
+            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
+            APP_ENV: ${APP_ENV:-production}
 
     prometheus:
         image: prom/prometheus:v3.15.0

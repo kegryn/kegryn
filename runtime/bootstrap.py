@@ -17,6 +17,8 @@ from .privacy.anonymizer import PresidioAnonymizer
 from .privacy.config import PrivacyConfig
 from .privacy.processor import PIIAnonymizationProcessor
 from .runtime import Runtime
+from .telemetry.metrics import MetricRegistry
+from .telemetry.tracing import PipelineTracer
 
 
 async def resolve(org: str, provider: str, ref: str) -> str:
@@ -47,9 +49,9 @@ def telephony_audio() -> StreamingAudioProcessor:
 
 
 def build(
-    control: ControlPlaneClient, stack: AsyncExitStack
+    control: ControlPlaneClient, stack: AsyncExitStack, metrics: MetricRegistry
 ) -> tuple[Runtime, AgentComposer, AudioInput]:
-    runtime = Runtime()
+    runtime = Runtime(metrics=metrics, tracer=PipelineTracer())
     source = AudioInput(telephony_audio())
     runtime.attach_audio_input(source)
     workers = int(os.getenv("RUNTIME_PRIVACY_CONCURRENCY", "2"))

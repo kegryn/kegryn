@@ -2,8 +2,11 @@ package logging
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Logger is Kegryn's application logging facade.
@@ -17,15 +20,34 @@ type Logger struct {
 
 // New creates a logger that writes structured JSON logs to stdout.
 func New() *Logger {
-	return &Logger{
-		logger: slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{})),
+	return NewAtLevel(slog.LevelInfo)
+}
+
+func NewAtLevel(level slog.Level) *Logger {
+	return newJSON(os.Stdout, level)
+}
+
+func newJSON(w io.Writer, level slog.Level) *Logger {
+	return NewWithHandler(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: redact}))
+}
+
+type correlated struct{ slog.Handler }
+
+func (h correlated) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return correlated{h.Handler.WithAttrs(attrs)}
+}
+func (h correlated) WithGroup(name string) slog.Handler { return correlated{h.Handler.WithGroup(name)} }
+func (h correlated) Handle(ctx context.Context, r slog.Record) error {
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		r.AddAttrs(slog.String("trace_id", sc.TraceID().String()), slog.String("span_id", sc.SpanID().String()))
 	}
+	return h.Handler.Handle(ctx, r)
 }
 
 // NewWithHandler creates a Logger backed by the supplied slog handler.
 // It is primarily useful for tests and alternate output configuration.
 func NewWithHandler(handler slog.Handler) *Logger {
-	return &Logger{logger: slog.New(handler)}
+	return &Logger{logger: slog.New(correlated{handler})}
 }
 
 // Slog returns the underlying slog logger for infrastructure integrations.

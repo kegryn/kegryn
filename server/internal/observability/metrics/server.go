@@ -4,11 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/prometheus/common/expfmt"
 )
 
 func Handler(registry *Registry) http.Handler {
@@ -17,29 +18,28 @@ func Handler(registry *Registry) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		counters, gauges, err := registry.Snapshot(ctx)
+		// Keep process metrics available during a Valkey outage.
+		available := 1
 		if err != nil {
-			http.Error(w, "telecom metrics unavailable", http.StatusServiceUnavailable)
+			available = 0
+		}
+		families, err := registry.Gather()
+		if err != nil {
+			http.Error(w, "metrics unavailable", http.StatusServiceUnavailable)
 			return
 		}
-
-		_, _ = fmt.Fprintf(w,
-			"# HELP kegryn_http_requests_total Total number of HTTP requests recorded.\n"+
-				"# TYPE kegryn_http_requests_total counter\n"+
-				"kegryn_http_requests_total %d\n"+
-				"# HELP kegryn_http_errors_total Total number of HTTP errors recorded.\n"+
-				"# TYPE kegryn_http_errors_total counter\n"+
-				"kegryn_http_errors_total %d\n"+
-				"# HELP kegryn_process_uptime_seconds Process uptime in seconds.\n"+
-				"# TYPE kegryn_process_uptime_seconds gauge\n"+
-				"kegryn_process_uptime_seconds %f\n"+
-				"# HELP kegryn_process_goroutines Current number of goroutines.\n"+
-				"# TYPE kegryn_process_goroutines gauge\n"+
-				"kegryn_process_goroutines %d\n",
-			registry.Requests(),
-			registry.Errors(),
-			time.Since(startTime).Seconds(),
-			runtime.NumGoroutine(),
-		)
+		for _, family := range families {
+			if _, err := expfmt.MetricFamilyToText(w, family); err != nil {
+				return
+			}
+		}
+		if registry.store == nil {
+			return
+		}
+		_, _ = fmt.Fprintf(w, "# TYPE kegryn_telecom_scrape_success gauge\nkegryn_telecom_scrape_success %d\n", available)
+		if available == 0 {
+			return
+		}
 		writeTelecom(w, counters, "counter")
 		writeTelecom(w, gauges, "gauge")
 	})
@@ -82,5 +82,3 @@ func prometheusLabels(labels [3]string) string {
 	}
 	return "{" + strings.Join(items, ",") + "}"
 }
-
-var startTime = time.Now()

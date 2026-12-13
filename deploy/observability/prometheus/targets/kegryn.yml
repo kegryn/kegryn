@@ -7,6 +7,6 @@
   labels:
       component: worker
 - targets:
-      - media:8090
+      - runtime:8092
   labels:
-      component: media
+      component: runtime

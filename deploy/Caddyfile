@@ -18,6 +18,8 @@
 api.kegryn.com {
 	import security_headers
 	header Cache-Control "no-store"
+	# Prometheus scrapes the service directly on the internal network.
+	respond /metrics 404
 	reverse_proxy server:8080 {
 		flush_interval -1
 		header_up X-Real-IP {remote_host}

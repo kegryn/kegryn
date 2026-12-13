@@ -11,6 +11,7 @@ import (
 
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
@@ -26,7 +27,7 @@ type HTTPSender struct {
 
 func newWebhookClient() *http.Client {
 	return &http.Client{
-		Transport: egress.NewTransport(),
+		Transport: observability.Transport{Service: "webhook", Base: egress.NewTransport()},
 		Timeout:   10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse

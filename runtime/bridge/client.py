@@ -13,6 +13,7 @@ import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from ..pipeline.contracts import ToolAuthorization
+from ..telemetry.rpc import control_call
 
 
 def canonical(arguments: Mapping[str, object]) -> bytes:
@@ -88,7 +89,9 @@ class ControlPlaneClient:
             arguments_digest=hashlib.sha256(canonical(arguments)).digest(),
         )
         try:
-            response = await self._stub.AuthorizeTool(request, timeout=self._timeout)
+            response = await control_call(
+                "AuthorizeTool", self._stub.AuthorizeTool, request, deadline_seconds=self._timeout
+            )
             expires_at = response.expires_at.ToDatetime(tzinfo=UTC)
             if not response.token:
                 raise ValueError("empty authorization token")
@@ -105,7 +108,9 @@ class ControlPlaneClient:
         arguments: Mapping[str, object],
         **_: object,
     ) -> Mapping[str, object]:
-        response = await self._stub.ExecuteTool(
+        response = await control_call(
+            "ExecuteTool",
+            self._stub.ExecuteTool,
             runtime_pb2.ExecuteToolRequest(
                 token=authorization.token,
                 session_id=session_id,
@@ -113,7 +118,7 @@ class ControlPlaneClient:
                 arguments=canonical(arguments),
                 instance_id=self.instance_id,
             ),
-            timeout=self._timeout,
+            deadline_seconds=self._timeout,
         )
         result = json.loads(response.result)
         if not isinstance(result, dict):
@@ -121,11 +126,13 @@ class ControlPlaneClient:
         return result
 
     async def renew(self, session: str, instance: str, generation: int) -> None:
-        await self._stub.RenewSession(
+        await control_call(
+            "RenewSession",
+            self._stub.RenewSession,
             runtime_pb2.RenewSessionRequest(
                 session_id=session, instance_id=instance, generation=generation
             ),
-            timeout=self._timeout,
+            deadline_seconds=self._timeout,
         )
 
     async def close(self) -> None:

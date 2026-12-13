@@ -3,19 +3,21 @@ package middleware
 import (
 	"net/http"
 
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"github.com/kegryn/kegryn/server/internal/observability/tracing"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
-const httpServerSpanName = "http.server"
-
-// Tracing instruments inbound HTTP requests with OpenTelemetry server spans.
-// Incoming trace context is extracted by otelhttp and made available through
-// the request context to downstream application and integration instrumentation.
+// Extract W3C context without collecting raw URLs or request headers.
 func Tracing() func(http.Handler) http.Handler {
+	tracer := tracing.New("")
 	return func(next http.Handler) http.Handler {
-		return otelhttp.NewHandler(
-			next,
-			httpServerSpanName,
-		)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+			ctx, span := tracer.Start(ctx, "http.server", trace.WithSpanKind(trace.SpanKindServer))
+			defer span.End()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
 	}
 }

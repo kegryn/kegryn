@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 )
 
 type DeliveryJobConfig struct {
@@ -89,7 +92,10 @@ func (j *DeliveryJob) Run(ctx context.Context) error {
 	}
 }
 
-func (j *DeliveryJob) deliverBatch(ctx context.Context) error {
+func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "webhook_batch")
+	defer func() { end(jobErr) }()
+
 	deliveries, err := j.repo.ClaimDeliveries(ctx, j.config.WorkerID, time.Now().UTC().Add(-j.config.LockTimeout), j.config.BatchSize)
 	if err != nil {
 		return fmt.Errorf("claim webhook deliveries: %w", err)
@@ -104,6 +110,7 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) error {
 			if err := j.repo.MarkDeliverySucceeded(ctx, j.config.WorkerID, delivery.ID, attempt); err != nil {
 				return fmt.Errorf("mark webhook delivery %s succeeded: %w", delivery.ID, err)
 			}
+			metrics.RecordDelivery(ctx, "webhook", "sent")
 			continue
 		}
 
@@ -112,12 +119,14 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) error {
 			if err := j.repo.ScheduleDeliveryRetry(ctx, j.config.WorkerID, delivery.ID, nextAttempt, attempt); err != nil {
 				return fmt.Errorf("schedule webhook delivery %s retry: %w", delivery.ID, err)
 			}
+			metrics.RecordDelivery(ctx, "webhook", "retry")
 			continue
 		}
 
 		if err := j.repo.MarkDeliveryFailed(ctx, j.config.WorkerID, delivery.ID, attempt, j.config.AutoDisableAfter); err != nil {
 			return fmt.Errorf("mark webhook delivery %s failed: %w", delivery.ID, err)
 		}
+		metrics.RecordDelivery(ctx, "webhook", "failed")
 	}
 	return nil
 }

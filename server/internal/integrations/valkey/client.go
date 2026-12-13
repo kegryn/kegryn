@@ -75,7 +75,7 @@ func NewClient(config Config) (*Client, error) {
 		return nil, fmt.Errorf("valkey: create client: %w", err)
 	}
 
-	return &Client{client: client}, nil
+	return &Client{client: observedClient{client}}, nil
 }
 
 // Native returns the underlying valkey-go client for commands not covered by

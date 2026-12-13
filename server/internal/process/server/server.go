@@ -7,15 +7,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/observability/logging"
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 )
 
 func Run(ctx context.Context) error {
-	logger := logging.New().With("process", "server")
-
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
@@ -25,11 +24,20 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("validate configuration: %w", err)
 	}
 
+	obs, err := observability.Start(ctx, cfg.Observability, "server", cfg.AppEnv)
+	if err != nil {
+		return fmt.Errorf("initialize observability: %w", err)
+	}
+	defer obs.Shutdown()
+	logger := obs.Logger
+
 	modules, err := newModules(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer modules.close(logger)
+	ctx = metrics.WithRegistry(ctx, modules.metrics)
+	modules.postgres.RegisterMetrics(modules.metrics.Registry)
 	if err := modules.startOpenSIPSEvents(ctx, logger); err != nil {
 		return fmt.Errorf("start OpenSIPS call events: %w", err)
 	}
@@ -43,7 +51,7 @@ func Run(ctx context.Context) error {
 	controlErr := make(chan error, 1)
 	if len(modules.workers) > 0 {
 		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries)
+		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries, modules.metrics)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}

@@ -69,3 +69,67 @@ the stack while keeping named volumes.
 kegryn_compose logs --tail 100 server runtime
 kegryn_compose down
 ```
+
+## Observability
+
+Set a unique `GRAFANA_PASSWORD` in `.env`. Use the same Compose files for
+startup, upgrades and shutdown so that the monitoring services remain part
+of the project. From the repository root with the Coturn override in place, run
+
+```sh
+monitored_compose() {
+  docker compose --env-file .env -f deploy/compose/docker.yaml -f turn.local.yaml \
+    -f deploy/compose/observability.yaml "$@"
+}
+
+monitored_compose config --quiet
+monitored_compose up -d --build
+monitored_compose ps
+monitored_compose exec prometheus promtool check ready
+monitored_compose exec prometheus promtool query instant http://localhost:9090 \
+  'up{job=~"kegryn|collection"}'
+```
+
+Allow two scrape intervals (30 seconds). Expect a value of 1 for the API,
+worker, runtime, Alloy, Loki, Tempo, Grafana and Alertmanager. Check API
+readiness separately with `monitored_compose exec server wget -qO- http://127.0.0.1:8080/readyz`.
+
+Open [Grafana](http://127.0.0.1:3000/d/overview) on the Docker host or use
+an SSH tunnel. In Explore, query Loki with `{job="kegryn"}` and follow a
+sampled request's trace ID into Tempo. Docker forwards logs over UDP on
+loopback, so delivery is best effort. Check the host's free disk space.
+Prometheus retains 15 days of metrics and Loki and Tempo retain seven days
+of logs and traces on local volumes. Retention does not cap disk usage.
+
+### Alerts and notifications
+
+Grafana exposes the Prometheus rules and Alertmanager. The default receiver
+keeps alerts local. To enable external notifications, put the full HTTPS
+URL of an Alertmanager-compatible receiver in
+`deploy/compose/secrets/alert_webhook`. Keep this directory private and
+ensure the container user can read the file. Add `-f deploy/compose/notifications.yaml`
+after the observability overlay in `monitored_compose` and run
+
+```sh
+monitored_compose config --quiet
+monitored_compose up -d --force-recreate alertmanager
+monitored_compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 alert query
+```
+
+Verify firing and resolved delivery in staging before relying on paging.
+Keep an independent uptime check for the host and notification path.
+An outage of Prometheus or Alertmanager can prevent its own alerts from arriving.
+
+| Signal | First checks |
+| --- | --- |
+| Missing target | Compare `monitored_compose ps` with the scrape query. Check network membership and service logs. |
+| API or authorization errors | Compare route status and tool operation outcomes. Inspect database and signing spans. Policy denials are excluded from the failure alert. |
+| Delivery or provider errors | Check the failing channel or voice stage, upstream availability and quotas. |
+| Playout gaps or stalled runtime | Compare late packets, loop lag and CPU load. A playout gap records inserted silence and can have several causes. |
+
+Tune [alert thresholds](../observability/prometheus/alerts/kegryn.yml) against
+normal traffic. Run `make observability-check` with Python 3 and the
+`promtool`, `amtool` and `alloy` versions from the
+[overlay](observability.yaml) on PATH. Recreate the changed monitoring
+services after validation and repeat the scrape check. To roll back, restore
+the previous configuration and recreate those services without deleting volumes.

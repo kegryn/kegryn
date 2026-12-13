@@ -5,7 +5,9 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Service struct {
@@ -28,7 +30,10 @@ func NewService(repo *Repository, policy Policy) *Service {
 func (s *Service) ResolveInbound(
 	ctx context.Context,
 	req InboundRequest,
-) (InboundDecision, error) {
+) (_ InboundDecision, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "route_inbound", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	req = normalizeInboundRequest(req)
 	if err := s.policy.ValidateInbound(req); err != nil {
 		return InboundDecision{}, err
@@ -54,7 +59,10 @@ func (s *Service) ResolveInbound(
 func (s *Service) ResolveOutbound(
 	ctx context.Context,
 	req OutboundRequest,
-) (OutboundDecision, error) {
+) (_ OutboundDecision, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "route_outbound", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	req = normalizeOutboundRequest(req)
 	if err := validateOutboundRequest(req); err != nil {
 		return OutboundDecision{}, err

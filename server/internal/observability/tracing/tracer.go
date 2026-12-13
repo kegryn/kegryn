@@ -7,7 +7,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const InstrumentationName = "github.com/kegryn/kegryn/server/server"
+const InstrumentationName = "github.com/kegryn/kegryn/server"
 
 // Tracer provides Kegryn's application-facing tracing API.
 type Tracer struct {

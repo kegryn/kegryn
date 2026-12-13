@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"google.golang.org/grpc"
 )
@@ -35,7 +36,10 @@ func RegisterMedia(
 func (m *mediaServer) Attach(
 	ctx context.Context,
 	r *pb.AttachRequest,
-) (*pb.StartSessionResponse, error) {
+) (_ *pb.StartSessionResponse, resultErr error) {
+	ctx, finish := observability.BeginDecision(ctx, "telephony", "media_attach", denied)
+	defer func() { finish(resultErr) }()
+
 	sessionID, sessionErr := uuid.Parse(r.SessionId)
 	orgID, orgErr := uuid.Parse(r.OrganizationId)
 	callID, callErr := uuid.Parse(r.CallId)
@@ -70,7 +74,10 @@ func (m *mediaServer) Attach(
 	return response, nil
 }
 
-func (m *mediaServer) Detach(ctx context.Context, r *pb.DetachRequest) (*pb.StopSessionResponse, error) {
+func (m *mediaServer) Detach(ctx context.Context, r *pb.DetachRequest) (_ *pb.StopSessionResponse, resultErr error) {
+	ctx, finish := observability.BeginDecision(ctx, "telephony", "media_detach", denied)
+	defer func() { finish(resultErr) }()
+
 	if r.Generation == 0 || r.Generation > math.MaxInt64 {
 		return nil, denied
 	}

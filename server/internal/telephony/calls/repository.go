@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 )
 
@@ -238,5 +239,7 @@ func (r *Repository) mutate(
 	if err := tx.Commit(ctx); err != nil {
 		return sqlc.Call{}, fmt.Errorf("commit call transaction: %w", err)
 	}
+	// Only committed transitions count. Replayed events never reach this point.
+	metrics.CallTransition(ctx, eventType, call.CreatedAt.Time, call.AnsweredAt.Time, call.EndedAt.Time)
 	return call, nil
 }

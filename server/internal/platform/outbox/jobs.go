@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 )
 
 type PublisherJobConfig struct {
@@ -95,7 +98,10 @@ func (j *PublisherJob) Run(ctx context.Context) error {
 	}
 }
 
-func (j *PublisherJob) publishBatch(ctx context.Context) error {
+func (j *PublisherJob) publishBatch(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "outbox_batch")
+	defer func() { end(jobErr) }()
+
 	events, err := j.repo.ClaimPending(ctx, j.config.WorkerID, j.config.BatchSize)
 	if err != nil {
 		return fmt.Errorf("claim pending outbox events: %w", err)
@@ -107,16 +113,21 @@ func (j *PublisherJob) publishBatch(ctx context.Context) error {
 			if markErr := j.repo.MarkFailed(ctx, event.ID, err, durationSeconds(delay)); markErr != nil {
 				return fmt.Errorf("mark outbox event %s failed after publish error: %w", event.ID, markErr)
 			}
+			metrics.RecordDelivery(ctx, "outbox", "retry")
 			continue
 		}
 		if err := j.repo.MarkPublished(ctx, event.ID); err != nil {
 			return fmt.Errorf("mark outbox event %s published: %w", event.ID, err)
 		}
+		metrics.RecordDelivery(ctx, "outbox", "sent")
 	}
 	return nil
 }
 
-func (j *PublisherJob) releaseStaleLocks(ctx context.Context) error {
+func (j *PublisherJob) releaseStaleLocks(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "outbox_release")
+	defer func() { end(jobErr) }()
+
 	if err := j.repo.ReleaseStaleLocks(ctx, durationSeconds(j.config.LockTimeout)); err != nil {
 		return fmt.Errorf("release stale outbox locks: %w", err)
 	}

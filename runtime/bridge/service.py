@@ -25,6 +25,9 @@ from ..audio.streaming import AudioInput
 from ..bootstrap import build
 from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
+from ..telemetry.export import export
+from ..telemetry.metrics import MetricRegistry
+from ..telemetry.rpc import RuntimeInterceptor
 from .client import ControlPlaneClient
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
@@ -216,7 +219,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             sid = request.session_id
             async with AsyncExitStack() as rollback:
-                leg = MediaLeg(sid, self._source)
+                leg = MediaLeg(sid, self._source, self._runtime.metrics)
                 port = await leg.open(self._relay, request.relay_port)
                 rollback.push_async_callback(leg.close)
                 # A saved agent can change while another call is still using it.
@@ -290,15 +293,19 @@ async def create_server(
     runtime: Runtime | None = None,
     composer: AgentComposer | None = None,
     servicer: RuntimeService | None = None,
+    metrics: MetricRegistry | None = None,
 ) -> tuple[grpc.aio.Server, int]:
     """Register the runtime and its readiness service on an mTLS listener."""
+    servicer = servicer or RuntimeService(runtime, composer)
     server = grpc.aio.server(
+        interceptors=[
+            RuntimeInterceptor(metrics or (runtime.metrics if runtime else MetricRegistry()))
+        ],
         options=(
             ("grpc.max_receive_message_length", 1024 * 1024),
             ("grpc.max_send_message_length", 1024 * 1024),
-        )
+        ),
     )
-    servicer = servicer or RuntimeService(runtime, composer)
     runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(servicer, server)
 
     health_servicer = health.aio.HealthServicer()
@@ -350,7 +357,8 @@ def server_credentials(
 async def serve() -> None:
     """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
     async with AsyncExitStack() as stack:
-        service = RuntimeService()
+        metrics = MetricRegistry()
+        await stack.enter_async_context(export(metrics))
         if os.getenv("SILERO_VAD_MODEL") and os.getenv("RTPENGINE_MEDIA_HOST"):
             identity = str(TLS_DIR / "control-client.pem")
             control = await stack.enter_async_context(
@@ -361,14 +369,16 @@ async def serve() -> None:
                     server_ca=str(TLS_DIR / "ca.crt"),
                 )
             )
-            runtime, composer, source = build(control, stack)
+            runtime, composer, source = build(control, stack, metrics)
             await stack.enter_async_context(runtime)
             service = RuntimeService(
                 runtime, composer, source, os.environ["RTPENGINE_MEDIA_HOST"], control
             )
             stack.push_async_callback(service.close)
+        else:
+            service = RuntimeService()
         server, port = await create_server(
-            f"0.0.0.0:{GRPC_PORT}", server_credentials(), servicer=service
+            f"0.0.0.0:{GRPC_PORT}", server_credentials(), servicer=service, metrics=metrics
         )
         await run_server(server, port)
 

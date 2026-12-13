@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 type recordingDeleter interface {
@@ -67,7 +68,10 @@ func (j *CleanupJob) Run(ctx context.Context) error {
 		}
 	}
 }
-func (j *CleanupJob) runOnce(ctx context.Context) error {
+func (j *CleanupJob) runOnce(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "retention_cleanup")
+	defer func() { end(jobErr) }()
+
 	policies, err := j.repo.ListEffectiveRecordingRetention(ctx)
 	if err != nil {
 		return fmt.Errorf("list effective recording retention: %w", err)

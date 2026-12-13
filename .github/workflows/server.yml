@@ -84,6 +84,10 @@ jobs:
           echo "SILERO_VAD_FILE=$RUNNER_TEMP/silero.onnx" >> "$GITHUB_ENV"
           echo "RUNTIME_PROVIDERS_FILE=$RUNNER_TEMP/providers.json" >> "$GITHUB_ENV"
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q
+      - name: Validate observability overlay
+        env:
+          GRAFANA_PASSWORD: ci-placeholder
+        run: docker compose --env-file .env -f deploy/compose/docker.yaml -f deploy/compose/observability.yaml config -q
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml build server
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml up --build --wait --wait-timeout 90 runtime
       - if: always()

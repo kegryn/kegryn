@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 type CleanupJob struct {
@@ -19,7 +21,7 @@ func NewCleanupJob(repository *Repository, interval time.Duration) (*CleanupJob,
 }
 
 func (j *CleanupJob) Run(ctx context.Context) error {
-	if _, err := j.repository.DeleteExpired(ctx); err != nil {
+	if err := j.cleanup(ctx); err != nil {
 		return fmt.Errorf("delete expired idempotency keys: %w", err)
 	}
 	ticker := time.NewTicker(j.interval)
@@ -29,9 +31,17 @@ func (j *CleanupJob) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			if _, err := j.repository.DeleteExpired(ctx); err != nil {
+			if err := j.cleanup(ctx); err != nil {
 				return fmt.Errorf("delete expired idempotency keys: %w", err)
 			}
 		}
 	}
+}
+
+func (j *CleanupJob) cleanup(ctx context.Context) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "idempotency_cleanup")
+	defer func() { end(jobErr) }()
+
+	_, err := j.repository.DeleteExpired(ctx)
+	return err
 }

@@ -17,3 +17,12 @@ email:
 	rm -rf server/internal/platform/email/templates
 	mkdir -p server/internal/platform/email/templates
 	cp clients/packages/email/out/*.html server/internal/platform/email/templates/
+
+.PHONY: observability-check
+observability-check:
+	promtool check config deploy/observability/prometheus/prometheus.yml
+	promtool check rules --lint-fatal deploy/observability/prometheus/alerts/*.yml
+	amtool check-config deploy/observability/alertmanager/*.yml
+	alloy fmt --test deploy/observability/alloy/config.alloy
+	alloy validate deploy/observability/alloy/config.alloy
+	python3 -m json.tool deploy/observability/grafana/dashboards/overview.json >/dev/null

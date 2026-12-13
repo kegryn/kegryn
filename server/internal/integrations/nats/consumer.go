@@ -2,10 +2,15 @@ package nats
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/kegryn/kegryn/server/internal/observability"
 	natsjs "github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type AckAction uint8
@@ -51,11 +56,16 @@ func (c *Client) Consume(ctx context.Context, consumer natsjs.Consumer, handler 
 	}
 
 	cons, err := consumer.Consume(func(msg natsjs.Msg) {
-		action, handlerErr := handler(ctx, msg)
-		if err := applyAckAction(msg, action); err != nil {
-			return
+		carrier := propagation.MapCarrier{}
+		for _, key := range (propagation.TraceContext{}).Fields() {
+			carrier.Set(key, msg.Headers().Get(key))
 		}
-		_ = handlerErr
+		messageCtx := propagation.TraceContext{}.Extract(ctx, carrier)
+		messageCtx, end := observability.Begin(messageCtx, "nats", "consume", trace.SpanKindConsumer)
+		action, handlerErr := handler(messageCtx, msg)
+		ackErr := applyAckAction(msg, action)
+		trace.SpanFromContext(messageCtx).SetAttributes(attribute.Int("messaging.ack_action", int(action)))
+		end(errors.Join(handlerErr, ackErr))
 	})
 	if err != nil {
 		return fmt.Errorf("start NATS consumer: %w", err)

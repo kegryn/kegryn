@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/observability"
 	natsgo "github.com/nats-io/nats.go"
 	natsjs "github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -107,7 +109,10 @@ func (c *Client) Ping(ctx context.Context) error {
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
-	return c.connection.FlushWithContext(pingCtx)
+	pingCtx, end := observability.Begin(pingCtx, "nats", "flush", trace.SpanKindClient)
+	err := c.connection.FlushWithContext(pingCtx)
+	end(err)
+	return err
 }
 
 func (c *Client) Close() error {

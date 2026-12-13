@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/observability"
 	sdk "github.com/reloop-labs/reloop-go/v2"
 )
 
@@ -32,7 +33,7 @@ func NewClient(key, from string) (*Client, error) {
 type transport struct{ ctx context.Context }
 
 func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
-	return http.DefaultTransport.RoundTrip(r.WithContext(t.ctx))
+	return (observability.Transport{Service: "reloop", Base: http.DefaultTransport}).RoundTrip(r.WithContext(t.ctx))
 }
 
 func (c *Client) Send(ctx context.Context, to, subject, html string) (string, error) {

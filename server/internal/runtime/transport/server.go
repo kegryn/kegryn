@@ -10,6 +10,8 @@ import (
 
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
@@ -18,7 +20,7 @@ import (
 
 // New constructs the private control-plane listener. TLS material is reloaded
 // on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string, queries *sqlc.Queries) (*grpc.Server, error) {
+func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry) (*grpc.Server, error) {
 	load := func() (*tls.Config, error) {
 		ca, err := os.ReadFile(caFile)
 		if err != nil {
@@ -51,7 +53,7 @@ func New(caFile, identityFile string, queries *sqlc.Queries) (*grpc.Server, erro
 		grpc.Creds(credentials.NewTLS(cfg)),
 		grpc.MaxRecvMsgSize(1024*1024),
 		grpc.MaxSendMsgSize(1024*1024),
-		grpc.UnaryInterceptor(authenticate),
+		grpc.ChainUnaryInterceptor(observability.UnaryServer(registry), authenticate),
 	)
 	if queries == nil {
 		return nil, errors.New("missing runtime queries")

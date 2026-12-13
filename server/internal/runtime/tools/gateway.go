@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 )
 
@@ -44,7 +45,8 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		subtle.ConstantTimeCompare(digest[:], claims.ArgumentsDigest) != 1 {
 		return nil, authorization.ErrDenied
 	}
-	state, err := g.queries.ConsumeToolInvocation(ctx, sqlc.ConsumeToolInvocationParams{
+	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_consume", pgx.ErrNoRows)
+	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{
 		ID:                claims.InvocationID,
 		OrganizationID:    claims.OrganizationID,
 		SessionID:         claims.SessionID,
@@ -55,6 +57,7 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		AgentID:           claims.AgentID,
 		ArgumentsDigest:   digest[:],
 	})
+	finish(err)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, authorization.ErrDenied
 	}

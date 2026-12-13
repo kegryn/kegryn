@@ -7,6 +7,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Signer must implement the configured hybrid signature policy.
@@ -37,7 +40,10 @@ func NewKeys() (*Keys, error) {
 	return &Keys{ed: ed, pq: pq}, nil
 }
 
-func (k *Keys) Sign(ctx context.Context, c Claims) (string, error) {
+func (k *Keys) Sign(ctx context.Context, c Claims) (_ string, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "authorization", "tool_sign", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}

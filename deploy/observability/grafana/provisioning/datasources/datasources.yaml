@@ -5,15 +5,29 @@ datasources:
       uid: prometheus
       type: prometheus
       access: proxy
-      url: http://prometheus:9090
+      url: ${KEGRYN_PROMETHEUS_URL}
       isDefault: true
     - name: Loki
       uid: loki
       type: loki
       access: proxy
-      url: http://loki:3100
+      url: ${KEGRYN_LOKI_URL}
+      jsonData:
+          derivedFields:
+              - name: TraceID
+                datasourceUid: tempo
+                matcherRegex: '"trace_id"\s*:\s*"([0-9a-f]{32})"'
+                url: '$${__value.raw}'
     - name: Tempo
       uid: tempo
       type: tempo
       access: proxy
-      url: http://tempo:3200
+      url: ${KEGRYN_TEMPO_URL}
+    - name: Alertmanager
+      uid: alertmanager
+      type: alertmanager
+      access: proxy
+      url: http://alertmanager:9093
+      jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc/codes"
@@ -28,7 +29,10 @@ var unavailable = status.Error(codes.Unavailable, "control plane unavailable")
 func (s *authorizationServer) AuthorizeTool(
 	ctx context.Context,
 	r *pb.AuthorizeToolRequest,
-) (*pb.AuthorizeToolResponse, error) {
+) (_ *pb.AuthorizeToolResponse, resultErr error) {
+	ctx, finish := observability.BeginDecision(ctx, "authorization", "tool_authorize", denied)
+	defer func() { finish(resultErr) }()
+
 	sessionID, err := uuid.Parse(r.SessionId)
 	if err != nil {
 		return nil, denied
@@ -74,7 +78,10 @@ func (s *authorizationServer) AuthorizeTool(
 func (s *authorizationServer) ExecuteTool(
 	ctx context.Context,
 	r *pb.ExecuteToolRequest,
-) (*pb.ExecuteToolResponse, error) {
+) (_ *pb.ExecuteToolResponse, resultErr error) {
+	ctx, finish := observability.BeginDecision(ctx, "authorization", "tool_execute", denied)
+	defer func() { finish(resultErr) }()
+
 	instance, err := uuid.Parse(r.InstanceId)
 	if err != nil || instance == uuid.Nil {
 		return nil, denied

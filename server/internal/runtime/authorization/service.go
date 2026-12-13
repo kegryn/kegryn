@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 var ErrDenied = errors.New("tool authorization denied")
@@ -25,7 +26,8 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 		return Grant{}, err
 	}
 
-	row, err := s.queries.AuthorizeToolInvocation(ctx, sqlc.AuthorizeToolInvocationParams{
+	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_policy", pgx.ErrNoRows)
+	row, err := s.queries.AuthorizeToolInvocation(checkCtx, sqlc.AuthorizeToolInvocationParams{
 		OrganizationID:    req.OrganizationID,
 		InstanceID:        req.InstanceID,
 		SessionID:         req.SessionID,
@@ -37,6 +39,7 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 		TaskID:            req.TaskID,
 		ArgumentsDigest:   req.ArgumentsDigest,
 	})
+	finish(err)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Grant{}, ErrDenied
 	}

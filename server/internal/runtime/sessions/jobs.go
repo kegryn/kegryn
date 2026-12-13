@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 // PostgreSQL evaluates lease expiry against its own clock. Fencing also
@@ -38,7 +39,10 @@ func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
 	}
 }
 
-func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCandidatesParams) error {
+func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCandidatesParams) (jobErr error) {
+	ctx, end := observability.StartJob(ctx, "session_recovery")
+	defer func() { end(jobErr) }()
+
 	if j.queries == nil {
 		return errors.New("recovery dependencies unavailable")
 	}

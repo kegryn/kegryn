@@ -17,11 +17,11 @@ import (
 func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi.Mux {
 	router := chi.NewRouter()
 	router.Use(
-		middleware.Recovery,
 		middleware.Tracing(),
 		middleware.Request(),
 		middleware.Logging(logger),
 		middleware.Metrics(modules.metrics),
+		middleware.Recovery,
 		middleware.Secure,
 		middleware.CORS(cfg.CORSOrigins, cfg.IsDevelopment()),
 	)

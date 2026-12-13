@@ -8,15 +8,20 @@ import (
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
 	req CreateRequest,
-) (sqlc.Call, error) {
+) (_ sqlc.Call, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "originate", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	if err := validateOrganizationID(organizationID); err != nil {
 		return sqlc.Call{}, err
 	}

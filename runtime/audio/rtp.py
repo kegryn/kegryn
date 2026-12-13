@@ -11,6 +11,7 @@ from struct import pack, unpack_from
 import numpy as np
 
 from ..pipeline.contracts import AudioFrame
+from ..telemetry.metrics import MetricRegistry
 from .codecs import AudioFormat, decode_g711, decode_pcm, encode_pcm, encode_pcmu
 from .resampling import StreamingResampler
 from .streaming import AudioInput
@@ -92,10 +93,26 @@ class JitterBuffer:
 
 
 class MediaLeg(asyncio.DatagramProtocol):
-    def __init__(self, session_id: str, source: AudioInput) -> None:
+    def __init__(
+        self, session_id: str, source: AudioInput, metrics: MetricRegistry | None = None
+    ) -> None:
         self.session_id = session_id
         self.source = source
         self.buffer = JitterBuffer()
+        registry = metrics or MetricRegistry()
+        self._received = {
+            outcome: registry.counter("runtime_rtp_received_total", {"outcome": outcome})
+            for outcome in (
+                "accepted",
+                "malformed",
+                "unsupported",
+                "unexpected_source",
+                "late",
+                "duplicate",
+            )
+        }
+        self._sent = registry.counter("runtime_rtp_sent_total")
+        self._gaps = registry.counter("runtime_rtp_playout_gaps_total")
         self.remote_ssrc: int | None = None
         self.ssrc = secrets.randbits(32)
         self.seq = secrets.randbits(16)
@@ -122,13 +139,22 @@ class MediaLeg(asyncio.DatagramProtocol):
         try:
             packet = RTPPacket.parse(data)
         except ValueError:
+            self._received["malformed"].increment()
             return
         if packet.payload_type != 0 or len(packet.payload) != 160:
+            self._received["unsupported"].increment()
             return
         if self.remote_ssrc is None:
             self.remote_ssrc = packet.ssrc
-        if self.remote_ssrc == packet.ssrc and self.buffer.push(packet):
+        if self.remote_ssrc != packet.ssrc:
+            self._received["unexpected_source"].increment()
+            return
+        duplicate = packet.sequence in self.buffer.packets
+        if self.buffer.push(packet):
+            self._received["duplicate" if duplicate else "accepted"].increment()
             self.last_packet = asyncio.get_running_loop().time()
+        else:
+            self._received["late"].increment()
 
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
@@ -138,6 +164,8 @@ class MediaLeg(asyncio.DatagramProtocol):
             await asyncio.sleep(deadline - loop.time())
             packet = self.buffer.pop()
             if self.buffer.started:
+                if packet is None:
+                    self._gaps.increment()
                 pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
                 self.source.try_submit(self.session_id, pcm)
             if not self.outgoing.empty():
@@ -146,6 +174,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 self.transport.sendto(
                     RTPPacket(self.seq, self.timestamp, self.ssrc, 0, payload).encode()
                 )
+                self._sent.increment()
                 self.seq = (self.seq + 1) & 65535
             self.timestamp = (self.timestamp + 160) & 0xFFFFFFFF
 

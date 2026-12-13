@@ -1,6 +1,7 @@
 package authorization
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"testing"
 
@@ -31,7 +32,10 @@ func TestBothSignaturesAndBodyRequired(t *testing.T) {
 }
 
 func TestRequestValidation(t *testing.T) {
+	digest := sha256.Sum256([]byte("{}"))
 	valid := Request{
+		InstanceID:      uuid.New(),
+		OrganizationID:  uuid.New(),
 		SessionID:       uuid.New(),
 		CallID:          uuid.New(),
 		AgentID:         uuid.New(),
@@ -39,13 +43,16 @@ func TestRequestValidation(t *testing.T) {
 		ToolName:        "call_status",
 		Operation:       "read",
 		TaskID:          "task",
-		ArgumentsDigest: make([]byte, 32),
+		ArgumentsDigest: digest[:],
 	}
 	if err := valid.validate(); err != nil {
 		t.Fatal(err)
 	}
 
 	cases := map[string]func(*Request){
+		"missing organization":   func(r *Request) { r.OrganizationID = uuid.Nil },
+		"missing instance":       func(r *Request) { r.InstanceID = uuid.Nil },
+		"other arguments":        func(r *Request) { r.ArgumentsDigest = make([]byte, 32) },
 		"missing session":        func(r *Request) { r.SessionID = uuid.Nil },
 		"missing generation":     func(r *Request) { r.Generation = 0 },
 		"overflowing generation": func(r *Request) { r.Generation = 1 << 63 },

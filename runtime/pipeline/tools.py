@@ -24,6 +24,7 @@ class ToolAuthorizer(Protocol):
     async def authorize_tool(
         self,
         *,
+        organization_id: str,
         call_id: str,
         agent_id: str,
         task_id: str,
@@ -43,6 +44,7 @@ class ToolGateway(Protocol):
         self,
         *,
         authorization: ToolAuthorization,
+        session_id: str,
         call_id: str,
         agent_id: str,
         task_id: str,
@@ -67,6 +69,7 @@ class ToolInvocationProcessor(Processor):
         started_at = monotonic()
         try:
             authorization = await self._authorizer.authorize_tool(
+                organization_id=str(context.metadata.get("organization_id", "")),
                 session_id=context.session_id,
                 session_generation=int(str(context.metadata.get("session_generation", 0))),
                 arguments=frame.arguments,
@@ -90,6 +93,7 @@ class ToolInvocationProcessor(Processor):
         try:
             result = await self._gateway.execute(
                 authorization=authorization,
+                session_id=context.session_id,
                 call_id=str(context.metadata.get("call_id", context.session_id)),
                 agent_id=context.agent_id,
                 task_id=frame.task_id,

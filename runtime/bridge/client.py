@@ -7,6 +7,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC
 from pathlib import Path
+from uuid import uuid4
 
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
@@ -57,10 +58,12 @@ class ControlPlaneClient:
         self._stub = runtime_pb2_grpc.ControlPlaneServiceStub(self._channel)
         self._timeout = timeout
         self._closed = False
+        self.instance_id = str(uuid4())
 
     async def authorize_tool(
         self,
         *,
+        organization_id: str,
         call_id: str,
         agent_id: str,
         task_id: str,
@@ -73,6 +76,8 @@ class ControlPlaneClient:
         if self._closed:
             raise BridgeError("control-plane client is closed")
         request = runtime_pb2.AuthorizeToolRequest(
+            organization_id=organization_id,
+            instance_id=self.instance_id,
             call_id=call_id,
             agent_id=agent_id,
             task_id=task_id,
@@ -92,11 +97,21 @@ class ControlPlaneClient:
             raise BridgeError("tool invocation authorization failed") from exc
 
     async def execute(
-        self, *, authorization: ToolAuthorization, arguments: Mapping[str, object], **_: object
+        self,
+        *,
+        authorization: ToolAuthorization,
+        session_id: str,
+        task_id: str,
+        arguments: Mapping[str, object],
+        **_: object,
     ) -> Mapping[str, object]:
         response = await self._stub.ExecuteTool(
             runtime_pb2.ExecuteToolRequest(
-                token=authorization.token, arguments=canonical(arguments)
+                token=authorization.token,
+                session_id=session_id,
+                task_id=task_id,
+                arguments=canonical(arguments),
+                instance_id=self.instance_id,
             ),
             timeout=self._timeout,
         )

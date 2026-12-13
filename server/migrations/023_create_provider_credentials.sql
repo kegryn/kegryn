@@ -55,10 +55,10 @@ SELECT a.*,
         WHERE b.agent_id = a.id AND b.organization_id = a.organization_id
         HAVING count(*) = 3
     )::jsonb AS model_configuration,
-    EXISTS (
-        SELECT 1 FROM agent_tools t
-        WHERE t.agent_id = a.id AND t.organization_id = a.organization_id
-          AND t.name = 'call_status' AND t.operation = 'read'
-          AND t.status = 'active' AND t.deleted_at IS NULL
-    ) AS allow_call_status
-FROM agents a;
+    (t.tool_id IS NOT NULL)::boolean AS allow_call_status,
+    t.tool_id AS call_status_tool_id
+FROM agents a
+LEFT JOIN agent_tools t
+  ON t.agent_id = a.id AND t.organization_id = a.organization_id
+ AND t.name = 'call_status' AND t.operation = 'read'
+ AND t.status = 'active' AND t.deleted_at IS NULL;

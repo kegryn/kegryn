@@ -41,8 +41,18 @@ func (s *authorizationServer) AuthorizeTool(
 	if err != nil {
 		return nil, denied
 	}
+	org, err := uuid.Parse(r.OrganizationId)
+	if err != nil {
+		return nil, denied
+	}
+	instance, err := uuid.Parse(r.InstanceId)
+	if err != nil {
+		return nil, denied
+	}
 
 	grant, err := s.authorizer.Authorize(ctx, authorization.Request{
+		OrganizationID:  org,
+		InstanceID:      instance,
 		SessionID:       sessionID,
 		CallID:          callID,
 		AgentID:         agentID,
@@ -65,7 +75,22 @@ func (s *authorizationServer) ExecuteTool(
 	ctx context.Context,
 	r *pb.ExecuteToolRequest,
 ) (*pb.ExecuteToolResponse, error) {
-	result, err := s.gateway.Execute(ctx, r.Token, r.Arguments)
+	instance, err := uuid.Parse(r.InstanceId)
+	if err != nil || instance == uuid.Nil {
+		return nil, denied
+	}
+	session, err := uuid.Parse(r.SessionId)
+	if err != nil {
+		return nil, denied
+	}
+
+	result, err := s.gateway.Execute(ctx, tools.Execution{
+		InstanceID: instance,
+		SessionID:  session,
+		TaskID:     r.TaskId,
+		Token:      r.Token,
+		Arguments:  r.Arguments,
+	})
 	if err != nil {
 		return nil, toolError(err)
 	}

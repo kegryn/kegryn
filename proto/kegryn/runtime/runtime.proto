@@ -75,6 +75,8 @@ message AuthorizeToolRequest {
   string session_id = 6;
   uint64 session_generation = 7;
   bytes arguments_digest = 8;
+  string organization_id = 9;
+  string instance_id = 10;
 }
 
 message AuthorizeToolResponse {
@@ -140,6 +142,9 @@ message AgentConfiguration {
 message ExecuteToolRequest {
   string token = 1;
   bytes arguments = 2;
+  string instance_id = 3;
+  string session_id = 4;
+  string task_id = 5;
 }
 
 message ExecuteToolResponse {

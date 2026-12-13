@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 )
@@ -20,30 +23,43 @@ func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier) *Gateway
 	return &Gateway{queries: queries, verifier: verifier}
 }
 
-// Consume verifies the capability and exact argument bytes before atomically
-// claiming the invocation. Dispatch must use the returned persisted binding.
-func (g *Gateway) Consume(
-	ctx context.Context,
-	token string,
-	arguments []byte,
-) (sqlc.ConsumeToolInvocationRow, error) {
+// Execute reads call_status and consumes the signed grant in one database
+// statement. The caller cannot supply a different call or change the arguments.
+func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 	if g.verifier == nil || g.queries == nil {
-		return sqlc.ConsumeToolInvocationRow{}, errors.New("gateway unavailable")
+		return nil, errors.New("gateway unavailable")
 	}
-	claims, err := g.verifier.Verify(ctx, token)
+	if req.InstanceID == uuid.Nil || req.SessionID == uuid.Nil ||
+		len(req.TaskID) == 0 || len(req.TaskID) > 256 || string(req.Arguments) != "{}" {
+		return nil, authorization.ErrDenied
+	}
+	claims, err := g.verifier.Verify(ctx, req.Token)
 	if err != nil {
-		return sqlc.ConsumeToolInvocationRow{}, errors.New("invalid capability")
+		return nil, authorization.ErrDenied
 	}
-	digest := sha256.Sum256(arguments)
-	if claims.Audience != authorization.Audience || !time.Now().Before(claims.ExpiresAt) ||
+	digest := sha256.Sum256(req.Arguments)
+	if claims.Audience != authorization.Audience || claims.InstanceID != req.InstanceID ||
+		claims.SessionID != req.SessionID ||
+		!time.Now().Before(claims.ExpiresAt) ||
 		subtle.ConstantTimeCompare(digest[:], claims.ArgumentsDigest) != 1 {
-		return sqlc.ConsumeToolInvocationRow{}, errors.New("capability binding mismatch")
+		return nil, authorization.ErrDenied
 	}
-	return g.queries.ConsumeToolInvocation(ctx, sqlc.ConsumeToolInvocationParams{
+	state, err := g.queries.ConsumeToolInvocation(ctx, sqlc.ConsumeToolInvocationParams{
 		ID:                claims.InvocationID,
 		OrganizationID:    claims.OrganizationID,
 		SessionID:         claims.SessionID,
 		SessionGeneration: claims.Generation,
+		InstanceID:        req.InstanceID,
+		TaskID:            req.TaskID,
+		CallID:            claims.CallID,
+		AgentID:           claims.AgentID,
 		ArgumentsDigest:   digest[:],
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, authorization.ErrDenied
+	}
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]string{"state": state})
 }

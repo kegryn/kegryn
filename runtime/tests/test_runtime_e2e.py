@@ -115,6 +115,7 @@ def test_tool_invocation_requires_authorization_and_returns_result() -> None:
         assert authorizer.requests[0] == {
             "call_id": "call-2",
             "session_id": "call-2",
+            "organization_id": "",
             "session_generation": 0,
             "arguments": {"title": "Planning"},
             "agent_id": "agent-2",

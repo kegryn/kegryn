@@ -1,8 +1,8 @@
 -- name: CreateRuntimeSession :one
 INSERT INTO runtime_sessions (
-    organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status
+    organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id
 )
-SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_configuration, a.allow_call_status
+SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_configuration, a.call_status_tool_id
 FROM configured_agents a
 WHERE a.organization_id = sqlc.arg(organization_id)
   AND a.id = sqlc.arg(agent_id)
@@ -149,10 +149,10 @@ INSERT INTO runtime_sessions (
     agent_id,
     instructions,
     model_configuration,
-    allow_call_status
+    call_status_tool_id
 )
 SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
-    a.instructions, a.model_configuration, a.allow_call_status
+    a.instructions, a.model_configuration, a.call_status_tool_id
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id

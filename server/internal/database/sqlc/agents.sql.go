@@ -69,7 +69,7 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, ready, model_configuration, allow_call_status
+SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, ready, model_configuration, allow_call_status, call_status_tool_id
 FROM configured_agents
 WHERE organization_id = $1
   AND id = $2
@@ -97,12 +97,13 @@ func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (ConfiguredA
 		&i.Ready,
 		&i.ModelConfiguration,
 		&i.AllowCallStatus,
+		&i.CallStatusToolID,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, ready, model_configuration, allow_call_status
+SELECT id, organization_id, name, instructions, status, created_at, updated_at, deleted_at, ready, model_configuration, allow_call_status, call_status_tool_id
 FROM configured_agents
 WHERE organization_id = $1
   AND deleted_at IS NULL
@@ -134,6 +135,7 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]Confi
 			&i.Ready,
 			&i.ModelConfiguration,
 			&i.AllowCallStatus,
+			&i.CallStatusToolID,
 		); err != nil {
 			return nil, err
 		}

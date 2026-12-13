@@ -33,4 +33,4 @@ uv run --locked --project runtime ruff check runtime
 uv run --locked --project runtime ruff format --check runtime
 ```
 
-See [Voice deployment](../deploy/compose/README.md#voice-deployment) for model setup, credentials, and routing.
+See [Voice deployment](../deploy/compose/voice.md) for model setup, credentials, and routing.

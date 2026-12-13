@@ -219,7 +219,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             sid = request.session_id
             async with AsyncExitStack() as rollback:
-                leg = MediaLeg(sid, self._source)
+                leg = MediaLeg(sid, self._source, self._runtime.metrics)
                 port = await leg.open(self._relay, request.relay_port)
                 rollback.push_async_callback(leg.close)
                 # A saved agent can change while another call is still using it.

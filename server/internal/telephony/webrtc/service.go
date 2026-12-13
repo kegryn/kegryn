@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
+	"github.com/kegryn/kegryn/server/internal/observability"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // ErrIssueRateLimited indicates that an organization exhausted its shared
@@ -40,7 +42,10 @@ func NewService(coturnClient *coturn.Client, limiter IssueLimiter) (*Service, er
 
 // Issue applies organization-scoped rate limiting before delegating TURN
 // credential generation to the Coturn integration.
-func (s *Service) Issue(ctx context.Context, organizationID uuid.UUID) (ICECredentials, error) {
+func (s *Service) Issue(ctx context.Context, organizationID uuid.UUID) (_ ICECredentials, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "turn_credentials", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	if ctx == nil {
 		return ICECredentials{}, fmt.Errorf("context is required")
 	}

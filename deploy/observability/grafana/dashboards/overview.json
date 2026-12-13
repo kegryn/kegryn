@@ -2,7 +2,7 @@
   "title": "Overview",
   "uid": "overview",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "refresh": "30s",
   "tags": [
     "kegryn"
@@ -107,6 +107,72 @@
         {
           "expr": "rate(kegryn_http_requests_total{component=\"server\"}[5m])",
           "refId": "A"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Call transitions per second",
+      "id": 6,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "targets": [
+        {
+          "expr": "sum by (event) (rate(kegryn_call_transitions_total[5m]))",
+          "refId": "A",
+          "legendFormat": "{{event}}"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Tool decisions per second",
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "expr": "sum by (operation, outcome) (rate(kegryn_operation_duration_seconds_count{component_type=\"authorization\",operation=~\"tool_authorize|tool_execute\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "{{operation}} \u00b7 {{outcome}}"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "RTP playout gaps per second",
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(runtime_rtp_playout_gaps_total[5m]))",
+          "refId": "A",
+          "legendFormat": "Gaps"
         }
       ],
       "datasource": {

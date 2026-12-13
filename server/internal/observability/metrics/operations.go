@@ -15,6 +15,9 @@ func WithRegistry(ctx context.Context, r *Registry) context.Context {
 }
 
 type instruments struct {
+	transitions  *prometheus.CounterVec
+	answer       prometheus.Histogram
+	talk         prometheus.Histogram
 	deliveries   *prometheus.CounterVec
 	rpc          *prometheus.CounterVec
 	duration     *prometheus.HistogramVec
@@ -49,7 +52,40 @@ func (r *Registry) registerOperations() {
 		Name: "kegryn_grpc_requests_total",
 		Help: "Unary RPCs by direction, method and gRPC status.",
 	}, []string{"direction", "method", "code"})
-	r.MustRegister(r.deliveries, r.rpc, r.duration, r.active, r.httpDuration, r.httpActive)
+	r.transitions = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "kegryn_call_transitions_total", Help: "Committed call lifecycle transitions.",
+	}, []string{"event"})
+	r.answer = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name: "kegryn_call_time_to_answer_seconds", Help: "Time from call creation to answer.",
+		Buckets: []float64{.1, .25, .5, 1, 2, 5, 10, 20, 30, 60, 120},
+	})
+	r.talk = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name: "kegryn_call_connected_seconds", Help: "Time from answer to termination for answered calls, including hold time.",
+		Buckets: []float64{1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200},
+	})
+	r.MustRegister(r.transitions, r.answer, r.talk, r.deliveries, r.rpc, r.duration, r.active, r.httpDuration, r.httpActive)
+}
+
+// CallTransition accepts only fixed outbox event names.
+func CallTransition(ctx context.Context, event string, created, answered, ended time.Time) {
+	r, _ := ctx.Value(registryKey{}).(*Registry)
+	if r == nil {
+		return
+	}
+	r.transitions.WithLabelValues(event).Inc()
+	if answered.IsZero() {
+		return
+	}
+	switch event {
+	case "call.answered":
+		if !created.IsZero() && !answered.Before(created) {
+			r.answer.Observe(answered.Sub(created).Seconds())
+		}
+	case "call.completed", "call.failed", "call.cancelled":
+		if !ended.Before(answered) {
+			r.talk.Observe(ended.Sub(answered).Seconds())
+		}
+	}
 }
 
 func StartOperation(ctx context.Context, component, operation string) func(string) {

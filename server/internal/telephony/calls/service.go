@@ -9,9 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Service struct {
@@ -79,7 +81,10 @@ func (s *Service) SetRouteAttribution(ctx context.Context, organizationID, id uu
 	return call, translateMutationError(err)
 }
 
-func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) error {
+func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) (resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "hangup", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	call, err := s.Get(ctx, org, id)
 	if err != nil {
 		return err
@@ -116,7 +121,10 @@ func translateMutationError(err error) error {
 	return apperror.NewInternal("update call", err)
 }
 
-func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) error {
+func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) (resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "lifecycle", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
 	if event.CallID == uuid.Nil {
 		return apperror.NewBadRequest("call lifecycle event requires call id")
 	}

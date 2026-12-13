@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/observability"
 )
 
 func (r Request) validate() error {
@@ -35,26 +36,30 @@ func (r Request) validate() error {
 	return nil
 }
 
+var errInvalidSignature = errors.New("invalid hybrid signature")
+
 // Verify authenticates both signatures before decoding the grant.
-func (k *Keys) Verify(ctx context.Context, token string) (Claims, error) {
-	invalid := errors.New("invalid hybrid signature")
+func (k *Keys) Verify(ctx context.Context, token string) (_ Claims, resultErr error) {
+	ctx, finish := observability.BeginDecision(ctx, "authorization", "tool_verify", errInvalidSignature)
+	defer func() { finish(resultErr) }()
+
 	if len(token) > 8192 || strings.ContainsAny(token, "\r\n") || ctx.Err() != nil {
-		return Claims{}, invalid
+		return Claims{}, errInvalidSignature
 	}
 	data, err := base64.RawURLEncoding.Strict().DecodeString(token)
 	const split = ed25519.SignatureSize
 	end := split + mldsa.MLDSA65().SignatureSize()
 	if err != nil || len(data) <= end {
-		return Claims{}, invalid
+		return Claims{}, errInvalidSignature
 	}
 	body := data[end:]
 	if !ed25519.Verify(k.ed.Public().(ed25519.PublicKey), body, data[:split]) ||
 		mldsa.Verify(k.pq.PublicKey(), body, data[split:end], &mldsa.Options{Context: Audience}) != nil {
-		return Claims{}, invalid
+		return Claims{}, errInvalidSignature
 	}
 	var claims Claims
 	if json.Unmarshal(body, &claims) != nil {
-		return Claims{}, invalid
+		return Claims{}, errInvalidSignature
 	}
 	return claims, nil
 }

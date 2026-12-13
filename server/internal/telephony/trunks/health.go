@@ -18,6 +18,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type HealthCheckConfig struct {
@@ -104,7 +105,9 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 	for _, endpoint := range endpoints {
 		started := j.now()
 		probeCtx, cancel := context.WithTimeout(ctx, j.config.EndpointTimeout)
+		probeCtx, finish := observability.Begin(probeCtx, "telephony", "trunk_probe", trace.SpanKindClient)
 		code, probeErr := j.prober.Probe(probeCtx, endpoint)
+		finish(probeErr)
 		cancel()
 		finished := j.now().UTC()
 		latency := int32(max(finished.Sub(started).Milliseconds(), 0))

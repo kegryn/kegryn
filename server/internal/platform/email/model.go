@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	TemplateAccountDeletion         = "account-deletion"
-	TemplateOrganizationInvitation  = "organization-invitation"
-	TemplateRuntimeUnavailable      = "runtime-unavailable"
-	TemplateSecurityAlert           = "security-alert"
-	TemplateStorageUnavailable      = "storage-unavailable"
-	TemplateWebhookDisabled         = "webhook-disabled"
+	TemplateAccountDeletion        = "account-deletion"
+	TemplateOrganizationInvitation = "organization-invitation"
+	TemplateRuntimeUnavailable     = "runtime-unavailable"
+	TemplateSecurityAlert          = "security-alert"
+	TemplateStorageUnavailable     = "storage-unavailable"
+	TemplateWebhookDisabled        = "webhook-disabled"
 )
 
 type Message struct {
@@ -29,16 +29,16 @@ type Data struct {
 	Role         string     `json:"role,omitempty"`
 	AcceptURL    string     `json:"accept_url,omitempty"`
 	Name         string     `json:"name,omitempty"`
-	DeletedAt    *time.Time  `json:"deleted_at,omitempty"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
 	Runtime      string     `json:"runtime,omitempty"`
 	RuntimeURL   string     `json:"runtime_url,omitempty"`
-	DetectedAt   *time.Time  `json:"detected_at,omitempty"`
+	DetectedAt   *time.Time `json:"detected_at,omitempty"`
 	Event        string     `json:"event,omitempty"`
 	SecurityURL  string     `json:"security_url,omitempty"`
 	Storage      string     `json:"storage,omitempty"`
 	StorageURL   string     `json:"storage_url,omitempty"`
 	EndpointName string     `json:"endpoint_name,omitempty"`
-	DisabledAt   *time.Time  `json:"disabled_at,omitempty"`
+	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
 	Reason       string     `json:"reason,omitempty"`
 	WebhookURL   string     `json:"webhook_url,omitempty"`
 }

@@ -7,8 +7,8 @@ import (
 	"html/template"
 	"io/fs"
 	"strings"
-	"time"
 	texttemplate "text/template"
+	"time"
 )
 
 //go:embed templates/*.html templates/*.txt

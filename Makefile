@@ -10,3 +10,10 @@
 # 	@echo "  make generate Regenerate generated code"
 
 # up:
+
+.PHONY: email
+email:
+	cd clients/packages/email && bun run build
+	rm -rf server/internal/platform/email/templates
+	mkdir -p server/internal/platform/email/templates
+	cp clients/packages/email/out/*.html server/internal/platform/email/templates/

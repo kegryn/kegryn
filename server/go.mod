@@ -16,6 +16,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/nats-io/nats.go v1.56.0
+	github.com/reloop-labs/reloop-go/v2 v2.0.1
 	github.com/ulule/limiter/v3 v3.11.2
 	github.com/valkey-io/valkey-go v1.0.80
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0

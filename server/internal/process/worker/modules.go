@@ -9,9 +9,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
@@ -22,6 +24,7 @@ import (
 )
 
 type modules struct {
+	emailDelivery           *email.DeliveryJob
 	postgres                *postgres.Client
 	valkey                  *valkeyintegration.Client
 	nats                    *natsintegration.Client
@@ -36,6 +39,11 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	client, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Reloop: %w", err)
+	}
+
 	postgresClient, err := postgres.New(ctx, postgres.DefaultConfig(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
@@ -150,6 +158,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
+		emailDelivery:           email.NewDeliveryJob(email.NewRepository(postgresClient.Pool()), cipher, client),
 		postgres:                postgresClient,
 		valkey:                  valkeyClient,
 		nats:                    natsClient,

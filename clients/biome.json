@@ -5,6 +5,7 @@
       "**",
       "!**/.next/**",
       "!**/node_modules/**",
+      "!packages/email/out",
       "!**/next-env.d.ts",
       "!**/public/**"
     ]

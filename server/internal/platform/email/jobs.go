@@ -1,0 +1,85 @@
+package email
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
+)
+
+type DeliveryJob struct {
+	repository *Repository
+	cipher     *encryption.Cipher
+	renderer   *Renderer
+	client     *reloop.Client
+}
+
+func NewDeliveryJob(
+	repository *Repository,
+	cipher *encryption.Cipher,
+	client *reloop.Client,
+) *DeliveryJob {
+	return &DeliveryJob{
+		repository: repository,
+		cipher:     cipher,
+		renderer:   NewRenderer(),
+		client:     client,
+	}
+}
+
+func (j *DeliveryJob) Run(ctx context.Context) error {
+	for ctx.Err() == nil {
+		lease := uuid.New()
+		d, err := j.repository.Claim(ctx, lease)
+		if errors.Is(err, pgx.ErrNoRows) {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Second):
+				continue
+			}
+		}
+		if err == nil {
+			err = j.deliver(ctx, d, lease)
+		}
+		if err != nil && ctx.Err() == nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) error {
+	plaintext, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
+	// Older queued records contain only Data. New requests must supply a subject.
+	payload := deliveryPayload{Subject: "Kegryn notification"}
+	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil || !requiredText(payload.Subject) {
+		return j.repository.Fail(ctx, d, lease, "invalid_payload", true)
+	}
+	html, err := j.renderer.Render(d.Template, payload.Data)
+	if err != nil {
+		return j.repository.Fail(ctx, d, lease, "invalid_template", true)
+	}
+	ready, err := j.repository.Ready(ctx, d.ID, lease)
+	if err != nil || !ready {
+		return err
+	}
+	sendCtx, cancel := context.WithDeadline(ctx, d.ExpiresAt)
+	defer cancel()
+	if sendCtx.Err() != nil {
+		return nil
+	}
+	id, err := j.client.Send(sendCtx, d.To, payload.Subject, html)
+	if err != nil {
+		return j.repository.Fail(ctx, d, lease, "provider_error", errors.Is(err, reloop.ErrRejected))
+	}
+	// Finish recording an accepted send even if shutdown just began.
+	finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	return j.repository.Complete(finish, d.ID, lease, id)
+}

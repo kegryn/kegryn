@@ -5,65 +5,78 @@ import (
 	"embed"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"strings"
-	texttemplate "text/template"
+	"time"
 )
 
 //go:embed templates/*.html
 var templates embed.FS
 
-type Renderer struct{}
-
-func NewRenderer() *Renderer {
-	return &Renderer{}
+type Renderer struct {
+	templates fs.FS
 }
 
-func (r *Renderer) Render(name string, data Data) (Message, error) {
+func NewRenderer() *Renderer {
+	return &Renderer{templates: templates}
+}
+
+func (r *Renderer) Render(name string, data Data) (string, error) {
 	if err := validateData(name, data); err != nil {
-		return Message{}, err
-	}
-
-	source, err := templates.ReadFile("templates/" + name + ".html")
-	if err != nil {
-		return Message{}, err
-	}
-
-	// Render the subject as text so HTML escaping does not alter the header.
-	subjectTemplate, err := texttemplate.New(name).Parse(string(source))
-	if err != nil {
-		return Message{}, err
-	}
-
-	bodyTemplate, err := template.New(name).Parse(string(source))
-	if err != nil {
-		return Message{}, err
+		return "", err
 	}
 
 	values := struct {
 		Data
-		Expiry string
+		Expiry     string
+		DeletedAt  string
+		DetectedAt string
+		DisabledAt string
 	}{
-		Data:   data,
-		Expiry: data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
+		Data:       data,
+		Expiry:     data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
+		DeletedAt:  formatEventTime(data.DeletedAt),
+		DetectedAt: formatEventTime(data.DetectedAt),
+		DisabledAt: formatEventTime(data.DisabledAt),
 	}
 
-	var subject bytes.Buffer
-	if err := subjectTemplate.ExecuteTemplate(&subject, "subject", values); err != nil {
-		return Message{}, err
+	return renderHTML(r.templates, name, values)
+}
+
+func formatEventTime(value *time.Time) string {
+	if value == nil || value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format("15:04 UTC on 02 Jan 2006")
+}
+
+func renderHTML(source fs.FS, name string, values any) (string, error) {
+	if !templateNamePattern.MatchString(name) {
+		return "", fmt.Errorf("invalid template name")
 	}
 
-	subjectValue := strings.TrimSpace(subject.String())
-	if subjectValue == "" || strings.ContainsAny(subjectValue, "\r\n") {
-		return Message{}, fmt.Errorf("invalid email subject")
+	htmlSource, err := fs.ReadFile(source, "templates/"+name+".html")
+	if err != nil {
+		return "", fmt.Errorf("read email HTML template: %w", err)
+	}
+
+	bodyTemplate, err := template.New(name).Option("missingkey=error").Parse(string(htmlSource))
+	if err != nil {
+		return "", fmt.Errorf("parse email HTML: %w", err)
 	}
 
 	var body bytes.Buffer
-	if err := bodyTemplate.ExecuteTemplate(&body, "body", values); err != nil {
-		return Message{}, err
+	if err := bodyTemplate.Execute(&body, values); err != nil {
+		return "", fmt.Errorf("render email HTML: %w", err)
 	}
 
-	return Message{
-		Subject: subjectValue,
-		HTML:    body.String(),
-	}, nil
+	if strings.Contains(body.String(), "#ZgotmplZ") {
+		return "", fmt.Errorf("unsafe email HTML context")
+	}
+
+	if strings.TrimSpace(body.String()) == "" {
+		return "", fmt.Errorf("empty email body")
+	}
+
+	return body.String(), nil
 }

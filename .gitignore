@@ -64,3 +64,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+
+# Generated React Email artifacts
+/server/internal/platform/email/templates/

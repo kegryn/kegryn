@@ -26,6 +26,28 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --filter @kegryn/email
+        working-directory: clients
+      - run: make email
+      - name: Verify deterministic email generation
+        run: |
+          first="$(mktemp -d)"
+          cp -R clients/packages/email/out/. "$first/"
+          make email
+          diff -r "$first" clients/packages/email/out
+          count=0
+          for source in clients/packages/email/emails/*.tsx; do
+            test -f "$source"
+            name="$(basename "$source" .tsx)"
+            if [ "$name" = magic-link ]; then continue; fi
+            test -s "clients/packages/email/out/$name.html"
+            count=$((count + 1))
+          done
+          test "$(find clients/packages/email/out -type f | wc -l)" -eq "$count"
+          diff -r clients/packages/email/out server/internal/platform/email/templates
       - uses: bufbuild/buf-setup-action@v1
       - run: buf generate proto --template proto/buf.gen.yaml
       - uses: actions/setup-go@v7
@@ -47,6 +69,8 @@ jobs:
         working-directory: server
 
   compose:
+    env:
+      RELOOP_KEY: ci-placeholder
     name: Compose configuration and Go image
     runs-on: ubuntu-latest
     steps:

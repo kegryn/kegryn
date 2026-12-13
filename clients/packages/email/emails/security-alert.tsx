@@ -1,43 +1,49 @@
 import { Button, Heading, Text } from "react-email";
-import { buttonStyle, headingStyle, Layout, textStyle } from "../components/layout";
+import {
+  buttonStyle,
+  headingStyle,
+  Layout,
+  textStyle,
+} from "../components/layout";
 
 export interface SecurityAlertProps {
-	organization: string;
-	event: string;
-	detectedAt: string;
-	securityUrl: string;
+  organization: string;
+  event: string;
+  detectedAt: string;
+  securityUrl: string;
 }
 
 export default function SecurityAlert({
-	organization,
-	event,
-	detectedAt,
-	securityUrl,
+  organization,
+  event,
+  detectedAt,
+  securityUrl,
 }: SecurityAlertProps) {
-	return (
-		<Layout preview="Security alert">
-			<Heading as="h1" style={headingStyle}>
-				Security alert
-			</Heading>
-			<Text style={textStyle}>
-				A security event was detected in {organization}.
-			</Text>
-			<Text style={textStyle}>
-				Event: {event}. Detected at: {detectedAt}.
-			</Text>
-			<Text style={textStyle}>
-				Review the activity in your console. If you do not recognize it, contact your organization administrator.
-			</Text>
-			<Button href={securityUrl} style={buttonStyle}>
-				Review security activity
-			</Button>
-		</Layout>
-	);
+  return (
+    <Layout preview="Security alert">
+      <Heading as="h1" style={headingStyle}>
+        Security alert
+      </Heading>
+      <Text style={textStyle}>
+        A security event was detected in {organization}.
+      </Text>
+      <Text style={textStyle}>
+        Event: {event}. Detected at: {detectedAt}.
+      </Text>
+      <Text style={textStyle}>
+        Review the activity in your console. If you do not recognize it, contact
+        your organization administrator.
+      </Text>
+      <Button href={securityUrl} style={buttonStyle}>
+        Review security activity
+      </Button>
+    </Layout>
+  );
 }
 
 SecurityAlert.PreviewProps = {
-	organization: "Example Organization",
-	event: "Unexpected credential activity",
-	detectedAt: "12 Dec 2026, 19:00 UTC",
-	securityUrl: "https://example.com/console",
+  organization: "Example Organization",
+  event: "Unexpected credential activity",
+  detectedAt: "12 Dec 2026, 19:00 UTC",
+  securityUrl: "https://example.com/console",
 } satisfies SecurityAlertProps;

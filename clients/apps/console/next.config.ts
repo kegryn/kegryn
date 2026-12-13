@@ -4,7 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  transpilePackages: ["@kegryn/ui", "@kegryn/utils"],
+  serverExternalPackages: ["reloop-email"],
+  transpilePackages: ["@kegryn/email", "@kegryn/ui", "@kegryn/utils"],
   turbopack: {
     rules: {
       "*.css": {

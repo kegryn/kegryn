@@ -37,6 +37,10 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, fmt.Errorf("invalid email recipient")
 	}
 
+	if !requiredText(req.Subject) {
+		return uuid.Nil, fmt.Errorf("invalid email subject")
+	}
+
 	if !req.Data.ExpiresAt.After(time.Now()) {
 		return uuid.Nil, fmt.Errorf("email has expired")
 	}
@@ -45,7 +49,7 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, err
 	}
 
-	data, err := json.Marshal(req.Data)
+	data, err := json.Marshal(deliveryPayload{Subject: req.Subject, Data: req.Data})
 	if err != nil {
 		return uuid.Nil, err
 	}

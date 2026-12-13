@@ -154,4 +154,5 @@ class RuntimeSession:
                 try:
                     await self._pipeline.on_session_end(self.session_id)
                 finally:
+                    self.context.history.clear()
                     self._lifecycle.close()

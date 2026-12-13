@@ -83,3 +83,50 @@ per worker. To override it, pass `RUNTIME_MAX_SESSIONS` into the runtime contain
 Build the image from the repository root with
 `docker build -f runtime/Dockerfile -t kegryn/runtime .`. For an HTTPS proxy
 with a custom CA, add `--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem`.
+
+## Conversation lifetime
+
+The OpenAI and Gemini streaming adapters receive instructions through their
+system fields. The runtime retains up to eight completed turns and 32 KiB of
+serialized message history per session in memory. Each turn includes the
+transcript after any configured privacy processing, tool exchanges and the
+assistant reply. The current request and provider framing are outside this
+budget. Older turns are evicted whole. A turn larger than the budget clears
+the history to avoid resuming from stale context.
+
+Generation completion means the final model event passed through the pipeline.
+It does not guarantee that the caller heard every queued audio frame. Failed
+or interrupted generations do not enter history. Session close cancels active
+processing and clears history. Provider retention policies apply separately.
+
+## External tool execution contract
+
+Only the local read-only call status operation is enabled. Future external
+connectors must meet the following requirements before activation.
+
+1. Bind one stable business operation ID to the organization, session, task,
+   tool, operation and canonical argument digest. Reject reuse with changed
+   inputs. Keep this identity across delivery attempts and worker restarts.
+2. Recheck the live assignment and permission at dispatch. Atomically consume
+   the grant and persist the execution intent before contacting the provider.
+   Never persist bearer tokens or return provider credentials to the model.
+3. Pass the operation ID as the provider idempotency key. Persist a sanitized
+   receipt on confirmed success or a definitive failure on confirmed rejection.
+   Duplicate requests read the recorded outcome without repeating the action.
+4. Treat lost responses and crashes after dispatch as unknown outcomes.
+   Reconcile via provider status or manual review. Never retry an uncertain
+   write blindly. Any new dispatch requires fresh authorization, a live call
+   and provider deduplication with the original key.
+5. On hangup or revocation, stop pending dispatch and cancel in-flight work
+   where possible. Cancellation does not undo a provider commit. Reconcile
+   outstanding receipts without starting new business actions.
+
+## Usage delivery
+
+Use the stable X-Kegryn-Event-ID header and a fixed consumer name. Commit the
+deduplication receipt and accounting effect together before acknowledging.
+If using a separate ledger, apply a delta only when a receipt was newly
+inserted. A successful conflict-ignoring insert alone cannot establish that.
+The lifecycle integration test stores duration directly in the receipt and
+replays the outbox publisher with a test transport. It covers database
+accounting semantics independently of JetStream and payment settlement.

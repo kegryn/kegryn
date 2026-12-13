@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import asdict
 from time import monotonic
 from typing import cast
 
@@ -72,9 +73,12 @@ class LLMGenerationProcessor(Processor):
         emitter: FrameEmitter,
         tools: tuple[ToolDefinition, ...],
     ) -> None:
-        instructions = context.metadata.get("agent_instructions", "")
-        prompt = f"{instructions}\n\n{frame.text}" if instructions else frame.text
-        messages: list[ModelMessage] = [ModelMessage(role="user", content=prompt)]
+        # Provider construction owns system instructions. Only the transcript
+        # belongs in the user message, including on tool continuations.
+        prompt = frame.text
+        messages = [message for _, turn in context.history for message in turn]
+        start = len(messages)
+        messages.append(ModelMessage(role="user", content=prompt))
 
         for round_index in range(self._max_tool_rounds + 1):
             text, calls = await self._stream_model(
@@ -86,6 +90,9 @@ class LLMGenerationProcessor(Processor):
                 tuple(messages),
             )
             if not calls:
+                if text.strip() and hasattr(self._model, "stream_generate"):
+                    messages.append(ModelMessage(role="assistant", content=text))
+                    self._remember(context, tuple(messages[start:]))
                 return
             if round_index >= self._max_tool_rounds:
                 raise RuntimeError("language model exceeded the configured tool-call limit")
@@ -146,6 +153,15 @@ class LLMGenerationProcessor(Processor):
             )
 
         raise RuntimeError("tool continuation ended without a final assistant response")
+
+    @staticmethod
+    def _remember(context: PipelineContext, turn: tuple[ModelMessage, ...]) -> None:
+        """Retain a contiguous suffix of complete turns, including tool exchanges."""
+        size = len(json.dumps([asdict(message) for message in turn], ensure_ascii=False).encode())
+        history = context.history
+        history.append((size, turn))
+        while len(history) > 8 or sum(length for length, _ in history) > 32_768:
+            history.pop(0)
 
     async def _stream_model(
         self,
@@ -220,6 +236,8 @@ class LLMGenerationProcessor(Processor):
                     )
                 if event.is_final:
                     break
+            else:
+                raise RuntimeError("language model stream ended without a final event")
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise

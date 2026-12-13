@@ -48,3 +48,9 @@ func TestSend(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidSender(t *testing.T) {
+	if _, err := NewClient("test-key", "invalid"); err == nil {
+		t.Fatal("accepted invalid RELOOP_FROM")
+	}
+}

@@ -30,6 +30,8 @@ func (c Config) ValidateForWorker() error {
 		"VALKEY_ADDRESS": c.ValkeyAddress,
 		"NATS_URL":       c.NATSURL,
 		"ENCRYPTION_KEY": c.EncryptionKey,
+		"RELOOP_KEY":     c.ReloopKey,
+		"RELOOP_FROM":    c.ReloopFrom,
 	})
 }
 
@@ -39,6 +41,8 @@ func requireSettings(values map[string]string) error {
 		"VALKEY_ADDRESS",
 		"NATS_URL",
 		"ENCRYPTION_KEY",
+		"RELOOP_KEY",
+		"RELOOP_FROM",
 		"TURN_AUTH_SECRET",
 		"BFF_IDENTITY_PUBLIC_KEYS",
 		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS",

@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -40,6 +39,11 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	client, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Reloop: %w", err)
+	}
+
 	postgresClient, err := postgres.New(ctx, postgres.DefaultConfig(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
@@ -153,18 +157,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize webhook delivery worker: %w", err)
 	}
 
-	var emailDelivery *email.DeliveryJob
-	if strings.TrimSpace(cfg.ReloopKey) != "" {
-		client, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
-		if err != nil {
-			closeDependencies()
-			return nil, fmt.Errorf("initialize Reloop: %w", err)
-		}
-		emailDelivery = email.NewDeliveryJob(email.NewRepository(postgresClient.Pool()), cipher, client)
-	}
-
 	return &modules{
-		emailDelivery:           emailDelivery,
+		emailDelivery:           email.NewDeliveryJob(email.NewRepository(postgresClient.Pool()), cipher, client),
 		postgres:                postgresClient,
 		valkey:                  valkeyClient,
 		nats:                    natsClient,

@@ -106,8 +106,8 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
-            RELOOP_KEY: ${RELOOP_KEY:-}
-            RELOOP_FROM: ${RELOOP_FROM:-Kegryn <noreply@kegryn.com>}
+            RELOOP_KEY: ${RELOOP_KEY:?RELOOP_KEY is required}
+            RELOOP_FROM: ${RELOOP_FROM:?RELOOP_FROM is required}
             RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime:8090}
             OPENSIPS_MI_URL: http://opensips:8888/mi
         networks:

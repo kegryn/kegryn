@@ -22,11 +22,7 @@ func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules)
 		})
 	}
 
-	if modules.emailDelivery != nil {
-		run("email delivery worker", modules.emailDelivery.Run)
-	} else {
-		logger.Warn(ctx, "email delivery disabled because RELOOP_KEY is unset")
-	}
+	run("email delivery worker", modules.emailDelivery.Run)
 	run("outbox publisher", modules.outbox.Run)
 	run("webhook consumer", modules.webhookConsumer.Run)
 	run("webhook delivery worker", modules.webhookDelivery.Run)

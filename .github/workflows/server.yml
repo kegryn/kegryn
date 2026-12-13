@@ -69,6 +69,8 @@ jobs:
         working-directory: server
 
   compose:
+    env:
+      RELOOP_KEY: ci-placeholder
     name: Compose configuration and Go image
     runs-on: ubuntu-latest
     steps:

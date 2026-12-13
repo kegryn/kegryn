@@ -19,6 +19,8 @@ func RegisterRoutes(
 		r.Use(credentialAccess)
 		r.Get("/", h.List)
 		r.Post("/", h.Create)
+		r.Post("/{credential_id}/verify", h.Verify)
+		r.Post("/{credential_id}/rotate", h.Rotate)
 		r.Delete("/{credential_id}", h.Revoke)
 	})
 }

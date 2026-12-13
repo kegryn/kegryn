@@ -2,10 +2,11 @@ package providers
 
 // ModelReference identifies a customer-selected model without embedding secrets.
 type ModelReference struct {
-	Provider      string `json:"provider"`
-	Model         string `json:"model"`
-	CredentialID  string `json:"credential_id,omitempty"`
-	CredentialRef string `json:"credential_ref,omitempty"` // Legacy mounted secret only.
+	verifiedCiphertext string
+	Provider           string `json:"provider"`
+	Model              string `json:"model"`
+	CredentialID       string `json:"credential_id,omitempty"`
+	CredentialRef      string `json:"credential_ref,omitempty"` // Legacy mounted secret only.
 }
 
 type ModelConfiguration struct {
@@ -18,6 +19,10 @@ type CredentialRequest struct {
 	Name     string `json:"name"`
 	Provider string `json:"provider"`
 	Key      string `json:"api_key"`
+}
+
+type RotationRequest struct {
+	Key string `json:"api_key"`
 }
 
 type Provider struct {

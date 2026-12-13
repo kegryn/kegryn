@@ -18,13 +18,14 @@ INSERT INTO provider_credentials (
     organization_id,
     provider,
     name,
-    ciphertext
+    ciphertext,
+    verified_at
 )
-VALUES ($1, $2, $3, $4, $5)
+VALUES ($1, $2, $3, $4, $5, statement_timestamp())
 ON CONFLICT (organization_id, provider, name)
     WHERE revoked_at IS NULL
 DO NOTHING
-RETURNING id, provider, name, created_at
+RETURNING id, provider, name, created_at, verified_at
 `
 
 type CreateProviderCredentialParams struct {
@@ -36,10 +37,11 @@ type CreateProviderCredentialParams struct {
 }
 
 type CreateProviderCredentialRow struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	Provider  string             `db:"provider" json:"provider"`
-	Name      string             `db:"name" json:"name"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID         uuid.UUID          `db:"id" json:"id"`
+	Provider   string             `db:"provider" json:"provider"`
+	Name       string             `db:"name" json:"name"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	VerifiedAt pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
 }
 
 func (q *Queries) CreateProviderCredential(ctx context.Context, arg CreateProviderCredentialParams) (CreateProviderCredentialRow, error) {
@@ -56,7 +58,31 @@ func (q *Queries) CreateProviderCredential(ctx context.Context, arg CreateProvid
 		&i.Provider,
 		&i.Name,
 		&i.CreatedAt,
+		&i.VerifiedAt,
 	)
+	return i, err
+}
+
+const getActiveProviderCredential = `-- name: GetActiveProviderCredential :one
+SELECT provider, ciphertext
+FROM provider_credentials
+WHERE organization_id = $1 AND id = $2 AND revoked_at IS NULL
+`
+
+type GetActiveProviderCredentialParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+type GetActiveProviderCredentialRow struct {
+	Provider   string `db:"provider" json:"provider"`
+	Ciphertext string `db:"ciphertext" json:"ciphertext"`
+}
+
+func (q *Queries) GetActiveProviderCredential(ctx context.Context, arg GetActiveProviderCredentialParams) (GetActiveProviderCredentialRow, error) {
+	row := q.db.QueryRow(ctx, getActiveProviderCredential, arg.OrganizationID, arg.ID)
+	var i GetActiveProviderCredentialRow
+	err := row.Scan(&i.Provider, &i.Ciphertext)
 	return i, err
 }
 
@@ -66,6 +92,7 @@ FROM provider_credentials
 WHERE organization_id = $1
   AND id = $2
   AND provider = $3
+  AND verified_at IS NOT NULL
   AND revoked_at IS NULL
 `
 
@@ -82,8 +109,68 @@ func (q *Queries) GetProviderCredential(ctx context.Context, arg GetProviderCred
 	return ciphertext, err
 }
 
+const invalidateProviderCredential = `-- name: InvalidateProviderCredential :execrows
+UPDATE provider_credentials
+SET verified_at = NULL
+WHERE organization_id = $1 AND id = $2
+  AND ciphertext = $3 AND revoked_at IS NULL
+`
+
+type InvalidateProviderCredentialParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	Ciphertext     string    `db:"ciphertext" json:"ciphertext"`
+}
+
+func (q *Queries) InvalidateProviderCredential(ctx context.Context, arg InvalidateProviderCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, invalidateProviderCredential, arg.OrganizationID, arg.ID, arg.Ciphertext)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listCredentialModels = `-- name: ListCredentialModels :many
+SELECT DISTINCT b.role, b.model
+FROM provider_bindings b
+JOIN agents a ON a.id = b.agent_id AND a.organization_id = b.organization_id
+WHERE b.organization_id = $1 AND b.credential_id = $2
+  AND a.deleted_at IS NULL
+ORDER BY b.role, b.model
+`
+
+type ListCredentialModelsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
+}
+
+type ListCredentialModelsRow struct {
+	Role  string `db:"role" json:"role"`
+	Model string `db:"model" json:"model"`
+}
+
+func (q *Queries) ListCredentialModels(ctx context.Context, arg ListCredentialModelsParams) ([]ListCredentialModelsRow, error) {
+	rows, err := q.db.Query(ctx, listCredentialModels, arg.OrganizationID, arg.CredentialID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCredentialModelsRow{}
+	for rows.Next() {
+		var i ListCredentialModelsRow
+		if err := rows.Scan(&i.Role, &i.Model); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProviderCredentials = `-- name: ListProviderCredentials :many
-SELECT id, provider, name, created_at, revoked_at
+SELECT id, provider, name, created_at, verified_at, revoked_at
 FROM provider_credentials
 WHERE organization_id = $1
 ORDER BY created_at DESC, id
@@ -94,11 +181,12 @@ type ListProviderCredentialsParams struct {
 }
 
 type ListProviderCredentialsRow struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	Provider  string             `db:"provider" json:"provider"`
-	Name      string             `db:"name" json:"name"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	RevokedAt pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	ID         uuid.UUID          `db:"id" json:"id"`
+	Provider   string             `db:"provider" json:"provider"`
+	Name       string             `db:"name" json:"name"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	VerifiedAt pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
+	RevokedAt  pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
 }
 
 func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error) {
@@ -115,6 +203,7 @@ func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderC
 			&i.Provider,
 			&i.Name,
 			&i.CreatedAt,
+			&i.VerifiedAt,
 			&i.RevokedAt,
 		); err != nil {
 			return nil, err
@@ -131,6 +220,7 @@ const revokeProviderCredential = `-- name: RevokeProviderCredential :one
 UPDATE provider_credentials
 SET
     revoked_at = statement_timestamp(),
+    verified_at = NULL,
     ciphertext = ''
 WHERE organization_id = $1
   AND id = $2
@@ -145,6 +235,36 @@ type RevokeProviderCredentialParams struct {
 
 func (q *Queries) RevokeProviderCredential(ctx context.Context, arg RevokeProviderCredentialParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, revokeProviderCredential, arg.OrganizationID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const rotateProviderCredential = `-- name: RotateProviderCredential :one
+UPDATE provider_credentials
+SET ciphertext = $1,
+    verified_at = statement_timestamp()
+WHERE organization_id = $2
+  AND id = $3
+  AND ciphertext = $4
+  AND revoked_at IS NULL
+RETURNING id
+`
+
+type RotateProviderCredentialParams struct {
+	Replacement    string    `db:"replacement" json:"replacement"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	Previous       string    `db:"previous" json:"previous"`
+}
+
+func (q *Queries) RotateProviderCredential(ctx context.Context, arg RotateProviderCredentialParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, rotateProviderCredential,
+		arg.Replacement,
+		arg.OrganizationID,
+		arg.ID,
+		arg.Previous,
+	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -171,6 +291,8 @@ WHERE c.organization_id = $4
   AND c.id = $5
   AND c.provider = $6
   AND c.revoked_at IS NULL
+  AND c.verified_at IS NOT NULL
+  AND c.ciphertext = $7
 FOR SHARE OF c
 ON CONFLICT (agent_id, role) DO UPDATE
 SET provider = EXCLUDED.provider,
@@ -181,12 +303,13 @@ RETURNING credential_id
 `
 
 type UpsertProviderBindingParams struct {
-	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
-	Role           string    `db:"role" json:"role"`
-	Model          string    `db:"model" json:"model"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	CredentialID   uuid.UUID `db:"credential_id" json:"credential_id"`
-	Provider       string    `db:"provider" json:"provider"`
+	AgentID            uuid.UUID `db:"agent_id" json:"agent_id"`
+	Role               string    `db:"role" json:"role"`
+	Model              string    `db:"model" json:"model"`
+	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
+	CredentialID       uuid.UUID `db:"credential_id" json:"credential_id"`
+	Provider           string    `db:"provider" json:"provider"`
+	VerifiedCiphertext string    `db:"verified_ciphertext" json:"verified_ciphertext"`
 }
 
 func (q *Queries) UpsertProviderBinding(ctx context.Context, arg UpsertProviderBindingParams) (uuid.UUID, error) {
@@ -197,6 +320,7 @@ func (q *Queries) UpsertProviderBinding(ctx context.Context, arg UpsertProviderB
 		arg.OrganizationID,
 		arg.CredentialID,
 		arg.Provider,
+		arg.VerifiedCiphertext,
 	)
 	var credential_id uuid.UUID
 	err := row.Scan(&credential_id)

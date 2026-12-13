@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,12 +14,14 @@ import (
 )
 
 type Service struct {
+	verifier   verifier
 	repository *Repository
 	cipher     *encryption.Cipher
 }
 
 func NewService(repo *Repository, cipher *encryption.Cipher) *Service {
 	return &Service{
+		verifier:   newVerifier(),
 		repository: repo,
 		cipher:     cipher,
 	}
@@ -66,6 +69,11 @@ func (s *Service) CreateCredential(
 	if err := validateCredential(req); err != nil {
 		return zero, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := s.verifier.verify(ctx, req.Provider, req.Key, nil); err != nil {
+		return zero, err
+	}
 	id := uuid.New()
 	encrypted, err := s.cipher.EncryptForScope(credentialScope(org, id, req.Provider), req.Key)
 	if err != nil {
@@ -85,4 +93,100 @@ func (s *Service) CreateCredential(
 		return zero, apperror.NewConflict("credential name already in use for this provider")
 	}
 	return created, err
+}
+
+// VerifyModels runs before opening the agent write transaction. Each binding
+// must still reference the exact ciphertext verified here when it is saved.
+func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelConfiguration) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	groups := make(map[uuid.UUID][]model)
+	credentials := make(map[uuid.UUID]sqlc.GetActiveProviderCredentialRow)
+	for _, stage := range []struct {
+		role string
+		ref  *ModelReference
+	}{
+		{"stt", &cfg.STT}, {"llm", &cfg.LLM}, {"tts", &cfg.TTS},
+	} {
+		ref := stage.ref
+		id, err := uuid.Parse(ref.CredentialID)
+		if err != nil || id == uuid.Nil {
+			return apperror.NewBadRequest("credential_id must be a UUID")
+		}
+		row, ok := credentials[id]
+		if !ok {
+			row, err = s.repository.active(ctx, org, id)
+			if err != nil {
+				return err
+			}
+			credentials[id] = row
+		}
+		if row.Provider != ref.Provider {
+			return apperror.NewBadRequest("credential provider mismatch")
+		}
+		ref.verifiedCiphertext = row.Ciphertext
+		groups[id] = append(groups[id], model{Role: stage.role, Model: ref.Model})
+	}
+	for id, models := range groups {
+		row := credentials[id]
+		key, err := s.cipher.DecryptForScope(credentialScope(org, id, row.Provider), row.Ciphertext)
+		if err != nil {
+			return err
+		}
+		if err := s.verifier.verify(ctx, row.Provider, key, models); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) Rotate(ctx context.Context, org, id uuid.UUID, key string) error {
+	if err := validateKey(key); err != nil {
+		return err
+	}
+	return s.verifyCredential(ctx, org, id, key)
+}
+
+func (s *Service) Verify(ctx context.Context, org, id uuid.UUID) error {
+	return s.verifyCredential(ctx, org, id, "")
+}
+
+func (s *Service) verifyCredential(ctx context.Context, org, id uuid.UUID, replacement string) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	row, err := s.repository.active(ctx, org, id)
+	if err != nil {
+		return err
+	}
+	models, err := s.repository.models(ctx, org, id)
+	if err != nil {
+		return err
+	}
+	scope := credentialScope(org, id, row.Provider)
+	key := replacement
+	if replacement == "" {
+		key, err = s.cipher.DecryptForScope(scope, row.Ciphertext)
+		if err != nil {
+			return err
+		}
+	}
+	if err := s.verifier.verify(ctx, row.Provider, key, models); err != nil {
+		// Never disable the existing key on a failed replacement or a provider outage.
+		if replacement == "" && errors.Is(err, errRejectedCredential) {
+			if invalidateErr := s.repository.invalidate(ctx, org, id, row.Ciphertext); invalidateErr != nil {
+				return invalidateErr
+			}
+		}
+		return err
+	}
+	encrypted, err := s.cipher.EncryptForScope(scope, key)
+	if err != nil {
+		return err
+	}
+	return s.repository.rotate(ctx, sqlc.RotateProviderCredentialParams{
+		ID:             id,
+		OrganizationID: org,
+		Previous:       row.Ciphertext,
+		Replacement:    encrypted,
+	}, models)
 }

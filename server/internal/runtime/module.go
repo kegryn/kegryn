@@ -23,9 +23,9 @@ func New(
 	workers []*integration.Client,
 ) *Module {
 	repo := agents.NewRepository(db, q)
-	credentials := providers.NewService(providers.NewRepository(q), cipher)
+	credentials := providers.NewService(providers.NewRepository(db, q), cipher)
 	return &Module{
-		Agents:    agents.NewService(repo),
+		Agents:    agents.NewService(repo, credentials),
 		Providers: credentials,
 		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials),
 	}

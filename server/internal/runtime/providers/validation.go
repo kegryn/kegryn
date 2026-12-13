@@ -49,12 +49,18 @@ func validateCredential(req CredentialRequest) error {
 	if !supports(req.Provider, "") {
 		return apperror.NewBadRequest("unsupported provider")
 	}
-	if strings.TrimSpace(req.Key) == "" || len(req.Key) > 8192 || strings.ContainsAny(req.Key, "\r\n") {
+	return validateKey(req.Key)
+}
+
+func validateKey(key string) error {
+	if len(key) == 0 || len(key) > 8192 ||
+		strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
 		return apperror.NewBadRequest("invalid provider key")
 	}
 	return nil
 }
 
 func (m ModelConfiguration) Supported() bool {
-	return supports(m.STT.Provider, "stt") && supports(m.LLM.Provider, "llm") && supports(m.TTS.Provider, "tts")
+	return supports(m.STT.Provider, "stt") && supports(m.LLM.Provider, "llm") &&
+		supports(m.TTS.Provider, "tts")
 }

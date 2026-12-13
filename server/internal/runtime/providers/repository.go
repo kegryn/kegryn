@@ -2,18 +2,26 @@ package providers
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
+type Database interface {
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 type Repository struct {
+	db      Database
 	queries *sqlc.Queries
 }
 
-func NewRepository(q *sqlc.Queries) *Repository {
-	return &Repository{queries: q}
+func NewRepository(db Database, q *sqlc.Queries) *Repository {
+	return &Repository{db: db, queries: q}
 }
 
 func (r *Repository) create(
@@ -69,16 +77,84 @@ func BindAgent(
 			return apperror.NewBadRequest("credential_id must be a UUID")
 		}
 		_, err = q.UpsertProviderBinding(ctx, sqlc.UpsertProviderBindingParams{
-			OrganizationID: org,
-			AgentID:        agentID,
-			Role:           stage.role,
-			Model:          stage.ref.Model,
-			Provider:       stage.ref.Provider,
-			CredentialID:   id,
+			OrganizationID:     org,
+			AgentID:            agentID,
+			Role:               stage.role,
+			Model:              stage.ref.Model,
+			Provider:           stage.ref.Provider,
+			CredentialID:       id,
+			VerifiedCiphertext: stage.ref.verifiedCiphertext,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperror.NewConflict("credential changed during verification")
+		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (r *Repository) active(
+	ctx context.Context,
+	org, id uuid.UUID,
+) (sqlc.GetActiveProviderCredentialRow, error) {
+	row, err := r.queries.GetActiveProviderCredential(
+		ctx,
+		sqlc.GetActiveProviderCredentialParams{OrganizationID: org, ID: id},
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, apperror.NewNotFound("active credential not found")
+	}
+	return row, err
+}
+
+func (r *Repository) models(ctx context.Context, org, id uuid.UUID) ([]model, error) {
+	return r.queries.ListCredentialModels(
+		ctx,
+		sqlc.ListCredentialModelsParams{OrganizationID: org, CredentialID: id},
+	)
+}
+
+// The update locks the credential against binding changes. Re-read the model
+// set after acquiring that lock so a concurrent save cannot bypass verification.
+func (r *Repository) rotate(
+	ctx context.Context,
+	params sqlc.RotateProviderCredentialParams,
+	verified []model,
+) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+	if _, err = q.RotateProviderCredential(ctx, params); errors.Is(err, pgx.ErrNoRows) {
+		return apperror.NewConflict("credential changed during verification")
+	} else if err != nil {
+		return err
+	}
+	current, err := q.ListCredentialModels(
+		ctx,
+		sqlc.ListCredentialModelsParams{OrganizationID: params.OrganizationID, CredentialID: params.ID},
+	)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(current, verified) {
+		return apperror.NewConflict("model bindings changed during verification")
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *Repository) invalidate(ctx context.Context, org, id uuid.UUID, ciphertext string) error {
+	n, err := r.queries.InvalidateProviderCredential(ctx, sqlc.InvalidateProviderCredentialParams{
+		OrganizationID: org,
+		ID:             id,
+		Ciphertext:     ciphertext,
+	})
+	if err == nil && n == 0 {
+		return apperror.NewConflict("credential changed during verification")
+	}
+	return err
 }

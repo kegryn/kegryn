@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS provider_credentials (
     name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 128),
     ciphertext TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    verified_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ,
 
     UNIQUE (id, organization_id, provider),
@@ -36,6 +37,14 @@ CREATE INDEX IF NOT EXISTS provider_bindings_credential ON provider_bindings (cr
 
 CREATE VIEW configured_agents AS
 SELECT a.*,
+    (a.status = 'active' AND a.deleted_at IS NULL AND (
+        SELECT count(*) = 3
+        FROM provider_bindings b
+        JOIN provider_credentials c
+          ON c.id = b.credential_id AND c.organization_id = b.organization_id
+        WHERE b.agent_id = a.id AND b.organization_id = a.organization_id
+          AND c.revoked_at IS NULL AND c.verified_at IS NOT NULL
+    ))::boolean AS ready,
     (
         SELECT jsonb_object_agg(b.role, jsonb_build_object(
             'provider', b.provider,

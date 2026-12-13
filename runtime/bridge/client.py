@@ -12,7 +12,7 @@ from uuid import uuid4
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from ..pipeline.contracts import ToolAuthorization
+from ..pipeline.contracts import ActionDenied, ToolAuthorization
 from ..telemetry.rpc import control_call
 
 
@@ -90,13 +90,19 @@ class ControlPlaneClient:
         )
         try:
             response = await control_call(
-                "AuthorizeTool", self._stub.AuthorizeTool, request, deadline_seconds=self._timeout
+                "AuthorizeTool",
+                self._stub.AuthorizeTool,
+                request,
+                deadline_seconds=33 if operation == "invoke" else self._timeout,
             )
             expires_at = response.expires_at.ToDatetime(tzinfo=UTC)
             if not response.token:
                 raise ValueError("empty authorization token")
             return ToolAuthorization(token=response.token, expires_at=expires_at)
         except (grpc.aio.AioRpcError, ValueError) as exc:
+            if operation == "invoke" and isinstance(exc, grpc.aio.AioRpcError):
+                if exc.code() == grpc.StatusCode.PERMISSION_DENIED:
+                    raise ActionDenied("external action denied") from exc
             raise BridgeError("tool invocation authorization failed") from exc
 
     async def execute(
@@ -106,6 +112,7 @@ class ControlPlaneClient:
         session_id: str,
         task_id: str,
         arguments: Mapping[str, object],
+        operation: str = "",
         **_: object,
     ) -> Mapping[str, object]:
         response = await control_call(
@@ -118,7 +125,7 @@ class ControlPlaneClient:
                 arguments=canonical(arguments),
                 instance_id=self.instance_id,
             ),
-            deadline_seconds=self._timeout,
+            deadline_seconds=7 if operation == "invoke" else self._timeout,
         )
         result = json.loads(response.result)
         if not isinstance(result, dict):

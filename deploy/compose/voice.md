@@ -101,8 +101,9 @@ processing and clears history. Provider retention policies apply separately.
 
 ## External tool execution contract
 
-Only the local read-only call status operation is enabled. Future external
-connectors must meet the following requirements before activation.
+External actions are disabled by default. See the [regional connector guide](actions.md)
+for enrollment, human approvals, policy simulation, timelines and audit exports.
+Connectors must meet these requirements before activation.
 
 1. Bind one stable business operation ID to the organization, session, task,
    tool, operation and canonical argument digest. Reject reuse with changed

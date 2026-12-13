@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"google.golang.org/grpc/codes"
@@ -24,6 +25,7 @@ type RuntimeClient interface {
 }
 
 type Service struct {
+	external   *actions.Service
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
@@ -58,6 +60,13 @@ func (s *Service) Start(
 	org, err := uuid.Parse(session.OrganizationID)
 	if err != nil {
 		return nil, err
+	}
+	var definitions []*runtimepb.ExternalAction
+	if s.external != nil {
+		definitions, err = s.external.Definitions(ctx, org, uuid.MustParse(session.ID))
+		if err != nil {
+			return nil, err
+		}
 	}
 	models, err := providers.DecodeModelConfiguration(session.ModelConfiguration)
 	if err != nil {
@@ -102,6 +111,7 @@ func (s *Service) Start(
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
 			AllowCallStatus: session.AllowCallStatus,
+			ExternalActions: definitions,
 			Instructions:    session.Instructions,
 			Stt:             ref(models.STT),
 			Llm:             ref(models.LLM),
@@ -148,6 +158,7 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
+	external  *actions.Service
 	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
@@ -158,9 +169,11 @@ func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
+	external *actions.Service,
 	credentials *providers.Service,
 ) *Controller {
 	return &Controller{
+		external:  external,
 		db:        db,
 		q:         q,
 		placement: workers,
@@ -187,6 +200,7 @@ func (c *Controller) Start(
 			return nil, err
 		}
 		service := NewService(repo, client, c.providers)
+		service.external = c.external
 		attempts++
 		response, err := service.Start(
 			ctx,

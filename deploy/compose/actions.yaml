@@ -1,0 +1,8 @@
+# Optional overlay for the regional Go server. The worker never mounts the registry.
+services:
+    server:
+        environment:
+            ACTION_DATA_REGION: ${ACTION_DATA_REGION:?Set the deployment region}
+            ACTION_REGISTRY_FILE: /run/secrets/kegryn-actions.json
+        volumes:
+            - ${ACTION_REGISTRY_FILE:?Set an absolute registry path}:/run/secrets/kegryn-actions.json:ro

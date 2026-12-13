@@ -294,6 +294,10 @@ class StreamingSpeechSynthesizer(Protocol):
 AudioOutput = Callable[[AudioFrame], Awaitable[None]]
 
 
+class ActionDenied(RuntimeError):
+    """The control plane refused an external action before dispatch."""
+
+
 @dataclass(frozen=True, slots=True)
 class ToolAuthorization:
     """A short-lived authorization for exactly one tool operation."""

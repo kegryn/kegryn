@@ -22,6 +22,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
+	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -180,6 +181,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
+	actionService, err := actions.New(postgresClient.Pool(), os.Getenv("ACTION_REGISTRY_FILE"), os.Getenv("ACTION_DATA_REGION"))
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("configure external actions: %w", err)
+	}
 	return &modules{
 		workers:              workers,
 		postgres:             postgresClient,
@@ -188,7 +194,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
-		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers),
+		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers, actionService),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

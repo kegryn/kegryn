@@ -209,8 +209,9 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
 
     async def scenario() -> None:
         resolve = AsyncMock(return_value="test-key")
-        composer = AgentComposer(resolve, AsyncMock(), AsyncMock())
+        composer = AgentComposer(resolve, AsyncMock(), AsyncMock(), AsyncMock())
         config = pb.AgentConfiguration(instructions="Answer briefly")
+        config.external_actions.add(name="ext_callback", description="Request a callback")
         for ref in (config.stt, config.llm, config.tts):
             ref.model = "test-model"
             ref.credential_ref = "credential"
@@ -228,6 +229,9 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
             agent, pipeline = await composer.compose("org", "agent", config)
             try:
                 assert agent.agent_id == "agent"
+                assert [(tool.name, tool.operation) for tool in agent.config.tools] == [
+                    ("ext_callback", "invoke")
+                ]
                 assert [call.args for call in resolve.await_args_list] == [
                     ("org", provider, "credential") for provider in (stt, llm, tts)
                 ]

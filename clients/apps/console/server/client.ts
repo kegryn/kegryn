@@ -9,6 +9,7 @@ import { getSession } from "@/server/session";
 
 const ALLOWED_ROUTE_GROUPS = new Set([
   "organizations",
+  "actions",
   "invitations",
   "members",
   "credentials",
@@ -55,8 +56,19 @@ function jsonError(message: string, status: number) {
   );
 }
 
-function getValidatedPath(path: string[]): string | null {
-  if (path.length === 0 || !ALLOWED_ROUTE_GROUPS.has(path[0])) {
+function getValidatedPath(path: string[], method: string): string | null {
+  const actionPath =
+    (path[0] === "agents" &&
+      ((path.length === 1 && method === "GET") ||
+        (path[2] === "actions" && (path.length === 3 || path.length === 4)))) ||
+    (path.length === 5 &&
+      path[0] === "sessions" &&
+      path[2] === "actions" &&
+      path[4] === "simulate");
+  if (
+    path.length === 0 ||
+    (!actionPath && !ALLOWED_ROUTE_GROUPS.has(path[0]))
+  ) {
     return null;
   }
 
@@ -211,7 +223,7 @@ export async function proxyRequest(
   }
 
   const { path } = await context.params;
-  const validatedPath = getValidatedPath(path);
+  const validatedPath = getValidatedPath(path, request.method);
 
   if (!validatedPath) {
     return jsonError("API route is not available through the Console.", 404);

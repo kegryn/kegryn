@@ -15,6 +15,7 @@ func RegisterRoutes(
 	m *Module,
 	access, userAccess func(string) func(http.Handler) http.Handler,
 ) {
+	m.Actions.Register(router.With(userAccess("voice-agents")))
 	agents.RegisterRoutes(router.With(access("voice-agents")), m.Agents)
 	tools.RegisterRoutes(router.With(access("voice-agents")), m.Tools)
 	providers.RegisterRoutes(router, m.Providers, access("voice-agents"), userAccess("credentials"))

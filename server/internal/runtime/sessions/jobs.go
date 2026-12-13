@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 )
 
 // PostgreSQL evaluates lease expiry against its own clock. Fencing also
@@ -73,5 +74,12 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 	if err := j.queries.ExpireVoiceCalls(ctx); err != nil {
 		failures = append(failures, err)
 	}
-	return errors.Join(failures...)
+	tx, err := j.db.Begin(ctx)
+	if err == nil {
+		defer tx.Rollback(ctx)
+		if err = actions.Recover(ctx, tx); err == nil {
+			err = tx.Commit(ctx)
+		}
+	}
+	return errors.Join(append(failures, err)...)
 }

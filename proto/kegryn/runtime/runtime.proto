@@ -137,6 +137,12 @@ message AgentConfiguration {
   ModelReference llm = 3;
   ModelReference tts = 4;
   bool allow_call_status = 5;
+  repeated ExternalAction external_actions = 6;
+}
+
+message ExternalAction {
+  string name = 1;
+  string description = 2;
 }
 
 message ExecuteToolRequest {

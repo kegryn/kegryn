@@ -46,7 +46,7 @@ func lifecycleDB(t *testing.T) pgx.Tx {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"008_create_outbox", "022_create_agent_tools", "024_create_runtime_sessions", "025_create_tool_invocations"} {
+	for _, name := range []string{"008_create_outbox", "022_create_agent_tools", "024_create_runtime_sessions", "025_create_tool_invocations", "026_external_actions"} {
 		sql, err := os.ReadFile("../../../migrations/" + name + ".sql")
 		if err != nil {
 			t.Fatal(err)

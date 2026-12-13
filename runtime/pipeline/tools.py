@@ -9,6 +9,7 @@ from time import monotonic
 from typing import Protocol
 
 from .contracts import (
+    ActionDenied,
     Frame,
     PipelineContext,
     Processor,
@@ -78,6 +79,17 @@ class ToolInvocationProcessor(Processor):
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,
                 operation=frame.operation,
+            )
+        except ActionDenied:
+            return (
+                ToolResultFrame(
+                    session_id=frame.session_id,
+                    sequence=frame.sequence,
+                    task_id=frame.task_id,
+                    tool_name=frame.tool_name,
+                    result={"state": "denied"},
+                    provider_call_id=frame.provider_call_id,
+                ),
             )
         finally:
             if context.metrics is not None:

@@ -8,6 +8,19 @@ export interface RuntimeUnavailableProps {
   runtimeUrl: string;
 }
 
+export const metadata = {
+  subject: "Runtime unavailable",
+  fields: {
+    organization: "Organization",
+    runtime: "Runtime",
+    detectedAt: "DetectedAt",
+    runtimeUrl: "RuntimeURL",
+  },
+} as const satisfies {
+  subject: string;
+  fields: Record<keyof RuntimeUnavailableProps, string>;
+};
+
 export default function RuntimeUnavailable({
   organization,
   runtime,

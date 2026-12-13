@@ -9,6 +9,20 @@ export interface OrganizationInvitationProps {
   expiry: string;
 }
 
+export const metadata = {
+  subject: "You’re invited to join {{.Organization}} on Kegryn",
+  fields: {
+    organization: "Organization",
+    inviter: "Inviter",
+    role: "Role",
+    acceptUrl: "AcceptURL",
+    expiry: "Expiry",
+  },
+} as const satisfies {
+  subject: string;
+  fields: Record<keyof OrganizationInvitationProps, string>;
+};
+
 export default function OrganizationInvitation({
   organization,
   inviter,

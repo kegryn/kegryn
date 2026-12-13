@@ -9,6 +9,20 @@ export interface WebhookDisabledProps {
   webhookUrl: string;
 }
 
+export const metadata = {
+  subject: "Webhook endpoint disabled",
+  fields: {
+    organization: "Organization",
+    endpointName: "EndpointName",
+    disabledAt: "DisabledAt",
+    reason: "Reason",
+    webhookUrl: "WebhookURL",
+  },
+} as const satisfies {
+  subject: string;
+  fields: Record<keyof WebhookDisabledProps, string>;
+};
+
 export default function WebhookDisabled({
   organization,
   endpointName,

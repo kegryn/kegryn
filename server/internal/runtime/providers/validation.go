@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -33,20 +32,11 @@ func DecodeModelConfiguration(data []byte) (ModelConfiguration, error) {
 	return cfg, nil
 }
 
-func supports(name, role string) bool {
-	for _, provider := range catalog {
-		if provider.Name == name {
-			return role == "" || slices.Contains(provider.Roles, role)
-		}
-	}
-	return false
-}
-
 func validateCredential(req CredentialRequest) error {
 	if len(req.Name) == 0 || len(req.Name) > 128 {
 		return apperror.NewBadRequest("credential name required (maximum 128 bytes)")
 	}
-	if !supports(req.Provider, "") {
+	if len(req.Provider) > 64 || strings.TrimSpace(req.Provider) == "" {
 		return apperror.NewBadRequest("unsupported provider")
 	}
 	return validateKey(req.Key)
@@ -58,9 +48,4 @@ func validateKey(key string) error {
 		return apperror.NewBadRequest("invalid provider key")
 	}
 	return nil
-}
-
-func (m ModelConfiguration) Supported() bool {
-	return supports(m.STT.Provider, "stt") && supports(m.LLM.Provider, "llm") &&
-		supports(m.TTS.Provider, "tts")
 }

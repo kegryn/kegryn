@@ -23,7 +23,11 @@ func New(
 	workers []*integration.Client,
 ) *Module {
 	repo := agents.NewRepository(db, q)
-	credentials := providers.NewService(providers.NewRepository(db, q), cipher)
+	registries := make([]providers.Registry, len(workers))
+	for i, worker := range workers {
+		registries[i] = worker
+	}
+	credentials := providers.NewService(providers.NewRepository(db, q), cipher, registries...)
 	return &Module{
 		Agents:    agents.NewService(repo, credentials),
 		Providers: credentials,

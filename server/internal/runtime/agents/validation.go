@@ -31,7 +31,7 @@ func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration,
 		return nil, nil
 	}
 	models, err := providers.DecodeModelConfiguration(req.Models)
-	if err != nil || !models.Supported() {
+	if err != nil {
 		return nil, apperror.NewBadRequest("invalid model configuration")
 	}
 	return &models, nil

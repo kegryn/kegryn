@@ -109,7 +109,7 @@ func (r *Repository) active(
 	return row, err
 }
 
-func (r *Repository) models(ctx context.Context, org, id uuid.UUID) ([]model, error) {
+func (r *Repository) models(ctx context.Context, org, id uuid.UUID) ([]sqlc.ListCredentialModelsRow, error) {
 	return r.queries.ListCredentialModels(
 		ctx,
 		sqlc.ListCredentialModelsParams{OrganizationID: org, CredentialID: id},
@@ -121,7 +121,7 @@ func (r *Repository) models(ctx context.Context, org, id uuid.UUID) ([]model, er
 func (r *Repository) rotate(
 	ctx context.Context,
 	params sqlc.RotateProviderCredentialParams,
-	verified []model,
+	verified []sqlc.ListCredentialModelsRow,
 ) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

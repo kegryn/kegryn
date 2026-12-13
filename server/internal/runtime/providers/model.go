@@ -26,14 +26,8 @@ type RotationRequest struct {
 }
 
 type Provider struct {
-	Name  string   `json:"name"`
-	Roles []string `json:"roles"`
-}
-
-// Keep the catalog aligned with runtime/agent.py's streaming registry.
-var catalog = []Provider{
-	{Name: "assemblyai", Roles: []string{"stt"}},
-	{Name: "deepgram", Roles: []string{"stt", "tts"}},
-	{Name: "gemini", Roles: []string{"llm"}},
-	{Name: "openai", Roles: []string{"llm", "tts"}},
+	Name                   string   `json:"name"`
+	Roles                  []string `json:"roles"`
+	CredentialVerification bool     `json:"credential_verification"`
+	ModelValidation        bool     `json:"model_validation"`
 }

@@ -14,14 +14,14 @@ import (
 )
 
 type Service struct {
-	verifier   verifier
+	registry   registryPool
 	repository *Repository
 	cipher     *encryption.Cipher
 }
 
-func NewService(repo *Repository, cipher *encryption.Cipher) *Service {
+func NewService(repo *Repository, cipher *encryption.Cipher, workers ...Registry) *Service {
 	return &Service{
-		verifier:   newVerifier(),
+		registry:   registryPool{workers: workers},
 		repository: repo,
 		cipher:     cipher,
 	}
@@ -71,7 +71,7 @@ func (s *Service) CreateCredential(
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := s.verifier.verify(ctx, req.Provider, req.Key, nil); err != nil {
+	if err := s.verify(ctx, req.Provider, req.Key, nil); err != nil {
 		return zero, err
 	}
 	id := uuid.New()
@@ -100,7 +100,7 @@ func (s *Service) CreateCredential(
 func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelConfiguration) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	groups := make(map[uuid.UUID][]model)
+	groups := make(map[uuid.UUID][]sqlc.ListCredentialModelsRow)
 	credentials := make(map[uuid.UUID]sqlc.GetActiveProviderCredentialRow)
 	for _, stage := range []struct {
 		role string
@@ -125,7 +125,7 @@ func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelCon
 			return apperror.NewBadRequest("credential provider mismatch")
 		}
 		ref.verifiedCiphertext = row.Ciphertext
-		groups[id] = append(groups[id], model{Role: stage.role, Model: ref.Model})
+		groups[id] = append(groups[id], sqlc.ListCredentialModelsRow{Role: stage.role, Model: ref.Model})
 	}
 	for id, models := range groups {
 		row := credentials[id]
@@ -133,7 +133,7 @@ func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelCon
 		if err != nil {
 			return err
 		}
-		if err := s.verifier.verify(ctx, row.Provider, key, models); err != nil {
+		if err := s.verify(ctx, row.Provider, key, models); err != nil {
 			return err
 		}
 	}
@@ -170,7 +170,7 @@ func (s *Service) verifyCredential(ctx context.Context, org, id uuid.UUID, repla
 			return err
 		}
 	}
-	if err := s.verifier.verify(ctx, row.Provider, key, models); err != nil {
+	if err := s.verify(ctx, row.Provider, key, models); err != nil {
 		// Never disable the existing key on a failed replacement or a provider outage.
 		if replacement == "" && errors.Is(err, errRejectedCredential) {
 			if invalidateErr := s.repository.invalidate(ctx, org, id, row.Ciphertext); invalidateErr != nil {

@@ -1,52 +1,51 @@
 package sessions
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
+
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
-type catalogTransport struct{ status int }
+type testRegistry struct{ status int }
 
-func (c *catalogTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	body := `{"data":[{"id":"gpt-4o"},{"id":"tts-1"}]}`
-	switch r.Header.Get("Authorization") {
-	case "Bearer limited":
-		body = `{"data":[{"id":"gpt-4o"}]}`
-	case "Token speech":
-		if r.URL.Path == "/v1/projects" {
-			body = `{"projects":[{"project_id":"0163ffce-d11a-4684-981b-192cb270d522"}]}`
-		} else {
-			body = `{"stt":[{"name":"nova-3","streaming":true}]}`
-		}
-	case "Bearer original", "Bearer replacement":
-	default:
-		return nil, errors.New("unexpected credential")
+func (r *testRegistry) ListProviders(context.Context) (*pb.ListProvidersResponse, error) {
+	return &pb.ListProvidersResponse{}, nil
+}
+
+func (r *testRegistry) CheckProvider(_ context.Context, _ string, key string, models []*pb.ModelSelection) (*pb.VerificationResponse, error) {
+	if r.status == 503 {
+		return nil, errors.New("unavailable")
 	}
-	return &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(body))}, nil
+	if r.status == 401 {
+		return &pb.VerificationResponse{Result: pb.VerificationResponse_RESULT_CREDENTIAL_REJECTED}, nil
+	}
+	for _, m := range models {
+		if key == "limited" && m.Role == "tts" {
+			return &pb.VerificationResponse{Result: pb.VerificationResponse_RESULT_MODEL_UNAVAILABLE}, nil
+		}
+	}
+	return &pb.VerificationResponse{Result: pb.VerificationResponse_RESULT_VERIFIED}, nil
 }
 
 func TestProvisioningToAdmission(t *testing.T) {
 	db := testDatabase(t)
 	ctx := t.Context()
 	q := sqlc.New(db)
-	transport := &catalogTransport{status: 200}
-	previous := http.DefaultTransport
-	http.DefaultTransport = transport
-	t.Cleanup(func() { http.DefaultTransport = previous })
+	registry := &testRegistry{status: 200}
 	cipher, err := encryption.New(strings.Repeat("A", 43))
 	check(t, err)
-	keys := providers.NewService(providers.NewRepository(db, q), cipher)
+	keys := providers.NewService(providers.NewRepository(db, q), cipher, registry)
 	svc := agents.NewService(agents.NewRepository(db, q), keys)
 	org, other, call := uuid.New(), uuid.New(), uuid.New()
 	_, err = db.Exec(ctx, "INSERT INTO organizations(id,name) VALUES($1,'one'),($2,'two')", org, other)
@@ -95,12 +94,12 @@ func TestProvisioningToAdmission(t *testing.T) {
 	_, err = svc.Save(ctx, org, agent.ID, agents.SaveRequest{Status: &disabled})
 	check(t, err)
 	ready(false)
-	transport.status = 503
+	registry.status = 503
 	if _, err = svc.Save(ctx, org, agent.ID, agents.SaveRequest{Status: &active}); err == nil {
 		t.Fatal("activated without verifying stored models")
 	}
 	ready(false)
-	transport.status = 200
+	registry.status = 200
 	_, err = svc.Save(ctx, org, agent.ID, agents.SaveRequest{Status: &active})
 	check(t, err)
 	ready(true)
@@ -126,17 +125,17 @@ func TestProvisioningToAdmission(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted bindings verified before rotation")
 	}
-	transport.status = 503
+	registry.status = 503
 	if err := keys.Verify(ctx, org, ai); err == nil {
 		t.Fatal("accepted outage")
 	}
 	ready(true)
-	transport.status = 401
+	registry.status = 401
 	if err := keys.Verify(ctx, org, ai); err == nil {
 		t.Fatal("accepted rejected key")
 	}
 	ready(false)
-	transport.status = 200
+	registry.status = 200
 	check(t, keys.Verify(ctx, org, ai))
 	ready(true)
 	check(t, keys.Revoke(ctx, org, ai))

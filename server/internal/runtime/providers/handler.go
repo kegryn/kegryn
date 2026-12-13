@@ -18,6 +18,11 @@ type Handler struct {
 }
 
 func (h Handler) Catalog(w http.ResponseWriter, r *http.Request) {
+	catalog, err := h.service.Catalog(r.Context())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
 	httputil.OK(w, catalog)
 }
 

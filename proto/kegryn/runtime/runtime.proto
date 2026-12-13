@@ -11,8 +11,52 @@ option go_package = "github.com/kegryn/kegryn/server/gen/kegryn/runtime;runtime"
 service RuntimeService {
   // Reports runtime capabilities and whether voice execution is configured.
   rpc GetRuntimeStatus(GetRuntimeStatusRequest) returns (GetRuntimeStatusResponse);
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+  rpc VerifyCredential(VerifyCredentialRequest) returns (VerificationResponse);
+  rpc ValidateModel(ValidateModelRequest) returns (VerificationResponse);
   rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
   rpc StopSession(StopSessionRequest) returns (StopSessionResponse);
+}
+
+message ListProvidersRequest {}
+
+message Provider {
+  string name = 1;
+  repeated string roles = 2;
+  bool credential_verification = 3;
+  bool model_validation = 4;
+}
+
+message ListProvidersResponse {
+  repeated Provider providers = 1;
+}
+
+message VerifyCredentialRequest {
+  string provider = 1;
+  string credential = 2;
+}
+
+message ModelSelection {
+  string role = 1;
+  string model = 2;
+}
+
+// Check all stages sharing one credential against a single catalog snapshot.
+message ValidateModelRequest {
+  string provider = 1;
+  string credential = 2;
+  repeated ModelSelection models = 3;
+}
+
+message VerificationResponse {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    RESULT_VERIFIED = 1;
+    RESULT_CREDENTIAL_REJECTED = 2;
+    RESULT_MODEL_UNAVAILABLE = 3;
+    RESULT_UNSUPPORTED = 4;
+  }
+  Result result = 1;
 }
 
 service ControlPlaneService {

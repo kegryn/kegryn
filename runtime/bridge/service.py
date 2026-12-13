@@ -53,7 +53,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         control: ControlPlaneClient | None = None,
     ) -> None:
         self._runtime = runtime
-        self.instance_id = str(uuid4())
+        self.instance_id = control.instance_id if control is not None else str(uuid4())
         self._composer = composer
         self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
         self._checks = asyncio.Semaphore(8)

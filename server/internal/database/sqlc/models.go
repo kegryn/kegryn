@@ -85,6 +85,7 @@ type ConfiguredAgent struct {
 	Ready              bool               `db:"ready" json:"ready"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
 	AllowCallStatus    bool               `db:"allow_call_status" json:"allow_call_status"`
+	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
 }
 
 type EmailDelivery struct {
@@ -121,6 +122,19 @@ type Idempotency struct {
 	ExpiresAt           pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type LiveCallTool struct {
+	SessionID         uuid.UUID  `db:"session_id" json:"session_id"`
+	OrganizationID    uuid.UUID  `db:"organization_id" json:"organization_id"`
+	AgentID           uuid.UUID  `db:"agent_id" json:"agent_id"`
+	CallID            uuid.UUID  `db:"call_id" json:"call_id"`
+	RuntimeInstanceID *uuid.UUID `db:"runtime_instance_id" json:"runtime_instance_id"`
+	Generation        int64      `db:"generation" json:"generation"`
+	ToolID            uuid.UUID  `db:"tool_id" json:"tool_id"`
+	Name              string     `db:"name" json:"name"`
+	Operation         string     `db:"operation" json:"operation"`
+	CallState         string     `db:"call_state" json:"call_state"`
 }
 
 type NetworkPolicy struct {
@@ -304,7 +318,7 @@ type RuntimeSession struct {
 	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
 	Instructions       string             `db:"instructions" json:"instructions"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
-	AllowCallStatus    bool               `db:"allow_call_status" json:"allow_call_status"`
+	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
 	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	State              string             `db:"state" json:"state"`
 	Generation         int64              `db:"generation" json:"generation"`

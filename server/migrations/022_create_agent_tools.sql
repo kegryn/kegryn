@@ -27,6 +27,6 @@ CREATE TABLE IF NOT EXISTS agent_tools (
 CREATE INDEX IF NOT EXISTS idx_agent_tools_tool
     ON agent_tools (tool_id, organization_id);
 
-CREATE INDEX IF NOT EXISTS idx_agent_tools_agent_name
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_tools_active_name
     ON agent_tools (agent_id, name, operation)
     WHERE status = 'active' AND deleted_at IS NULL;

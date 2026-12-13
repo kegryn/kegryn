@@ -101,12 +101,12 @@ func pending(t *testing.T, db *pgxpool.Pool, ageSeconds int) sqlc.RuntimeSession
 	exec(`INSERT INTO calls(id,organization_id,direction,state,from_uri,to_uri,sip_call_id,answered_at)
         VALUES($1,$2,'inbound','active','a','b',$3,now())`, id, org, id.String())
 	exec(
-		`INSERT INTO runtime_sessions(id,organization_id,call_id,agent_id,instructions,model_configuration,allow_call_status,updated_at)
+		`INSERT INTO runtime_sessions(id,organization_id,call_id,agent_id,instructions,model_configuration,updated_at)
         VALUES($1,$2,$1,$3,'hello','{
             "stt":{"provider":"deepgram","model":"nova","credential_ref":"key"},
             "llm":{"provider":"openai","model":"mini","credential_ref":"key"},
             "tts":{"provider":"openai","model":"voice","credential_ref":"key"}
-        }',false,now()-make_interval(secs => $4))`,
+        }',now()-make_interval(secs => $4))`,
 		id,
 		org,
 		agent,

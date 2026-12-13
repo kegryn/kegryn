@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
 	"strings"
 	"testing"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
@@ -23,7 +23,12 @@ func (r *testRegistry) ListProviders(context.Context) (*pb.ListProvidersResponse
 	return &pb.ListProvidersResponse{}, nil
 }
 
-func (r *testRegistry) CheckProvider(_ context.Context, _ string, key string, models []*pb.ModelSelection) (*pb.VerificationResponse, error) {
+func (r *testRegistry) CheckProvider(
+	_ context.Context,
+	_ string,
+	key string,
+	models []*pb.ModelSelection,
+) (*pb.VerificationResponse, error) {
 	if r.status == 503 {
 		return nil, errors.New("unavailable")
 	}
@@ -166,6 +171,15 @@ func TestProvisioningToAdmission(t *testing.T) {
 	_, err = svc.Save(ctx, org, agent.ID, req)
 	check(t, err)
 	ready(true)
-	_, err = q.EnsureRuntimeSession(ctx, params)
+	permissions := tools.NewService(tools.NewRepository(db, q))
+	enabled := true
+	check(
+		t,
+		permissions.Set(ctx, org, agent.ID, tools.CallStatus, tools.SetPermissionRequest{Enabled: &enabled}),
+	)
+	session, err := q.EnsureRuntimeSession(ctx, params)
 	check(t, err)
+	if session.CallStatusToolID == nil || !sessionFromRow(session).AllowCallStatus {
+		t.Fatal("missing session tool permission")
+	}
 }

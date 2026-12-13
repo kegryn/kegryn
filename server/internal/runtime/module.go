@@ -7,6 +7,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
@@ -14,6 +15,7 @@ type Module struct {
 	Agents    *agents.Service
 	Providers *providers.Service
 	Sessions  *sessions.Controller
+	Tools     *tools.Service
 }
 
 func New(
@@ -30,6 +32,7 @@ func New(
 	credentials := providers.NewService(providers.NewRepository(db, q), cipher, registries...)
 	return &Module{
 		Agents:    agents.NewService(repo, credentials),
+		Tools:     tools.NewService(tools.NewRepository(db, q)),
 		Providers: credentials,
 		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials),
 	}

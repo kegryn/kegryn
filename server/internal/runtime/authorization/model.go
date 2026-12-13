@@ -8,6 +8,9 @@ import (
 
 // Claims binds a capability to one persisted invocation.
 type Claims struct {
+	CallID          uuid.UUID `json:"call_id"`
+	AgentID         uuid.UUID `json:"agent_id"`
+	InstanceID      uuid.UUID `json:"instance_id"`
 	InvocationID    uuid.UUID `json:"invocation_id"`
 	OrganizationID  uuid.UUID `json:"organization_id"`
 	SessionID       uuid.UUID `json:"session_id"`
@@ -21,6 +24,8 @@ const Audience = "kegryn-tool-gateway"
 
 // Request identifies a single invocation against an active session.
 type Request struct {
+	OrganizationID  uuid.UUID
+	InstanceID      uuid.UUID
 	SessionID       uuid.UUID
 	CallID          uuid.UUID
 	AgentID         uuid.UUID

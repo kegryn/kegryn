@@ -26,6 +26,8 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 	}
 
 	row, err := s.queries.AuthorizeToolInvocation(ctx, sqlc.AuthorizeToolInvocationParams{
+		OrganizationID:    req.OrganizationID,
+		InstanceID:        req.InstanceID,
 		SessionID:         req.SessionID,
 		CallID:            req.CallID,
 		AgentID:           req.AgentID,
@@ -46,6 +48,9 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 	}
 
 	token, err := s.signer.Sign(ctx, Claims{
+		CallID:          req.CallID,
+		AgentID:         row.AgentID,
+		InstanceID:      req.InstanceID,
 		InvocationID:    row.ID,
 		OrganizationID:  row.OrganizationID,
 		SessionID:       row.SessionID,

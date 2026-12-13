@@ -203,9 +203,20 @@ adapter uses the dedicated `runtime_media_tls` identity on `server:8091`.
 Go checks DID ownership and trunk limits before accepting the offer.
 An ACK activates the persisted call. BYE ends it. A lost signaling heartbeat
 expires after 20 seconds and a lost runtime lease after 30 seconds.
-The private leg uses 20 ms mono 8 kHz PCMU. The only built-in tool is
-`call_status` with operation `read` and empty arguments. PostgreSQL checks
-the binding and call state on the authorization and execution paths.
+The private leg uses 20 ms mono 8 kHz PCMU.
+
+### Agent tool permissions
+
+GET `/v1/agents/{id}/tools` lists the agent’s permissions. The read-only
+`call_status` tool starts disabled. PUT `/v1/agents/{id}/tools/call_status`
+with `{"enabled":true}` to enable it for new sessions. Use `{"enabled":false}`
+to revoke access, including outstanding grants. Re-enabling creates a new
+permission and leaves earlier sessions fenced.
+
+The tool accepts only `{}` and returns the current call state. Go checks the
+organization, agent, call, worker, session generation, leases and permission
+at authorization and execution. Grants expire after ten seconds and can be
+consumed once.
 
 The Compose health probe measures transport availability. Voice status
 remains unconfigured until a worker has composed an agent. Validate the

@@ -1,6 +1,7 @@
 package authorization
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -15,7 +16,8 @@ import (
 )
 
 func (r Request) validate() error {
-	if r.SessionID == uuid.Nil || r.CallID == uuid.Nil || r.AgentID == uuid.Nil {
+	if r.InstanceID == uuid.Nil || r.OrganizationID == uuid.Nil ||
+		r.SessionID == uuid.Nil || r.CallID == uuid.Nil || r.AgentID == uuid.Nil {
 		return ErrDenied
 	}
 	if r.Generation == 0 || r.Generation > math.MaxInt64 {
@@ -24,8 +26,10 @@ func (r Request) validate() error {
 	if r.ToolName != "call_status" || r.Operation != "read" {
 		return ErrDenied
 	}
+	// call_status.read accepts exactly the canonical empty JSON object.
+	expected := sha256.Sum256([]byte("{}"))
 	if strings.TrimSpace(r.TaskID) == "" || len(r.TaskID) > 256 ||
-		len(r.ArgumentsDigest) != sha256.Size {
+		!bytes.Equal(r.ArgumentsDigest, expected[:]) {
 		return ErrDenied
 	}
 	return nil
@@ -34,7 +38,7 @@ func (r Request) validate() error {
 // Verify authenticates both signatures before decoding the grant.
 func (k *Keys) Verify(ctx context.Context, token string) (Claims, error) {
 	invalid := errors.New("invalid hybrid signature")
-	if len(token) > 8192 || ctx.Err() != nil {
+	if len(token) > 8192 || strings.ContainsAny(token, "\r\n") || ctx.Err() != nil {
 		return Claims{}, invalid
 	}
 	data, err := base64.RawURLEncoding.Strict().DecodeString(token)

@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io/fs"
 	"strings"
+	"time"
 	texttemplate "text/template"
 )
 
@@ -28,13 +29,26 @@ func (r *Renderer) Render(name string, data Data) (Message, error) {
 
 	values := struct {
 		Data
-		Expiry string
+		Expiry     string
+		DeletedAt  string
+		DetectedAt string
+		DisabledAt string
 	}{
-		Data:   data,
-		Expiry: data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
+		Data:       data,
+		Expiry:     data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
+		DeletedAt:  formatEventTime(data.DeletedAt),
+		DetectedAt: formatEventTime(data.DetectedAt),
+		DisabledAt: formatEventTime(data.DisabledAt),
 	}
 
 	return renderMessage(r.templates, name, values)
+}
+
+func formatEventTime(value *time.Time) string {
+	if value == nil || value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format("15:04 UTC on 02 Jan 2006")
 }
 
 func renderMessage(source fs.FS, name string, values any) (Message, error) {

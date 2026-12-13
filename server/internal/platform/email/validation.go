@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var templateNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
@@ -18,14 +19,47 @@ func validateData(name string, data Data) error {
 		return fmt.Errorf("email expiry is required")
 	}
 	switch name {
-	case "organization-invitation":
-		if !ValidURL(data.AcceptURL) || data.Organization == "" {
+	case TemplateAccountDeletion:
+		if !requiredText(data.Name) || !requiredTime(data.DeletedAt) {
+			return fmt.Errorf("invalid account deletion data")
+		}
+	case TemplateOrganizationInvitation:
+		if !requiredText(data.Organization, data.Inviter, data.Role) || !ValidURL(data.AcceptURL) {
 			return fmt.Errorf("invalid invitation data")
+		}
+	case TemplateRuntimeUnavailable:
+		if !requiredText(data.Organization, data.Runtime) || !requiredTime(data.DetectedAt) || !ValidURL(data.RuntimeURL) {
+			return fmt.Errorf("invalid runtime notification data")
+		}
+	case TemplateSecurityAlert:
+		if !requiredText(data.Organization, data.Event) || !requiredTime(data.DetectedAt) || !ValidURL(data.SecurityURL) {
+			return fmt.Errorf("invalid security alert data")
+		}
+	case TemplateStorageUnavailable:
+		if !requiredText(data.Organization, data.Storage) || !requiredTime(data.DetectedAt) || !ValidURL(data.StorageURL) {
+			return fmt.Errorf("invalid storage notification data")
+		}
+	case TemplateWebhookDisabled:
+		if !requiredText(data.Organization, data.EndpointName, data.Reason) || !requiredTime(data.DisabledAt) || !ValidURL(data.WebhookURL) {
+			return fmt.Errorf("invalid webhook notification data")
 		}
 	default:
 		return fmt.Errorf("unsupported email template")
 	}
 	return nil
+}
+
+func requiredText(values ...string) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) == "" || strings.ContainsAny(value, "\r\n\x00") {
+			return false
+		}
+	}
+	return true
+}
+
+func requiredTime(value *time.Time) bool {
+	return value != nil && !value.IsZero()
 }
 
 // ValidURL accepts HTTPS links and HTTP links to localhost or loopback addresses.

@@ -19,7 +19,6 @@ const (
 type Message struct {
 	Subject string
 	HTML    string
-	Text    string
 }
 
 type Data struct {

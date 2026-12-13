@@ -73,7 +73,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	if sendCtx.Err() != nil {
 		return nil
 	}
-	id, err := j.client.Send(sendCtx, d.To, msg.Subject, msg.HTML, msg.Text)
+	id, err := j.client.Send(sendCtx, d.To, msg.Subject, msg.HTML)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "provider_error", errors.Is(err, reloop.ErrRejected))
 	}

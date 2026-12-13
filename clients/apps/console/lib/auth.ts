@@ -1,5 +1,6 @@
 import "server-only";
 
+import { renderMagicLink } from "@kegryn/email";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { magicLink } from "better-auth/plugins";
@@ -7,6 +8,8 @@ import { magicLink } from "better-auth/plugins";
 import { env } from "@/env";
 import { prisma } from "@/lib/prisma";
 import { reloop } from "@/lib/reloop";
+
+const magicLinkMinutes = 5;
 
 export const auth = betterAuth({
   appName: "Kegryn",
@@ -47,14 +50,15 @@ export const auth = betterAuth({
   },
   plugins: [
     magicLink({
-      expiresIn: 5 * 60,
+      expiresIn: magicLinkMinutes * 60,
       sendMagicLink: async ({ email, url }) => {
         await reloop.mail.send({
           from: env.RELOOP_FROM,
           to: email,
-          subject: "Sign in to Kegryn",
-          text: `Use this link to sign in to Kegryn: ${url}`,
-          html: `<p>Use the link below to sign in to Kegryn.</p><p><a href="${url}">Sign in to Kegryn</a></p><p>This link expires in five minutes.</p>`,
+          ...(await renderMagicLink({
+            url,
+            expiresInMinutes: magicLinkMinutes,
+          })),
         });
       },
     }),

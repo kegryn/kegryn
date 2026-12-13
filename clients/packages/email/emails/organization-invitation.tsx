@@ -41,14 +41,17 @@ export default function OrganizationInvitation({
         Join {organization}
       </Heading>
       <Text style={textStyle}>
-        {inviter} invited you to join {organization} on Kegryn as a {role}.
+        {inviter} invited you to join <strong>{organization}</strong> on Kegryn.
+      </Text>
+      <Text style={textStyle}>
+        Your role will be <strong>{role}</strong>.
       </Text>
       <Button href={acceptUrl} style={buttonStyle}>
         Accept invitation
       </Button>
-      <Text style={textStyle}>This invitation expires {expiry}.</Text>
+      <Text style={textStyle}>Accept by {expiry}.</Text>
       <Text style={textStyle}>
-        If you were not expecting this invitation, you can ignore this email.
+        If you don’t recognize this organization, ignore this invitation.
       </Text>
     </Layout>
   );

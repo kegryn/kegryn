@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-//go:embed templates/*.html templates/*.txt
+//go:embed templates/*.html
 var templates embed.FS
 
 type Renderer struct {
@@ -61,11 +61,6 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 		return Message{}, fmt.Errorf("read email HTML template: %w", err)
 	}
 
-	textSource, err := fs.ReadFile(source, "templates/"+name+".txt")
-	if err != nil {
-		return Message{}, fmt.Errorf("read email text template: %w", err)
-	}
-
 	subjectTemplate, err := texttemplate.New(name).Option("missingkey=error").Parse(string(htmlSource))
 	if err != nil {
 		return Message{}, fmt.Errorf("parse email subject: %w", err)
@@ -74,11 +69,6 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 	bodyTemplate, err := template.New(name).Option("missingkey=error").Parse(string(htmlSource))
 	if err != nil {
 		return Message{}, fmt.Errorf("parse email HTML: %w", err)
-	}
-
-	plainTemplate, err := texttemplate.New(name).Option("missingkey=error").Parse(string(textSource))
-	if err != nil {
-		return Message{}, fmt.Errorf("parse email text: %w", err)
 	}
 
 	var subject bytes.Buffer
@@ -96,22 +86,16 @@ func renderMessage(source fs.FS, name string, values any) (Message, error) {
 		return Message{}, fmt.Errorf("render email HTML: %w", err)
 	}
 
-	var plain bytes.Buffer
-	if err := plainTemplate.Execute(&plain, values); err != nil {
-		return Message{}, fmt.Errorf("render email text: %w", err)
-	}
-
 	if strings.Contains(body.String(), "#ZgotmplZ") {
 		return Message{}, fmt.Errorf("unsafe email HTML context")
 	}
 
-	if strings.TrimSpace(body.String()) == "" || strings.TrimSpace(plain.String()) == "" {
+	if strings.TrimSpace(body.String()) == "" {
 		return Message{}, fmt.Errorf("empty email body")
 	}
 
 	return Message{
 		Subject: subjectValue,
 		HTML:    body.String(),
-		Text:    plain.String(),
 	}, nil
 }

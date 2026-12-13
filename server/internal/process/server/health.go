@@ -30,7 +30,10 @@ func registerHealthRoutes(router chi.Router, modules *modules) {
 		if len(modules.workers) > 0 {
 			ready := make(chan bool, len(modules.workers))
 			for _, worker := range modules.workers {
-				go func() { _, err := worker.GetStatus(ctx); ready <- err == nil }()
+				go func() {
+					status, err := worker.GetStatus(ctx)
+					ready <- err == nil && status.Ready()
+				}()
 			}
 			available := false
 			for range modules.workers {

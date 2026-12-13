@@ -2,10 +2,11 @@ package providers
 
 // ModelReference identifies a customer-selected model without embedding secrets.
 type ModelReference struct {
-	Provider      string `json:"provider"`
-	Model         string `json:"model"`
-	CredentialID  string `json:"credential_id,omitempty"`
-	CredentialRef string `json:"credential_ref,omitempty"` // Legacy mounted secret only.
+	verifiedCiphertext string
+	Provider           string `json:"provider"`
+	Model              string `json:"model"`
+	CredentialID       string `json:"credential_id,omitempty"`
+	CredentialRef      string `json:"credential_ref,omitempty"` // Legacy mounted secret only.
 }
 
 type ModelConfiguration struct {
@@ -20,15 +21,13 @@ type CredentialRequest struct {
 	Key      string `json:"api_key"`
 }
 
-type Provider struct {
-	Name  string   `json:"name"`
-	Roles []string `json:"roles"`
+type RotationRequest struct {
+	Key string `json:"api_key"`
 }
 
-// Keep the catalog aligned with runtime/agent.py's streaming registry.
-var catalog = []Provider{
-	{Name: "assemblyai", Roles: []string{"stt"}},
-	{Name: "deepgram", Roles: []string{"stt", "tts"}},
-	{Name: "gemini", Roles: []string{"llm"}},
-	{Name: "openai", Roles: []string{"llm", "tts"}},
+type Provider struct {
+	Name                   string   `json:"name"`
+	Roles                  []string `json:"roles"`
+	CredentialVerification bool     `json:"credential_verification"`
+	ModelValidation        bool     `json:"model_validation"`
 }

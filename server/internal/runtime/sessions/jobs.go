@@ -51,33 +51,13 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 		_, err := transition(
 			ctx,
 			j.db,
-			(*sqlc.Queries).CancelEndedCallRuntimeSession,
-			sqlc.CancelEndedCallRuntimeSessionParams{
-				ID:             row.ID,
-				OrganizationID: row.OrganizationID,
-				Generation:     row.Generation,
-			},
-			row.Generation,
-		)
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			failures = append(failures, err)
-			continue
-		}
-		if row.RuntimeInstanceID == nil {
-			continue
-		}
-		_, err = transition(
-			ctx,
-			j.db,
 			(*sqlc.Queries).FenceOrphanedRuntimeSession,
 			sqlc.FenceOrphanedRuntimeSessionParams{
 				ID:                row.ID,
 				OrganizationID:    row.OrganizationID,
 				Generation:        row.Generation,
 				RuntimeInstanceID: row.RuntimeInstanceID,
+				ObservedState:     row.State,
 				ObservedUpdatedAt: row.UpdatedAt,
 			},
 			row.Generation,

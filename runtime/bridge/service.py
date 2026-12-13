@@ -18,10 +18,12 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
+from ..adapters.verification import CredentialRejected, ModelUnavailable, Selections
 from ..agent import AgentComposer
 from ..audio.rtp import MediaLeg
 from ..audio.streaming import AudioInput
 from ..bootstrap import build
+from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
 from .client import ControlPlaneClient
 
@@ -53,6 +55,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._runtime = runtime
         self.instance_id = str(uuid4())
         self._composer = composer
+        self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
+        self._checks = asyncio.Semaphore(8)
         self._source = source
         self._relay = relay
         self._control = control
@@ -121,6 +125,61 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             b"Kegryn Go runtime client",
         ):
             await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control client required")
+
+    async def ListProviders(self, request, context):
+        await self._require_control_client(context)
+        return runtime_pb2.ListProvidersResponse(
+            providers=[
+                runtime_pb2.Provider(
+                    name=name,
+                    roles=provider.roles,
+                    credential_verification=provider.verify is not None,
+                    model_validation=provider.verify is not None and provider.validates_models,
+                )
+                for name, provider in sorted(self._providers.items())
+            ]
+        )
+
+    async def VerifyCredential(self, request, context):
+        await self._require_control_client(context)
+        return await self._verify(request.provider, request.credential, (), context)
+
+    async def ValidateModel(self, request, context):
+        await self._require_control_client(context)
+        if not request.models:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "models required")
+        models = tuple((item.role, item.model) for item in request.models)
+        return await self._verify(request.provider, request.credential, models, context)
+
+    async def _verify(
+        self, name: str, key: str, models: Selections, context: grpc.aio.ServicerContext
+    ) -> runtime_pb2.VerificationResponse:
+        response = runtime_pb2.VerificationResponse
+        provider = self._providers.get(name)
+        if (
+            provider is None
+            or provider.verify is None
+            or (models and not provider.validates_models)
+        ):
+            return response(result=response.RESULT_UNSUPPORTED)
+        if not key or len(key) > 8192 or not key.isascii() or not key.isprintable():
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid credential")
+        if any(
+            role not in provider.roles or not model.strip() or len(model) > 255
+            for role, model in models
+        ):
+            return response(result=response.RESULT_MODEL_UNAVAILABLE)
+        try:
+            async with asyncio.timeout(10), self._checks:
+                await provider.verify(key, models)
+        except CredentialRejected:
+            return response(result=response.RESULT_CREDENTIAL_REJECTED)
+        except ModelUnavailable:
+            return response(result=response.RESULT_MODEL_UNAVAILABLE)
+        except Exception:
+            # Never expose provider exceptions or mistake outages for rejected keys.
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "provider verification unavailable")
+        return response(result=response.RESULT_VERIFIED)
 
     async def StartSession(self, request, context):
         await self._require_control_client(context)

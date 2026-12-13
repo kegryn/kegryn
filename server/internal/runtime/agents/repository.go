@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Database interface {
@@ -61,7 +62,7 @@ func (r *Repository) save(
 		}
 	}
 
-	if models != nil {
+	if req.Models != nil {
 		if err := providers.BindAgent(ctx, q, org, id, *models); err != nil {
 			return zero, err
 		}
@@ -72,6 +73,9 @@ func (r *Repository) save(
 	})
 	if err != nil {
 		return zero, err
+	}
+	if req.Status != nil && *req.Status == "active" && !row.Ready {
+		return zero, apperror.NewConflict("agent requires three active provider bindings")
 	}
 	return row, tx.Commit(ctx)
 }

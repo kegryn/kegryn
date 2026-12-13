@@ -21,6 +21,7 @@ WHERE runtime_sessions.organization_id = $1
   AND runtime_sessions.generation = $3
   AND runtime_sessions.runtime_instance_id = $4
   AND runtime_sessions.state = 'starting'
+  AND runtime_sessions.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
@@ -70,6 +71,7 @@ WHERE s.organization_id = $2
   AND s.id = $3
   AND s.generation = $4
   AND s.state = 'pending'
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (
       SELECT 1
       FROM calls AS c
@@ -100,54 +102,6 @@ func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessi
 		arg.ID,
 		arg.Generation,
 	)
-	var i RuntimeSession
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.CallID,
-		&i.AgentID,
-		&i.Instructions,
-		&i.ModelConfiguration,
-		&i.AllowCallStatus,
-		&i.RuntimeInstanceID,
-		&i.State,
-		&i.Generation,
-		&i.StartedAt,
-		&i.EndedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const cancelEndedCallRuntimeSession = `-- name: CancelEndedCallRuntimeSession :one
-UPDATE runtime_sessions AS s
-SET
-    generation = s.generation + 1,
-    state = 'cancelled',
-    ended_at = statement_timestamp()
-WHERE s.id = $1
-  AND s.organization_id = $2
-  AND s.generation = $3
-  AND s.state IN ('pending', 'starting', 'active', 'stopping')
-  AND EXISTS (
-      SELECT 1
-      FROM calls AS c
-      WHERE c.id = s.call_id
-        AND c.organization_id = s.organization_id
-        AND c.state IN ('completed', 'failed', 'cancelled')
-  )
-RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.allow_call_status, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
-`
-
-type CancelEndedCallRuntimeSessionParams struct {
-	ID             uuid.UUID `db:"id" json:"id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Generation     int64     `db:"generation" json:"generation"`
-}
-
-func (q *Queries) CancelEndedCallRuntimeSession(ctx context.Context, arg CancelEndedCallRuntimeSessionParams) (RuntimeSession, error) {
-	row := q.db.QueryRow(ctx, cancelEndedCallRuntimeSession, arg.ID, arg.OrganizationID, arg.Generation)
 	var i RuntimeSession
 	err := row.Scan(
 		&i.ID,
@@ -262,7 +216,7 @@ SELECT a.organization_id, $1, a.id, a.instructions, a.model_configuration, a.all
 FROM configured_agents a
 WHERE a.organization_id = $2
   AND a.id = $3
-  AND a.status = 'active'
+  AND a.ready
   AND a.deleted_at IS NULL
   AND a.model_configuration IS NOT NULL
 RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
@@ -311,7 +265,7 @@ SELECT $1, c.organization_id, c.id, a.id,
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
- AND a.status = 'active'
+ AND a.ready
  AND a.deleted_at IS NULL
  AND a.model_configuration IS NOT NULL
 WHERE c.id = $2
@@ -365,18 +319,28 @@ func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSes
 }
 
 const fenceOrphanedRuntimeSession = `-- name: FenceOrphanedRuntimeSession :one
-UPDATE runtime_sessions
-SET
-    generation = generation + 1,
-    state = 'failed',
+UPDATE runtime_sessions AS s
+SET generation = s.generation + 1,
+    state = CASE
+        WHEN s.state = 'stopping' AND c.state = 'completed' THEN 'completed'
+        WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
+        ELSE 'failed'
+    END,
     ended_at = statement_timestamp()
-WHERE id = $1
-  AND organization_id = $2
-  AND generation = $3
-  AND runtime_instance_id IS NOT DISTINCT FROM $4::uuid
-  AND updated_at = $5
-  AND state IN ('starting', 'active', 'stopping')
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+FROM calls AS c
+WHERE s.id = $1
+  AND s.organization_id = $2
+  AND s.generation = $3
+  AND s.runtime_instance_id IS NOT DISTINCT FROM $4::uuid
+  AND s.updated_at = $5
+  AND s.state = $6
+  AND s.state IN ('pending', 'starting', 'active', 'stopping')
+  AND c.id = s.call_id AND c.organization_id = s.organization_id
+  AND (
+      s.updated_at < statement_timestamp() - interval '30 seconds'
+      OR (s.state <> 'stopping' AND c.state IN ('completed', 'failed', 'cancelled'))
+  )
+RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.allow_call_status, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 
 type FenceOrphanedRuntimeSessionParams struct {
@@ -385,6 +349,7 @@ type FenceOrphanedRuntimeSessionParams struct {
 	Generation        int64              `db:"generation" json:"generation"`
 	RuntimeInstanceID *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	ObservedUpdatedAt pgtype.Timestamptz `db:"observed_updated_at" json:"observed_updated_at"`
+	ObservedState     string             `db:"observed_state" json:"observed_state"`
 }
 
 func (q *Queries) FenceOrphanedRuntimeSession(ctx context.Context, arg FenceOrphanedRuntimeSessionParams) (RuntimeSession, error) {
@@ -394,6 +359,7 @@ func (q *Queries) FenceOrphanedRuntimeSession(ctx context.Context, arg FenceOrph
 		arg.Generation,
 		arg.RuntimeInstanceID,
 		arg.ObservedUpdatedAt,
+		arg.ObservedState,
 	)
 	var i RuntimeSession
 	err := row.Scan(
@@ -499,12 +465,11 @@ const listRuntimeRecoveryCandidates = `-- name: ListRuntimeRecoveryCandidates :m
 SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.allow_call_status, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 FROM runtime_sessions AS s
 JOIN calls AS c
-  ON c.id = s.call_id
- AND c.organization_id = s.organization_id
+  ON c.id = s.call_id AND c.organization_id = s.organization_id
 WHERE s.state IN ('pending', 'starting', 'active', 'stopping')
   AND (
-      c.state IN ('completed', 'failed', 'cancelled')
-      OR (s.state <> 'pending' AND s.updated_at < statement_timestamp() - interval '30 seconds')
+      s.updated_at < statement_timestamp() - interval '30 seconds'
+      OR (s.state <> 'stopping' AND c.state IN ('completed', 'failed', 'cancelled'))
   )
 ORDER BY s.updated_at, s.id
 LIMIT $1
@@ -564,6 +529,54 @@ type RegisterRuntimeBootParams struct {
 func (q *Queries) RegisterRuntimeBoot(ctx context.Context, arg RegisterRuntimeBootParams) error {
 	_, err := q.db.Exec(ctx, registerRuntimeBoot, arg.InstanceID, arg.Identity, arg.Endpoint)
 	return err
+}
+
+const releaseRejectedAdmission = `-- name: ReleaseRejectedAdmission :one
+UPDATE runtime_sessions
+SET state = 'pending',
+    runtime_instance_id = NULL,
+    generation = generation + 1
+WHERE organization_id = $1
+  AND id = $2
+  AND generation = $3
+  AND runtime_instance_id = $4
+  AND state = 'starting'
+  AND updated_at > statement_timestamp() - interval '30 seconds'
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+`
+
+type ReleaseRejectedAdmissionParams struct {
+	OrganizationID    uuid.UUID  `db:"organization_id" json:"organization_id"`
+	ID                uuid.UUID  `db:"id" json:"id"`
+	Generation        int64      `db:"generation" json:"generation"`
+	RuntimeInstanceID *uuid.UUID `db:"runtime_instance_id" json:"runtime_instance_id"`
+}
+
+func (q *Queries) ReleaseRejectedAdmission(ctx context.Context, arg ReleaseRejectedAdmissionParams) (RuntimeSession, error) {
+	row := q.db.QueryRow(ctx, releaseRejectedAdmission,
+		arg.OrganizationID,
+		arg.ID,
+		arg.Generation,
+		arg.RuntimeInstanceID,
+	)
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentID,
+		&i.Instructions,
+		&i.ModelConfiguration,
+		&i.AllowCallStatus,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const renewRuntimeSession = `-- name: RenewRuntimeSession :execrows

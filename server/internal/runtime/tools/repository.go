@@ -36,6 +36,7 @@ func (r *Repository) set(ctx context.Context, org, agent uuid.UUID, enabled bool
 		return err
 	}
 	defer tx.Rollback(ctx)
+
 	q := r.queries.WithTx(tx)
 	_, err = q.LockToolAgent(ctx, sqlc.LockToolAgentParams{
 		OrganizationID: org,
@@ -44,10 +45,17 @@ func (r *Repository) set(ctx context.Context, org, agent uuid.UUID, enabled bool
 	if err != nil {
 		return err
 	}
+
 	if enabled {
-		err = q.EnableCallStatus(ctx, sqlc.EnableCallStatusParams{OrganizationID: org, AgentID: agent})
+		err = q.EnableCallStatus(ctx, sqlc.EnableCallStatusParams{
+			OrganizationID: org,
+			AgentID:        agent,
+		})
 	} else {
-		err = q.DisableCallStatus(ctx, sqlc.DisableCallStatusParams{OrganizationID: org, AgentID: agent})
+		err = q.DisableCallStatus(ctx, sqlc.DisableCallStatusParams{
+			OrganizationID: org,
+			AgentID:        agent,
+		})
 	}
 	if err != nil {
 		return err

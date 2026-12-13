@@ -41,7 +41,6 @@ func (s *authorizationServer) AuthorizeTool(
 	if err != nil {
 		return nil, denied
 	}
-
 	org, err := uuid.Parse(r.OrganizationId)
 	if err != nil {
 		return nil, denied
@@ -50,6 +49,7 @@ func (s *authorizationServer) AuthorizeTool(
 	if err != nil {
 		return nil, denied
 	}
+
 	grant, err := s.authorizer.Authorize(ctx, authorization.Request{
 		OrganizationID:  org,
 		InstanceID:      instance,
@@ -83,6 +83,7 @@ func (s *authorizationServer) ExecuteTool(
 	if err != nil {
 		return nil, denied
 	}
+
 	result, err := s.gateway.Execute(ctx, tools.Execution{
 		InstanceID: instance,
 		SessionID:  session,

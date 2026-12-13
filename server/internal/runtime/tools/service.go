@@ -9,7 +9,9 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-type Service struct{ repository *Repository }
+type Service struct {
+	repository *Repository
+}
 
 func NewService(repository *Repository) *Service {
 	return &Service{repository: repository}
@@ -20,7 +22,9 @@ func (s *Service) List(ctx context.Context, org, agent uuid.UUID) ([]Permission,
 	if err != nil {
 		return nil, agentError(err)
 	}
-	return []Permission{{Name: CallStatus, Operation: "read", Enabled: enabled}}, nil
+	return []Permission{
+		{Name: CallStatus, Operation: "read", Enabled: enabled},
+	}, nil
 }
 
 func (s *Service) Set(

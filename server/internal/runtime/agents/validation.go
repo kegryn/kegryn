@@ -20,7 +20,8 @@ func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration,
 			return nil, apperror.NewBadRequest("invalid agent name")
 		}
 	}
-	if req.Instructions != nil && (strings.TrimSpace(*req.Instructions) == "" || len(*req.Instructions) > 65536) {
+	if req.Instructions != nil &&
+		(strings.TrimSpace(*req.Instructions) == "" || len(*req.Instructions) > 65536) {
 		return nil, apperror.NewBadRequest("invalid instructions")
 	}
 	if req.Status != nil && *req.Status != "active" && *req.Status != "disabled" {
@@ -30,7 +31,7 @@ func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration,
 		return nil, nil
 	}
 	models, err := providers.DecodeModelConfiguration(req.Models)
-	if err != nil || !models.Supported() {
+	if err != nil {
 		return nil, apperror.NewBadRequest("invalid model configuration")
 	}
 	return &models, nil

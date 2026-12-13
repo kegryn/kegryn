@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -17,6 +18,11 @@ type Handler struct {
 }
 
 func (h Handler) Catalog(w http.ResponseWriter, r *http.Request) {
+	catalog, err := h.service.Catalog(r.Context())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
 	httputil.OK(w, catalog)
 }
 
@@ -67,19 +73,43 @@ func (h Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handler) Revoke(w http.ResponseWriter, r *http.Request) {
+	h.credentialAction(w, r, h.service.Revoke)
+}
+
+func (h Handler) Verify(w http.ResponseWriter, r *http.Request) {
+	h.credentialAction(w, r, h.service.Verify)
+}
+
+func (h Handler) credentialAction(
+	w http.ResponseWriter,
+	r *http.Request,
+	action func(context.Context, uuid.UUID, uuid.UUID) error,
+) {
 	org, ok := organization(w, r)
 	if !ok {
 		return
 	}
 
 	id, err := uuid.Parse(chi.URLParam(r, "credential_id"))
-	if err != nil {
+	if err != nil || id == uuid.Nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid credential id"))
 		return
 	}
-	if err := h.service.Revoke(r.Context(), org, id); err != nil {
+	if err := action(r.Context(), org, id); err != nil {
 		httputil.Error(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h Handler) Rotate(w http.ResponseWriter, r *http.Request) {
+	h.credentialAction(w, r, func(ctx context.Context, org, id uuid.UUID) error {
+		var req RotationRequest
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF {
+			return apperror.NewBadRequest("invalid rotation request")
+		}
+		return h.service.Rotate(ctx, org, id, req.Key)
+	})
 }

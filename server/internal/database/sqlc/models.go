@@ -82,6 +82,7 @@ type ConfiguredAgent struct {
 	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	DeletedAt          pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	Ready              bool               `db:"ready" json:"ready"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
 	AllowCallStatus    bool               `db:"allow_call_status" json:"allow_call_status"`
 }
@@ -252,6 +253,7 @@ type ProviderCredential struct {
 	Name           string             `db:"name" json:"name"`
 	Ciphertext     string             `db:"ciphertext" json:"ciphertext"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	VerifiedAt     pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
 	RevokedAt      pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
 }
 

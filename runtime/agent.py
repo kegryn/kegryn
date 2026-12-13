@@ -2,31 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from enum import Enum
-from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from .adapters.assemblyai.client import AssemblyAIConfig
-from .adapters.assemblyai.stt import AssemblyAISpeechRecognizer
-from .adapters.deepgram.client import DeepgramConfig
-from .adapters.deepgram.stt import DeepgramSpeechRecognizer
-from .adapters.deepgram.tts import DeepgramSpeechSynthesizer
-from .adapters.gemini.client import GeminiConfig
-from .adapters.gemini.llm import GeminiLanguageModel
-from .adapters.openai.llm import OpenAILanguageModel
-from .adapters.openai.tts import OpenAISpeechSynthesizer
 from .pipeline.contracts import (
     AudioOutput,
-    LanguageModel,
-    SpeechSynthesizer,
-    StreamingSpeechRecognizer,
     ToolDefinition,
 )
 from .pipeline.voice import Pipeline, build_voice_pipeline
 from .privacy.processor import PIIAnonymizationProcessor
+from .registry import DEFAULT_PROVIDERS, ProviderRegistry
 
 if TYPE_CHECKING:
     from kegryn.runtime import runtime_pb2
@@ -147,47 +135,6 @@ class Agent:
 CredentialResolver = Callable[[str, str, str], Awaitable[str]]
 
 
-@dataclass(frozen=True, slots=True)
-class ProviderRegistry:
-    """Only trusted application code supplies constructors for approved roles."""
-
-    stt: Mapping[str, Callable[[str, str], StreamingSpeechRecognizer]]
-    llm: Mapping[str, Callable[[str, str, str], LanguageModel]]
-    tts: Mapping[str, Callable[[str, str], SpeechSynthesizer]]
-
-
-DEFAULT_PROVIDERS = ProviderRegistry(
-    stt=MappingProxyType(
-        {
-            "deepgram": lambda key, model: DeepgramSpeechRecognizer(
-                DeepgramConfig(api_key=key, model=model)
-            ),
-            "assemblyai": lambda key, model: AssemblyAISpeechRecognizer(
-                AssemblyAIConfig(api_key=key, speech_model=model)
-            ),
-        }
-    ),
-    llm=MappingProxyType(
-        {
-            "openai": lambda key, model, instructions: OpenAILanguageModel(
-                key, model=model, instructions=instructions
-            ),
-            "gemini": lambda key, model, instructions: GeminiLanguageModel(
-                GeminiConfig(api_key=key, model=model), system_instruction=instructions
-            ),
-        }
-    ),
-    tts=MappingProxyType(
-        {
-            "openai": lambda key, model: OpenAISpeechSynthesizer(key, model=model),
-            "deepgram": lambda key, model: DeepgramSpeechSynthesizer(
-                DeepgramConfig(api_key=key), voice=model
-            ),
-        }
-    ),
-)
-
-
 class AgentComposer:
     def __init__(
         self,
@@ -198,7 +145,7 @@ class AgentComposer:
         *,
         providers: ProviderRegistry = DEFAULT_PROVIDERS,
     ) -> None:
-        self._providers = providers
+        self.providers = providers
         self._resolver = resolver
         self._output = output
         self._privacy = privacy
@@ -226,9 +173,12 @@ class AgentComposer:
             else ()
         )
         refs = (config.stt, config.llm, config.tts)
-        stt = self._providers.stt.get(config.stt.provider)
-        llm = self._providers.llm.get(config.llm.provider)
-        tts = self._providers.tts.get(config.tts.provider)
+        try:
+            stt = self.providers[config.stt.provider].stt
+            llm = self.providers[config.llm.provider].llm
+            tts = self.providers[config.tts.provider].tts
+        except KeyError:
+            raise ValueError("unsupported streaming provider") from None
         if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
         if not all(ref.model for ref in refs):

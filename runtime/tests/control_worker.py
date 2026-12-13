@@ -38,6 +38,8 @@ class Fixture(Providers):
 
 
 class Composer:
+    providers = {}
+
     def __init__(self, control):
         self.control = control
         cfg = PrivacyConfig()

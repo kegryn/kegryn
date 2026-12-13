@@ -1,4 +1,4 @@
-h1:cNXW0FOCD7d2noPAiGViYS2y+2UQRg30DOIXHK8xY+w=
+h1:okjUU7E98QjT9UrIXHtm0RMEABZ8WUX1zuFZ7rQ/rao=
 001_extensions.sql h1:V12FA/dbb8clPffRf/1QJRpbB/S0eECkElwvfOVRda4=
 002_create_users.sql h1:A8QgMNSr3X1LDbsREovjWArG6XB288ZaJjzS8a8BpfA=
 003_create_organizations.sql h1:MdB8pUW8r4aMdwi8wLCatwZFSps3cNsy2fi90cBQTrQ=
@@ -21,6 +21,6 @@ h1:cNXW0FOCD7d2noPAiGViYS2y+2UQRg30DOIXHK8xY+w=
 020_create_email_deliveries.sql h1:hp7e+INGYno1Z/h0LC2xYoRbNMZ6ojn53lnhXVmqDoI=
 021_create_agents.sql h1:gi3vSK7BwodqoovyzhZmIPxZIX71Eu3jeJRyXJ6RA7k=
 022_create_agent_tools.sql h1:MOSbIBRmSuQXSuOiMqf6WadukG0ZlAltecte41IfPsU=
-023_create_provider_credentials.sql h1:mMW2xmK2z0N9ngV80PFzlETTR3wjn3tTbFdo0G0gbFo=
-024_create_runtime_sessions.sql h1:cnrCFgH1TEwoH8hlh4Iv2RvkUHX25gXpWbJtw8TjE3Q=
-025_create_tool_invocations.sql h1:RenumgYxuEr8f9eoAfVbjPIxzJgNB0ohcneR2RcMjJ8=
+023_create_provider_credentials.sql h1:CYbHYpDKjO+V4ocK+eZK8iJfJaAeqz42wP0eakw7VG8=
+024_create_runtime_sessions.sql h1:7/22trvSOE6oS4UpznEEq5H20G1lmxXb9ZCCzqfbtG0=
+025_create_tool_invocations.sql h1:YONoo6Gcr2HtT760Wr8Mdcq9HMsCVBnEsfAQWSBkjrU=

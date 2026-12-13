@@ -6,7 +6,7 @@ SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_confi
 FROM configured_agents a
 WHERE a.organization_id = sqlc.arg(organization_id)
   AND a.id = sqlc.arg(agent_id)
-  AND a.status = 'active'
+  AND a.ready
   AND a.deleted_at IS NULL
   AND a.model_configuration IS NOT NULL
 RETURNING *;
@@ -156,7 +156,7 @@ SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
- AND a.status = 'active'
+ AND a.ready
  AND a.deleted_at IS NULL
  AND a.model_configuration IS NOT NULL
 WHERE c.id = sqlc.arg(call_id)

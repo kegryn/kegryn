@@ -244,7 +244,8 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.agent import AgentComposer, ProviderRegistry
+    from runtime.adapters import Provider
+    from runtime.agent import AgentComposer
 
     async def scenario() -> None:
         recognizer = AsyncMock()
@@ -252,7 +253,7 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
         stt = Mock(return_value=recognizer)
         llm = Mock(return_value=model)
         tts = Mock(side_effect=ValueError("invalid voice"))
-        registry = ProviderRegistry(stt={"a": stt}, llm={"b": llm}, tts={"c": tts})
+        registry = {"a": Provider(stt=stt), "b": Provider(llm=llm), "c": Provider(tts=tts)}
         resolver = AsyncMock(side_effect=["stt-key", "llm-key", "tts-key"])
         composer = AgentComposer(resolver, AsyncMock(), AsyncMock(), providers=registry)
         config = pb.AgentConfiguration(instructions="Keep it short")

@@ -216,7 +216,7 @@ SELECT a.organization_id, $1, a.id, a.instructions, a.model_configuration, a.all
 FROM configured_agents a
 WHERE a.organization_id = $2
   AND a.id = $3
-  AND a.status = 'active'
+  AND a.ready
   AND a.deleted_at IS NULL
   AND a.model_configuration IS NOT NULL
 RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
@@ -265,7 +265,7 @@ SELECT $1, c.organization_id, c.id, a.id,
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
- AND a.status = 'active'
+ AND a.ready
  AND a.deleted_at IS NULL
  AND a.model_configuration IS NOT NULL
 WHERE c.id = $2

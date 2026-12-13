@@ -45,9 +45,28 @@ import asyncio
 import sys
 from pathlib import Path
 from runtime.bridge.service import create_server, server_credentials
+from runtime.adapters import Provider
+from types import SimpleNamespace
+from runtime.adapters.verification import CredentialRejected, ModelUnavailable
+
+async def check(key, models):
+    if key != "fixture":
+        raise CredentialRejected
+    if models and models != (("llm", "chat"), ("tts", "voice")):
+        raise ModelUnavailable
+
+async def unexpected(*args):
+    raise AssertionError("unselected adapter received a credential")
+
+providers = {f"example-{i}": Provider(stt=object, verify=unexpected) for i in range(100)}
+providers["custom"] = Provider(llm=object, tts=object, verify=check, validates_models=True)
 
 async def run():
-    server, port = await create_server("127.0.0.1:0", server_credentials(*map(Path, sys.argv[1:])))
+    server, port = await create_server(
+        "127.0.0.1:0",
+        server_credentials(*map(Path, sys.argv[1:])),
+        composer=SimpleNamespace(providers=providers),
+    )
     await server.start()
     print(port, flush=True)
     await server.wait_for_termination()
@@ -91,6 +110,39 @@ asyncio.run(run())
 		}
 		if err := connection.HealthCheck(ctx); err == nil {
 			t.Fatal("voice readiness succeeded before a pipeline and media bridge are configured")
+		}
+	})
+
+	t.Run("registry requires control identity", func(t *testing.T) {
+		if _, err := openTestClient(t, cfg).ListProviders(ctx); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("unexpected registry access: %v", err)
+		}
+	})
+
+	t.Run("provisioning through registered adapters", func(t *testing.T) {
+		control := issueCertificate(t, dir, "Kegryn Go runtime client", x509.ExtKeyUsageClientAuth, ca)
+		config := cfg
+		config.CertFile, config.KeyFile = control.certFile, control.keyFile
+		c := openTestClient(t, config)
+		catalog, err := c.ListProviders(ctx)
+		if err != nil || len(catalog.GetProviders()) != 101 {
+			t.Fatalf("catalog: %v", err)
+		}
+		for _, tc := range []struct {
+			name, key string
+			models    []*runtimepb.ModelSelection
+			want      runtimepb.VerificationResponse_Result
+		}{
+			{"custom", "fixture", nil, runtimepb.VerificationResponse_RESULT_VERIFIED},
+			{"custom", "invalid", nil, runtimepb.VerificationResponse_RESULT_CREDENTIAL_REJECTED},
+			{"missing", "fixture", nil, runtimepb.VerificationResponse_RESULT_UNSUPPORTED},
+			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}}, runtimepb.VerificationResponse_RESULT_VERIFIED},
+			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}}, runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE},
+		} {
+			result, err := c.CheckProvider(ctx, tc.name, tc.key, tc.models)
+			if err != nil || result.GetResult() != tc.want {
+				t.Fatalf("%s: got %v, want %v, err %v", tc.name, result.GetResult(), tc.want, err)
+			}
 		}
 	})
 

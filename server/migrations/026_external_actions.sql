@@ -1,18 +1,18 @@
 -- The first connector grant pins the organization to this regional stack.
-CREATE TABLE action_residency (
+CREATE TABLE IF NOT EXISTS action_residency (
     organization_id UUID PRIMARY KEY,
     region TEXT NOT NULL CHECK (length(region) BETWEEN 1 AND 64)
 );
 
 -- Approval is specific to one immutable invocation and cannot be transferred.
-CREATE TABLE action_decisions (
+CREATE TABLE IF NOT EXISTS action_decisions (
     invocation_id UUID PRIMARY KEY REFERENCES tool_invocations(id),
     actor_id UUID NOT NULL,
     approved BOOLEAN NOT NULL,
     decided_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
-CREATE TABLE action_events (
+CREATE TABLE IF NOT EXISTS action_events (
     sequence BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     organization_id UUID NOT NULL,
     call_id UUID,
@@ -24,8 +24,8 @@ CREATE TABLE action_events (
     actor_id UUID,
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-CREATE INDEX action_events_export ON action_events(organization_id, sequence);
-CREATE INDEX action_events_call ON action_events(organization_id, call_id, sequence);
+CREATE INDEX IF NOT EXISTS action_events_export ON action_events(organization_id, sequence);
+CREATE INDEX IF NOT EXISTS action_events_call ON action_events(organization_id, call_id, sequence);
 
 CREATE FUNCTION record_action_event() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -61,8 +61,8 @@ FOR EACH ROW EXECUTE FUNCTION record_action_event();
 -- silently expand the authority of a running session.
 CREATE VIEW live_external_actions AS
 SELECT s.organization_id, s.id AS session_id, s.call_id, s.agent_id, s.generation,
-       s.runtime_instance_id, b.name, b.tool_id, b.configuration->>'binding' AS binding,
-       b.configuration->>'mode' AS mode
+       s.runtime_instance_id, b.name, b.tool_id, (b.configuration->>'binding')::text AS binding,
+       (b.configuration->>'mode')::text AS mode
 FROM runtime_sessions s
 JOIN action_residency ar ON ar.organization_id=s.organization_id
 JOIN calls c ON c.id=s.call_id AND c.organization_id=s.organization_id
@@ -77,16 +77,5 @@ WHERE s.state='active' AND s.updated_at > statement_timestamp()-interval '30 sec
   AND b.operation='invoke' AND b.status='active' AND b.deleted_at IS NULL
   AND b.created_at<=s.created_at AND b.configuration->>'mode' IN ('automatic','approval');
 
-ALTER TABLE tool_invocations
-    DROP CONSTRAINT chk_tool_invocations_state,
-    DROP CONSTRAINT chk_tool_invocations_terminal_timestamp,
-    ADD CONSTRAINT chk_tool_invocations_state CHECK (
-        state IN ('pending','denied','authorized','executing','succeeded','failed','expired','unknown')
-    ),
-    ADD CONSTRAINT chk_tool_invocations_terminal_timestamp CHECK (
-        (state IN ('denied','succeeded','failed','expired','unknown')) = (completed_at IS NOT NULL)
-    ),
-    ADD CONSTRAINT chk_unknown_consumed CHECK (state <> 'unknown' OR consumed_at IS NOT NULL);
-
-CREATE INDEX tool_action_recovery ON tool_invocations(created_at)
+CREATE INDEX IF NOT EXISTS tool_action_recovery ON tool_invocations(created_at)
     WHERE state IN ('pending','authorized','executing');

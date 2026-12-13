@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -36,9 +37,9 @@ func (s *Service) scope(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid
 		httputil.Error(w, apperror.NewForbidden("user and organization required"))
 		return uuid.Nil, uuid.Nil, false
 	}
-	var mismatch bool
-	err := s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM action_residency
-   WHERE organization_id=$1 AND region<>$2)`, org, s.region).Scan(&mismatch)
+	mismatch, err := s.queries.ActionRegionMismatch(r.Context(), sqlc.ActionRegionMismatchParams{
+		OrganizationID: org, Region: s.region,
+	})
 	if err != nil || mismatch {
 		httputil.Error(w, apperror.NewForbidden("action data unavailable in this region"))
 		return uuid.Nil, uuid.Nil, false
@@ -95,25 +96,17 @@ func (s *Service) permissions(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT name,configuration->>'binding',configuration->>'mode'
- FROM agent_tools WHERE organization_id=$1 AND agent_id=$2 AND operation='invoke'
- AND status='active' AND deleted_at IS NULL`, org, agent)
+	rows, err := s.queries.ListActionPermissions(r.Context(), sqlc.ListActionPermissionsParams{
+		OrganizationID: org, AgentID: agent,
+	})
 	if failed(w, err) {
 		return
 	}
-	defer rows.Close()
 	modes := map[string]string{}
-	for rows.Next() {
-		var name, binding, mode string
-		if failed(w, rows.Scan(&name, &binding, &mode)) {
-			return
+	for _, row := range rows {
+		if c, ok := s.catalog[key{org, row.Name}]; ok && c.binding() == row.Binding {
+			modes[row.Name] = row.Mode
 		}
-		if c, ok := s.catalog[key{org, name}]; ok && c.binding() == binding {
-			modes[name] = mode
-		}
-	}
-	if failed(w, rows.Err()) {
-		return
 	}
 	list := []map[string]string{}
 	for k, c := range s.catalog {
@@ -166,18 +159,7 @@ func (s *Service) pending(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT json_build_object('invocation_id',i.id,'name',t.name,
- 'agent_id',i.agent_id,'call_id',t.call_id,'expires_at',i.created_at+interval '30 seconds')
- FROM tool_invocations i JOIN live_external_actions t ON t.session_id=i.session_id
- AND t.tool_id=i.tool_id AND t.generation=i.session_generation
- WHERE i.organization_id=$1 AND i.state='pending' AND t.mode='approval'
- AND i.created_at>clock_timestamp()-interval '30 seconds'
- AND NOT EXISTS(SELECT 1 FROM action_decisions WHERE invocation_id=i.id)
- ORDER BY i.created_at LIMIT 100`, org)
-	if failed(w, err) {
-		return
-	}
-	items, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+	items, err := s.queries.ListPendingActions(r.Context(), sqlc.ListPendingActionsParams{OrganizationID: org})
 	if !failed(w, err) {
 		httputil.OK(w, items)
 	}
@@ -197,22 +179,19 @@ func (s *Service) report(w http.ResponseWriter, r *http.Request) {
 		}
 		after = n
 	}
-	query := `SELECT row_to_json(e) FROM action_events e WHERE organization_id=$1
- AND ($2::uuid IS NULL OR call_id=$2) AND sequence>$3 ORDER BY sequence LIMIT 1000`
-	var filter any
-	if call != uuid.Nil {
-		filter = call
-	}
+	var items []sqlc.ActionEvent
+	var err error
 	if strings.HasSuffix(r.URL.Path, "/receipts") {
-		query = `SELECT row_to_json(e) FROM (SELECT DISTINCT ON (invocation_id) * FROM action_events
- WHERE organization_id=$1 AND call_id=$2 ORDER BY invocation_id,sequence DESC) e
- WHERE sequence>$3 ORDER BY sequence LIMIT 1000`
+		items, err = s.queries.ListActionReceipts(r.Context(), sqlc.ListActionReceiptsParams{
+			OrganizationID: org, CallID: call, AfterSequence: after,
+		})
+	} else {
+		params := sqlc.ListActionEventsParams{OrganizationID: org, AfterSequence: after}
+		if call != uuid.Nil {
+			params.CallID = &call
+		}
+		items, err = s.queries.ListActionEvents(r.Context(), params)
 	}
-	rows, err := s.db.Query(r.Context(), query, org, filter, after)
-	if failed(w, err) {
-		return
-	}
-	items, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
 	if failed(w, err) {
 		return
 	}

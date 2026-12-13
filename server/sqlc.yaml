@@ -29,3 +29,22 @@ sql:
               import: "github.com/google/uuid"
               type: "UUID"
               pointer: true
+
+  # Isolate fixture-only statements from application queries.
+  - engine: "postgresql"
+    schema: "migrations"
+    queries: "internal/runtime/testdb/fixtures.sql"
+    strict_function_checks: true
+    strict_order_by: true
+    gen:
+      go:
+        package: "fixtures"
+        out: "internal/database/sqlc/fixtures"
+        sql_package: "pgx/v5"
+        omit_unused_structs: true
+        query_parameter_limit: 0
+        overrides:
+          - db_type: "uuid"
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"

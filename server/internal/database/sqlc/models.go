@@ -163,16 +163,16 @@ type LiveCallTool struct {
 }
 
 type LiveExternalAction struct {
-	OrganizationID    uuid.UUID   `db:"organization_id" json:"organization_id"`
-	SessionID         uuid.UUID   `db:"session_id" json:"session_id"`
-	CallID            uuid.UUID   `db:"call_id" json:"call_id"`
-	AgentID           uuid.UUID   `db:"agent_id" json:"agent_id"`
-	Generation        int64       `db:"generation" json:"generation"`
-	RuntimeInstanceID *uuid.UUID  `db:"runtime_instance_id" json:"runtime_instance_id"`
-	Name              string      `db:"name" json:"name"`
-	ToolID            uuid.UUID   `db:"tool_id" json:"tool_id"`
-	Binding           interface{} `db:"binding" json:"binding"`
-	Mode              interface{} `db:"mode" json:"mode"`
+	OrganizationID    uuid.UUID  `db:"organization_id" json:"organization_id"`
+	SessionID         uuid.UUID  `db:"session_id" json:"session_id"`
+	CallID            uuid.UUID  `db:"call_id" json:"call_id"`
+	AgentID           uuid.UUID  `db:"agent_id" json:"agent_id"`
+	Generation        int64      `db:"generation" json:"generation"`
+	RuntimeInstanceID *uuid.UUID `db:"runtime_instance_id" json:"runtime_instance_id"`
+	Name              string     `db:"name" json:"name"`
+	ToolID            uuid.UUID  `db:"tool_id" json:"tool_id"`
+	Binding           string     `db:"binding" json:"binding"`
+	Mode              string     `db:"mode" json:"mode"`
 }
 
 type NetworkPolicy struct {

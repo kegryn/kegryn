@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 )
 
@@ -36,10 +37,9 @@ func (s *Service) Execute(ctx context.Context, r tools.Execution) ([]byte, error
 		return nil, denied
 	}
 	id := claims.InvocationID
-	var name string
-	err = s.db.QueryRow(ctx, `SELECT b.name FROM tool_invocations i JOIN agent_tools b
- ON i.tool_id=b.tool_id AND i.agent_id=b.agent_id AND i.operation=b.operation
- WHERE i.id=$1 AND i.organization_id=$2 AND i.state='authorized'`, id, claims.OrganizationID).Scan(&name)
+	name, err := s.queries.GetAuthorizedActionName(ctx, sqlc.GetAuthorizedActionNameParams{
+		InvocationID: id, OrganizationID: claims.OrganizationID,
+	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -49,30 +49,27 @@ func (s *Service) Execute(ctx context.Context, r tools.Execution) ([]byte, error
 	}
 	// Commit consumption before contacting the connector. Never hold database
 	// locks over HTTP, and never resubmit an ambiguous write.
-	tag, err := s.db.Exec(ctx, `WITH live AS (SELECT * FROM live_external_actions WHERE
- organization_id=$2 AND session_id=$3 AND runtime_instance_id=$4 AND generation=$5
- AND call_id=$6 AND agent_id=$7 AND binding=$8 AND name=$9 FOR SHARE)
- UPDATE tool_invocations i SET state='executing',consumed_at=statement_timestamp()
- FROM live t WHERE i.id=$1 AND i.session_id=t.session_id AND i.tool_id=t.tool_id
- AND i.session_generation=t.generation AND i.state='authorized' AND i.expires_at>clock_timestamp()
- AND i.task_id=$10 AND i.arguments_digest=$11 AND i.operation='invoke'
- AND (t.mode='automatic' OR EXISTS(SELECT 1 FROM action_decisions WHERE invocation_id=i.id AND approved))`,
-		id, claims.OrganizationID, r.SessionID, r.InstanceID, claims.Generation, claims.CallID, claims.AgentID, c.binding(), name, r.TaskID, digest[:])
+	affected, err := s.queries.ConsumeAction(ctx, sqlc.ConsumeActionParams{
+		InvocationID: id, OrganizationID: claims.OrganizationID, SessionID: r.SessionID,
+		InstanceID: r.InstanceID, Generation: claims.Generation, CallID: claims.CallID,
+		AgentID: claims.AgentID, Binding: c.binding(), Name: name, TaskID: r.TaskID, ArgumentsDigest: digest[:],
+	})
 	if err != nil {
 		return nil, err
 	}
-	if tag.RowsAffected() != 1 {
+	if affected != 1 {
 		return nil, denied
 	}
 	state := s.dispatch(ctx, c, id, claims.CallID, claims.AgentID)
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	tag, err = s.db.Exec(cleanup, `UPDATE tool_invocations SET state=$2,completed_at=clock_timestamp()
- WHERE id=$1 AND state='executing'`, id, state)
+	affected, err = s.queries.CompleteAction(cleanup, sqlc.CompleteActionParams{
+		InvocationID: id, State: state,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if tag.RowsAffected() != 1 {
+	if affected != 1 {
 		return nil, denied
 	}
 	return json.Marshal(receipt{id, state})

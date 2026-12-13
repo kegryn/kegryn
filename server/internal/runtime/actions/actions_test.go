@@ -19,59 +19,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc/fixtures"
+	"github.com/kegryn/kegryn/server/internal/runtime/testdb"
+
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
-
-func database(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	dsn := os.Getenv("RUNTIME_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("requires RUNTIME_TEST_DATABASE_URL")
-	}
-	ctx := t.Context()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := "actions_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err = pool.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := pool.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	_, err = pool.Exec(ctx, `CREATE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
- BEGIN NEW.updated_at=now();RETURN NEW;END $$;
- CREATE TABLE agents(id uuid,organization_id uuid,status text,deleted_at timestamptz,PRIMARY KEY(id,organization_id));
- CREATE TABLE calls(id uuid,organization_id uuid,state text,ended_at timestamptz,updated_at timestamptz DEFAULT now(),PRIMARY KEY(id,organization_id));`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range []string{"022_create_agent_tools", "024_create_runtime_sessions", "025_create_tool_invocations", "026_external_actions"} {
-		sql, err := os.ReadFile("../../../migrations/" + file + ".sql")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return pool
-}
 
 type membership struct{}
 
@@ -81,7 +37,8 @@ func (membership) GetOrganizationMember(context.Context, sqlc.GetOrganizationMem
 
 func TestApprovalDispatchAndAudit(t *testing.T) {
 	ctx := t.Context()
-	db := database(t)
+	db := testdb.Open(t)
+	fixture := fixtures.New(db)
 	org, agent, session, instance, actor := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	var received atomic.Int32
 	secret := strings.Repeat("a", 32)
@@ -130,21 +87,13 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		}
 		return out.Body.String()
 	}
-	if _, err = db.Exec(ctx, `INSERT INTO agents VALUES($1,$2,'active',NULL)`, agent, org); err != nil {
-		t.Fatal(err)
-	}
+	testdb.SeedAgent(t, db, org, agent, instance)
 	path := "/agents/" + agent.String() + "/actions/" + name
 	api(org, "PUT", path, `{"mode":"approval"}`, 204)
 	s.region = "us"
 	api(org, "GET", "/actions/audit.ndjson", "", 403)
 	s.region = "eu"
-	_, err = db.Exec(ctx, `INSERT INTO calls(id,organization_id,state)VALUES($1,$2,'active');
- INSERT INTO runtime_instances(id,identity,endpoint)VALUES($3,'a','local');
- INSERT INTO runtime_sessions(id,organization_id,call_id,agent_id,instructions,model_configuration,runtime_instance_id,state)
- VALUES($1,$2,$1,$4,'fixture','{}',$3,'active')`, pgx.QueryExecModeSimpleProtocol, session, org, instance, agent)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testdb.StartSession(t, db, org, agent, instance, session)
 	defs, err := s.Definitions(ctx, org, session)
 	if err != nil || len(defs) != 1 || defs[0].Name != name {
 		t.Fatalf("definitions: %v %v", defs, err)
@@ -219,13 +168,13 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		t.Fatal("replay")
 	}
 	expired := review("expire", true)
-	if _, err = db.Exec(ctx, `UPDATE tool_invocations SET authorized_at=now()-interval '20 seconds',expires_at=now()-interval '10 seconds' WHERE task_id='expire'`); err != nil {
+	if err = fixture.ExpireTestGrant(ctx, fixtures.ExpireTestGrantParams{SessionID: session, TaskID: "expire"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.Execute(ctx, expired); !errors.Is(err, denied) {
 		t.Fatal("expired")
 	}
-	if err := Recover(ctx, db); err != nil {
+	if err := sqlc.New(db).RecoverActions(ctx); err != nil {
 		t.Fatal(err)
 	}
 	revoked := review("revoke", true)
@@ -255,12 +204,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 	// A replacement grant applies only on a fresh call. Acceptance without a
 	// definitive result must remain unknown and must never cause a replay.
 	fresh := uuid.New()
-	_, err = db.Exec(ctx, `INSERT INTO calls(id,organization_id,state)VALUES($1,$2,'active');
- INSERT INTO runtime_sessions(id,organization_id,call_id,agent_id,instructions,model_configuration,runtime_instance_id,state)
- VALUES($1,$2,$1,$4,'fixture','{}',$3,'active')`, pgx.QueryExecModeSimpleProtocol, fresh, org, instance, agent)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testdb.StartSession(t, db, org, agent, instance, fresh)
 	req.CallID, req.SessionID, req.TaskID = fresh, fresh, "auto"
 	grant, err := s.Authorize(ctx, req)
 	if err != nil {
@@ -280,7 +224,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	auto.TaskID, auto.Token = req.TaskID, grant.Token
-	if _, err = db.Exec(ctx, `UPDATE calls SET ended_at=clock_timestamp() WHERE id=$1`, fresh); err != nil {
+	if err = fixture.EndTestCall(ctx, fixtures.EndTestCallParams{CallID: fresh}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.Execute(ctx, auto); !errors.Is(err, denied) || received.Load() != 2 {

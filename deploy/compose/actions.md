@@ -9,7 +9,7 @@ bodies stay outside the model context.
 
 ## Enable a regional deployment
 
-1. Apply migration 026 after 025. Deploy the updated Go API and Python worker
+1. Apply migrations 001 through 026 in order to a fresh database. Deploy the Go API and Python worker
    together using the generated runtime protobuf bindings. The local call status
    tool works with no external registry.
 2. Create a JSON array in a private file outside the repository. Use a distinct
@@ -35,10 +35,10 @@ bodies stay outside the model context.
    matching settings on every replica. Reload by restarting the server. Keep
    the same control-plane instance for authorization and execution because
    grant signing keys are process-local.
-4. Sign in to the Console, open `/actions`, choose the organization and agent,
-   select **Require approval** and save. Start a new call. Keep the queue open
-   while testing. The queue refreshes every three seconds. Owners and admins
-   can approve or reject a pending invocation once during its 30-second window.
+4. Send `{"mode":"approval"}` to `PUT /v1/agents/{agent}/actions/{name}`.
+   Start a new call and check `GET /v1/actions/approvals`. Within 30 seconds,
+   an owner or administrator can send `{"approved":true}` or `{"approved":false}`
+   to `POST /v1/actions/approvals/{invocation}`. Only the first decision counts.
    Approval permits a fresh ten-second grant. Confirm the outcome in the call
    receipts. Automatic mode skips human review. Disabling or replacing a grant
    blocks further dispatch on its original binding.
@@ -83,8 +83,9 @@ stranded executions unknown after 30 seconds.
 
 ## Authenticated API
 
-Use the signed-in Console proxy prefix `/api/v1` and X-Organization-ID.
-Go routes use `/v1`. Organization bearer tokens cannot act as reviewers.
+Use the Go API prefix `/v1` with a signed user identity assertion from a trusted
+backend and the `X-Organization-ID` header. Organization bearer tokens cannot
+access these routes.
 Read access requires membership. Writes require an owner or administrator.
 
 | Method | Path | Behavior |

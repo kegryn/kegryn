@@ -45,9 +45,11 @@ type key struct {
 	org  uuid.UUID
 	name string
 }
+
 type Service struct {
 	region  string
 	db      Database
+	queries *sqlc.Queries
 	catalog map[key]connector
 	client  *http.Client
 	keys    *authorization.Keys
@@ -56,9 +58,16 @@ type Service struct {
 var namePattern = regexp.MustCompile(`^ext_[a-z][a-z0-9_]{0,47}$`)
 
 func New(db Database, path, region string) (*Service, error) {
-	s := &Service{region: region, db: db, catalog: make(map[key]connector), client: &http.Client{
-		Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	s := &Service{
+		region:  region,
+		db:      db,
+		queries: sqlc.New(db),
+		catalog: make(map[key]connector),
+		client: &http.Client{
+			Timeout:       4 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 	if path == "" {
 		return s, nil
 	}
@@ -92,24 +101,17 @@ func (s *Service) Definitions(ctx context.Context, org, session uuid.UUID) ([]*p
 	if len(s.catalog) == 0 {
 		return nil, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT b.name,b.configuration->>'binding'
- FROM agent_tools b JOIN runtime_sessions s ON s.agent_id=b.agent_id AND s.organization_id=b.organization_id
- JOIN action_residency ar ON ar.organization_id=s.organization_id AND ar.region=$3
- WHERE s.organization_id=$1 AND s.id=$2 AND b.operation='invoke' AND b.status='active'
- AND b.deleted_at IS NULL AND b.created_at<=s.created_at ORDER BY b.name`, org, session, s.region)
+	rows, err := s.queries.ListSessionActions(ctx, sqlc.ListSessionActionsParams{
+		OrganizationID: org, SessionID: session, Region: s.region,
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var result []*pb.ExternalAction
-	for rows.Next() {
-		var name, binding string
-		if err := rows.Scan(&name, &binding); err != nil {
-			return nil, err
-		}
-		if c, ok := s.catalog[key{org, name}]; ok && c.binding() == binding {
-			result = append(result, &pb.ExternalAction{Name: name, Description: c.Description})
+	result := make([]*pb.ExternalAction, 0, len(rows))
+	for _, row := range rows {
+		if c, ok := s.catalog[key{org, row.Name}]; ok && c.binding() == row.Binding {
+			result = append(result, &pb.ExternalAction{Name: c.Name, Description: c.Description})
 		}
 	}
-	return result, rows.Err()
+	return result, nil
 }

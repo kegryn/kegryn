@@ -2,6 +2,19 @@
 
 ARG GO_VERSION=1.27.4
 
+FROM oven/bun:1.4.5 AS email-build
+
+WORKDIR /clients
+COPY clients/package.json clients/bun.lock ./
+COPY clients/apps/console/package.json apps/console/package.json
+COPY clients/apps/web/package.json apps/web/package.json
+COPY clients/packages/ui/package.json packages/ui/package.json
+COPY clients/packages/utils/package.json packages/utils/package.json
+COPY clients/packages/email/package.json packages/email/package.json
+RUN bun install --frozen-lockfile --filter @kegryn/email
+COPY clients/packages/email/ packages/email/
+RUN cd packages/email && bun run build
+
 FROM golang:${GO_VERSION}-bookworm AS build
 
 WORKDIR /src
@@ -22,6 +35,7 @@ RUN --mount=type=secret,id=ca_bundle \
 
 COPY proto /proto
 COPY server/ .
+COPY --from=email-build /clients/packages/email/out/ ./internal/platform/email/templates/
 RUN mkdir -p gen \
     && protoc -I /proto -I /usr/include \
         --go_out=gen --go_opt=paths=source_relative \

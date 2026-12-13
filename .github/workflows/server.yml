@@ -26,6 +26,12 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --filter @kegryn/email
+        working-directory: clients
+      - run: make email
       - uses: bufbuild/buf-setup-action@v1
       - run: buf generate proto --template proto/buf.gen.yaml
       - uses: actions/setup-go@v7

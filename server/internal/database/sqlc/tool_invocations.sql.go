@@ -29,6 +29,12 @@ WHERE t.session_id = $3
   AND t.generation = $8
   AND t.name = $9
   AND t.operation = $10
+  AND ($11::boolean OR NOT EXISTS (
+      SELECT 1 FROM agent_tools AS policy
+      WHERE policy.organization_id = t.organization_id AND policy.agent_id = t.agent_id
+        AND policy.tool_id = t.tool_id AND policy.operation = t.operation
+        AND policy.configuration ? 'token_policy'
+  ))
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
 RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
@@ -45,6 +51,7 @@ type AuthorizeToolInvocationParams struct {
 	SessionGeneration int64     `db:"session_generation" json:"session_generation"`
 	ToolName          string    `db:"tool_name" json:"tool_name"`
 	Operation         string    `db:"operation" json:"operation"`
+	AllowCustomPolicy bool      `db:"allow_custom_policy" json:"allow_custom_policy"`
 }
 
 func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeToolInvocationParams) (ToolInvocation, error) {
@@ -59,6 +66,7 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 		arg.SessionGeneration,
 		arg.ToolName,
 		arg.Operation,
+		arg.AllowCustomPolicy,
 	)
 	var i ToolInvocation
 	err := row.Scan(

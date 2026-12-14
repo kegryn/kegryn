@@ -46,6 +46,8 @@ LIMIT 1;
 SELECT *
 FROM calls
 WHERE organization_id = sqlc.arg(organization_id)
+  AND (sqlc.narg(log_cutoff)::timestamptz IS NULL OR created_at >= sqlc.narg(log_cutoff)::timestamptz
+       OR state NOT IN ('completed', 'failed', 'cancelled'))
   AND (sqlc.narg(state)::text IS NULL OR state = sqlc.narg(state)::text)
   AND (sqlc.narg(direction)::text IS NULL OR direction = sqlc.narg(direction)::text)
   AND (sqlc.narg(trunk_id)::uuid IS NULL OR trunk_id = sqlc.narg(trunk_id)::uuid)

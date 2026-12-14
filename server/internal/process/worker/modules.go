@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	natsintegration "github.com/kegryn/kegryn/server/internal/integrations/nats"
@@ -84,7 +85,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize storage credential cipher: %w", err)
 	}
-	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher)
+	billingPolicy := entitlements.NewService(postgresClient.Pool())
+	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,

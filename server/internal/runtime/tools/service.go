@@ -6,15 +6,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
 	repository *Repository
+	policy     *entitlements.Service
 }
 
-func NewService(repository *Repository) *Service {
-	return &Service{repository: repository}
+func NewService(repository *Repository, policy *entitlements.Service) *Service {
+	return &Service{repository: repository, policy: policy}
 }
 
 func (s *Service) List(ctx context.Context, org, agent uuid.UUID) ([]Permission, error) {
@@ -38,6 +40,11 @@ func (s *Service) Set(
 	}
 	if req.Enabled == nil {
 		return apperror.NewBadRequest("enabled is required")
+	}
+	if *req.Enabled {
+		if err := s.policy.CheckToolAccess(ctx, org); err != nil {
+			return err
+		}
 	}
 	return agentError(s.repository.set(ctx, org, agent, *req.Enabled))
 }

@@ -51,7 +51,7 @@ func Run(ctx context.Context) error {
 	controlErr := make(chan error, 1)
 	if len(modules.workers) > 0 {
 		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries, modules.metrics)
+		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries, modules.metrics, modules.billing.Entitlements)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}

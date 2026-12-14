@@ -1,0 +1,47 @@
+package webhooks
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+)
+
+type Event struct {
+	ID   string             `json:"event_id"`
+	Type string             `json:"event_type"`
+	Data subscriptions.Data `json:"data"`
+}
+
+type Service struct {
+	db      *pgxpool.Pool
+	catalog *plans.Catalog
+}
+
+func NewService(db *pgxpool.Pool, catalog *plans.Catalog) *Service {
+	return &Service{db: db, catalog: catalog}
+}
+
+func (s *Service) Process(ctx context.Context, e Event) error {
+	switch e.Type {
+	case "subscription.created", "subscription.activated", "subscription.updated",
+		"subscription.paused", "subscription.resumed", "subscription.canceled",
+		"subscription.past_due", "subscription.trialing",
+		"transaction.completed", "transaction.canceled":
+	default:
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		inserted, err := sqlc.New(tx).ClaimBillingPaddleEvent(ctx, sqlc.ClaimBillingPaddleEventParams{
+			EventID:   e.ID,
+			EventType: e.Type,
+		})
+		if err != nil || inserted == 0 {
+			return err
+		}
+		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)
+	})
+}

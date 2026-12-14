@@ -11,6 +11,17 @@ permissions:
 jobs:
   server:
     name: Go module
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: billing-test
+          POSTGRES_DB: kegryn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -52,6 +63,8 @@ jobs:
           fi
         working-directory: server
       - run: go test ./...
+        env:
+          BILLING_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
         working-directory: server
 
   compose:
@@ -64,6 +77,7 @@ jobs:
       - name: Prepare voice runtime fixtures
         run: |
           cp .env.example .env
+          echo "PADDLE_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> .env
           python -m pip download --no-deps --only-binary=:all: silero-vad==6.3 -d "$RUNNER_TEMP"
           unzip -p "$RUNNER_TEMP"/silero_vad-6.3-*.whl silero_vad/data/silero_vad.onnx > "$RUNNER_TEMP/silero.onnx"
           echo '{}' > "$RUNNER_TEMP/providers.json"

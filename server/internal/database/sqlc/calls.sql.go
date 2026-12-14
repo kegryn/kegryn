@@ -236,18 +236,21 @@ const listCalls = `-- name: ListCalls :many
 SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls
 WHERE organization_id = $1
-  AND ($2::text IS NULL OR state = $2::text)
-  AND ($3::text IS NULL OR direction = $3::text)
-  AND ($4::uuid IS NULL OR trunk_id = $4::uuid)
-  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
-  AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz)
+  AND ($2::timestamptz IS NULL OR created_at >= $2::timestamptz
+       OR state NOT IN ('completed', 'failed', 'cancelled'))
+  AND ($3::text IS NULL OR state = $3::text)
+  AND ($4::text IS NULL OR direction = $4::text)
+  AND ($5::uuid IS NULL OR trunk_id = $5::uuid)
+  AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz)
 ORDER BY created_at DESC, id DESC
-LIMIT $8
-OFFSET $7
+LIMIT $9
+OFFSET $8
 `
 
 type ListCallsParams struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	LogCutoff      pgtype.Timestamptz `db:"log_cutoff" json:"log_cutoff"`
 	State          *string            `db:"state" json:"state"`
 	Direction      *string            `db:"direction" json:"direction"`
 	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
@@ -260,6 +263,7 @@ type ListCallsParams struct {
 func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, error) {
 	rows, err := q.db.Query(ctx, listCalls,
 		arg.OrganizationID,
+		arg.LogCutoff,
 		arg.State,
 		arg.Direction,
 		arg.TrunkID,

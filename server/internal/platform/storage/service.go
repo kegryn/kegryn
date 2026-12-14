@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/s3"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
@@ -18,15 +19,19 @@ import (
 )
 
 type Service struct {
+	policy *entitlements.Service
 	repo   *Repository
 	cipher *encryption.Cipher
 }
 
-func NewService(repo *Repository, cipher *encryption.Cipher) *Service {
-	return &Service{repo: repo, cipher: cipher}
+func NewService(repo *Repository, cipher *encryption.Cipher, policy *entitlements.Service) *Service {
+	return &Service{repo: repo, cipher: cipher, policy: policy}
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
+		return Integration{}, err
+	}
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return Integration{}, err

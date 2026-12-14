@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/observability"
@@ -17,6 +19,7 @@ import (
 )
 
 type Service struct {
+	policy       *entitlements.Service
 	repo         *Repository
 	router       *routing.Service
 	opensips     *opensipsintegration.Client
@@ -27,6 +30,7 @@ func NewService(
 	repo *Repository,
 	router *routing.Service,
 	opensips *opensipsintegration.Client,
+	policy *entitlements.Service,
 ) *Service {
 	if repo == nil {
 		panic("calls: repository is required")
@@ -38,6 +42,7 @@ func NewService(
 		panic("calls: OpenSIPS client is required")
 	}
 	return &Service{
+		policy:   policy,
 		repo:     repo,
 		router:   router,
 		opensips: opensips,
@@ -53,7 +58,17 @@ func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.C
 		return sqlc.Call{}, err
 	}
 	call, err := s.repo.Get(ctx, organizationID, id)
-	return call, translateReadError(err)
+	if err != nil {
+		return call, translateReadError(err)
+	}
+	window, err := s.policy.LogWindow(ctx, organizationID)
+	if err != nil {
+		return sqlc.Call{}, err
+	}
+	if window > 0 && isTerminalState(call.State) && call.CreatedAt.Time.Before(time.Now().Add(-window)) {
+		return sqlc.Call{}, apperror.NewNotFound("call not found")
+	}
+	return call, nil
 }
 
 func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]sqlc.Call, error) {
@@ -63,7 +78,11 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRe
 	if err := validateListRequest(req); err != nil {
 		return nil, err
 	}
-	items, err := s.repo.List(ctx, organizationID, req)
+	window, err := s.policy.LogWindow(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.repo.List(ctx, organizationID, req, window)
 	if err != nil {
 		return nil, apperror.NewInternal("list calls", err)
 	}
@@ -85,9 +104,13 @@ func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) (resultErr erro
 	ctx, finish := observability.Begin(ctx, "telephony", "hangup", trace.SpanKindInternal)
 	defer func() { finish(resultErr) }()
 
-	call, err := s.Get(ctx, org, id)
-	if err != nil {
+	// Ending a call must remain possible even when billing is unavailable.
+	if err := validateIDs(org, id); err != nil {
 		return err
+	}
+	call, err := s.repo.Get(ctx, org, id)
+	if err != nil {
+		return translateReadError(err)
 	}
 	if isTerminalState(call.State) {
 		return nil

@@ -54,6 +54,83 @@ type AuditEvent struct {
 	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
 }
 
+type BillingAccount struct {
+	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PaddleCustomerID *string            `db:"paddle_customer_id" json:"paddle_customer_id"`
+	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type BillingCheckout struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PriceID        string             `db:"price_id" json:"price_id"`
+	TransactionID  *string            `db:"transaction_id" json:"transaction_id"`
+	ClosedAt       pgtype.Timestamptz `db:"closed_at" json:"closed_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type BillingCreditBalance struct {
+	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PrepaidMicros      int64              `db:"prepaid_micros" json:"prepaid_micros"`
+	MonthlyMicros      int64              `db:"monthly_micros" json:"monthly_micros"`
+	MonthlyExpiresAt   pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	LastGrantEnd       pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
+	PaidSubscriptionID *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
+	PaidPriceID        *string            `db:"paid_price_id" json:"paid_price_id"`
+}
+
+type BillingLedgerEntry struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Bucket         string             `db:"bucket" json:"bucket"`
+	Kind           string             `db:"kind" json:"kind"`
+	AmountMicros   int64              `db:"amount_micros" json:"amount_micros"`
+	IdempotencyKey string             `db:"idempotency_key" json:"idempotency_key"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type BillingPaddleEvent struct {
+	EventID     string             `db:"event_id" json:"event_id"`
+	EventType   string             `db:"event_type" json:"event_type"`
+	ProcessedAt pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+}
+
+type BillingReservation struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
+	MonthlyMicros  int64              `db:"monthly_micros" json:"monthly_micros"`
+	PrepaidMicros  int64              `db:"prepaid_micros" json:"prepaid_micros"`
+	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+}
+
+type BillingSubscription struct {
+	PaddleSubscriptionID string             `db:"paddle_subscription_id" json:"paddle_subscription_id"`
+	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PaddleProductID      string             `db:"paddle_product_id" json:"paddle_product_id"`
+	PaddlePriceID        string             `db:"paddle_price_id" json:"paddle_price_id"`
+	PlanCode             string             `db:"plan_code" json:"plan_code"`
+	Status               string             `db:"status" json:"status"`
+	PeriodStart          pgtype.Timestamptz `db:"period_start" json:"period_start"`
+	PeriodEnd            pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type BillingUsageRecord struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Meter           string             `db:"meter" json:"meter"`
+	SourceKey       string             `db:"source_key" json:"source_key"`
+	Quantity        int64              `db:"quantity" json:"quantity"`
+	UnitPriceMicros int64              `db:"unit_price_micros" json:"unit_price_micros"`
+	AmountMicros    int64              `db:"amount_micros" json:"amount_micros"`
+	OccurredAt      pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type Call struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`

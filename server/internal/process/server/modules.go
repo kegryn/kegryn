@@ -8,10 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/billing"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
@@ -31,6 +34,7 @@ import (
 )
 
 type modules struct {
+	billing              *billing.Module
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
@@ -50,6 +54,15 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	billingCatalog, err := plans.NewCatalog(cfg.BillingCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("initialize billing catalog: %w", err)
+	}
+	paddleClient, err := paddle.NewClient(cfg.Paddle)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Paddle: %w", err)
+	}
+
 	postgresClient, err := postgres.New(ctx, postgres.DefaultConfig(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
@@ -107,8 +120,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
+	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
+	policy := billingModule.Entitlements
 	identityModule := identity.New(queries)
-	tenancyModule := tenancy.New(queries)
+	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
 	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
 	trustedProxies, err := cfg.TrustedProxyPrefixes()
@@ -121,10 +136,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 		credentialCipher,
+		policy,
 	)
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
+		Policy:           policy,
 		DB:               postgresClient.Pool(),
 		Queries:          queries,
 		OpenSIPS:         opensipsClient,
@@ -181,6 +198,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
+		billing:              billingModule,
 		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
@@ -188,7 +206,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
-		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers),
+		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers, policy),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

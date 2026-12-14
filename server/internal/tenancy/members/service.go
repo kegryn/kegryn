@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -50,6 +51,12 @@ func (s *Service) Add(ctx context.Context, requesterID, organizationID uuid.UUID
 		ActorUserID:    requesterID,
 	})
 	if err != nil {
+		if errors.Is(err, entitlements.ErrSeatLimit) {
+			return sqlc.OrganizationMember{}, apperror.NewConflict(err.Error())
+		}
+		if errors.Is(err, entitlements.ErrDenied) {
+			return sqlc.OrganizationMember{}, apperror.NewForbidden("organization unavailable")
+		}
 		if isUniqueViolation(err) {
 			return sqlc.OrganizationMember{}, apperror.NewConflict("organization member already exists")
 		}

@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
@@ -17,13 +19,15 @@ import (
 )
 
 type Service struct {
+	policy    *entitlements.Service
 	repo      *Repository
 	emails    *email.Service
 	acceptURL string
 }
 
-func NewService(repo *Repository, emails *email.Service, acceptURL string) *Service {
+func NewService(repo *Repository, emails *email.Service, acceptURL string, policy *entitlements.Service) *Service {
 	return &Service{
+		policy:    policy,
 		repo:      repo,
 		emails:    emails,
 		acceptURL: acceptURL,
@@ -76,6 +80,9 @@ func (s *Service) Create(ctx context.Context, userID, organizationID uuid.UUID, 
 		return Response{}, err
 	}
 
+	if err := s.checkSeat(ctx, tx, organizationID); err != nil {
+		return Response{}, err
+	}
 	rawToken, err := token.Generate(32)
 	if err != nil {
 		return Response{}, err
@@ -214,6 +221,9 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return apperror.NewForbidden("invited account email required")
 	}
 
+	if err := s.checkSeat(ctx, tx, invitation.OrganizationID); err != nil {
+		return err
+	}
 	// The conditional update serializes concurrent acceptance and revocation.
 	if _, err := queries.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{ID: invitation.ID}); err != nil {
 		return apperror.NewConflict("invitation is no longer pending")
@@ -231,6 +241,17 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}
 
 	return tx.Commit(ctx)
+}
+
+func (s *Service) checkSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+	err := s.policy.CheckSeat(ctx, tx, org)
+	if errors.Is(err, entitlements.ErrSeatLimit) {
+		return apperror.NewConflict(err.Error())
+	}
+	if errors.Is(err, entitlements.ErrDenied) {
+		return apperror.NewForbidden("organization unavailable")
+	}
+	return err
 }
 
 func cancellationKey(id uuid.UUID) string {

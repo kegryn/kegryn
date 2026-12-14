@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS billing_reservations (
+    organization_id UUID NOT NULL REFERENCES billing_accounts(organization_id),
+    call_id UUID NOT NULL,
+    monthly_micros BIGINT NOT NULL CHECK (monthly_micros >= 0),
+    prepaid_micros BIGINT NOT NULL CHECK (prepaid_micros >= 0),
+    expires_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (organization_id, call_id),
+    FOREIGN KEY (call_id, organization_id) REFERENCES calls (id, organization_id),
+    CHECK (monthly_micros > 0 OR prepaid_micros > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_billing_reservation_expiry ON billing_reservations (expires_at);

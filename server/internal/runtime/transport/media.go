@@ -7,10 +7,13 @@ import (
 
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type mediaServer struct {
@@ -68,6 +71,12 @@ func (m *mediaServer) Attach(
 		return nil, denied
 	}
 	response, err := m.controller.Start(ctx, row, r.RelayPort)
+	if errors.Is(err, entitlements.ErrCallLimit) {
+		return nil, status.Error(codes.ResourceExhausted, "organization call limit reached")
+	}
+	if errors.Is(err, entitlements.ErrDenied) {
+		return nil, denied
+	}
 	if err != nil {
 		return nil, unavailable
 	}

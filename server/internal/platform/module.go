@@ -4,7 +4,7 @@ import (
 	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/governance/auditlog"
 	"github.com/kegryn/kegryn/server/internal/governance/networking"
@@ -66,6 +66,7 @@ func New(
 	queries *sqlc.Queries,
 	trustedProxies []netip.Prefix,
 	cipher *encryption.Cipher,
+	policy *entitlements.Service,
 ) *Module {
 	auditRepository := auditlog.NewRepository(db)
 	auditService := auditlog.NewService(auditRepository)
@@ -80,12 +81,12 @@ func New(
 	networkingService := networking.NewService(networkingRepository)
 
 	retentionRepository := retention.NewRepository(queries)
-	retentionService := retention.NewService(retentionRepository)
+	retentionService := retention.NewService(retentionRepository, policy)
 
 	webhooksRepository := webhooks.NewRepository(queries)
 	webhooksService := webhooks.NewService(webhooksRepository)
 
-	storageService := storage.NewService(storage.NewRepository(db), cipher)
+	storageService := storage.NewService(storage.NewRepository(db), cipher, policy)
 
 	return &Module{
 		Audit: AuditModule{

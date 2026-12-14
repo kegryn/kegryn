@@ -38,10 +38,6 @@ func (r *Repository) CreateWithOwner(ctx context.Context, name string, userID uu
 	return sqlc.Organization(row), nil
 }
 
-func (r *Repository) AddMember(ctx context.Context, arg sqlc.AddOrganizationMemberParams) (sqlc.OrganizationMember, error) {
-	return r.queries.AddOrganizationMember(ctx, arg)
-}
-
 func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (sqlc.Organization, error) {
 	return r.queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: id})
 }

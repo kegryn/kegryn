@@ -2,7 +2,7 @@ package telephony
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
@@ -16,6 +16,7 @@ import (
 )
 
 type Dependencies struct {
+	Policy           *entitlements.Service
 	DB               *pgxpool.Pool
 	Queries          *sqlc.Queries
 	OpenSIPS         *opensipsintegration.Client
@@ -73,7 +74,7 @@ func New(deps Dependencies) (*Module, error) {
 	routingService := routing.NewService(routingRepository, nil)
 
 	callsRepository := calls.NewRepository(deps.Queries, deps.DB)
-	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS)
+	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS, deps.Policy)
 
 	numbersRepository := numbers.NewRepository(deps.Queries)
 	numbersService := numbers.NewService(numbersRepository)

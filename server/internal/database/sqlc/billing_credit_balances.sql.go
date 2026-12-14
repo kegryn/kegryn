@@ -12,32 +12,67 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const billingSpendingState = `-- name: BillingSpendingState :one
-SELECT statement_timestamp()::timestamptz AS observed_at,
-    EXISTS (SELECT 1 FROM billing_funding WHERE organization_id = $1 AND disputed) AS disputed
+const addBillingCredits = `-- name: AddBillingCredits :execrows
+UPDATE billing_credit_balances
+SET
+    prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + $1::bigint),
+    prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - $1::bigint),
+    monthly_micros = GREATEST(0, monthly_micros - monthly_debt + $2::bigint),
+    monthly_debt = GREATEST(0, monthly_debt - monthly_micros - $2::bigint)
+WHERE organization_id = $3
 `
 
-type BillingSpendingStateParams struct {
+type AddBillingCreditsParams struct {
+	Prepaid        int64     `db:"prepaid" json:"prepaid"`
+	Monthly        int64     `db:"monthly" json:"monthly"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-type BillingSpendingStateRow struct {
-	ObservedAt pgtype.Timestamptz `db:"observed_at" json:"observed_at"`
-	Disputed   bool               `db:"disputed" json:"disputed"`
+func (q *Queries) AddBillingCredits(ctx context.Context, arg AddBillingCreditsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addBillingCredits, arg.Prepaid, arg.Monthly, arg.OrganizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-func (q *Queries) BillingSpendingState(ctx context.Context, arg BillingSpendingStateParams) (BillingSpendingStateRow, error) {
-	row := q.db.QueryRow(ctx, billingSpendingState, arg.OrganizationID)
-	var i BillingSpendingStateRow
-	err := row.Scan(&i.ObservedAt, &i.Disputed)
-	return i, err
+const changeFundedPrice = `-- name: ChangeFundedPrice :execrows
+UPDATE billing_credit_balances
+SET
+    paid_price_id = $1::text
+WHERE organization_id = $2
+  AND paid_subscription_id = $3::text
+  AND paid_price_id = $4::text
+  AND last_grant_end = $5::timestamptz
+`
+
+type ChangeFundedPriceParams struct {
+	PriceID        string             `db:"price_id" json:"price_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	PreviousPrice  string             `db:"previous_price" json:"previous_price"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+}
+
+func (q *Queries) ChangeFundedPrice(ctx context.Context, arg ChangeFundedPriceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeFundedPrice,
+		arg.PriceID,
+		arg.OrganizationID,
+		arg.SubscriptionID,
+		arg.PreviousPrice,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createBillingCreditBalance = `-- name: CreateBillingCreditBalance :one
 INSERT INTO billing_credit_balances (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO NOTHING
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, updated_at
 `
 
 type CreateBillingCreditBalanceParams struct {
@@ -52,19 +87,20 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
 		&i.PrepaidDebt,
 		&i.MonthlyDebt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const debitBillingCredits = `-- name: DebitBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = monthly_micros - $1::bigint,
+SET
+    monthly_micros = monthly_micros - $1::bigint,
     prepaid_micros = prepaid_micros - $2::bigint
 WHERE organization_id = $3
 `
@@ -81,7 +117,7 @@ func (q *Queries) DebitBillingCredits(ctx context.Context, arg DebitBillingCredi
 }
 
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 `
@@ -98,19 +134,20 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
 		&i.PrepaidDebt,
 		&i.MonthlyDebt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const grantBillingCredits = `-- name: GrantBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = GREATEST(0, $1::bigint - monthly_debt),
+SET
+    monthly_micros = GREATEST(0, $1::bigint - monthly_debt),
     monthly_debt = GREATEST(0, monthly_debt - $1::bigint),
     monthly_expires_at = $2::timestamptz,
     last_grant_end = $2::timestamptz,
@@ -139,7 +176,7 @@ func (q *Queries) GrantBillingCredits(ctx context.Context, arg GrantBillingCredi
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 FOR UPDATE
@@ -157,12 +194,12 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
 		&i.PrepaidDebt,
 		&i.MonthlyDebt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -174,7 +211,7 @@ SET
     monthly_micros = $2,
     monthly_expires_at = $3
 WHERE organization_id = $4
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, updated_at
 `
 
 type UpdateBillingCreditBalanceParams struct {
@@ -197,12 +234,12 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
 		&i.PrepaidDebt,
 		&i.MonthlyDebt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

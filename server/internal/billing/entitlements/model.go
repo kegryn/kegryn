@@ -20,7 +20,7 @@ type State struct {
 	Start, End, PaidUntil, StopAt, FailedStart *time.Time
 }
 
-const renewalGrace = 72 * time.Hour
+const renewalGrace = 24 * time.Hour
 
 func (s State) paid(now time.Time) bool {
 	if s.PaidUntil == nil || s.StopAt != nil && !now.Before(*s.StopAt) {

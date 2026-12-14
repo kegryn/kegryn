@@ -208,6 +208,24 @@ func (q *Queries) CompleteRuntimeSession(ctx context.Context, arg CompleteRuntim
 	return i, err
 }
 
+const countBillingCalls = `-- name: CountBillingCalls :one
+SELECT COUNT(DISTINCT call_id)
+FROM runtime_sessions
+WHERE organization_id = $1
+  AND state IN ('starting', 'active', 'stopping')
+`
+
+type CountBillingCallsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) CountBillingCalls(ctx context.Context, arg CountBillingCallsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countBillingCalls, arg.OrganizationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createRuntimeSession = `-- name: CreateRuntimeSession :one
 INSERT INTO runtime_sessions (
     organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id
@@ -319,8 +337,14 @@ func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSes
 }
 
 const failUnfundedSession = `-- name: FailUnfundedSession :one
-UPDATE runtime_sessions SET state = 'failed', ended_at = statement_timestamp(), generation = generation + 1
-WHERE id = $1 AND generation = $2 AND state = 'active'
+UPDATE runtime_sessions
+SET
+    state = 'failed',
+    ended_at = statement_timestamp(),
+    generation = generation + 1
+WHERE id = $1
+  AND generation = $2
+  AND state = 'active'
 RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
@@ -456,7 +480,8 @@ const getSessionStatus = `-- name: GetSessionStatus :one
 SELECT id, organization_id, call_id, agent_id, runtime_instance_id,
     state, generation, started_at, ended_at, created_at, updated_at
 FROM runtime_sessions
-WHERE organization_id = $1 AND id = $2
+WHERE organization_id = $1
+  AND id = $2
 `
 
 type GetSessionStatusParams struct {
@@ -616,16 +641,23 @@ func (q *Queries) ReleaseRejectedAdmission(ctx context.Context, arg ReleaseRejec
 }
 
 const renewRuntimeSession = `-- name: RenewRuntimeSession :one
-UPDATE runtime_sessions s SET updated_at = statement_timestamp()
+UPDATE runtime_sessions s
+SET updated_at = statement_timestamp()
 FROM calls c, runtime_instances i
 WHERE s.id = $1
   AND s.generation = $2
   AND s.runtime_instance_id = $3::uuid
-  AND i.id = s.runtime_instance_id AND i.status IN ('registered','draining')
+  AND i.id = s.runtime_instance_id
+  AND i.status IN ('registered', 'draining')
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
-  AND c.id = s.call_id AND c.organization_id = s.organization_id
-  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL
+  AND c.id = s.call_id
+  AND c.organization_id = s.organization_id
+  AND c.ended_at IS NULL
+  AND (
+      c.state IN ('answered', 'active')
+      OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+  )
 RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 

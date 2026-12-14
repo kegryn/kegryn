@@ -133,16 +133,23 @@ WHERE s.id = sqlc.arg(id)
 RETURNING s.*;
 
 -- name: RenewRuntimeSession :one
-UPDATE runtime_sessions s SET updated_at = statement_timestamp()
+UPDATE runtime_sessions s
+SET updated_at = statement_timestamp()
 FROM calls c, runtime_instances i
 WHERE s.id = sqlc.arg(session_id)
   AND s.generation = sqlc.arg(generation)
   AND s.runtime_instance_id = sqlc.arg(instance_id)::uuid
-  AND i.id = s.runtime_instance_id AND i.status IN ('registered','draining')
+  AND i.id = s.runtime_instance_id
+  AND i.status IN ('registered', 'draining')
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
-  AND c.id = s.call_id AND c.organization_id = s.organization_id
-  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL
+  AND c.id = s.call_id
+  AND c.organization_id = s.organization_id
+  AND c.ended_at IS NULL
+  AND (
+      c.state IN ('answered', 'active')
+      OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+  )
 RETURNING s.*;
 
 -- name: EnsureRuntimeSession :one
@@ -188,9 +195,9 @@ UPDATE runtime_sessions
 SET
     state = 'cancelled',
     ended_at = statement_timestamp()
-WHERE organization_id = $1
-  AND id = $2
-  AND generation = $3
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND generation = sqlc.arg(generation)
   AND state = 'pending'
 RETURNING *;
 
@@ -198,9 +205,22 @@ RETURNING *;
 SELECT id, organization_id, call_id, agent_id, runtime_instance_id,
     state, generation, started_at, ended_at, created_at, updated_at
 FROM runtime_sessions
-WHERE organization_id = $1 AND id = $2;
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id);
 
 -- name: FailUnfundedSession :one
-UPDATE runtime_sessions SET state = 'failed', ended_at = statement_timestamp(), generation = generation + 1
-WHERE id = sqlc.arg(id) AND generation = sqlc.arg(generation) AND state = 'active'
+UPDATE runtime_sessions
+SET
+    state = 'failed',
+    ended_at = statement_timestamp(),
+    generation = generation + 1
+WHERE id = sqlc.arg(id)
+  AND generation = sqlc.arg(generation)
+  AND state = 'active'
 RETURNING *;
+
+-- name: CountBillingCalls :one
+SELECT COUNT(DISTINCT call_id)
+FROM runtime_sessions
+WHERE organization_id = sqlc.arg(organization_id)
+  AND state IN ('starting', 'active', 'stopping');

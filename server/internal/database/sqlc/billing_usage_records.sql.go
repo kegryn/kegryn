@@ -74,8 +74,8 @@ const getBillingUsageRecord = `-- name: GetBillingUsageRecord :one
 SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
 FROM billing_usage_records
 WHERE organization_id = $1
-AND meter = $2
-AND source_key = $3
+  AND meter = $2
+  AND source_key = $3
 `
 
 type GetBillingUsageRecordParams struct {
@@ -105,8 +105,8 @@ const listBillingUsageRecords = `-- name: ListBillingUsageRecords :many
 SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
 FROM billing_usage_records
 WHERE organization_id = $1
-AND occurred_at >= $2
-AND occurred_at < $3
+  AND occurred_at >= $2
+  AND occurred_at < $3
 ORDER BY occurred_at DESC, id DESC
 LIMIT $5
 OFFSET $4

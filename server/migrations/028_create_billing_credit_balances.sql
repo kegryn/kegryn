@@ -3,6 +3,11 @@ CREATE TABLE IF NOT EXISTS billing_credit_balances (
     prepaid_micros BIGINT NOT NULL DEFAULT 0,
     monthly_micros BIGINT NOT NULL DEFAULT 0,
     monthly_expires_at TIMESTAMPTZ,
+    last_grant_end TIMESTAMPTZ,
+    paid_subscription_id TEXT REFERENCES billing_subscriptions(paddle_subscription_id),
+    paid_price_id TEXT,
+    prepaid_debt BIGINT NOT NULL DEFAULT 0 CHECK (prepaid_debt >= 0),
+    monthly_debt BIGINT NOT NULL DEFAULT 0 CHECK (monthly_debt >= 0),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_billing_credit_balances_nonnegative CHECK (

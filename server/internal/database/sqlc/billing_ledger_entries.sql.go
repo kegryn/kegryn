@@ -63,7 +63,7 @@ const getBillingLedgerEntry = `-- name: GetBillingLedgerEntry :one
 SELECT id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at
 FROM billing_ledger_entries
 WHERE organization_id = $1
-AND idempotency_key = $2
+  AND idempotency_key = $2
 `
 
 type GetBillingLedgerEntryParams struct {

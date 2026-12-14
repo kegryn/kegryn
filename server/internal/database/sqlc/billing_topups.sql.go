@@ -11,31 +11,11 @@ import (
 	"github.com/google/uuid"
 )
 
-const addBillingCredits = `-- name: AddBillingCredits :execrows
-UPDATE billing_credit_balances
-SET prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + $1::bigint),
-    prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - $1::bigint),
-    monthly_micros = GREATEST(0, monthly_micros - monthly_debt + $2::bigint),
-    monthly_debt = GREATEST(0, monthly_debt - monthly_micros - $2::bigint)
-WHERE organization_id = $3
-`
-
-type AddBillingCreditsParams struct {
-	Prepaid        int64     `db:"prepaid" json:"prepaid"`
-	Monthly        int64     `db:"monthly" json:"monthly"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) AddBillingCredits(ctx context.Context, arg AddBillingCreditsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, addBillingCredits, arg.Prepaid, arg.Monthly, arg.OrganizationID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const completeBillingTopup = `-- name: CompleteBillingTopup :exec
-UPDATE billing_topups SET credited_at = statement_timestamp() WHERE transaction_id = $1
+UPDATE billing_topups
+SET
+    credited_at = statement_timestamp()
+WHERE transaction_id = $1
 `
 
 type CompleteBillingTopupParams struct {
@@ -48,8 +28,22 @@ func (q *Queries) CompleteBillingTopup(ctx context.Context, arg CompleteBillingT
 }
 
 const createBillingTopup = `-- name: CreateBillingTopup :exec
-INSERT INTO billing_topups (transaction_id, organization_id, request_id, amount_micros, product_id, price_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO billing_topups (
+    transaction_id,
+    organization_id,
+    request_id,
+    amount_micros,
+    product_id,
+    price_id
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6
+)
 `
 
 type CreateBillingTopupParams struct {
@@ -74,7 +68,10 @@ func (q *Queries) CreateBillingTopup(ctx context.Context, arg CreateBillingTopup
 }
 
 const findBillingTopup = `-- name: FindBillingTopup :one
-SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at FROM billing_topups WHERE organization_id = $1 AND request_id = $2
+SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at
+FROM billing_topups
+WHERE organization_id = $1
+  AND request_id = $2
 `
 
 type FindBillingTopupParams struct {
@@ -99,7 +96,10 @@ func (q *Queries) FindBillingTopup(ctx context.Context, arg FindBillingTopupPara
 }
 
 const lockBillingTopup = `-- name: LockBillingTopup :one
-SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at FROM billing_topups WHERE transaction_id = $1 FOR UPDATE
+SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at
+FROM billing_topups
+WHERE transaction_id = $1
+FOR UPDATE
 `
 
 type LockBillingTopupParams struct {

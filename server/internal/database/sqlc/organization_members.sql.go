@@ -61,6 +61,24 @@ func (q *Queries) AddOrganizationMember(ctx context.Context, arg AddOrganization
 	return i, err
 }
 
+const countBillingSeats = `-- name: CountBillingSeats :one
+SELECT COUNT(*)
+FROM organization_members
+WHERE organization_id = $1
+  AND status = 'active'
+`
+
+type CountBillingSeatsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) CountBillingSeats(ctx context.Context, arg CountBillingSeatsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countBillingSeats, arg.OrganizationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const disableOrganizationMember = `-- name: DisableOrganizationMember :exec
 UPDATE organization_members AS target
 SET

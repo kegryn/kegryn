@@ -24,15 +24,15 @@ RETURNING *;
 SELECT *
 FROM billing_usage_records
 WHERE organization_id = sqlc.arg(organization_id)
-AND meter = sqlc.arg(meter)
-AND source_key = sqlc.arg(source_key);
+  AND meter = sqlc.arg(meter)
+  AND source_key = sqlc.arg(source_key);
 
 -- name: ListBillingUsageRecords :many
 SELECT *
 FROM billing_usage_records
 WHERE organization_id = sqlc.arg(organization_id)
-AND occurred_at >= sqlc.arg(start_at)
-AND occurred_at < sqlc.arg(end_at)
+  AND occurred_at >= sqlc.arg(start_at)
+  AND occurred_at < sqlc.arg(end_at)
 ORDER BY occurred_at DESC, id DESC
 LIMIT sqlc.arg(page_size)
 OFFSET sqlc.arg(page_offset);

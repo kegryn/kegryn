@@ -1,13 +1,28 @@
 -- name: CreateBillingReservation :exec
-INSERT INTO billing_reservations (organization_id, call_id, monthly_micros, prepaid_micros, expires_at, grant_end, charged_seconds)
-VALUES ($1,$2,$3,$4,$5,$6,$7);
+INSERT INTO billing_reservations (
+    organization_id,
+    call_id,
+    monthly_micros,
+    prepaid_micros,
+    expires_at,
+    grant_end,
+    charged_seconds
+)
+VALUES (
+    sqlc.arg(organization_id),
+    sqlc.arg(call_id),
+    sqlc.arg(monthly_micros),
+    sqlc.arg(prepaid_micros),
+    sqlc.arg(expires_at),
+    sqlc.narg(grant_end),
+    sqlc.arg(charged_seconds)
+);
 
 -- name: TakeBillingReservation :one
-DELETE FROM billing_reservations WHERE organization_id = $1 AND call_id = $2
+DELETE FROM billing_reservations
+WHERE organization_id = sqlc.arg(organization_id)
+  AND call_id = sqlc.arg(call_id)
 RETURNING *;
 
 -- name: GetBillingClock :one
 SELECT statement_timestamp()::timestamptz AS observed_at;
-
--- name: GetBillingCallEnd :one
-SELECT ended_at FROM calls WHERE organization_id = $1 AND id = $2;

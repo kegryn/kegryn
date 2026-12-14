@@ -84,12 +84,12 @@ type BillingCreditBalance struct {
 	PrepaidMicros      int64              `db:"prepaid_micros" json:"prepaid_micros"`
 	MonthlyMicros      int64              `db:"monthly_micros" json:"monthly_micros"`
 	MonthlyExpiresAt   pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	LastGrantEnd       pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
 	PaidSubscriptionID *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
 	PaidPriceID        *string            `db:"paid_price_id" json:"paid_price_id"`
 	PrepaidDebt        int64              `db:"prepaid_debt" json:"prepaid_debt"`
 	MonthlyDebt        int64              `db:"monthly_debt" json:"monthly_debt"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type BillingFunding struct {
@@ -140,12 +140,12 @@ type BillingSubscription struct {
 	Status               string             `db:"status" json:"status"`
 	PeriodStart          pgtype.Timestamptz `db:"period_start" json:"period_start"`
 	PeriodEnd            pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
-	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	ScheduledAction      *string            `db:"scheduled_action" json:"scheduled_action"`
 	ScheduledAt          pgtype.Timestamptz `db:"scheduled_at" json:"scheduled_at"`
 	FailedPeriodStart    pgtype.Timestamptz `db:"failed_period_start" json:"failed_period_start"`
+	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type BillingTopup struct {

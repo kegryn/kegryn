@@ -105,7 +105,8 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	must(deliver("transaction.payment_failed", failure))
 	check(next.Start.Add(time.Hour), plans.Starter, 135_000_000)
 	sync("subscription.past_due", "past_due", starter)
-	check(next.Start.Add(72*time.Hour), plans.Developer, 135_000_000)
+	check(next.Start.Add(24*time.Hour-time.Nanosecond), plans.Starter, 135_000_000)
+	check(next.Start.Add(24*time.Hour), plans.Developer, 135_000_000)
 	sub.Scheduled = &subscriptions.ScheduledChange{Action: "pause", At: period.End}
 	sync("subscription.updated", "active", starter)
 	check(period.End, plans.Developer, 135_000_000)

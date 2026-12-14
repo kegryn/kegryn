@@ -48,7 +48,7 @@ expiry stays in place. Starter access continues while payment is pending.
 A scheduled pause or cancellation takes precedence over renewal grace.
 Paused and canceled organizations fall back to Developer with prepaid funds.
 
-Failed renewals preserve paid capabilities for 72 hours from the funded
+Failed renewals preserve paid capabilities for 24 hours from the funded
 period end. Retries do not extend grace. No monthly credits are issued until
 payment completes. Calls and token issuance still require spendable funds.
 Enterprise contracts require separate handling.
@@ -70,8 +70,8 @@ If a refund exceeds free credit, the shortfall offsets future credits in
 the same bucket, including returned reservations. Historical monthly
 adjustments are recorded without changing a replacement grant. Reconcile
 the ledger against free credit plus escrow less outstanding debt.
-Adjustments require a matching local funding record. Before rollout,
-reconcile any payments predating migration 034 and replay unmatched events.
+Adjustments require a matching local funding record. Replay
+unmatched events after the original payment has been processed.
 
 ## Plan comparison
 

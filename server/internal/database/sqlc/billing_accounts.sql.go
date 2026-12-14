@@ -16,7 +16,7 @@ UPDATE billing_accounts
 SET
     paddle_customer_id = $1::text
 WHERE organization_id = $2
-AND (paddle_customer_id IS NULL OR paddle_customer_id = $1::text)
+  AND (paddle_customer_id IS NULL OR paddle_customer_id = $1::text)
 RETURNING organization_id, paddle_customer_id, created_at, updated_at
 `
 
@@ -64,7 +64,8 @@ const ensureBillingAccount = `-- name: EnsureBillingAccount :one
 INSERT INTO billing_accounts (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO UPDATE
-SET organization_id = EXCLUDED.organization_id
+SET
+    organization_id = EXCLUDED.organization_id
 RETURNING paddle_customer_id
 `
 

@@ -198,3 +198,8 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND state IN ('initiating', 'ringing')
 RETURNING *;
 
+-- name: GetBillingCallEnd :one
+SELECT ended_at
+FROM calls
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id);

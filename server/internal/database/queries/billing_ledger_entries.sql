@@ -20,7 +20,7 @@ RETURNING *;
 SELECT *
 FROM billing_ledger_entries
 WHERE organization_id = sqlc.arg(organization_id)
-AND idempotency_key = sqlc.arg(idempotency_key);
+  AND idempotency_key = sqlc.arg(idempotency_key);
 
 -- name: ListBillingLedgerEntries :many
 SELECT *

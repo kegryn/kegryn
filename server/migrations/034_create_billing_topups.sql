@@ -9,7 +9,3 @@ CREATE TABLE IF NOT EXISTS billing_topups (
     credited_at TIMESTAMPTZ,
     UNIQUE (organization_id, request_id)
 );
-
-ALTER TABLE billing_reservations
-    ADD COLUMN IF NOT EXISTS charged_seconds BIGINT NOT NULL DEFAULT 0 CHECK (charged_seconds >= 0),
-    ADD COLUMN IF NOT EXISTS grant_end TIMESTAMPTZ;

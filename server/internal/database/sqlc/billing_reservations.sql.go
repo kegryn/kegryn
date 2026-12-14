@@ -13,8 +13,24 @@ import (
 )
 
 const createBillingReservation = `-- name: CreateBillingReservation :exec
-INSERT INTO billing_reservations (organization_id, call_id, monthly_micros, prepaid_micros, expires_at, grant_end, charged_seconds)
-VALUES ($1,$2,$3,$4,$5,$6,$7)
+INSERT INTO billing_reservations (
+    organization_id,
+    call_id,
+    monthly_micros,
+    prepaid_micros,
+    expires_at,
+    grant_end,
+    charged_seconds
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7
+)
 `
 
 type CreateBillingReservationParams struct {
@@ -40,22 +56,6 @@ func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillin
 	return err
 }
 
-const getBillingCallEnd = `-- name: GetBillingCallEnd :one
-SELECT ended_at FROM calls WHERE organization_id = $1 AND id = $2
-`
-
-type GetBillingCallEndParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) GetBillingCallEnd(ctx context.Context, arg GetBillingCallEndParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, getBillingCallEnd, arg.OrganizationID, arg.ID)
-	var ended_at pgtype.Timestamptz
-	err := row.Scan(&ended_at)
-	return ended_at, err
-}
-
 const getBillingClock = `-- name: GetBillingClock :one
 SELECT statement_timestamp()::timestamptz AS observed_at
 `
@@ -68,7 +68,9 @@ func (q *Queries) GetBillingClock(ctx context.Context) (pgtype.Timestamptz, erro
 }
 
 const takeBillingReservation = `-- name: TakeBillingReservation :one
-DELETE FROM billing_reservations WHERE organization_id = $1 AND call_id = $2
+DELETE FROM billing_reservations
+WHERE organization_id = $1
+  AND call_id = $2
 RETURNING organization_id, call_id, monthly_micros, prepaid_micros, expires_at, charged_seconds, grant_end
 `
 

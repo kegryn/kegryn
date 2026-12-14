@@ -192,6 +192,26 @@ func (q *Queries) ListOrganizationsByUserID(ctx context.Context, arg ListOrganiz
 	return items, nil
 }
 
+const lockBillingCapacity = `-- name: LockBillingCapacity :one
+SELECT id
+FROM organizations
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+type LockBillingCapacityParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+// Serialize organization capacity checks with the following write. Count in
+// a separate statement so a waiting READ COMMITTED transaction sees the winner.
+func (q *Queries) LockBillingCapacity(ctx context.Context, arg LockBillingCapacityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockBillingCapacity, arg.OrganizationID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organizations
 SET

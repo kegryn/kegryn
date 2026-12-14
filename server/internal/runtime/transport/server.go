@@ -12,7 +12,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
-	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
@@ -21,7 +20,7 @@ import (
 
 // New constructs the private control-plane listener. TLS material is reloaded
 // on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry, external *actions.Service) (*grpc.Server, error) {
+func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry) (*grpc.Server, error) {
 	load := func() (*tls.Config, error) {
 		ca, err := os.ReadFile(caFile)
 		if err != nil {
@@ -65,7 +64,6 @@ func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.R
 	}
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
 		queries:    queries,
-		external:   external,
 		authorizer: authorization.NewService(queries, keys),
 		gateway:    tools.NewGateway(queries, keys),
 	})

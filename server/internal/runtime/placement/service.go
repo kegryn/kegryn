@@ -53,14 +53,14 @@ func (s *Service) Candidates(ctx context.Context, owner *uuid.UUID) iter.Seq2[Wo
 				continue
 			}
 			if owner != nil {
-				// Even a full or draining worker must accept teardown.
+				// A draining worker must accept teardown.
 				if *owner == id {
 					yield(client, id)
 					return
 				}
 				continue
 			}
-			if !status.Ready() || status.Available == 0 {
+			if !status.Ready() {
 				continue
 			}
 			seen[id] = true

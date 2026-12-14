@@ -51,15 +51,16 @@ def test_drain_preserves_active_calls_until_release() -> None:
         admission = Admission(1, b"", 1234, leg)
         service._sessions["call"] = admission
         service._idle.clear()
+        assert not (await service.GetRuntimeStatus(None, None)).draining
         draining = asyncio.create_task(service.drain(2))
         await asyncio.sleep(0)
-        assert service._available() == 0
+        assert (await service.GetRuntimeStatus(None, None)).draining
         assert not draining.done()
         leg.close.assert_not_awaited()
         await service._stop("call", admission)
         await asyncio.wait_for(draining, 1)
         runtime.close_session.assert_awaited_once_with("call")
-        assert service._available() == 0
+        assert (await service.GetRuntimeStatus(None, None)).draining
 
     asyncio.run(scenario())
 

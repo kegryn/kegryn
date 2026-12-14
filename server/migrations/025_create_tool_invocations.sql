@@ -35,19 +35,19 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
         )
     ),
     CONSTRAINT chk_tool_invocations_authorized_state CHECK (
-        state NOT IN ('authorized', 'executing', 'succeeded', 'failed', 'expired', 'unknown') OR authorized_at IS NOT NULL
+        state NOT IN ('authorized', 'executing', 'succeeded', 'failed', 'expired') OR authorized_at IS NOT NULL
     ),
     CONSTRAINT chk_tool_invocations_consumed_state CHECK (
-        state NOT IN ('executing', 'succeeded', 'failed', 'unknown') OR consumed_at IS NOT NULL
+        state NOT IN ('executing', 'succeeded', 'failed') OR consumed_at IS NOT NULL
     ),
     CONSTRAINT chk_tool_invocations_terminal_timestamp CHECK (
-        (state IN ('denied', 'succeeded', 'failed', 'expired', 'unknown')) = (completed_at IS NOT NULL)
+        (state IN ('denied', 'succeeded', 'failed', 'expired')) = (completed_at IS NOT NULL)
     ),
     CONSTRAINT chk_tool_invocations_task_id CHECK (length(trim(task_id)) > 0),
     CONSTRAINT chk_tool_invocations_session_generation CHECK (session_generation > 0),
     CONSTRAINT chk_tool_invocations_arguments_digest CHECK (octet_length(arguments_digest) = 32),
     CONSTRAINT chk_tool_invocations_state CHECK (
-        state IN ('pending', 'denied', 'authorized', 'executing', 'succeeded', 'failed', 'expired', 'unknown')
+        state IN ('pending', 'denied', 'authorized', 'executing', 'succeeded', 'failed', 'expired')
     )
 );
 

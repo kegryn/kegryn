@@ -60,8 +60,6 @@ services:
             nats:
                 condition: service_healthy
         environment:
-            ACTION_DATA_REGION: ${ACTION_DATA_REGION:-}
-            ACTION_REGISTRY_FILE: ${ACTION_REGISTRY_FILE:+/run/secrets/kegryn-actions.json}
             APP_ENV: ${APP_ENV:-production}
             LOG_LEVEL: ${LOG_LEVEL:-info}
             OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
@@ -77,12 +75,6 @@ services:
         secrets:
             - turn_shared_secret
         volumes:
-            - type: bind
-              source: ${ACTION_REGISTRY_FILE:-/dev/null}
-              target: /run/secrets/kegryn-actions.json
-              read_only: true
-              bind:
-                  create_host_path: false
             - runtime_client_tls:/run/kegryn/runtime-tls:ro
         healthcheck:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
@@ -142,7 +134,6 @@ services:
             runtime-pki:
                 condition: service_healthy
         environment:
-            RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-128}
             RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
             RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-HQ}
             RUNTIME_VAD_CONCURRENCY: ${RUNTIME_VAD_CONCURRENCY:-4}

@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 from runtime.agent import Agent, AgentConfig
 from runtime.pipeline.contracts import (
-    ActionDenied,
     AudioFrame,
     ControlFrame,
     Frame,
@@ -367,31 +366,5 @@ def test_stt_processor_records_provider_request_metrics() -> None:
         assert isinstance(latency, HistogramSnapshot)
         assert latency.count == 1
         await processor.close()
-
-    asyncio.run(scenario())
-
-
-def test_external_action_rejection_continues_without_dispatch() -> None:
-    async def scenario() -> None:
-        class Rejected:
-            async def authorize_tool(self, **kwargs: object) -> ToolAuthorization:
-                raise ActionDenied("review declined")
-
-        gateway = FakeGateway()
-        processor = ToolInvocationProcessor(Rejected(), gateway)
-        frame = ToolCallFrame(
-            session_id="call",
-            sequence=1,
-            task_id="task",
-            tool_name="ext_callback",
-            operation="invoke",
-            arguments={},
-            provider_call_id="model-1",
-        )
-        (result,) = await processor.process(frame, PipelineContext("call", "agent"))
-        assert isinstance(result, ToolResultFrame)
-        assert result.result == {"state": "denied"}
-        assert result.provider_call_id == "model-1"
-        assert not gateway.calls
 
     asyncio.run(scenario())

@@ -12,16 +12,16 @@ import (
 const serviceName = "kegryn.runtime.RuntimeService"
 
 type Status struct {
-	Available             uint32
+	Draining              bool
 	InstanceID            string
 	RuntimeConfigured     bool
 	MediaBridgeConfigured bool
 }
 
-// Ready describes execution capability. Capacity only governs new admissions.
+// Ready reports whether the worker can accept new sessions.
 func (s Status) Ready() bool {
 	id, err := uuid.Parse(s.InstanceID)
-	return err == nil && id != uuid.Nil && s.RuntimeConfigured && s.MediaBridgeConfigured
+	return err == nil && id != uuid.Nil && s.RuntimeConfigured && s.MediaBridgeConfigured && !s.Draining
 }
 
 // GetStatus reports capabilities even when the runtime is not ready.
@@ -37,7 +37,7 @@ func (c *Client) GetStatus(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("get runtime status: %w", err)
 	}
 	return Status{
-		Available:             response.GetAvailableSessions(),
+		Draining:              response.GetDraining(),
 		InstanceID:            response.GetInstanceId(),
 		RuntimeConfigured:     response.GetRuntimeConfigured(),
 		MediaBridgeConfigured: response.GetMediaBridgeConfigured(),
@@ -64,7 +64,7 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 		return err
 	}
 	if !status.Ready() {
-		return fmt.Errorf("runtime voice execution is not configured")
+		return fmt.Errorf("runtime is not ready for new sessions")
 	}
 	return nil
 }

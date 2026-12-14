@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
 
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
-	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc/codes"
@@ -21,7 +19,6 @@ import (
 type authorizationServer struct {
 	pb.UnimplementedControlPlaneServiceServer
 	queries    *sqlc.Queries
-	external   *actions.Service
 	authorizer *authorization.Service
 	gateway    *tools.Gateway
 }
@@ -57,11 +54,7 @@ func (s *authorizationServer) AuthorizeTool(
 		return nil, denied
 	}
 
-	authorize := s.authorizer.Authorize
-	if r.Operation == "invoke" && s.external != nil {
-		authorize = s.external.Authorize
-	}
-	grant, err := authorize(ctx, authorization.Request{
+	grant, err := s.authorizer.Authorize(ctx, authorization.Request{
 		OrganizationID:  org,
 		InstanceID:      instance,
 		SessionID:       sessionID,
@@ -98,11 +91,7 @@ func (s *authorizationServer) ExecuteTool(
 		return nil, denied
 	}
 
-	execute := s.gateway.Execute
-	if strings.HasPrefix(r.Token, actions.Prefix) && s.external != nil {
-		execute = s.external.Execute
-	}
-	result, err := execute(ctx, tools.Execution{
+	result, err := s.gateway.Execute(ctx, tools.Execution{
 		InstanceID: instance,
 		SessionID:  session,
 		TaskID:     r.TaskId,

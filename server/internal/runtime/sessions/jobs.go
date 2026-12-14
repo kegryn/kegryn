@@ -73,8 +73,5 @@ func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCa
 	if err := j.queries.ExpireVoiceCalls(ctx); err != nil {
 		failures = append(failures, err)
 	}
-	if err := j.queries.RecoverActions(ctx); err != nil {
-		failures = append(failures, err)
-	}
 	return errors.Join(failures...)
 }

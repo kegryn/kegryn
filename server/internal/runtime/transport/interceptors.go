@@ -37,11 +37,9 @@ func authenticate(
 		pb.MediaControlService_Detach_FullMethodName:
 		role = "Kegryn media controller"
 		timeout = 12 * time.Second
-	case pb.ControlPlaneService_AuthorizeTool_FullMethodName:
-		timeout = 32 * time.Second
-	case pb.ControlPlaneService_ExecuteTool_FullMethodName:
-		timeout = 6 * time.Second
-	case pb.ControlPlaneService_RenewSession_FullMethodName:
+	case pb.ControlPlaneService_AuthorizeTool_FullMethodName,
+		pb.ControlPlaneService_ExecuteTool_FullMethodName,
+		pb.ControlPlaneService_RenewSession_FullMethodName:
 	default:
 		return nil, denied
 	}

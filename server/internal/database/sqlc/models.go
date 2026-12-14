@@ -11,31 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type ActionDecision struct {
-	InvocationID uuid.UUID          `db:"invocation_id" json:"invocation_id"`
-	ActorID      uuid.UUID          `db:"actor_id" json:"actor_id"`
-	Approved     bool               `db:"approved" json:"approved"`
-	DecidedAt    pgtype.Timestamptz `db:"decided_at" json:"decided_at"`
-}
-
-type ActionEvent struct {
-	Sequence       int64              `db:"sequence" json:"sequence"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID         *uuid.UUID         `db:"call_id" json:"call_id"`
-	AgentID        uuid.UUID          `db:"agent_id" json:"agent_id"`
-	InvocationID   *uuid.UUID         `db:"invocation_id" json:"invocation_id"`
-	Name           string             `db:"name" json:"name"`
-	Operation      string             `db:"operation" json:"operation"`
-	Decision       string             `db:"decision" json:"decision"`
-	ActorID        *uuid.UUID         `db:"actor_id" json:"actor_id"`
-	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-}
-
-type ActionResidency struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Region         string    `db:"region" json:"region"`
-}
-
 type Agent struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -160,19 +135,6 @@ type LiveCallTool struct {
 	Name              string     `db:"name" json:"name"`
 	Operation         string     `db:"operation" json:"operation"`
 	CallState         string     `db:"call_state" json:"call_state"`
-}
-
-type LiveExternalAction struct {
-	OrganizationID    uuid.UUID  `db:"organization_id" json:"organization_id"`
-	SessionID         uuid.UUID  `db:"session_id" json:"session_id"`
-	CallID            uuid.UUID  `db:"call_id" json:"call_id"`
-	AgentID           uuid.UUID  `db:"agent_id" json:"agent_id"`
-	Generation        int64      `db:"generation" json:"generation"`
-	RuntimeInstanceID *uuid.UUID `db:"runtime_instance_id" json:"runtime_instance_id"`
-	Name              string     `db:"name" json:"name"`
-	ToolID            uuid.UUID  `db:"tool_id" json:"tool_id"`
-	Binding           string     `db:"binding" json:"binding"`
-	Mode              string     `db:"mode" json:"mode"`
 }
 
 type NetworkPolicy struct {

@@ -68,15 +68,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._draining = False
         self._idle = asyncio.Event()
         self._idle.set()
-        self._capacity = int(os.getenv("RUNTIME_MAX_SESSIONS", "128"))
-        if not 1 <= self._capacity <= 4096:
-            raise ValueError("invalid runtime capacity")
         self._health: health.aio.HealthServicer | None = None
-
-    def _available(self) -> int:
-        if self._draining:
-            return 0
-        return self._capacity - sum(a.leg is not None for a in self._sessions.values())
 
     async def drain(self, seconds: float) -> None:
         """Reject new assignments while keeping stop and lease RPCs available."""
@@ -84,7 +76,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         await self.update_health()
         try:
             async with asyncio.timeout(seconds):
-                # Wait for any start already past the capacity check.
+                # Wait for any start already past the drain check.
                 async with self._lock:
                     if self._idle.is_set():
                         return
@@ -98,7 +90,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 self._runtime
                 and self._runtime.started
                 and self._composer is not None
-                and self._available()
+                and not self._draining
             )
             state = health_pb2.HealthCheckResponse
             for name in (SERVICE_NAME, ""):
@@ -234,8 +226,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                     local_port=previous.port,
                     media_host=previous.leg.local_host,
                 )
-            if not self._available():
-                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker full")
+            if self._draining:
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "worker draining")
             if self._composer is None or not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             sid = request.session_id
@@ -301,7 +293,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         del request, context
         return runtime_pb2.GetRuntimeStatusResponse(
             instance_id=self.instance_id,
-            available_sessions=self._available(),
+            draining=self._draining,
             runtime_configured=bool(
                 self._runtime and self._runtime.started and self._composer is not None
             ),

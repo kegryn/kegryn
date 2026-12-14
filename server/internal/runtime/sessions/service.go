@@ -15,10 +15,6 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-type ActionDefinitions interface {
-	Definitions(context.Context, uuid.UUID, uuid.UUID) ([]*runtimepb.ExternalAction, error)
-}
-
 type RuntimeClient interface {
 	StartSession(
 		context.Context,
@@ -28,7 +24,6 @@ type RuntimeClient interface {
 }
 
 type Service struct {
-	external   ActionDefinitions
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
@@ -63,13 +58,6 @@ func (s *Service) Start(
 	org, err := uuid.Parse(session.OrganizationID)
 	if err != nil {
 		return nil, err
-	}
-	var definitions []*runtimepb.ExternalAction
-	if s.external != nil {
-		definitions, err = s.external.Definitions(ctx, org, uuid.MustParse(session.ID))
-		if err != nil {
-			return nil, err
-		}
 	}
 	models, err := providers.DecodeModelConfiguration(session.ModelConfiguration)
 	if err != nil {
@@ -114,7 +102,6 @@ func (s *Service) Start(
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
 			AllowCallStatus: session.AllowCallStatus,
-			ExternalActions: definitions,
 			Instructions:    session.Instructions,
 			Stt:             ref(models.STT),
 			Llm:             ref(models.LLM),
@@ -125,12 +112,12 @@ func (s *Service) Start(
 		// Only the bridge's explicit pre-admission refusal permits reassignment.
 		// Transport limits and lost replies can leave a live worker behind.
 		st := status.Convert(err)
-		if session.State == "pending" && st.Code() == codes.ResourceExhausted &&
-			st.Message() == "worker full" {
+		if session.State == "pending" && st.Code() == codes.Unavailable &&
+			st.Message() == "worker draining" {
 			if err := s.repository.release(ctx, session); err != nil {
 				return nil, err
 			}
-			return nil, placement.ErrNoCapacity
+			return nil, placement.ErrNoWorker
 		}
 		return nil, err
 	}
@@ -161,7 +148,6 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
-	external  ActionDefinitions
 	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
@@ -172,11 +158,9 @@ func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
-	external ActionDefinitions,
 	credentials *providers.Service,
 ) *Controller {
 	return &Controller{
-		external:  external,
 		db:        db,
 		q:         q,
 		placement: workers,
@@ -203,7 +187,6 @@ func (c *Controller) Start(
 			return nil, err
 		}
 		service := NewService(repo, client, c.providers)
-		service.external = c.external
 		attempts++
 		response, err := service.Start(
 			ctx,
@@ -213,7 +196,7 @@ func (c *Controller) Start(
 			row.Generation,
 			port,
 		)
-		if errors.Is(err, placement.ErrNoCapacity) && row.RuntimeInstanceID == nil {
+		if errors.Is(err, placement.ErrNoWorker) && row.RuntimeInstanceID == nil {
 			if attempts >= maxAdmissionAttempts {
 				return nil, err
 			}
@@ -234,7 +217,7 @@ func (c *Controller) Start(
 	if row.RuntimeInstanceID != nil {
 		return nil, placement.ErrOwnerUnavailable
 	}
-	return nil, placement.ErrNoCapacity
+	return nil, placement.ErrNoWorker
 }
 
 func (c *Controller) Stop(ctx context.Context, org, id string, generation int64) error {

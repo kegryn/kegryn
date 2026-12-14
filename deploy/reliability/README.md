@@ -54,7 +54,7 @@ exceeds 100 ms for five minutes. The existing stall alert checks sample count.
 ## Admission, draining and recovery
 
 - Bring up a replacement worker before signaling the old one. Send SIGTERM
-  during an active call. Check zero advertised slots and NOT_SERVING, route a
+  during an active call. Check `draining=true` and `NOT_SERVING`, route a
   new call to the replacement and hang up the original. Lease renewal and stop
   RPCs stay available for up to 60 seconds. Remaining calls close after the
   deadline. Compose allows 90 seconds including gRPC and resource cleanup.
@@ -62,7 +62,7 @@ exceeds 100 ms for five minutes. The existing stall alert checks sample count.
   LLM and TTS streams allow 15 seconds between provider events, excluding
   downstream processing. Nonstreaming generation and synthesis allow 30 seconds.
   Only a tool-free LLM first-event deadline permits one retry after 100 ms.
-  A retry may incur provider costs. Partial streams and actions are never
+  A retry may incur provider costs. Partial streams and tool calls are never
   automatically replayed. Check runtime_provider_requests_total for errors.
 - With OTLP tracing enabled, follow a sampled StartSession trace from Go
   through Python processor spans and back to control RPCs. Check the trace ID

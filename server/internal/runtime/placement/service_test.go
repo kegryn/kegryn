@@ -21,7 +21,6 @@ func TestCandidates(t *testing.T) {
 	id := uuid.New()
 	ready := integration.Status{
 		InstanceID:            id.String(),
-		Available:             1,
 		RuntimeConfigured:     true,
 		MediaBridgeConfigured: true,
 	}
@@ -33,7 +32,7 @@ func TestCandidates(t *testing.T) {
 		{"ready", func(*integration.Status) {}, 1},
 		{"missing runtime", func(s *integration.Status) { s.RuntimeConfigured = false }, 0},
 		{"missing media", func(s *integration.Status) { s.MediaBridgeConfigured = false }, 0},
-		{"full", func(s *integration.Status) { s.Available = 0 }, 0},
+		{"draining", func(s *integration.Status) { s.Draining = true }, 0},
 		{"invalid boot", func(s *integration.Status) { s.InstanceID = "invalid" }, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -51,9 +50,9 @@ func TestCandidates(t *testing.T) {
 	}
 }
 
-func TestOwnerSurvivesSaturationButNotRestart(t *testing.T) {
+func TestOwnerSurvivesDrainButNotRestart(t *testing.T) {
 	id := uuid.New()
-	p := &probe{Status: integration.Status{InstanceID: id.String()}}
+	p := &probe{Status: integration.Status{InstanceID: id.String(), Draining: true}}
 	service := NewService([]*probe{p})
 	if _, err := service.Owner(t.Context(), id); err != nil {
 		t.Fatal(err)
@@ -68,7 +67,7 @@ func TestConcurrentRotation(t *testing.T) {
 	workers := make([]*probe, 4)
 	for i := range workers {
 		workers[i] = &probe{Status: integration.Status{
-			InstanceID: uuid.NewString(), Available: 1, RuntimeConfigured: true, MediaBridgeConfigured: true,
+			InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true,
 		}}
 	}
 	service := NewService(workers)

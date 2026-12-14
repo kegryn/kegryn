@@ -157,9 +157,8 @@ class AgentComposer:
         agent_id: str,
         config: runtime_pb2.AgentConfiguration,
     ) -> tuple[Agent, Pipeline]:
-        enabled = config.allow_call_status or bool(config.external_actions)
-        control = self._control if enabled else None
-        if enabled and control is None:
+        control = self._control if config.allow_call_status else None
+        if config.allow_call_status and control is None:
             raise RuntimeError("tool gateway unavailable")
         tools = (
             (
@@ -170,16 +169,8 @@ class AgentComposer:
                     {"type": "object", "properties": {}, "additionalProperties": False},
                 ),
             )
-            if config.allow_call_status
+            if control
             else ()
-        ) + tuple(
-            ToolDefinition(
-                item.name,
-                item.description,
-                "invoke",
-                {"type": "object", "properties": {}, "additionalProperties": False},
-            )
-            for item in config.external_actions
         )
         refs = (config.stt, config.llm, config.tts)
         try:

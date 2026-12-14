@@ -17,6 +17,7 @@ type Config struct {
 	Observability         observability.Config
 	Paddle                paddle.Config
 	BillingCatalog        plans.CatalogConfig
+	EnforceEntitlements   bool     `env:"BILLING_ENFORCE_ENTITLEMENTS" envDefault:"false"`
 	AppEnv                string   `env:"APP_ENV" envDefault:"development"`
 	FrontendURL           string   `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
 	BFFIdentityPublicKeys string   `env:"BFF_IDENTITY_PUBLIC_KEYS"`

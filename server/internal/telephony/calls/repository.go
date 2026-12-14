@@ -78,8 +78,15 @@ func (r *Repository) List(
 	ctx context.Context,
 	organizationID uuid.UUID,
 	req ListRequest,
+	window time.Duration,
 ) ([]sqlc.Call, error) {
+	var cutoff *time.Time
+	if window > 0 {
+		v := time.Now().Add(-window)
+		cutoff = &v
+	}
 	return r.queries.ListCalls(ctx, sqlc.ListCallsParams{
+		LogCutoff:      pgconv.NullableTimestamptz(cutoff),
 		OrganizationID: organizationID,
 		State:          req.State,
 		Direction:      req.Direction,

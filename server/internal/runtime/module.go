@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
@@ -23,6 +24,7 @@ func New(
 	q *sqlc.Queries,
 	cipher *encryption.Cipher,
 	workers []*integration.Client,
+	policy *entitlements.Policy,
 ) *Module {
 	repo := agents.NewRepository(db, q)
 	registries := make([]providers.Registry, len(workers))
@@ -32,8 +34,8 @@ func New(
 	credentials := providers.NewService(providers.NewRepository(db, q), cipher, registries...)
 	return &Module{
 		Agents:    agents.NewService(repo, credentials),
-		Tools:     tools.NewService(tools.NewRepository(db, q)),
+		Tools:     tools.NewService(tools.NewRepository(db, q), policy),
 		Providers: credentials,
-		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials),
+		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials, policy),
 	}
 }

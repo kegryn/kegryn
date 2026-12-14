@@ -24,6 +24,8 @@ type Plan struct {
 	ConcurrentCalls             int
 	Seats                       int
 	LogRetention                time.Duration
+	BYOSAudio                   bool
+	CustomerManagedKMS          bool
 	MultiTrunkFailover          bool
 	CustomAuthorizationPolicies bool
 	AdvancedAuditGovernance     bool

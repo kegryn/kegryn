@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/billing"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
@@ -35,6 +36,7 @@ import (
 
 type modules struct {
 	billing              *billing.Module
+	policy               *entitlements.Policy
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
@@ -120,8 +122,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
+	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
+	policy := entitlements.NewPolicy(billingModule.Entitlements, cfg.EnforceEntitlements)
 	identityModule := identity.New(queries)
-	tenancyModule := tenancy.New(queries)
+	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
 	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
 	trustedProxies, err := cfg.TrustedProxyPrefixes()
@@ -134,10 +138,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		queries,
 		trustedProxies,
 		credentialCipher,
+		policy,
 	)
 
 	metricsRegistry := metrics.New(valkeyClient)
 	telephonyModule, err := telephony.New(telephony.Dependencies{
+		Policy:           policy,
 		DB:               postgresClient.Pool(),
 		Queries:          queries,
 		OpenSIPS:         opensipsClient,
@@ -194,7 +200,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
-		billing:              billing.New(postgresClient.Pool(), paddleClient, billingCatalog),
+		billing:              billingModule,
+		policy:               policy,
 		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,
@@ -202,7 +209,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		identity:             identityModule,
 		tenancy:              tenancyModule,
 		platform:             platformModule,
-		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers),
+		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers, policy),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

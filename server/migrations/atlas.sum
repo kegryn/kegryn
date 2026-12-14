@@ -1,4 +1,4 @@
-h1:Hbmz78cabXJNCaRGB6hGlpTScBhgesMKt2gDlvhJFTA=
+h1:pF5P9msXXkBJ8vrQKneuzVTEuGfF3s5nQ2m+rvSIcNo=
 001_extensions.sql h1:V12FA/dbb8clPffRf/1QJRpbB/S0eECkElwvfOVRda4=
 002_create_users.sql h1:A8QgMNSr3X1LDbsREovjWArG6XB288ZaJjzS8a8BpfA=
 003_create_organizations.sql h1:MdB8pUW8r4aMdwi8wLCatwZFSps3cNsy2fi90cBQTrQ=
@@ -31,3 +31,4 @@ h1:Hbmz78cabXJNCaRGB6hGlpTScBhgesMKt2gDlvhJFTA=
 030_create_billing_usage_records.sql h1:yfMNvpbqq5dxxLRGGIfNwOoInMbpBXchqHLo+lNfOVc=
 031_create_billing_paddle_events.sql h1:7N+t2ZXZGv+NrywXnwVGkhswoi6jvHFYnFCJwR0OYxY=
 032_create_billing_reservations.sql h1:Tet+rOLieSSjM/zh84/IjWMAcUmO9F1lao7P8W5q3ss=
+033_allow_conversation_retention.sql h1:ZByqsHPlxjMpYgfjm5aXAqxiu/mrgjyih/Txhi08ZkI=

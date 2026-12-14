@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
@@ -24,6 +25,7 @@ type RuntimeClient interface {
 }
 
 type Service struct {
+	policy     *entitlements.Policy
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
@@ -33,8 +35,10 @@ func NewService(
 	repository *Repository,
 	client RuntimeClient,
 	credentials *providers.Service,
+	policy *entitlements.Policy,
 ) *Service {
 	return &Service{
+		policy:     policy,
 		repository: repository,
 		client:     client,
 		providers:  credentials,
@@ -82,7 +86,7 @@ func (s *Service) Start(
 	switch session.State {
 	case "pending":
 		session.RuntimeInstanceID = instanceID
-		if err := s.repository.Admit(ctx, session); err != nil {
+		if err := s.repository.Admit(ctx, session, s.policy); err != nil {
 			return nil, err
 		}
 	case "starting", "active":
@@ -148,6 +152,7 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
+	policy    *entitlements.Policy
 	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
@@ -158,9 +163,10 @@ func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
-	credentials *providers.Service,
+	credentials *providers.Service, policy *entitlements.Policy,
 ) *Controller {
 	return &Controller{
+		policy:    policy,
 		db:        db,
 		q:         q,
 		placement: workers,
@@ -186,7 +192,7 @@ func (c *Controller) Start(
 		if err != nil {
 			return nil, err
 		}
-		service := NewService(repo, client, c.providers)
+		service := NewService(repo, client, c.providers, c.policy)
 		attempts++
 		response, err := service.Start(
 			ctx,

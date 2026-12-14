@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/tenancy/credentials"
@@ -11,6 +12,7 @@ import (
 )
 
 type Module struct {
+	policy        *entitlements.Policy
 	Invitations   *invitations.Handler
 	Organizations OrganizationModule
 	Members       MembersModule
@@ -35,17 +37,18 @@ type CredentialsModule struct {
 	Handler    *credentials.Handler
 }
 
-func New(queries *sqlc.Queries) *Module {
+func New(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Policy) *Module {
 	organizations := organization.NewRepository(queries)
 	organizationService := organization.NewService(organizations)
 
-	membersRepository := members.NewRepository(queries)
+	membersRepository := members.NewRepository(pool, queries, policy)
 	membersService := members.NewService(membersRepository)
 
 	credentialsRepository := credentials.NewRepository(queries)
 	credentialsService := credentials.NewService(credentialsRepository)
 
 	return &Module{
+		policy: policy,
 		Organizations: OrganizationModule{
 			Repository: organizations,
 			Service:    organizationService,
@@ -66,6 +69,6 @@ func New(queries *sqlc.Queries) *Module {
 
 func (m *Module) ConfigureEmail(pool *pgxpool.Pool, emails *email.Service, acceptURL string) {
 	repo := invitations.NewRepository(pool)
-	service := invitations.NewService(repo, emails, acceptURL)
+	service := invitations.NewService(repo, emails, acceptURL, m.policy)
 	m.Invitations = invitations.NewHandler(service)
 }

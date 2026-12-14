@@ -20,13 +20,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/usage"
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
+	"github.com/kegryn/kegryn/server/internal/governance/retention"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/tenancy/members"
 )
 
 func testPaddle(t *testing.T, price string) (*paddle.Client, *atomic.Int32) {
@@ -86,7 +89,17 @@ func TestBillingFlow(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.Open(t, dsn, "../../migrations")
 	q := sqlc.New(db)
-	organization, err := q.CreateOrganization(ctx, sqlc.CreateOrganizationParams{Name: "billing-test"})
+	newUser := func() uuid.UUID {
+		t.Helper()
+		id := uuid.NewString()
+		u, err := q.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{
+			IdentityIssuer: "test", IdentitySubject: id, Email: id + "@example.com",
+		})
+		must(err)
+		return u.ID
+	}
+	owner := newUser()
+	organization, err := q.CreateOrganizationWithOwner(ctx, sqlc.CreateOrganizationWithOwnerParams{Name: "billing-test", UserID: owner})
 	must(err)
 	org := organization.ID
 	newCall := func() uuid.UUID {
@@ -208,6 +221,47 @@ func TestBillingFlow(t *testing.T) {
 	paid.ID = "evt_duplicate_payment"
 	must(deliver(paid))
 	checkPlan(plans.Starter)
+	policy := entitlements.NewPolicy(module.Entitlements, true)
+	must(policy.CheckStorage(ctx, org))
+	custom, err := policy.CustomTokenPolicies(ctx, org)
+	must(err)
+	if custom {
+		t.Fatal("Starter cannot use custom tool policies")
+	}
+	logPolicy := retention.NewService(retention.NewRepository(q), policy)
+	_, err = logPolicy.Upsert(ctx, org, retention.ResourceConversations, retention.UpsertRequest{
+		Enabled: true, RetentionDays: 3,
+	})
+	must(err)
+	window, err := policy.LogWindow(ctx, org)
+	must(err)
+	if window != 72*time.Hour {
+		t.Fatal(window)
+	}
+
+	repo := members.NewRepository(db, q, policy)
+	candidates := []uuid.UUID{newUser(), newUser(), newUser(), newUser()}
+	for _, id := range candidates {
+		go func() {
+			_, err := repo.Add(ctx, sqlc.AddOrganizationMemberParams{
+				OrganizationID: org, ActorUserID: owner, UserID: id, Role: "member",
+			})
+			results <- err
+		}()
+	}
+	added := 0
+	for range candidates {
+		err := <-results
+		if err == nil {
+			added++
+		} else if !errors.Is(err, entitlements.ErrSeatLimit) {
+			t.Fatal(err)
+		}
+	}
+	if added != 2 {
+		t.Fatalf("added %d seats to owner on Starter", added)
+	}
+
 	call := newCall()
 	must(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		_, err := module.Admission.Reserve(ctx, tx, admission.Request{
@@ -262,6 +316,11 @@ func TestBillingFlow(t *testing.T) {
 	data.Current = nil
 	must(deliver(webhooks.Event{ID: "evt_pause", Type: "subscription.paused", Data: data}))
 	checkPlan(plans.Developer)
+	window, err = policy.LogWindow(ctx, org)
+	must(err)
+	if window != 24*time.Hour {
+		t.Fatalf("downgrade kept %s", window)
+	}
 	data.Status = "active"
 	data.Updated = now
 	data.Current = period

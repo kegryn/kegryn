@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -72,24 +73,33 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	return s
 }
 
-func (r *Repository) Admit(ctx context.Context, s Session) error {
+func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Policy) error {
 	org, id, instance, err := identifiers(s)
 	if err != nil {
 		return err
 	}
-	_, err = transition(
-		ctx,
-		r.db,
-		(*sqlc.Queries).AdmitRuntimeSession,
-		sqlc.AdmitRuntimeSessionParams{
-			OrganizationID:    org,
-			ID:                id,
-			Generation:        s.Generation,
-			RuntimeInstanceID: &instance,
-		},
-		s.Generation,
-	)
-	return conflict(err)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = policy.CheckSession(ctx, tx, org); err != nil {
+		return err
+	}
+	q := r.queries.WithTx(tx)
+	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
+		OrganizationID:    org,
+		ID:                id,
+		Generation:        s.Generation,
+		RuntimeInstanceID: &instance,
+	})
+	if err != nil {
+		return conflict(err)
+	}
+	if err = publish(ctx, q, row, s.Generation); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *Repository) Transition(ctx context.Context, s Session, from, to string) error {

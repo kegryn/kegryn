@@ -15,10 +15,10 @@ var ErrDenied = errors.New("tool authorization denied")
 type Service struct {
 	queries *sqlc.Queries
 	signer  Signer
-	policy  *entitlements.Policy
+	policy  *entitlements.Service
 }
 
-func NewService(queries *sqlc.Queries, signer Signer, policy *entitlements.Policy) *Service {
+func NewService(queries *sqlc.Queries, signer Signer, policy *entitlements.Service) *Service {
 	return &Service{queries: queries, signer: signer, policy: policy}
 }
 

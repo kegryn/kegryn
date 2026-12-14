@@ -10,11 +10,11 @@ import (
 )
 
 type Service struct {
-	limits *entitlements.Policy
+	limits *entitlements.Service
 	repo   *Repository
 }
 
-func NewService(repo *Repository, limits *entitlements.Policy) *Service {
+func NewService(repo *Repository, limits *entitlements.Service) *Service {
 	return &Service{
 		limits: limits,
 		repo:   repo,

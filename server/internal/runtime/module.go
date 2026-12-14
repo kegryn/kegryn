@@ -24,7 +24,7 @@ func New(
 	q *sqlc.Queries,
 	cipher *encryption.Cipher,
 	workers []*integration.Client,
-	policy *entitlements.Policy,
+	policy *entitlements.Service,
 ) *Module {
 	repo := agents.NewRepository(db, q)
 	registries := make([]providers.Registry, len(workers))

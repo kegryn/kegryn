@@ -13,8 +13,8 @@ const (
 
 const (
 	RuntimeSecondMicros      int64 = 500
-	AuthorizationTokenMicros int64 = 1000
-	MinimumTopUpMicros       int64 = 10000000
+	AuthorizationTokenMicros int64 = 1_000
+	MinimumTopUpMicros       int64 = 10_000_000
 )
 
 type Plan struct {

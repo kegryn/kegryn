@@ -12,11 +12,11 @@ import (
 
 type Repository struct {
 	pool    *pgxpool.Pool
-	policy  *entitlements.Policy
+	policy  *entitlements.Service
 	queries *sqlc.Queries
 }
 
-func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Policy) *Repository {
+func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Service) *Repository {
 	return &Repository{queries: queries, pool: pool, policy: policy}
 }
 

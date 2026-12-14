@@ -66,7 +66,7 @@ func New(
 	queries *sqlc.Queries,
 	trustedProxies []netip.Prefix,
 	cipher *encryption.Cipher,
-	policy *entitlements.Policy,
+	policy *entitlements.Service,
 ) *Module {
 	auditRepository := auditlog.NewRepository(db)
 	auditService := auditlog.NewService(auditRepository)

@@ -19,7 +19,7 @@ import (
 )
 
 type Service struct {
-	policy       *entitlements.Policy
+	policy       *entitlements.Service
 	repo         *Repository
 	router       *routing.Service
 	opensips     *opensipsintegration.Client
@@ -30,7 +30,7 @@ func NewService(
 	repo *Repository,
 	router *routing.Service,
 	opensips *opensipsintegration.Client,
-	policy *entitlements.Policy,
+	policy *entitlements.Service,
 ) *Service {
 	if repo == nil {
 		panic("calls: repository is required")

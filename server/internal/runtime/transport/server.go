@@ -21,7 +21,7 @@ import (
 
 // New constructs the private control-plane listener. TLS material is reloaded
 // on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry, policy *entitlements.Policy) (*grpc.Server, error) {
+func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry, policy *entitlements.Service) (*grpc.Server, error) {
 	load := func() (*tls.Config, error) {
 		ca, err := os.ReadFile(caFile)
 		if err != nil {

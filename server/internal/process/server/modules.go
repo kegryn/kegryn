@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/billing"
-	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
@@ -36,7 +35,6 @@ import (
 
 type modules struct {
 	billing              *billing.Module
-	policy               *entitlements.Policy
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
@@ -123,7 +121,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	queries := sqlc.New(postgresClient.Pool())
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
-	policy := entitlements.NewPolicy(billingModule.Entitlements)
+	policy := billingModule.Entitlements
 	identityModule := identity.New(queries)
 	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
@@ -201,7 +199,6 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	return &modules{
 		billing:              billingModule,
-		policy:               policy,
 		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,

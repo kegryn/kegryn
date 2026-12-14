@@ -29,20 +29,39 @@ paid features. Other self-service states fall back to Developer and preserve
 prepaid funds. Enterprise requires separate contract handling. Upgrades,
 proration, refunds and prepaid purchases require additional reconciliation.
 
-## Local enforcement
+## Plan comparison
 
-Plan limits apply automatically. Organizations without a paid subscription
-receive Developer limits. Enforcement does not activate runtime charges,
-wallet reservations, auto-recharge or token deductions. Checkout and verified
-payment processing remain independent.
+All plans include BYOC SIP, KYOK, call-bound identity and PII redaction.
+Developer, Starter and Growth share a $10 minimum top-up, $0.03 per runtime
+minute and $0.001 per authorization token. Enterprise contracts specify
+the minimum top-up, volume rates and auto-recharge terms.
 
-| Limit | Developer | Starter | Growth |
-| --- | ---: | ---: | ---: |
-| Concurrent runtime calls | 2 | 10 | 50 |
-| Active members including owner | 1 | 3 | 10 |
-| Completed call history | 24 hours | 7 days | 30 days |
-| New BYOS integrations | No | Yes | Yes |
-| Custom token policy eligibility | No | No | Yes |
+| Commercial terms | Developer | Starter | Growth | Enterprise |
+| --- | ---: | ---: | ---: | ---: |
+| Monthly price | $0 | $49 | $199 | Custom |
+| Monthly usage credits | $0 | $50 | $220 | Contract |
+| Concurrent calls | 2 | 10 | 50 | 250+ |
+| Seats including the owner | 1 | 3 | 10 | Custom |
+| Log retention | 24 hours | 7 days | 30 days | Custom |
+| Support | Community | Email | Priority email | Dedicated |
+
+Each higher tier includes the capabilities of the previous tier.
+
+| Available from | Additional capabilities |
+| --- | --- |
+| Developer | Auto-recharge for self-service plans |
+| Starter | Multi-trunk failover and BYOS audio storage |
+| Growth | Customer-managed KMS, custom token policies, advanced audit exports and OpenTelemetry export |
+| Enterprise | Dedicated infrastructure, private networking and SAML/OIDC SSO |
+
+## Current enforcement
+
+The tables describe commercial terms. The server currently enforces session
+and seat limits, call history visibility, BYOS integration creation and
+custom token policy eligibility. Enterprise requires a contract resolver.
+Organizations without an eligible self-service subscription fall back to
+Developer limits. Checkout and payment processing are independent of runtime
+metering. Live deductions and auto-recharge remain inactive.
 
 Admission counts distinct calls with starting, active or stopping sessions.
 Capacity checks serialize on the organization row using READ COMMITTED.
@@ -54,12 +73,10 @@ are excluded from call detail and list responses. This is a visibility limit.
 Call data remains stored. Recording deletion and audit retention are independent.
 Hangup, session stop and credential revocation remain available.
 
-The standard call_status.read permission remains available to every eligible
-organization. A tool binding with a token_policy configuration key requires
+The standard `call_status.read` permission remains available to every eligible
+organization. A tool binding with a `token_policy` configuration key requires
 custom authorization eligibility. This check grants no new operations or
 claims. Live assignment, generation, task and signature checks still apply.
-Enterprise contracts require a separate resolver to grant access
-for Enterprise tenants.
 
 ## Future metering integration
 

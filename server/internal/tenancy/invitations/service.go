@@ -19,13 +19,13 @@ import (
 )
 
 type Service struct {
-	policy    *entitlements.Policy
+	policy    *entitlements.Service
 	repo      *Repository
 	emails    *email.Service
 	acceptURL string
 }
 
-func NewService(repo *Repository, emails *email.Service, acceptURL string, policy *entitlements.Policy) *Service {
+func NewService(repo *Repository, emails *email.Service, acceptURL string, policy *entitlements.Service) *Service {
 	return &Service{
 		policy:    policy,
 		repo:      repo,

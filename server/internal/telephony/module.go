@@ -16,7 +16,7 @@ import (
 )
 
 type Dependencies struct {
-	Policy           *entitlements.Policy
+	Policy           *entitlements.Service
 	DB               *pgxpool.Pool
 	Queries          *sqlc.Queries
 	OpenSIPS         *opensipsintegration.Client

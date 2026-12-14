@@ -25,7 +25,7 @@ type RuntimeClient interface {
 }
 
 type Service struct {
-	policy     *entitlements.Policy
+	policy     *entitlements.Service
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
@@ -35,7 +35,7 @@ func NewService(
 	repository *Repository,
 	client RuntimeClient,
 	credentials *providers.Service,
-	policy *entitlements.Policy,
+	policy *entitlements.Service,
 ) *Service {
 	return &Service{
 		policy:     policy,
@@ -152,7 +152,7 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
-	policy    *entitlements.Policy
+	policy    *entitlements.Service
 	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
@@ -163,7 +163,8 @@ func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
-	credentials *providers.Service, policy *entitlements.Policy,
+	credentials *providers.Service,
+	policy *entitlements.Service,
 ) *Controller {
 	return &Controller{
 		policy:    policy,

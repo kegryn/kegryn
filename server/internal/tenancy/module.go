@@ -12,7 +12,7 @@ import (
 )
 
 type Module struct {
-	policy        *entitlements.Policy
+	policy        *entitlements.Service
 	Invitations   *invitations.Handler
 	Organizations OrganizationModule
 	Members       MembersModule
@@ -37,7 +37,7 @@ type CredentialsModule struct {
 	Handler    *credentials.Handler
 }
 
-func New(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Policy) *Module {
+func New(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Service) *Module {
 	organizations := organization.NewRepository(queries)
 	organizationService := organization.NewService(organizations)
 

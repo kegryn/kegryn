@@ -19,8 +19,8 @@ func Lookup(code Code) (Plan, error) {
 	case Starter:
 		return Plan{
 			Code:                code,
-			MonthlyPriceMicros:  49000000,
-			MonthlyCreditMicros: 50000000,
+			MonthlyPriceMicros:  49_000_000,
+			MonthlyCreditMicros: 50_000_000,
 			ConcurrentCalls:     10,
 			Seats:               3,
 			LogRetention:        7 * 24 * time.Hour,
@@ -30,8 +30,8 @@ func Lookup(code Code) (Plan, error) {
 	case Growth:
 		return Plan{
 			Code:                        code,
-			MonthlyPriceMicros:          199000000,
-			MonthlyCreditMicros:         220000000,
+			MonthlyPriceMicros:          199_000_000,
+			MonthlyCreditMicros:         220_000_000,
 			ConcurrentCalls:             50,
 			Seats:                       10,
 			LogRetention:                30 * 24 * time.Hour,
@@ -57,10 +57,8 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 		return nil, err
 	}
 	return &Catalog{mappings: map[Code]Mapping{
-		Starter: {ProductID: cfg.StarterProductID,
-			PriceID: cfg.StarterPriceID},
-		Growth: {ProductID: cfg.GrowthProductID,
-			PriceID: cfg.GrowthPriceID},
+		Starter: {ProductID: cfg.StarterProductID, PriceID: cfg.StarterPriceID},
+		Growth:  {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
 	}}, nil
 }
 

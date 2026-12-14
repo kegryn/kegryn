@@ -33,8 +33,7 @@ func TestUnchargedLimits(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.Open(t, dsn, "../../migrations")
 	q := sqlc.New(db)
-	local := entitlements.NewService(db)
-	policy := entitlements.NewPolicy(local)
+	policy := entitlements.NewService(db)
 	user := func() uuid.UUID {
 		id := uuid.NewString()
 		u, err := q.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{

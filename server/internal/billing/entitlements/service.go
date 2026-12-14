@@ -32,30 +32,24 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 	return plans.Lookup(state.Code)
 }
 
-// Policy enforces local limits only. No payment, reservation or ledger writes.
-type Policy struct {
-	service *Service
-}
-
-func NewPolicy(service *Service) *Policy {
-	return &Policy{service: service}
-}
-
-func (p *Policy) locked(ctx context.Context, tx pgx.Tx, org uuid.UUID) (plans.Plan, error) {
-	svc := p.service.WithTx(tx)
-	if _, err := svc.queries.LockBillingCapacity(ctx, sqlc.LockBillingCapacityParams{OrganizationID: org}); err != nil {
-		return plans.Plan{}, err
+// Lock and count in separate statements so a waiting transaction sees the
+// preceding commit at READ COMMITTED. The caller holds the lock through its write.
+func (s *Service) lockCapacity(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*sqlc.Queries, plans.Plan, error) {
+	bound := s.WithTx(tx)
+	if _, err := bound.queries.LockBillingCapacity(ctx, sqlc.LockBillingCapacityParams{OrganizationID: org}); err != nil {
+		return nil, plans.Plan{}, err
 	}
-	return svc.Resolve(ctx, org, time.Now())
+	plan, err := bound.Resolve(ctx, org, time.Now())
+	return bound.queries, plan, err
 }
 
 // CheckSession runs in the transaction that moves a pending session to starting.
-func (p *Policy) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	plan, err := p.locked(ctx, tx, org)
+func (s *Service) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+	q, plan, err := s.lockCapacity(ctx, tx, org)
 	if err != nil {
 		return err
 	}
-	count, err := sqlc.New(tx).CountBillingCalls(ctx, sqlc.CountBillingCallsParams{OrganizationID: org})
+	count, err := q.CountBillingCalls(ctx, sqlc.CountBillingCallsParams{OrganizationID: org})
 	if err != nil {
 		return err
 	}
@@ -66,12 +60,12 @@ func (p *Policy) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) err
 }
 
 // CheckSeat counts active members. An invitation does not reserve a seat.
-func (p *Policy) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	plan, err := p.locked(ctx, tx, org)
+func (s *Service) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+	q, plan, err := s.lockCapacity(ctx, tx, org)
 	if err != nil {
 		return err
 	}
-	count, err := sqlc.New(tx).CountBillingSeats(ctx, sqlc.CountBillingSeatsParams{OrganizationID: org})
+	count, err := q.CountBillingSeats(ctx, sqlc.CountBillingSeatsParams{OrganizationID: org})
 	if err != nil {
 		return err
 	}
@@ -82,18 +76,18 @@ func (p *Policy) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error 
 }
 
 // CheckToolAccess validates the organization even for the standard tool.
-func (p *Policy) CheckToolAccess(ctx context.Context, org uuid.UUID) error {
-	_, err := p.service.Resolve(ctx, org, time.Now())
+func (s *Service) CheckToolAccess(ctx context.Context, org uuid.UUID) error {
+	_, err := s.Resolve(ctx, org, time.Now())
 	return err
 }
 
-func (p *Policy) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool, error) {
-	plan, err := p.service.Resolve(ctx, org, time.Now())
+func (s *Service) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool, error) {
+	plan, err := s.Resolve(ctx, org, time.Now())
 	return plan.CustomAuthorizationPolicies, err
 }
 
-func (p *Policy) CheckStorage(ctx context.Context, org uuid.UUID) error {
-	plan, err := p.service.Resolve(ctx, org, time.Now())
+func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID) error {
+	plan, err := s.Resolve(ctx, org, time.Now())
 	if err != nil {
 		return err
 	}
@@ -103,28 +97,25 @@ func (p *Policy) CheckStorage(ctx context.Context, org uuid.UUID) error {
 	return nil
 }
 
-func (p *Policy) MaxLogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
-	plan, err := p.service.Resolve(ctx, org, time.Now())
+func (s *Service) MaxLogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
+	plan, err := s.Resolve(ctx, org, time.Now())
 	return plan.LogRetention, err
 }
 
 // LogWindow honors shorter customer settings while always enforcing the plan ceiling.
-func (p *Policy) LogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
-	maxWindow, err := p.MaxLogWindow(ctx, org)
+func (s *Service) LogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
+	maxWindow, err := s.MaxLogWindow(ctx, org)
 	if err != nil {
 		return maxWindow, err
 	}
-	row, err := p.service.queries.GetRetentionPolicy(ctx, sqlc.GetRetentionPolicyParams{
+	row, err := s.queries.GetRetentionPolicy(ctx, sqlc.GetRetentionPolicyParams{
 		OrganizationID: org, Resource: "conversations",
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !row.Enabled) {
 		return maxWindow, nil
 	}
 	if err != nil {
 		return 0, err
-	}
-	if !row.Enabled {
-		return maxWindow, nil
 	}
 	return min(maxWindow, time.Duration(row.RetentionDays)*24*time.Hour), nil
 }

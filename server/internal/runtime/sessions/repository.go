@@ -73,7 +73,7 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	return s
 }
 
-func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Policy) error {
+func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Service) error {
 	org, id, instance, err := identifiers(s)
 	if err != nil {
 		return err

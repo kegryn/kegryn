@@ -7,14 +7,14 @@ import (
 
 type CatalogConfig struct {
 	StarterProductID string `env:"PADDLE_STARTER_PRODUCT_ID"`
-	StarterPriceID string `env:"PADDLE_STARTER_PRICE_ID"`
-	GrowthProductID string `env:"PADDLE_GROWTH_PRODUCT_ID"`
-	GrowthPriceID string `env:"PADDLE_GROWTH_PRICE_ID"`
+	StarterPriceID   string `env:"PADDLE_STARTER_PRICE_ID"`
+	GrowthProductID  string `env:"PADDLE_GROWTH_PRODUCT_ID"`
+	GrowthPriceID    string `env:"PADDLE_GROWTH_PRICE_ID"`
 }
 
 type Mapping struct {
 	ProductID string
-	PriceID string
+	PriceID   string
 }
 
 type Catalog struct {
@@ -36,7 +36,7 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 	}
 	return &Catalog{mappings: map[Code]Mapping{
 		Starter: {ProductID: cfg.StarterProductID, PriceID: cfg.StarterPriceID},
-		Growth: {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
+		Growth:  {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
 	}}, nil
 }
 

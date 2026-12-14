@@ -10,18 +10,20 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 )
 
 type Gateway struct {
+	policy   *entitlements.Service
 	queries  *sqlc.Queries
 	verifier authorization.Verifier
 }
 
-func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier) *Gateway {
-	return &Gateway{queries: queries, verifier: verifier}
+func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier, policy *entitlements.Service) *Gateway {
+	return &Gateway{policy: policy, queries: queries, verifier: verifier}
 }
 
 // Execute reads call_status and consumes the signed grant in one database
@@ -45,8 +47,12 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		subtle.ConstantTimeCompare(digest[:], claims.ArgumentsDigest) != 1 {
 		return nil, authorization.ErrDenied
 	}
+	custom, err := g.policy.CustomTokenPolicies(ctx, claims.OrganizationID)
+	if err != nil {
+		return nil, authorization.ErrDenied
+	}
 	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_consume", pgx.ErrNoRows)
-	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{
+	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{AllowCustomPolicy: custom,
 		ID:                claims.InvocationID,
 		OrganizationID:    claims.OrganizationID,
 		SessionID:         claims.SessionID,

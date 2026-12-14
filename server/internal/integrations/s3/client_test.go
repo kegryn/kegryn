@@ -19,12 +19,14 @@ func TestSDKObjectOperations(t *testing.T) {
 	const audio = "test recording"
 	for _, tc := range []struct {
 		name      string
+		kms       string
 		pathStyle bool
 		host      string
 		path      string
 	}{
 		{
 			name: "virtual host",
+			kms:  "arn:aws:kms:eu-west-2:123456789012:key/12345678-1234-1234-1234-123456789abc",
 			host: "recordings.s3.example.com:9443",
 			path: "/shared/tenant/clip%2B1.wav",
 		},
@@ -63,6 +65,13 @@ func TestSDKObjectOperations(t *testing.T) {
 				}
 				switch r.Method {
 				case http.MethodPut:
+					want := ""
+					if tc.kms != "" {
+						want = "aws:kms"
+					}
+					if r.Header.Get("X-Amz-Server-Side-Encryption") != want || r.Header.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id") != tc.kms {
+						t.Fatal("unexpected encryption headers")
+					}
 					defer r.Body.Close()
 					data, err := io.ReadAll(r.Body)
 					if err != nil || string(data) != audio || r.ContentLength != int64(len(audio)) {
@@ -89,6 +98,7 @@ func TestSDKObjectOperations(t *testing.T) {
 				Bucket:       "recordings",
 				ObjectPrefix: "shared/tenant",
 				UsePathStyle: tc.pathStyle,
+				KMSKeyID:     tc.kms,
 			}, transport)
 			if err != nil {
 				t.Fatal(err)

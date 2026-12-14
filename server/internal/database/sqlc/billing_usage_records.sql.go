@@ -74,8 +74,8 @@ const getBillingUsageRecord = `-- name: GetBillingUsageRecord :one
 SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
 FROM billing_usage_records
 WHERE organization_id = $1
-AND meter = $2
-AND source_key = $3
+  AND meter = $2
+  AND source_key = $3
 `
 
 type GetBillingUsageRecordParams struct {
@@ -101,12 +101,73 @@ func (q *Queries) GetBillingUsageRecord(ctx context.Context, arg GetBillingUsage
 	return i, err
 }
 
+const listBillingUsage = `-- name: ListBillingUsage :many
+SELECT id, meter, quantity, unit_price_micros, amount_micros, occurred_at
+FROM billing_usage_records
+WHERE organization_id = $1
+  AND ($2::timestamptz IS NULL OR occurred_at >= $2)
+  AND ($3::timestamptz IS NULL OR occurred_at < $3)
+ORDER BY occurred_at DESC, id
+LIMIT $5::int
+OFFSET $4::int
+`
+
+type ListBillingUsageParams struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageSize       int32              `db:"page_size" json:"page_size"`
+}
+
+type ListBillingUsageRow struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	Meter           string             `db:"meter" json:"meter"`
+	Quantity        int64              `db:"quantity" json:"quantity"`
+	UnitPriceMicros int64              `db:"unit_price_micros" json:"unit_price_micros"`
+	AmountMicros    int64              `db:"amount_micros" json:"amount_micros"`
+	OccurredAt      pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+}
+
+func (q *Queries) ListBillingUsage(ctx context.Context, arg ListBillingUsageParams) ([]ListBillingUsageRow, error) {
+	rows, err := q.db.Query(ctx, listBillingUsage,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBillingUsageRow{}
+	for rows.Next() {
+		var i ListBillingUsageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Meter,
+			&i.Quantity,
+			&i.UnitPriceMicros,
+			&i.AmountMicros,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBillingUsageRecords = `-- name: ListBillingUsageRecords :many
 SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
 FROM billing_usage_records
 WHERE organization_id = $1
-AND occurred_at >= $2
-AND occurred_at < $3
+  AND occurred_at >= $2
+  AND occurred_at < $3
 ORDER BY occurred_at DESC, id DESC
 LIMIT $5
 OFFSET $4

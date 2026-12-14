@@ -15,8 +15,14 @@ const beginBillingCheckout = `-- name: BeginBillingCheckout :one
 INSERT INTO billing_checkouts (organization_id, price_id)
 SELECT $1::uuid, $2::text
 WHERE NOT EXISTS (
-    SELECT 1 FROM billing_subscriptions
-    WHERE organization_id = $1 AND status <> 'canceled'
+    SELECT 1
+    FROM billing_subscriptions
+    WHERE organization_id = $1
+      AND status <> 'canceled'
+)
+AND NOT EXISTS (
+    SELECT 1 FROM billing_contracts
+    WHERE organization_id = $1 AND ends_at > statement_timestamp()
 )
 ON CONFLICT DO NOTHING
 RETURNING id
@@ -36,10 +42,11 @@ func (q *Queries) BeginBillingCheckout(ctx context.Context, arg BeginBillingChec
 
 const billingCheckoutMatches = `-- name: BillingCheckoutMatches :one
 SELECT EXISTS (
-    SELECT 1 FROM billing_checkouts
+    SELECT 1
+    FROM billing_checkouts
     WHERE transaction_id = $1::text
-    AND organization_id = $2
-    AND price_id = $3
+      AND organization_id = $2
+      AND price_id = $3
 )
 `
 
@@ -58,8 +65,10 @@ func (q *Queries) BillingCheckoutMatches(ctx context.Context, arg BillingCheckou
 
 const cancelBillingCheckout = `-- name: CancelBillingCheckout :exec
 UPDATE billing_checkouts
-SET closed_at = now()
-WHERE transaction_id = $1::text AND closed_at IS NULL
+SET
+    closed_at = now()
+WHERE transaction_id = $1::text
+  AND closed_at IS NULL
 `
 
 type CancelBillingCheckoutParams struct {
@@ -73,8 +82,10 @@ func (q *Queries) CancelBillingCheckout(ctx context.Context, arg CancelBillingCh
 
 const completeBillingCheckout = `-- name: CompleteBillingCheckout :one
 UPDATE billing_checkouts
-SET closed_at = COALESCE(closed_at, now())
-WHERE transaction_id = $1::text AND price_id = $2
+SET
+    closed_at = COALESCE(closed_at, now())
+WHERE transaction_id = $1::text
+  AND price_id = $2
 RETURNING organization_id
 `
 
@@ -94,8 +105,9 @@ const getOpenBillingTransaction = `-- name: GetOpenBillingTransaction :one
 SELECT transaction_id::text AS transaction_id
 FROM billing_checkouts
 WHERE organization_id = $1
-AND price_id = $2
-AND closed_at IS NULL AND transaction_id IS NOT NULL
+  AND price_id = $2
+  AND closed_at IS NULL
+  AND transaction_id IS NOT NULL
 `
 
 type GetOpenBillingTransactionParams struct {
@@ -112,7 +124,8 @@ func (q *Queries) GetOpenBillingTransaction(ctx context.Context, arg GetOpenBill
 
 const setBillingCheckoutTransaction = `-- name: SetBillingCheckoutTransaction :exec
 UPDATE billing_checkouts
-SET transaction_id = $1::text
+SET
+    transaction_id = $1::text
 WHERE id = $2
 `
 

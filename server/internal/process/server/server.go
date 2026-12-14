@@ -51,7 +51,7 @@ func Run(ctx context.Context) error {
 	controlErr := make(chan error, 1)
 	if len(modules.workers) > 0 {
 		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.queries, modules.metrics, modules.billing.Entitlements)
+		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.postgres.Pool(), modules.metrics, modules.billing)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
@@ -80,6 +80,14 @@ func Run(ctx context.Context) error {
 		}()
 		go func() { controlErr <- control.Serve(listener) }()
 	}
+
+	billingCtx, stopBilling := context.WithCancel(ctx)
+	billingDone := make(chan struct{})
+	go func() {
+		defer close(billingDone)
+		modules.billing.Serve(billingCtx, func(err error) { logger.Warn(ctx, "billing reconciliation failed", "error", err) })
+	}()
+	defer func() { stopBilling(); <-billingDone }()
 
 	serverErr := make(chan error, 1)
 	go func() {

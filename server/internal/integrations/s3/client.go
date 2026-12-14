@@ -12,6 +12,7 @@ import (
 
 type Client struct {
 	sdk          *awss3.Client
+	kmsKeyID     string
 	bucket       string
 	objectPrefix string
 }

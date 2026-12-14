@@ -18,6 +18,11 @@ const (
 )
 
 type Plan struct {
+	RuntimeSecondMicros         int64
+	AuthorizationTokenMicros    int64
+	DedicatedInfrastructure     bool
+	PrivateNetworking           bool
+	SSO                         bool
 	Code                        Code
 	MonthlyPriceMicros          int64
 	MonthlyCreditMicros         int64
@@ -34,6 +39,8 @@ type Plan struct {
 }
 
 type CatalogConfig struct {
+	TopUpProductID   string `env:"PADDLE_TOPUP_PRODUCT_ID"`
+	TopUpPriceID     string `env:"PADDLE_TOPUP_PRICE_ID"`
 	StarterProductID string `env:"PADDLE_STARTER_PRODUCT_ID"`
 	StarterPriceID   string `env:"PADDLE_STARTER_PRICE_ID"`
 	GrowthProductID  string `env:"PADDLE_GROWTH_PRODUCT_ID"`
@@ -46,5 +53,6 @@ type Mapping struct {
 }
 
 type Catalog struct {
+	TopUp    Mapping
 	mappings map[Code]Mapping
 }

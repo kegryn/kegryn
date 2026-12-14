@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -35,7 +36,7 @@ func transition[P any](
 	if err != nil {
 		return zero, err
 	}
-	if err := publish(ctx, q, row, generation); err != nil {
+	if err := publish(ctx, tx, row, generation); err != nil {
 		return zero, err
 	}
 	return row, tx.Commit(ctx)
@@ -61,7 +62,11 @@ type sessionEvent struct {
 	DurationMS     *int64    `json:"duration_ms,omitempty"`
 }
 
-func publish(ctx context.Context, q *sqlc.Queries, row sqlc.RuntimeSession, generation int64) error {
+func publish(ctx context.Context, tx pgx.Tx, row sqlc.RuntimeSession, generation int64) error {
+	if err := admission.Transition(ctx, tx, row); err != nil {
+		return err
+	}
+	q := sqlc.New(tx)
 	// Recovery fences the worker by advancing the stored generation. Events
 	// belong to the generation that owned the session before fencing.
 	event := sessionEvent{

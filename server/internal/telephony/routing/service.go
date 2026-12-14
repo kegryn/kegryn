@@ -5,24 +5,26 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"go.opentelemetry.io/otel/trace"
 )
 
 type Service struct {
-	repo   *Repository
-	policy Policy
+	billing *entitlements.Service
+	repo    *Repository
+	policy  Policy
 }
 
-func NewService(repo *Repository, policy Policy) *Service {
+func NewService(repo *Repository, policy Policy, billing *entitlements.Service) *Service {
 	if repo == nil {
 		panic("routing: repository is required")
 	}
 	if policy == nil {
 		policy = DefaultPolicy{}
 	}
-	return &Service{repo: repo, policy: policy}
+	return &Service{repo: repo, policy: policy, billing: billing}
 }
 
 // ResolveInbound revalidates the DID-derived organization, application, and
@@ -71,7 +73,19 @@ func (s *Service) ResolveOutbound(
 		return OutboundDecision{}, apperror.NewBadRequest("trunk_id is required for outbound calls")
 	}
 
+	if len(req.FallbackTrunkIDs) > 0 {
+		if err := s.billing.CheckFailover(ctx, req.OrganizationID); err != nil {
+			return OutboundDecision{}, err
+		}
+	}
 	routes, err := s.repo.ResolveBYOCOutbound(ctx, req.OrganizationID, *req.TrunkID)
+	// Only fall back before dialing, when no healthy route exists.
+	for _, id := range req.FallbackTrunkIDs {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
+		routes, err = s.repo.ResolveBYOCOutbound(ctx, req.OrganizationID, id)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OutboundDecision{}, apperror.NewNotFound("no eligible outbound route")
 	}

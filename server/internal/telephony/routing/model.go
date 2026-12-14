@@ -25,9 +25,10 @@ type InboundDecision struct {
 }
 
 type OutboundRequest struct {
-	OrganizationID uuid.UUID
-	TrunkID        *uuid.UUID
-	Destination    string
+	FallbackTrunkIDs []uuid.UUID
+	OrganizationID   uuid.UUID
+	TrunkID          *uuid.UUID
+	Destination      string
 }
 
 type OutboundRoute struct {

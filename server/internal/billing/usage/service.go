@@ -3,69 +3,50 @@ package usage
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type Service struct {
-	db     *pgxpool.Pool
 	wallet *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, funds *wallet.Service) *Service {
-	return &Service{db: db, wallet: funds}
+func NewService(funds *wallet.Service) *Service {
+	return &Service{wallet: funds}
 }
 
-// Consume acknowledges a meter event only after both the record and ledger commit.
-func (s *Service) Consume(ctx context.Context, r Record) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Settle(ctx, tx, r) })
-}
-
-// Settle participates in a caller-owned transaction so authorization and billing can commit together.
-func (s *Service) Settle(ctx context.Context, tx pgx.Tx, r Record) error {
-	if r.Quantity <= 0 || r.Source == "" || r.Occurred.IsZero() {
-		return wallet.ErrInvalidUsage
-	}
-	var u wallet.Usage
-	var unit int64
-	switch r.Meter {
-	case "runtime_second":
-		if r.CallID == uuid.Nil {
-			return wallet.ErrInvalidUsage
-		}
-		r.Source = r.CallID.String() + ":" + r.Source
-		unit = plans.RuntimeSecondMicros
-		u.RuntimeSeconds = r.Quantity
-	case "authorization_token":
-		unit = plans.AuthorizationTokenMicros
-		u.AuthorizationTokens = r.Quantity
-	default:
-		return wallet.ErrInvalidUsage
-	}
-	cost, err := u.CostMicros()
+// ChargeToken commits with the invocation and only after signing succeeds.
+func (s *Service) ChargeToken(ctx context.Context, tx pgx.Tx, inv sqlc.ToolInvocation) error {
+	b, plan, err := s.wallet.Available(ctx, tx, inv.OrganizationID)
 	if err != nil {
 		return err
 	}
-	id, err := record(ctx, tx, r, unit, cost)
-	if err != nil || id == "" {
-		return err
-	}
-	b, _, err := s.wallet.Available(ctx, tx, r.OrganizationID)
-	if err != nil {
-		return err
-	}
-	if r.Meter == "runtime_second" {
-		held, err := consumeReservation(ctx, tx, r, b)
-		if err != nil {
-			return err
-		}
-		b.MonthlyMicros = held.MonthlyMicros
-		b.PrepaidMicros = held.PrepaidMicros
-	}
+	cost := plan.AuthorizationTokenMicros
 	m, p, err := b.Split(cost)
+	if err != nil {
+		return err
+	}
+	r := Record{
+		OrganizationID: inv.OrganizationID,
+		Source:         inv.ID.String(),
+		Meter:          "authorization_token",
+		Quantity:       1,
+		Occurred:       inv.AuthorizedAt.Time,
+	}
+	if err = Post(ctx, tx, r, cost, m, p); err != nil {
+		return err
+	}
+	return wallet.Debit(ctx, tx, r.OrganizationID, m, p)
+}
+
+// Post records consumption from escrow or a locked wallet. A duplicate
+// source must roll back the surrounding movement of funds.
+func Post(ctx context.Context, tx pgx.Tx, r Record, unit, m, p int64) error {
+	if r.Quantity <= 0 || r.Source == "" || r.Occurred.IsZero() || m < 0 || p < 0 || m+p != unit*r.Quantity {
+		return wallet.ErrInvalidUsage
+	}
+	id, err := record(ctx, tx, r, unit, m+p)
 	if err != nil {
 		return err
 	}
@@ -76,5 +57,5 @@ func (s *Service) Settle(ctx context.Context, tx pgx.Tx, r Record) error {
 			}
 		}
 	}
-	return debit(ctx, tx, r, m, p)
+	return sqlc.New(tx).TrackBillingSpend(ctx, sqlc.TrackBillingSpendParams{OrganizationID: r.OrganizationID, Cost: m + p})
 }

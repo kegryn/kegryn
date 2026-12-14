@@ -36,6 +36,18 @@ func normalizeCreateRequest(req CreateRequest) (CreateRequest, error) {
 	req.DTMFMode = strings.ToLower(strings.TrimSpace(req.DTMFMode))
 	req.MediaEncryption = strings.ToLower(strings.TrimSpace(req.MediaEncryption))
 
+	if len(req.FallbackTrunkIDs) > 0 {
+		if req.TrunkID == nil || len(req.FallbackTrunkIDs) > 8 {
+			return CreateRequest{}, apperror.NewBadRequest("fallback requires a primary trunk and at most eight alternatives")
+		}
+		seen := map[uuid.UUID]bool{*req.TrunkID: true}
+		for _, id := range req.FallbackTrunkIDs {
+			if id == uuid.Nil || seen[id] {
+				return CreateRequest{}, apperror.NewBadRequest("trunk IDs must be distinct and nonzero")
+			}
+			seen[id] = true
+		}
+	}
 	if req.FromURI == "" {
 		return CreateRequest{}, apperror.NewBadRequest("from_uri is required")
 	}

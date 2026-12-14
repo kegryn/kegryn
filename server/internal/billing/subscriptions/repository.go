@@ -10,7 +10,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) error {
+func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) (bool, error) {
 	item := d.Items[0]
 	params := sqlc.UpsertBillingSubscriptionParams{
 		OrganizationID:       org,
@@ -22,6 +22,13 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 		ProviderUpdatedAt: pgtype.Timestamptz{Time: d.Updated,
 			Valid: true},
 	}
+	if d.Scheduled != nil {
+		if d.Scheduled.At.IsZero() {
+			return false, ErrInvalid
+		}
+		params.ScheduledAction = &d.Scheduled.Action
+		params.ScheduledAt = pgtype.Timestamptz{Time: d.Scheduled.At, Valid: true}
+	}
 	if d.Current != nil {
 		params.PeriodStart = pgtype.Timestamptz{Time: d.Current.Start, Valid: true}
 		params.PeriodEnd = pgtype.Timestamptz{Time: d.Current.End, Valid: true}
@@ -32,10 +39,11 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 		var existing sqlc.BillingSubscription
 		existing, err = subscription(ctx, tx, d.ID)
 		if err == nil && existing.OrganizationID != org {
-			return ErrUnbound
+			return false, ErrUnbound
 		}
+		return false, err
 	}
-	return err
+	return err == nil, err
 }
 
 func owner(ctx context.Context, tx pgx.Tx, sub, customer string) (uuid.UUID, error) {
@@ -61,7 +69,11 @@ func subscription(ctx context.Context, tx pgx.Tx, id string) (sqlc.BillingSubscr
 }
 
 func matchesCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, id, price string) (bool, error) {
-	return sqlc.New(tx).BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{OrganizationID: org, TransactionID: id, PriceID: price})
+	return sqlc.New(tx).BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{
+		OrganizationID: org,
+		TransactionID:  id,
+		PriceID:        price,
+	})
 }
 
 func cancelCheckout(ctx context.Context, tx pgx.Tx, id string) error {

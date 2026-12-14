@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +31,8 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 	case "subscription.created", "subscription.activated", "subscription.updated",
 		"subscription.paused", "subscription.resumed", "subscription.canceled",
 		"subscription.past_due", "subscription.trialing",
-		"transaction.completed", "transaction.canceled":
+		"transaction.completed", "transaction.canceled", "transaction.payment_failed", "transaction.past_due",
+		"adjustment.created", "adjustment.updated":
 	default:
 		return nil
 	}
@@ -41,6 +43,15 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 		})
 		if err != nil || inserted == 0 {
 			return err
+		}
+		if e.Type == "adjustment.created" || e.Type == "adjustment.updated" {
+			return adjust(ctx, tx, e)
+		}
+		if e.Data.Origin == "subscription_charge" && strings.HasPrefix(e.Type, "transaction.") {
+			return recharge(ctx, tx, e)
+		}
+		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
+			return creditTopUp(ctx, tx, e.Data)
 		}
 		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)
 	})

@@ -9,6 +9,8 @@ import (
 func TestCatalog(t *testing.T) {
 	a, b := strings.Repeat("a", 26), strings.Repeat("b", 26)
 	cfg := CatalogConfig{
+		TopUpProductID:   "pro_" + strings.Repeat("c", 26),
+		TopUpPriceID:     "pri_" + strings.Repeat("c", 26),
 		StarterProductID: "pro_" + a,
 		StarterPriceID:   "pri_" + a,
 		GrowthProductID:  "pro_" + b,

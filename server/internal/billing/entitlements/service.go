@@ -19,11 +19,17 @@ func NewService(db sqlc.DBTX) *Service { return &Service{queries: sqlc.New(db)} 
 func (s *Service) WithTx(tx pgx.Tx) *Service { return &Service{queries: s.queries.WithTx(tx)} }
 
 func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (plans.Plan, error) {
-	state, err := load(ctx, s.queries, org)
+	state, err := load(ctx, s.queries, org, now)
 	if err != nil {
 		return plans.Plan{}, err
 	}
-	if !state.Enabled || state.Code == plans.Enterprise {
+	if !state.Enabled {
+		return plans.Plan{}, ErrDenied
+	}
+	if state.Contract != nil {
+		return *state.Contract, nil
+	}
+	if state.Code == plans.Enterprise {
 		return plans.Plan{}, ErrDenied
 	}
 	if !state.paid(now) {
@@ -76,8 +82,11 @@ func (s *Service) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error
 }
 
 // CheckToolAccess validates the organization even for the standard tool.
-func (s *Service) CheckToolAccess(ctx context.Context, org uuid.UUID) error {
-	_, err := s.Resolve(ctx, org, time.Now())
+func (s *Service) CheckToolAccess(ctx context.Context, org uuid.UUID, custom bool) error {
+	allowed, err := s.CustomTokenPolicies(ctx, org)
+	if err == nil && custom && !allowed {
+		return apperror.NewForbidden("plan does not include custom token policies")
+	}
 	return err
 }
 
@@ -86,10 +95,13 @@ func (s *Service) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool,
 	return plan.CustomAuthorizationPolicies, err
 }
 
-func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID) error {
+func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID, kmsKeyID string) error {
 	plan, err := s.Resolve(ctx, org, time.Now())
 	if err != nil {
 		return err
+	}
+	if kmsKeyID != "" && !plan.CustomerManagedKMS {
+		return apperror.NewForbidden("plan does not include customer-managed KMS")
 	}
 	if !plan.BYOSAudio {
 		return apperror.NewForbidden("plan does not include external audio storage")
@@ -118,4 +130,37 @@ func (s *Service) LogWindow(ctx context.Context, org uuid.UUID) (time.Duration, 
 		return 0, err
 	}
 	return min(maxWindow, time.Duration(row.RetentionDays)*24*time.Hour), nil
+}
+
+func (s *Service) CheckFailover(ctx context.Context, org uuid.UUID) error {
+	plan, err := s.Resolve(ctx, org, time.Now())
+	if err != nil {
+		return err
+	}
+	if !plan.MultiTrunkFailover {
+		return apperror.NewForbidden("plan does not include multi-trunk failover")
+	}
+	return nil
+}
+
+func (s *Service) CheckAuditExport(ctx context.Context, org uuid.UUID) error {
+	plan, err := s.Resolve(ctx, org, time.Now())
+	if err != nil {
+		return err
+	}
+	if !plan.AdvancedAuditGovernance {
+		return apperror.NewForbidden("plan does not include audit export")
+	}
+	return nil
+}
+
+func (s *Service) CheckTraceExport(ctx context.Context, org uuid.UUID) error {
+	plan, err := s.Resolve(ctx, org, time.Now())
+	if err != nil {
+		return err
+	}
+	if !plan.TraceExport {
+		return apperror.NewForbidden("plan does not include trace export")
+	}
+	return nil
 }

@@ -71,6 +71,25 @@ func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (Call, e
 	return i, err
 }
 
+const getBillingCallEnd = `-- name: GetBillingCallEnd :one
+SELECT ended_at
+FROM calls
+WHERE organization_id = $1
+  AND id = $2
+`
+
+type GetBillingCallEndParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetBillingCallEnd(ctx context.Context, arg GetBillingCallEndParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getBillingCallEnd, arg.OrganizationID, arg.ID)
+	var ended_at pgtype.Timestamptz
+	err := row.Scan(&ended_at)
+	return ended_at, err
+}
+
 const getCall = `-- name: GetCall :one
 SELECT id, organization_id, trunk_id, trunk_endpoint_id, direction, state, media_state, from_uri, to_uri, sip_call_id, started_at, answered_at, ended_at, hangup_reason, created_at, updated_at
 FROM calls

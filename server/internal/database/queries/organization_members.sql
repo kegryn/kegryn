@@ -122,3 +122,9 @@ AND EXISTS (
 )
 AND target.role <> 'owner';
 
+
+-- name: CountBillingSeats :one
+SELECT COUNT(*)
+FROM organization_members
+WHERE organization_id = sqlc.arg(organization_id)
+  AND status = 'active';

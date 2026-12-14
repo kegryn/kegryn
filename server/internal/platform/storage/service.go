@@ -29,7 +29,7 @@ func NewService(repo *Repository, cipher *encryption.Cipher, policy *entitlement
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
-	if err := s.policy.CheckStorage(ctx, org); err != nil {
+	if err := s.policy.CheckStorage(ctx, org, req.KMSKeyID); err != nil {
 		return Integration{}, err
 	}
 	name, err := normalizeName(req.Name)
@@ -49,6 +49,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Region:         region,
 		Bucket:         strings.TrimSpace(req.Bucket),
 		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
+		KmsKeyID:       req.KMSKeyID,
 		UsePathStyle:   req.UsePathStyle,
 	}
 	client, err := clientFor(row, credentials)
@@ -70,6 +71,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Region:                    row.Region,
 		Bucket:                    row.Bucket,
 		ObjectPrefix:              row.ObjectPrefix,
+		KmsKeyID:                  row.KmsKeyID,
 		UsePathStyle:              row.UsePathStyle,
 		AccessKeyID:               credentials.AccessKeyID,
 		SecretAccessKeyCiphertext: sealed,
@@ -103,6 +105,9 @@ func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, cred
 	if err != nil {
 		return err
 	}
+	if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+		return err
+	}
 	client, err := clientFor(row, credentials)
 	if err != nil {
 		return apperror.NewBadRequest(err.Error())
@@ -129,6 +134,9 @@ func (s *Service) Test(ctx context.Context, org, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+		return err
+	}
 	return s.verify(ctx, row)
 }
 
@@ -152,6 +160,19 @@ func normalizeName(name string) (string, error) {
 }
 
 func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID) (*s3.Client, error) {
+	return s.recordingClient(ctx, org, integrationID, false)
+}
+
+// Cleanup must remain available after a downgrade. Never return the unrestricted client.
+func (s *Service) DeleteRecordingObject(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, key string) error {
+	c, err := s.recordingClient(ctx, org, integrationID, true)
+	if err != nil {
+		return err
+	}
+	return c.DeleteObject(ctx, key)
+}
+
+func (s *Service) recordingClient(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, cleanup bool) (*s3.Client, error) {
 	if integrationID == nil {
 		return nil, fmt.Errorf("recording has no storage destination")
 	}
@@ -161,6 +182,11 @@ func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID
 	}
 	if row.Status != "active" && row.Status != "retired" {
 		return nil, fmt.Errorf("recording storage destination is unavailable")
+	}
+	if !cleanup {
+		if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+			return nil, err
+		}
 	}
 	return s.client(row)
 }
@@ -197,6 +223,7 @@ func clientFor(row sqlc.StorageIntegration, credentials Credentials) (*s3.Client
 		Region:       row.Region,
 		Bucket:       row.Bucket,
 		ObjectPrefix: row.ObjectPrefix,
+		KMSKeyID:     row.KmsKeyID,
 		UsePathStyle: row.UsePathStyle,
 		AccessKey:    credentials.AccessKeyID,
 		SecretKey:    credentials.SecretAccessKey,

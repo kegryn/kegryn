@@ -16,9 +16,13 @@ type Checkout struct {
 }
 
 func (c *Client) CreateCheckout(ctx context.Context, customer *string, price string) (Checkout, error) {
+	return c.CreateTransactionCheckout(ctx, customer, price, 1)
+}
+
+func (c *Client) CreateTransactionCheckout(ctx context.Context, customer *string, price string, quantity int) (Checkout, error) {
 	item := sdk.NewCreateTransactionItemsTransactionItemFromCatalog(&sdk.TransactionItemFromCatalog{
 		PriceID:  price,
-		Quantity: 1,
+		Quantity: quantity,
 	})
 	transaction, err := c.CreateTransaction(ctx, &sdk.CreateTransactionRequest{
 		CustomerID: customer,

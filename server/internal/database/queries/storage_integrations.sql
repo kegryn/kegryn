@@ -1,16 +1,17 @@
 -- name: CreateStorageIntegration :one
 INSERT INTO storage_integrations (
     id, organization_id, name, endpoint_url, region, bucket, object_prefix,
-    access_key_id, secret_access_key_ciphertext, use_path_style, status
+    access_key_id, secret_access_key_ciphertext, kms_key_id, use_path_style, status
 ) VALUES (
     sqlc.arg(id), sqlc.arg(organization_id), sqlc.arg(name), sqlc.arg(endpoint_url),
     sqlc.arg(region), sqlc.arg(bucket), sqlc.arg(object_prefix),
-    sqlc.arg(access_key_id), sqlc.arg(secret_access_key_ciphertext), sqlc.arg(use_path_style), 'active'
+    sqlc.arg(access_key_id), sqlc.arg(secret_access_key_ciphertext),
+    sqlc.arg(kms_key_id), sqlc.arg(use_path_style), 'active'
 )
 RETURNING *;
 
 -- name: ListStorageIntegrations :many
-SELECT id, name, endpoint_url, region, bucket, object_prefix, use_path_style, status, created_at, updated_at
+SELECT id, name, endpoint_url, region, bucket, object_prefix, kms_key_id, use_path_style, status, created_at, updated_at
 FROM storage_integrations
 WHERE organization_id = sqlc.arg(organization_id)
 ORDER BY created_at DESC, id DESC;

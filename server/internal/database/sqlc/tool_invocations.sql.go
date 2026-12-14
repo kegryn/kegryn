@@ -19,7 +19,7 @@ INSERT INTO tool_invocations (
 )
 SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id,
        t.operation, $1, t.generation, $2,
-       'authorized', statement_timestamp(), statement_timestamp() + interval '10 seconds'
+       'authorized', statement_timestamp(), statement_timestamp() + t.ttl_seconds * interval '1 second'
 FROM live_call_tools t
 WHERE t.session_id = $3
   AND t.organization_id = $4
@@ -27,14 +27,15 @@ WHERE t.session_id = $3
   AND t.call_id = $6
   AND t.agent_id = $7
   AND t.generation = $8
+  AND EXISTS (
+      SELECT 1 FROM billing_reservations r
+      WHERE r.organization_id = t.organization_id AND r.call_id = t.call_id
+        AND r.expires_at > statement_timestamp()
+  )
   AND t.name = $9
   AND t.operation = $10
-  AND ($11::boolean OR NOT EXISTS (
-      SELECT 1 FROM agent_tools AS policy
-      WHERE policy.organization_id = t.organization_id AND policy.agent_id = t.agent_id
-        AND policy.tool_id = t.tool_id AND policy.operation = t.operation
-        AND policy.configuration ? 'token_policy'
-  ))
+  AND t.ttl_seconds IS NOT NULL
+  AND (NOT t.custom_policy OR $11::boolean)
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
 RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
@@ -92,13 +93,14 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 
 const consumeToolInvocation = `-- name: ConsumeToolInvocation :one
 WITH live AS (
-    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.call_state FROM live_call_tools t
+    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.call_state, t.custom_policy, t.ttl_seconds FROM live_call_tools t
     WHERE t.session_id = $4
       AND t.organization_id = $5
       AND t.runtime_instance_id = $6::uuid
       AND t.call_id = $7
       AND t.agent_id = $8
       AND t.generation = $9
+      AND (NOT t.custom_policy OR $10::boolean)
     FOR SHARE OF t
 )
 UPDATE tool_invocations AS i
@@ -117,6 +119,7 @@ WHERE i.id = $1
   AND i.arguments_digest = $3
   AND i.state = 'authorized'
   AND i.expires_at > clock_timestamp()
+  AND i.expires_at = i.authorized_at + live.ttl_seconds * interval '1 second'
 RETURNING live.call_state
 `
 
@@ -130,6 +133,7 @@ type ConsumeToolInvocationParams struct {
 	CallID            uuid.UUID `db:"call_id" json:"call_id"`
 	AgentID           uuid.UUID `db:"agent_id" json:"agent_id"`
 	SessionGeneration int64     `db:"session_generation" json:"session_generation"`
+	AllowCustomPolicy bool      `db:"allow_custom_policy" json:"allow_custom_policy"`
 }
 
 func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvocationParams) (string, error) {
@@ -143,6 +147,7 @@ func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvo
 		arg.CallID,
 		arg.AgentID,
 		arg.SessionGeneration,
+		arg.AllowCustomPolicy,
 	)
 	var call_state string
 	err := row.Scan(&call_state)

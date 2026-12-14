@@ -2,6 +2,7 @@ package wallet
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,29 +21,57 @@ func Post(ctx context.Context, tx pgx.Tx, org uuid.UUID, bucket, kind, key strin
 	return err
 }
 
-// available serializes writers before reading active holds. Use READ COMMITTED.
+// Balances exclude escrow. Serialize all changes on the organization wallet.
 func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	b, err := lockBalance(ctx, tx, org)
+	if err == pgx.ErrNoRows {
+		return Balance{}, ErrFunds
+	}
 	if err != nil {
 		return Balance{}, err
 	}
-	held, err := sqlc.New(tx).SummarizeBillingReservations(ctx, sqlc.SummarizeBillingReservationsParams{
-		OrganizationID: org,
-	})
+	state, err := sqlc.New(tx).BillingSpendingState(ctx, sqlc.BillingSpendingStateParams{OrganizationID: org})
 	if err != nil {
 		return Balance{}, err
 	}
-	v := Balance{
-		Now:           held.ObservedAt.Time,
-		Calls:         int(held.Calls),
-		PrepaidMicros: b.PrepaidMicros - held.Prepaid,
-		MonthlyMicros: -held.Monthly,
+	if state.Disputed {
+		return Balance{}, ErrFunds
+	}
+	v := Balance{Now: state.ObservedAt.Time, PrepaidMicros: b.PrepaidMicros}
+	if b.UsageLimitMicros > 0 {
+		held, err := sqlc.New(tx).BillingHeldMicros(ctx, sqlc.BillingHeldMicrosParams{OrganizationID: org})
+		if err != nil {
+			return Balance{}, err
+		}
+		remaining := b.UsageLimitMicros - Spent(b, v.Now) - held
+		v.Budget = &remaining
 	}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
-		v.MonthlyMicros += b.MonthlyMicros
+		v.MonthlyMicros = b.MonthlyMicros
 		v.Expires = b.MonthlyExpiresAt.Time
 	}
 	return v, nil
+}
+
+// Spent and TrackBillingSpend use the same UTC calendar month.
+func Spent(b sqlc.BillingCreditBalance, now time.Time) int64 {
+	now = now.UTC()
+	if now.Year() != b.UsageMonth.Time.Year() || now.Month() != b.UsageMonth.Time.Month() {
+		return 0
+	}
+	return b.SpentMicros
+}
+
+func ReturnCredits(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
+	n, err := sqlc.New(tx).AddBillingCredits(ctx, sqlc.AddBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
+	if err == nil && n != 1 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+func Debit(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
+	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
 }
 
 func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingCreditBalance, error) {
@@ -56,5 +85,14 @@ func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 		PeriodEnd:      pgtype.Timestamptz{Time: g.End, Valid: true},
 		SubscriptionID: g.SubscriptionID,
 		PriceID:        g.PriceID,
+	})
+}
+
+// RecordFunding bounds future reversals to the credit issued by this payment.
+func RecordFunding(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
+	return sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
+		TransactionID: g.TransactionID, CustomerID: g.CustomerID, OrganizationID: g.OrganizationID,
+		SubscriptionID: &g.SubscriptionID, PeriodEnd: pgtype.Timestamptz{Time: g.End, Valid: true},
+		TotalCents: g.TotalCents, GrantedMicros: g.AmountMicros, IsUpgrade: g.IsUpgrade,
 	})
 }

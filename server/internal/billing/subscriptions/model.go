@@ -3,8 +3,11 @@ package subscriptions
 import (
 	"errors"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 )
 
+var ErrPortal = errors.New("Paddle customer portal unavailable")
 var ErrUnbound = errors.New("pending or unknown Paddle subscription binding")
 var ErrInvalid = errors.New("invalid Paddle subscription or billing period")
 
@@ -14,14 +17,33 @@ type Period struct {
 }
 
 type Item struct {
-	Quantity int `json:"quantity"`
-	Price    struct {
-		ID      string `json:"id"`
-		Product string `json:"product_id"`
+	Proration *Proration `json:"proration"`
+	Quantity  int        `json:"quantity"`
+	Price     struct {
+		CustomData struct {
+			RechargeID string `json:"kegryn_recharge_id"`
+		} `json:"custom_data"`
+		BillingCycle *struct{} `json:"billing_cycle"`
+		ID           string    `json:"id"`
+		Product      string    `json:"product_id"`
 	} `json:"price"`
 }
 
 type Data struct {
+	Scheduled *ScheduledChange `json:"scheduled_change"`
+	Action    string           `json:"action"`
+	Totals    struct {
+		Total string `json:"total"`
+	} `json:"totals"`
+	Currency string `json:"currency_code"`
+	Details  struct {
+		Totals struct {
+			Subtotal string `json:"subtotal"`
+			Discount string `json:"discount"`
+			Total    string `json:"total"`
+			Credit   string `json:"credit"`
+		} `json:"totals"`
+	} `json:"details"`
 	ID           string    `json:"id"`
 	Customer     string    `json:"customer_id"`
 	Subscription string    `json:"subscription_id"`
@@ -32,4 +54,21 @@ type Data struct {
 	Current      *Period   `json:"current_billing_period"`
 	Paid         *Period   `json:"billing_period"`
 	Items        []Item    `json:"items"`
+}
+
+var ErrConflict = errors.New("subscription cannot accept this change")
+
+type ChangeRequest struct {
+	Action string     `json:"action"`
+	Plan   plans.Code `json:"plan"`
+}
+
+type Proration struct {
+	Rate   string `json:"rate"`
+	Period Period `json:"billing_period"`
+}
+
+type ScheduledChange struct {
+	Action string    `json:"action"`
+	At     time.Time `json:"effective_at"`
 }

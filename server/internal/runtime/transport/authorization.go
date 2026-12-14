@@ -6,10 +6,14 @@ import (
 	"math"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -18,7 +22,7 @@ import (
 
 type authorizationServer struct {
 	pb.UnimplementedControlPlaneServiceServer
-	queries    *sqlc.Queries
+	db         *pgxpool.Pool
 	authorizer *authorization.Service
 	gateway    *tools.Gateway
 }
@@ -105,6 +109,9 @@ func (s *authorizationServer) ExecuteTool(
 }
 
 func toolError(err error) error {
+	if errors.Is(err, wallet.ErrFunds) {
+		return status.Error(codes.ResourceExhausted, "insufficient credit")
+	}
 	if errors.Is(err, authorization.ErrDenied) {
 		return denied
 	}
@@ -120,19 +127,19 @@ func (s *authorizationServer) RenewSession(
 	if e1 != nil || e2 != nil || r.Generation == 0 || r.Generation > math.MaxInt64 {
 		return nil, denied
 	}
-	n, err := s.queries.RenewRuntimeSession(
-		ctx,
+	err := sessions.Renew(
+		ctx, s.db,
 		sqlc.RenewRuntimeSessionParams{
 			SessionID:  sid,
 			InstanceID: instance,
 			Generation: int64(r.Generation),
 		},
 	)
-	if err != nil {
-		return nil, unavailable
-	}
-	if n != 1 {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, status.Error(codes.FailedPrecondition, "session fenced")
+	}
+	if err != nil {
+		return nil, toolError(err)
 	}
 	return &pb.RenewSessionResponse{}, nil
 }

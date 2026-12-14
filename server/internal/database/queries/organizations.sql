@@ -68,3 +68,11 @@ AND t.status = 'active'
 AND t.deleted_at IS NULL
 ORDER BY t.created_at DESC;
 
+
+-- Serialize organization capacity checks with the following write. Count in
+-- a separate statement so a waiting READ COMMITTED transaction sees the winner.
+-- name: LockBillingCapacity :one
+SELECT id
+FROM organizations
+WHERE id = sqlc.arg(organization_id)
+FOR NO KEY UPDATE;

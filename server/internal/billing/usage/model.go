@@ -8,7 +8,6 @@ import (
 
 type Record struct {
 	OrganizationID uuid.UUID
-	CallID         uuid.UUID
 	Source         string
 	Meter          string
 	Quantity       int64

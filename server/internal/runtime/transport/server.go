@@ -8,8 +8,9 @@ import (
 	"net"
 	"os"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
-	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -21,7 +22,7 @@ import (
 
 // New constructs the private control-plane listener. TLS material is reloaded
 // on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.Registry, policy *entitlements.Service) (*grpc.Server, error) {
+func New(caFile, identityFile string, db *pgxpool.Pool, registry *metrics.Registry, payments *billing.Module) (*grpc.Server, error) {
 	load := func() (*tls.Config, error) {
 		ca, err := os.ReadFile(caFile)
 		if err != nil {
@@ -56,7 +57,8 @@ func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.R
 		grpc.MaxSendMsgSize(1024*1024),
 		grpc.ChainUnaryInterceptor(observability.UnaryServer(registry), authenticate),
 	)
-	if queries == nil {
+	queries := sqlc.New(db)
+	if db == nil || payments == nil {
 		return nil, errors.New("missing runtime queries")
 	}
 	keys, err := authorization.NewKeys()
@@ -64,9 +66,9 @@ func New(caFile, identityFile string, queries *sqlc.Queries, registry *metrics.R
 		return nil, err
 	}
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
-		queries:    queries,
-		authorizer: authorization.NewService(queries, keys, policy),
-		gateway:    tools.NewGateway(queries, keys),
+		db:         db,
+		authorizer: authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
+		gateway:    tools.NewGateway(queries, keys, payments.Entitlements),
 	})
 	return server, nil
 }

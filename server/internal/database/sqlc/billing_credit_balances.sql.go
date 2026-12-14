@@ -12,11 +12,100 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addBillingCredits = `-- name: AddBillingCredits :execrows
+UPDATE billing_credit_balances
+SET
+    prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + $1::bigint),
+    prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - $1::bigint),
+    monthly_micros = GREATEST(0, monthly_micros - monthly_debt + $2::bigint),
+    monthly_debt = GREATEST(0, monthly_debt - monthly_micros - $2::bigint)
+WHERE organization_id = $3
+`
+
+type AddBillingCreditsParams struct {
+	Prepaid        int64     `db:"prepaid" json:"prepaid"`
+	Monthly        int64     `db:"monthly" json:"monthly"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) AddBillingCredits(ctx context.Context, arg AddBillingCreditsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addBillingCredits, arg.Prepaid, arg.Monthly, arg.OrganizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const changeFundedPrice = `-- name: ChangeFundedPrice :execrows
+UPDATE billing_credit_balances
+SET
+    paid_price_id = $1::text
+WHERE organization_id = $2
+  AND paid_subscription_id = $3::text
+  AND paid_price_id = $4::text
+  AND last_grant_end = $5::timestamptz
+`
+
+type ChangeFundedPriceParams struct {
+	PriceID        string             `db:"price_id" json:"price_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	PreviousPrice  string             `db:"previous_price" json:"previous_price"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+}
+
+func (q *Queries) ChangeFundedPrice(ctx context.Context, arg ChangeFundedPriceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeFundedPrice,
+		arg.PriceID,
+		arg.OrganizationID,
+		arg.SubscriptionID,
+		arg.PreviousPrice,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const configureBillingWallet = `-- name: ConfigureBillingWallet :exec
+UPDATE billing_credit_balances
+SET
+    threshold_micros = $1,
+    recharge_micros = $2,
+    recharge_limit_micros = $3,
+    usage_limit_micros = COALESCE($4::bigint, usage_limit_micros),
+    recharge_subscription_id = $5,
+    checked_at = NULL
+WHERE organization_id = $6
+`
+
+type ConfigureBillingWalletParams struct {
+	ThresholdMicros        int64     `db:"threshold_micros" json:"threshold_micros"`
+	RechargeMicros         int64     `db:"recharge_micros" json:"recharge_micros"`
+	RechargeLimitMicros    int64     `db:"recharge_limit_micros" json:"recharge_limit_micros"`
+	UsageLimitMicros       *int64    `db:"usage_limit_micros" json:"usage_limit_micros"`
+	RechargeSubscriptionID *string   `db:"recharge_subscription_id" json:"recharge_subscription_id"`
+	OrganizationID         uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ConfigureBillingWallet(ctx context.Context, arg ConfigureBillingWalletParams) error {
+	_, err := q.db.Exec(ctx, configureBillingWallet,
+		arg.ThresholdMicros,
+		arg.RechargeMicros,
+		arg.RechargeLimitMicros,
+		arg.UsageLimitMicros,
+		arg.RechargeSubscriptionID,
+		arg.OrganizationID,
+	)
+	return err
+}
+
 const createBillingCreditBalance = `-- name: CreateBillingCreditBalance :one
 INSERT INTO billing_credit_balances (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO NOTHING
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 `
 
 type CreateBillingCreditBalanceParams struct {
@@ -31,17 +120,31 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
+		&i.ThresholdMicros,
+		&i.RechargeMicros,
+		&i.RechargeLimitMicros,
+		&i.RechargeSubscriptionID,
+		&i.UsageLimitMicros,
+		&i.UsageMonth,
+		&i.SpentMicros,
+		&i.LowBalance,
+		&i.LedgerMismatch,
+		&i.CheckedAt,
+		&i.AuditedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const debitBillingCredits = `-- name: DebitBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = monthly_micros - $1::bigint,
+SET
+    monthly_micros = monthly_micros - $1::bigint,
     prepaid_micros = prepaid_micros - $2::bigint
 WHERE organization_id = $3
 `
@@ -57,8 +160,25 @@ func (q *Queries) DebitBillingCredits(ctx context.Context, arg DebitBillingCredi
 	return err
 }
 
+const disableBillingRecharge = `-- name: DisableBillingRecharge :exec
+UPDATE billing_credit_balances
+SET recharge_subscription_id = NULL
+WHERE organization_id = $1
+  AND recharge_subscription_id = $2::text
+`
+
+type DisableBillingRechargeParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	SubscriptionID string    `db:"subscription_id" json:"subscription_id"`
+}
+
+func (q *Queries) DisableBillingRecharge(ctx context.Context, arg DisableBillingRechargeParams) error {
+	_, err := q.db.Exec(ctx, disableBillingRecharge, arg.OrganizationID, arg.SubscriptionID)
+	return err
+}
+
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 `
@@ -75,17 +195,32 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
+		&i.ThresholdMicros,
+		&i.RechargeMicros,
+		&i.RechargeLimitMicros,
+		&i.RechargeSubscriptionID,
+		&i.UsageLimitMicros,
+		&i.UsageMonth,
+		&i.SpentMicros,
+		&i.LowBalance,
+		&i.LedgerMismatch,
+		&i.CheckedAt,
+		&i.AuditedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const grantBillingCredits = `-- name: GrantBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = $1::bigint,
+SET
+    monthly_micros = GREATEST(0, $1::bigint - monthly_debt),
+    monthly_debt = GREATEST(0, monthly_debt - $1::bigint),
     monthly_expires_at = $2::timestamptz,
     last_grant_end = $2::timestamptz,
     paid_subscription_id = $3::text,
@@ -113,7 +248,7 @@ func (q *Queries) GrantBillingCredits(ctx context.Context, arg GrantBillingCredi
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 FOR UPDATE
@@ -131,12 +266,110 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
+		&i.ThresholdMicros,
+		&i.RechargeMicros,
+		&i.RechargeLimitMicros,
+		&i.RechargeSubscriptionID,
+		&i.UsageLimitMicros,
+		&i.UsageMonth,
+		&i.SpentMicros,
+		&i.LowBalance,
+		&i.LedgerMismatch,
+		&i.CheckedAt,
+		&i.AuditedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const nextBillingWallet = `-- name: NextBillingWallet :one
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+FROM billing_credit_balances
+WHERE checked_at IS NULL OR checked_at < statement_timestamp() - INTERVAL '30 seconds'
+ORDER BY checked_at NULLS FIRST, organization_id
+LIMIT 1
+FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) NextBillingWallet(ctx context.Context) (BillingCreditBalance, error) {
+	row := q.db.QueryRow(ctx, nextBillingWallet)
+	var i BillingCreditBalance
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.PrepaidMicros,
+		&i.MonthlyMicros,
+		&i.MonthlyExpiresAt,
+		&i.LastGrantEnd,
+		&i.PaidSubscriptionID,
+		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
+		&i.ThresholdMicros,
+		&i.RechargeMicros,
+		&i.RechargeLimitMicros,
+		&i.RechargeSubscriptionID,
+		&i.UsageLimitMicros,
+		&i.UsageMonth,
+		&i.SpentMicros,
+		&i.LowBalance,
+		&i.LedgerMismatch,
+		&i.CheckedAt,
+		&i.AuditedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const observeBillingWallet = `-- name: ObserveBillingWallet :exec
+UPDATE billing_credit_balances
+SET
+    low_balance = $1,
+    ledger_mismatch = $2,
+    checked_at = statement_timestamp(),
+    audited_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE audited_at END
+WHERE organization_id = $4
+`
+
+type ObserveBillingWalletParams struct {
+	LowBalance     bool      `db:"low_balance" json:"low_balance"`
+	LedgerMismatch bool      `db:"ledger_mismatch" json:"ledger_mismatch"`
+	Audited        bool      `db:"audited" json:"audited"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) ObserveBillingWallet(ctx context.Context, arg ObserveBillingWalletParams) error {
+	_, err := q.db.Exec(ctx, observeBillingWallet,
+		arg.LowBalance,
+		arg.LedgerMismatch,
+		arg.Audited,
+		arg.OrganizationID,
+	)
+	return err
+}
+
+const trackBillingSpend = `-- name: TrackBillingSpend :exec
+UPDATE billing_credit_balances
+SET
+    spent_micros = $1::bigint + CASE
+        WHEN usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN spent_micros ELSE 0 END,
+    usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
+WHERE organization_id = $2
+`
+
+type TrackBillingSpendParams struct {
+	Cost           int64     `db:"cost" json:"cost"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) TrackBillingSpend(ctx context.Context, arg TrackBillingSpendParams) error {
+	_, err := q.db.Exec(ctx, trackBillingSpend, arg.Cost, arg.OrganizationID)
+	return err
 }
 
 const updateBillingCreditBalance = `-- name: UpdateBillingCreditBalance :one
@@ -146,7 +379,7 @@ SET
     monthly_micros = $2,
     monthly_expires_at = $3
 WHERE organization_id = $4
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 `
 
 type UpdateBillingCreditBalanceParams struct {
@@ -169,10 +402,23 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.PrepaidMicros,
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
-		&i.UpdatedAt,
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
+		&i.ThresholdMicros,
+		&i.RechargeMicros,
+		&i.RechargeLimitMicros,
+		&i.RechargeSubscriptionID,
+		&i.UsageLimitMicros,
+		&i.UsageMonth,
+		&i.SpentMicros,
+		&i.LowBalance,
+		&i.LedgerMismatch,
+		&i.CheckedAt,
+		&i.AuditedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

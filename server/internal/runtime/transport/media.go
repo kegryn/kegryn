@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
@@ -71,6 +72,9 @@ func (m *mediaServer) Attach(
 		return nil, denied
 	}
 	response, err := m.controller.Start(ctx, row, r.RelayPort)
+	if errors.Is(err, wallet.ErrFunds) {
+		return nil, toolError(err)
+	}
 	if errors.Is(err, entitlements.ErrCallLimit) {
 		return nil, status.Error(codes.ResourceExhausted, "organization call limit reached")
 	}

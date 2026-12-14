@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
@@ -33,8 +34,7 @@ import (
 )
 
 type modules struct {
-	billingCatalog       *plans.Catalog
-	paddle               *paddle.Client
+	billing              *billing.Module
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
@@ -194,8 +194,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
-		billingCatalog:       billingCatalog,
-		paddle:               paddleClient,
+		billing:              billing.New(postgresClient.Pool(), paddleClient, billingCatalog),
 		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,

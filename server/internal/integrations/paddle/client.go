@@ -11,6 +11,7 @@ import (
 
 type Client struct {
 	*sdk.SDK
+	verifier *sdk.WebhookVerifier
 }
 
 func NewClient(cfg Config) (*Client, error) {
@@ -40,5 +41,5 @@ func NewClient(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize Paddle SDK: %w", err)
 	}
-	return &Client{SDK: client}, nil
+	return &Client{SDK: client, verifier: sdk.NewWebhookVerifier(cfg.WebhookSecret)}, nil
 }

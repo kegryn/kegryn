@@ -8,6 +8,9 @@ import (
 )
 
 func claim(ctx context.Context, tx pgx.Tx, e Event) (bool, error) {
-	n, err := sqlc.New(tx).ClaimBillingPaddleEvent(ctx, sqlc.ClaimBillingPaddleEventParams{EventID: e.ID, EventType: e.Type})
+	n, err := sqlc.New(tx).ClaimBillingPaddleEvent(ctx, sqlc.ClaimBillingPaddleEventParams{
+		EventID:   e.ID,
+		EventType: e.Type,
+	})
 	return n == 1, err
 }

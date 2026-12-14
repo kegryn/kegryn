@@ -12,7 +12,16 @@ import (
 
 func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) error {
 	item := d.Items[0]
-	params := sqlc.UpsertBillingSubscriptionParams{OrganizationID: org, PaddleSubscriptionID: d.ID, PaddlePriceID: item.Price.ID, PaddleProductID: item.Price.Product, Status: d.Status, PlanCode: string(p.Code), ProviderUpdatedAt: pgtype.Timestamptz{Time: d.Updated, Valid: true}}
+	params := sqlc.UpsertBillingSubscriptionParams{
+		OrganizationID:       org,
+		PaddleSubscriptionID: d.ID,
+		PaddlePriceID:        item.Price.ID,
+		PaddleProductID:      item.Price.Product,
+		Status:               d.Status,
+		PlanCode:             string(p.Code),
+		ProviderUpdatedAt: pgtype.Timestamptz{Time: d.Updated,
+			Valid: true},
+	}
 	if d.Current != nil {
 		params.PeriodStart = pgtype.Timestamptz{Time: d.Current.Start, Valid: true}
 		params.PeriodEnd = pgtype.Timestamptz{Time: d.Current.End, Valid: true}
@@ -21,7 +30,7 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 	if err == pgx.ErrNoRows {
 		// A stale event is safe to acknowledge only for the same organization.
 		var existing sqlc.BillingSubscription
-		existing, err = sqlc.New(tx).GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: d.ID})
+		existing, err = subscription(ctx, tx, d.ID)
 		if err == nil && existing.OrganizationID != org {
 			return ErrUnbound
 		}
@@ -30,9 +39,31 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 }
 
 func owner(ctx context.Context, tx pgx.Tx, sub, customer string) (uuid.UUID, error) {
-	org, err := sqlc.New(tx).LockBillingSubscriptionOwner(ctx, sqlc.LockBillingSubscriptionOwnerParams{SubscriptionID: sub, CustomerID: customer})
+	org, err := sqlc.New(tx).LockBillingSubscriptionOwner(ctx, sqlc.LockBillingSubscriptionOwnerParams{
+		SubscriptionID: sub,
+		CustomerID:     customer,
+	})
 	if err == pgx.ErrNoRows {
 		err = ErrUnbound
 	}
 	return org, err
+}
+
+func completeCheckout(ctx context.Context, tx pgx.Tx, d Data) (uuid.UUID, error) {
+	return sqlc.New(tx).CompleteBillingCheckout(ctx, sqlc.CompleteBillingCheckoutParams{
+		TransactionID: d.Transaction,
+		PriceID:       d.Items[0].Price.ID,
+	})
+}
+
+func subscription(ctx context.Context, tx pgx.Tx, id string) (sqlc.BillingSubscription, error) {
+	return sqlc.New(tx).GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: id})
+}
+
+func matchesCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, id, price string) (bool, error) {
+	return sqlc.New(tx).BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{OrganizationID: org, TransactionID: id, PriceID: price})
+}
+
+func cancelCheckout(ctx context.Context, tx pgx.Tx, id string) error {
+	return sqlc.New(tx).CancelBillingCheckout(ctx, sqlc.CancelBillingCheckoutParams{TransactionID: id})
 }

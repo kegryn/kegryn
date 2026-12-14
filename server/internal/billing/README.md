@@ -31,13 +31,21 @@ proration, refunds and prepaid purchases require additional reconciliation.
 
 ## Runtime boundary
 
-Use `admission.Reserve` in a READ COMMITTED transaction for an existing call.
+`billing.New` builds the local entitlement, wallet, admission and usage services.
+Only the checkout and webhook handlers depend on the Paddle integration.
+Inject the relevant service from the module into each consuming component.
+Use `module.Entitlements.WithTx(tx).Resolve` for checks inside a transaction.
+
+Use `module.Admission.Reserve` in a READ COMMITTED transaction for an existing call.
 Commit before starting work. Each reservation covers one interval, capped
 at one hour and the monthly credit deadline when applicable. Settle before
-expiry using `usage.Consume` with a stable interval source key. Settlement
+expiry using `module.Usage.Consume` with a stable interval source key. Settlement
 releases the slot. Reserve again before continuing. Expired rows are ignored
 and can be removed by `admission.ReleaseExpired`. Use a unique invocation ID
 as the source for each authorization token.
+
+Use `module.Usage.Settle` when a caller owns the transaction. Roll back the
+whole transaction on any error. Return a token only after commit.
 
 The HTTP checkout and webhook endpoints are registered. Runtime and token
 issuance still need to call these services before production enforcement.
@@ -47,4 +55,4 @@ issuance still need to call these services before production enforcement.
 Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database with
 extension privileges and run `go test -count=1 ./internal/billing/...` from
 the server directory. The integration test creates a private schema and
-uses a fake Paddle client. No Paddle credentials are needed.
+runs the Paddle Go SDK against a local HTTP test server. No Paddle credentials are needed.

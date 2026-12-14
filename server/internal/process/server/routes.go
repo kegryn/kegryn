@@ -1,11 +1,10 @@
 package server
 
 import (
-	"github.com/kegryn/kegryn/server/internal/billing/checkout"
-	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
@@ -65,10 +64,9 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		}
 	}
 
-	webhooks.RegisterRoutes(router, webhooks.Service{DB: modules.postgres.Pool(), Catalog: modules.billingCatalog}, cfg.Paddle.WebhookSecret)
 	router.Route("/v1", func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
-		checkout.RegisterRoutes(r, checkout.Service{DB: modules.postgres.Pool(), Catalog: modules.billingCatalog, Provider: modules.paddle}, userOrganizationAccess("billing"))
+		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(
 			r,

@@ -11,7 +11,10 @@ import (
 
 func reserve(ctx context.Context, tx pgx.Tx, r Request, m, p int64, end time.Time) error {
 	q := sqlc.New(tx)
-	err := q.ReleaseExpiredBillingReservation(ctx, sqlc.ReleaseExpiredBillingReservationParams{OrganizationID: r.OrganizationID, CallID: r.CallID})
+	err := q.ReleaseExpiredBillingReservation(ctx, sqlc.ReleaseExpiredBillingReservationParams{
+		OrganizationID: r.OrganizationID,
+		CallID:         r.CallID,
+	})
 	if err != nil {
 		return err
 	}

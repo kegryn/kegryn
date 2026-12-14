@@ -8,7 +8,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p plans.Plan) error {
@@ -18,7 +17,7 @@ func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p pl
 	var org uuid.UUID
 	if created {
 		var err error
-		org, err = sqlc.New(tx).CompleteBillingCheckout(ctx, sqlc.CompleteBillingCheckoutParams{TransactionID: d.Transaction, PriceID: d.Items[0].Price.ID})
+		org, err = completeCheckout(ctx, tx, d)
 		if err != nil {
 			return err
 		}
@@ -43,8 +42,7 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 	if err != nil {
 		return err
 	}
-	q := sqlc.New(tx)
-	sub, err := q.GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: d.Subscription})
+	sub, err := subscription(ctx, tx, d.Subscription)
 	if err != nil {
 		return err
 	}
@@ -54,7 +52,7 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 	state, price := sub.Status, sub.PaddlePriceID
 	period := Period{Start: sub.PeriodStart.Time, End: sub.PeriodEnd.Time}
 	if d.Origin != "subscription_recurring" {
-		linked, err := q.BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{TransactionID: d.ID, OrganizationID: org, PriceID: price})
+		linked, err := matchesCheckout(ctx, tx, org, d.ID, price)
 		if err != nil {
 			return err
 		}
@@ -75,5 +73,13 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 	if state != "active" || price != d.Items[0].Price.ID {
 		return ErrUnbound
 	}
-	return wallet.Grant(ctx, tx, org, d.ID, d.Subscription, price, period.Start, period.End, p.MonthlyCreditMicros)
+	return wallet.Grant(ctx, tx, wallet.MonthlyGrant{
+		OrganizationID: org,
+		TransactionID:  d.ID,
+		SubscriptionID: d.Subscription,
+		PriceID:        price,
+		Start:          period.Start,
+		End:            period.End,
+		AmountMicros:   p.MonthlyCreditMicros,
+	})
 }

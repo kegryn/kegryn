@@ -1,10 +1,35 @@
 package wallet
 
 import (
+	"context"
 	"math"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 )
+
+type Service struct{ entitlements *entitlements.Service }
+
+func NewService(local *entitlements.Service) *Service { return &Service{entitlements: local} }
+
+// Available reads the effective plan and spendable credits under the same wallet lock.
+func (s *Service) Available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, plans.Plan, error) {
+	b, err := available(ctx, tx, org)
+	if err != nil {
+		return Balance{}, plans.Plan{}, err
+	}
+	plan, err := s.entitlements.WithTx(tx).Resolve(ctx, org, b.Now)
+	if err != nil {
+		return Balance{}, plans.Plan{}, err
+	}
+	if plan.Code == plans.Developer {
+		b.MonthlyMicros = 0
+	}
+	return b, plan, nil
+}
 
 // CostMicros quotes public rates. Contract-specific rates require separate pricing.
 func (u Usage) CostMicros() (int64, error) {
@@ -27,4 +52,29 @@ func (b Balance) Split(amount int64) (int64, int64, error) {
 		return 0, 0, ErrFunds
 	}
 	return monthly, amount - monthly, nil
+}
+
+// Grant replaces an older monthly allocation once per paid period.
+func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
+	b, err := lockBalance(ctx, tx, g.OrganizationID)
+	if err != nil {
+		return err
+	}
+	if b.LastGrantEnd.Valid && !g.End.After(b.LastGrantEnd.Time) {
+		return nil
+	}
+	now := time.Now()
+	if !g.End.After(now) {
+		return nil
+	}
+	if g.Start.After(now) || g.AmountMicros <= 0 {
+		return ErrInvalidUsage
+	}
+	if err = expire(ctx, tx, b); err != nil {
+		return err
+	}
+	if err = Post(ctx, tx, g.OrganizationID, "monthly", "grant", "transaction:"+g.TransactionID, g.AmountMicros); err != nil {
+		return err
+	}
+	return applyGrant(ctx, tx, g)
 }

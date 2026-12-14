@@ -5,14 +5,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Data) error {
 	if kind == "transaction.canceled" {
-		return sqlc.New(tx).CancelBillingCheckout(ctx, sqlc.CancelBillingCheckoutParams{TransactionID: d.ID})
+		return cancelCheckout(ctx, tx, d.ID)
 	}
-	if kind == "transaction.completed" && (d.Subscription == "" || (d.Origin != "api" && d.Origin != "web" && d.Origin != "subscription_recurring")) {
+	eligible := d.Origin == "api" || d.Origin == "web" || d.Origin == "subscription_recurring"
+	if kind == "transaction.completed" && (d.Subscription == "" || !eligible) {
 		return nil
 	}
 	if d.ID == "" || d.Customer == "" || len(d.Items) != 1 || d.Items[0].Quantity != 1 {

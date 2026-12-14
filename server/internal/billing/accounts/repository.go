@@ -20,3 +20,25 @@ func ensure(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*string, error) {
 	}
 	return customer, err
 }
+
+func begin(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) (uuid.UUID, error) {
+	id, err := sqlc.New(tx).BeginBillingCheckout(ctx, sqlc.BeginBillingCheckoutParams{
+		OrganizationID: org,
+		PriceID:        price,
+	})
+	if err == pgx.ErrNoRows {
+		return uuid.Nil, ErrConflict
+	}
+	return id, err
+}
+
+func Bind(ctx context.Context, tx pgx.Tx, org uuid.UUID, customer string) error {
+	_, err := sqlc.New(tx).BindBillingPaddleCustomer(ctx, sqlc.BindBillingPaddleCustomerParams{
+		OrganizationID:   org,
+		PaddleCustomerID: customer,
+	})
+	if err == pgx.ErrNoRows {
+		return ErrConflict
+	}
+	return err
+}

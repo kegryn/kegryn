@@ -7,7 +7,12 @@ import (
 
 func TestCatalog(t *testing.T) {
 	a, b := strings.Repeat("a", 26), strings.Repeat("b", 26)
-	cfg := CatalogConfig{StarterProductID: "pro_" + a, StarterPriceID: "pri_" + a, GrowthProductID: "pro_" + b, GrowthPriceID: "pri_" + b}
+	cfg := CatalogConfig{
+		StarterProductID: "pro_" + a,
+		StarterPriceID:   "pri_" + a,
+		GrowthProductID:  "pro_" + b,
+		GrowthPriceID:    "pri_" + b,
+	}
 	c, err := NewCatalog(cfg)
 	if err != nil {
 		t.Fatal(err)

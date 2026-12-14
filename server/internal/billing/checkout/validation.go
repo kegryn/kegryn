@@ -1,8 +1,11 @@
 package checkout
 
-import "net/url"
+import "github.com/kegryn/kegryn/server/internal/billing/plans"
 
-func validURL(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+func (r Request) priceID(catalog *plans.Catalog) (string, error) {
+	mapping, err := catalog.Mapping(r.Plan)
+	if err != nil {
+		return "", ErrInvalidPlan
+	}
+	return mapping.PriceID, nil
 }

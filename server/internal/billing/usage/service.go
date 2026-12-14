@@ -5,14 +5,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-func settle(ctx context.Context, tx pgx.Tx, r Record) error {
+type Service struct {
+	db     *pgxpool.Pool
+	wallet *wallet.Service
+}
+
+func NewService(db *pgxpool.Pool, funds *wallet.Service) *Service {
+	return &Service{db: db, wallet: funds}
+}
+
+// Settle participates in a caller-owned transaction so authorization and billing can commit together.
+func (s *Service) Settle(ctx context.Context, tx pgx.Tx, r Record) error {
 	if r.Quantity <= 0 || r.Source == "" || r.Occurred.IsZero() {
 		return wallet.ErrInvalidUsage
 	}
@@ -40,21 +48,12 @@ func settle(ctx context.Context, tx pgx.Tx, r Record) error {
 	if err != nil || id == "" {
 		return err
 	}
-	b, err := wallet.Available(ctx, tx, r.OrganizationID)
+	b, _, err := s.wallet.Available(ctx, tx, r.OrganizationID)
 	if err != nil {
 		return err
-	}
-	plan, err := entitlements.Resolve(ctx, tx, r.OrganizationID, b.Now)
-	if err != nil {
-		return err
-	}
-	if plan.Code == plans.Developer {
-		b.MonthlyMicros = 0
 	}
 	if r.Meter == "runtime_second" {
-		held, err := sqlc.New(tx).ConsumeBillingReservation(ctx, sqlc.ConsumeBillingReservationParams{
-			OrganizationID: r.OrganizationID, CallID: r.CallID, ObservedAt: pgtype.Timestamptz{Time: b.Now, Valid: true},
-		})
+		held, err := consumeReservation(ctx, tx, r, b)
 		if err != nil {
 			return err
 		}
@@ -72,5 +71,5 @@ func settle(ctx context.Context, tx pgx.Tx, r Record) error {
 			}
 		}
 	}
-	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: r.OrganizationID, Monthly: m, Prepaid: p})
+	return debit(ctx, tx, r, m, p)
 }

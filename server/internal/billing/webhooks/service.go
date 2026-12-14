@@ -10,21 +10,28 @@ import (
 )
 
 type Service struct {
-	DB      *pgxpool.Pool
-	Catalog *plans.Catalog
+	db      *pgxpool.Pool
+	catalog *plans.Catalog
 }
 
-func (s Service) Process(ctx context.Context, e Event) error {
+func NewService(db *pgxpool.Pool, catalog *plans.Catalog) *Service {
+	return &Service{db: db, catalog: catalog}
+}
+
+func (s *Service) Process(ctx context.Context, e Event) error {
 	switch e.Type {
-	case "subscription.created", "subscription.activated", "subscription.updated", "subscription.paused", "subscription.resumed", "subscription.canceled", "subscription.past_due", "subscription.trialing", "transaction.completed", "transaction.canceled":
+	case "subscription.created", "subscription.activated", "subscription.updated",
+		"subscription.paused", "subscription.resumed", "subscription.canceled",
+		"subscription.past_due", "subscription.trialing",
+		"transaction.completed", "transaction.canceled":
 	default:
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		fresh, err := claim(ctx, tx, e)
 		if err != nil || !fresh {
 			return err
 		}
-		return subscriptions.Consume(ctx, tx, s.Catalog, e.Type, e.Data)
+		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)
 	})
 }

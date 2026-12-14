@@ -11,10 +11,14 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-func (s Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+type Handler struct{ service *Service }
+
+func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	org, err := uuid.Parse(chi.URLParam(r, "organization_id"))
 	if err != nil {
-		w.WriteHeader(400)
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	req, err := helper.DecodeJSON[Request](r)
@@ -22,17 +26,17 @@ func (s Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	if _, err = s.Catalog.Mapping(req.Plan); err != nil {
-		w.WriteHeader(400)
+	link, err := h.service.Create(r.Context(), org, req)
+	if errors.Is(err, ErrInvalidPlan) {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	link, err := s.Create(r.Context(), org, req)
 	if errors.Is(err, accounts.ErrConflict) {
-		w.WriteHeader(409)
+		w.WriteHeader(http.StatusConflict)
 		return
 	}
 	if err != nil {
-		w.WriteHeader(502)
+		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
 	httputil.Created(w, map[string]string{"url": link})

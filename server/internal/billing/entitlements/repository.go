@@ -8,8 +8,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-func load(ctx context.Context, db sqlc.DBTX, org uuid.UUID) (State, error) {
-	row, err := sqlc.New(db).GetBillingEntitlements(ctx, sqlc.GetBillingEntitlementsParams{OrganizationID: org})
+func load(ctx context.Context, q *sqlc.Queries, org uuid.UUID) (State, error) {
+	row, err := q.GetBillingEntitlements(ctx, sqlc.GetBillingEntitlementsParams{OrganizationID: org})
 	if err != nil {
 		return State{}, err
 	}

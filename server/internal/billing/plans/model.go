@@ -30,6 +30,14 @@ type Plan struct {
 	CustomAuthorizationPolicies bool
 	AdvancedAuditGovernance     bool
 	TraceExport                 bool
+	BYOCSIP                     bool
+	KYOK                        bool
+	CallBoundIdentity           bool
+	PIIRedaction                bool
+	AutoRecharge                bool
+	DedicatedInfrastructure     bool
+	PrivateNetworking           bool
+	SSO                         bool
 	CustomTerms                 bool
 }
 

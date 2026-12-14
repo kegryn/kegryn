@@ -11,14 +11,24 @@ func Lookup(code Code) (Plan, error) {
 	switch code {
 	case Developer:
 		return Plan{
-			Code:            code,
-			ConcurrentCalls: 2,
-			Seats:           1,
-			LogRetention:    24 * time.Hour,
+			Code:              code,
+			BYOCSIP:           true,
+			KYOK:              true,
+			CallBoundIdentity: true,
+			PIIRedaction:      true,
+			AutoRecharge:      true,
+			ConcurrentCalls:   2,
+			Seats:             1,
+			LogRetention:      24 * time.Hour,
 		}, nil
 	case Starter:
 		return Plan{
 			Code:                code,
+			BYOCSIP:             true,
+			KYOK:                true,
+			CallBoundIdentity:   true,
+			PIIRedaction:        true,
+			AutoRecharge:        true,
 			MonthlyPriceMicros:  49_000_000,
 			MonthlyCreditMicros: 50_000_000,
 			ConcurrentCalls:     10,
@@ -30,6 +40,11 @@ func Lookup(code Code) (Plan, error) {
 	case Growth:
 		return Plan{
 			Code:                        code,
+			BYOCSIP:                     true,
+			KYOK:                        true,
+			CallBoundIdentity:           true,
+			PIIRedaction:                true,
+			AutoRecharge:                true,
 			MonthlyPriceMicros:          199_000_000,
 			MonthlyCreditMicros:         220_000_000,
 			ConcurrentCalls:             50,

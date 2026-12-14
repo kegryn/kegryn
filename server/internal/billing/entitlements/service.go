@@ -26,6 +26,9 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 	if !state.Enabled || state.Code == plans.Enterprise {
 		return plans.Plan{}, ErrDenied
 	}
+	if _, err := plans.Lookup(state.Code); err != nil {
+		return plans.Plan{}, err
+	}
 	if !state.paid(now) {
 		return plans.Lookup(plans.Developer)
 	}
@@ -83,16 +86,21 @@ func (s *Service) CheckToolAccess(ctx context.Context, org uuid.UUID) error {
 
 func (s *Service) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool, error) {
 	plan, err := s.Resolve(ctx, org, time.Now())
-	return plan.CustomAuthorizationPolicies, err
+	return plan.Allows(plans.FeatureCustomAuthorizationPolicies), err
 }
 
 func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID) error {
+	return s.Require(ctx, org, plans.FeatureBYOSAudio)
+}
+
+// Require checks a capability at the domain operation boundary.
+func (s *Service) Require(ctx context.Context, org uuid.UUID, feature plans.Feature) error {
 	plan, err := s.Resolve(ctx, org, time.Now())
 	if err != nil {
 		return err
 	}
-	if !plan.BYOSAudio {
-		return apperror.NewForbidden("plan does not include external audio storage")
+	if !plan.Allows(feature) {
+		return apperror.NewForbidden("plan does not include " + string(feature))
 	}
 	return nil
 }

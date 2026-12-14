@@ -2,34 +2,34 @@ package accounts
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-func ensure(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*string, error) {
+var ErrConflict = errors.New("billing account already has a checkout, subscription or different customer")
+
+// BeginCheckout serializes customer lookup and checkout creation for an organization.
+func BeginCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) (uuid.UUID, *string, error) {
 	q := sqlc.New(tx)
 	customer, err := q.EnsureBillingAccount(ctx, sqlc.EnsureBillingAccountParams{OrganizationID: org})
 	if err != nil {
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 	_, err = q.CreateBillingCreditBalance(ctx, sqlc.CreateBillingCreditBalanceParams{OrganizationID: org})
-	if err == pgx.ErrNoRows {
-		err = nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, err
 	}
-	return customer, err
-}
-
-func begin(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) (uuid.UUID, error) {
-	id, err := sqlc.New(tx).BeginBillingCheckout(ctx, sqlc.BeginBillingCheckoutParams{
+	id, err := q.BeginBillingCheckout(ctx, sqlc.BeginBillingCheckoutParams{
 		OrganizationID: org,
 		PriceID:        price,
 	})
-	if err == pgx.ErrNoRows {
-		return uuid.Nil, ErrConflict
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, customer, ErrConflict
 	}
-	return id, err
+	return id, customer, err
 }
 
 func Bind(ctx context.Context, tx pgx.Tx, org uuid.UUID, customer string) error {

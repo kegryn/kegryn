@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type Service struct{ entitlements *entitlements.Service }
@@ -77,4 +78,13 @@ func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 		return err
 	}
 	return applyGrant(ctx, tx, g)
+}
+
+// expire runs under the balance lock, including before a new grant replaces a period.
+func expire(ctx context.Context, tx pgx.Tx, b sqlc.BillingCreditBalance) error {
+	if b.MonthlyMicros == 0 {
+		return nil
+	}
+	key := "expiry:" + b.MonthlyExpiresAt.Time.UTC().Format(time.RFC3339Nano)
+	return Post(ctx, tx, b.OrganizationID, "monthly", "expiry", key, -b.MonthlyMicros)
 }

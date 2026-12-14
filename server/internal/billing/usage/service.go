@@ -19,6 +19,11 @@ func NewService(db *pgxpool.Pool, funds *wallet.Service) *Service {
 	return &Service{db: db, wallet: funds}
 }
 
+// Consume acknowledges a meter event only after both the record and ledger commit.
+func (s *Service) Consume(ctx context.Context, r Record) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Settle(ctx, tx, r) })
+}
+
 // Settle participates in a caller-owned transaction so authorization and billing can commit together.
 func (s *Service) Settle(ctx context.Context, tx pgx.Tx, r Record) error {
 	if r.Quantity <= 0 || r.Source == "" || r.Occurred.IsZero() {

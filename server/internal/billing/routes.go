@@ -4,12 +4,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/kegryn/kegryn/server/internal/billing/checkout"
-	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 )
 
 // RegisterRoutes keeps signed Paddle deliveries outside browser authentication.
 func RegisterRoutes(root, api chi.Router, m *Module, userAccess func(string) func(http.Handler) http.Handler) {
-	webhooks.RegisterRoutes(root, m.webhooks)
-	checkout.RegisterRoutes(api, m.checkout, userAccess("billing"))
+	root.Post("/v1/webhooks/paddle", m.webhooks.ServeHTTP)
+	api.With(userAccess("billing")).Post("/organizations/{organization_id}/billing/checkout", m.checkout.ServeHTTP)
 }

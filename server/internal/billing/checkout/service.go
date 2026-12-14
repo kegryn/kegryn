@@ -22,10 +22,11 @@ func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog)
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req Request) (string, error) {
-	price, err := req.priceID(s.catalog)
+	mapping, err := s.catalog.Mapping(req.Plan)
 	if err != nil {
-		return "", err
+		return "", ErrInvalidPlan
 	}
+	price := mapping.PriceID
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return "", err

@@ -23,3 +23,7 @@ func reserve(ctx context.Context, tx pgx.Tx, r Request, m, p int64, end time.Tim
 		ExpiresAt: pgtype.Timestamptz{Time: end, Valid: true},
 	})
 }
+
+func ReleaseExpired(ctx context.Context, db sqlc.DBTX) error {
+	return sqlc.New(db).ReleaseExpiredBillingReservations(ctx)
+}

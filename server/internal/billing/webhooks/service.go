@@ -7,7 +7,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
+
+type Event struct {
+	ID   string             `json:"event_id"`
+	Type string             `json:"event_type"`
+	Data subscriptions.Data `json:"data"`
+}
 
 type Service struct {
 	db      *pgxpool.Pool
@@ -28,8 +35,11 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 		return nil
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		fresh, err := claim(ctx, tx, e)
-		if err != nil || !fresh {
+		inserted, err := sqlc.New(tx).ClaimBillingPaddleEvent(ctx, sqlc.ClaimBillingPaddleEventParams{
+			EventID:   e.ID,
+			EventType: e.Type,
+		})
+		if err != nil || inserted == 0 {
 			return err
 		}
 		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)

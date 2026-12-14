@@ -132,8 +132,5 @@ Use the stable X-Kegryn-Event-ID header and a fixed consumer name. Commit the
 deduplication receipt and accounting effect together before acknowledging.
 If using a separate ledger, apply a delta only when a receipt was newly
 inserted. A successful conflict-ignoring insert alone cannot establish that.
-The lifecycle integration test stores duration directly in the receipt and
-replays the outbox publisher with a test transport. It covers database
-accounting semantics independently of JetStream and payment settlement.
 
 See [voice reliability exercises](../reliability/README.md) for SIPp, worker profiling, draining, timeouts, tracing and database recovery.

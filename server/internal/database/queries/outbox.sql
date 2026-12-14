@@ -106,8 +106,3 @@ SELECT *
 FROM outbox_events
 WHERE id = sqlc.arg(id)
 LIMIT 1;
-
--- name: GetRecordedUsage :one
-SELECT COALESCE(sum((metadata->>'duration_ms')::bigint), 0)::bigint AS duration_ms
-FROM processed_events
-WHERE consumer_name = 'usage' AND metadata->>'session_id' = sqlc.arg(session_id)::text;

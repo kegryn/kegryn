@@ -14,8 +14,10 @@ import (
 
 const actionRegionMismatch = `-- name: ActionRegionMismatch :one
 SELECT EXISTS (
-    SELECT 1 FROM action_residency
-    WHERE organization_id = $1 AND region <> $2
+    SELECT 1
+    FROM action_residency
+    WHERE organization_id = $1
+      AND region <> $2
 )
 `
 
@@ -33,21 +35,34 @@ func (q *Queries) ActionRegionMismatch(ctx context.Context, arg ActionRegionMism
 
 const authorizeAction = `-- name: AuthorizeAction :one
 WITH live AS (
-    SELECT t.organization_id, t.session_id, t.call_id, t.agent_id, t.generation, t.runtime_instance_id, t.name, t.tool_id, t.binding, t.mode FROM live_external_actions t
-    WHERE t.session_id = $2 AND t.runtime_instance_id = $3::uuid
+    SELECT t.organization_id, t.session_id, t.call_id, t.agent_id, t.generation, t.runtime_instance_id, t.name, t.tool_id, t.binding, t.mode
+    FROM live_external_actions t
+    WHERE t.session_id = $2
+      AND t.runtime_instance_id = $3::uuid
       AND t.binding = $4::text
     FOR SHARE OF t
 )
 UPDATE tool_invocations i
-SET state = 'authorized', authorized_at = statement_timestamp(),
+SET
+    state = 'authorized',
+    authorized_at = statement_timestamp(),
     expires_at = statement_timestamp() + interval '10 seconds'
 FROM live t
-WHERE i.id = $1 AND i.state = 'pending'
-  AND i.session_id = t.session_id AND i.tool_id = t.tool_id AND i.session_generation = t.generation
+WHERE i.id = $1
+  AND i.state = 'pending'
+  AND i.session_id = t.session_id
+  AND i.tool_id = t.tool_id
+  AND i.session_generation = t.generation
   AND i.created_at > clock_timestamp() - interval '30 seconds'
-  AND (t.mode = 'automatic' OR EXISTS (
-      SELECT 1 FROM action_decisions WHERE invocation_id = i.id AND approved
-  ))
+  AND (
+      t.mode = 'automatic'
+      OR EXISTS (
+          SELECT 1
+          FROM action_decisions
+          WHERE invocation_id = i.id
+            AND approved
+      )
+  )
 RETURNING i.expires_at
 `
 
@@ -71,8 +86,12 @@ func (q *Queries) AuthorizeAction(ctx context.Context, arg AuthorizeActionParams
 }
 
 const completeAction = `-- name: CompleteAction :execrows
-UPDATE tool_invocations SET state = $1, completed_at = clock_timestamp()
-WHERE id = $2 AND state = 'executing'
+UPDATE tool_invocations
+SET
+    state = $1,
+    completed_at = clock_timestamp()
+WHERE id = $2
+  AND state = 'executing'
 `
 
 type CompleteActionParams struct {
@@ -90,22 +109,41 @@ func (q *Queries) CompleteAction(ctx context.Context, arg CompleteActionParams) 
 
 const consumeAction = `-- name: ConsumeAction :execrows
 WITH live AS (
-    SELECT t.organization_id, t.session_id, t.call_id, t.agent_id, t.generation, t.runtime_instance_id, t.name, t.tool_id, t.binding, t.mode FROM live_external_actions t
-    WHERE t.organization_id = $4 AND t.session_id = $5
-      AND t.runtime_instance_id = $6::uuid AND t.generation = $7
-      AND t.call_id = $8 AND t.agent_id = $9
-      AND t.binding = $10::text AND t.name = $11
+    SELECT t.organization_id, t.session_id, t.call_id, t.agent_id, t.generation, t.runtime_instance_id, t.name, t.tool_id, t.binding, t.mode
+    FROM live_external_actions t
+    WHERE t.organization_id = $4
+      AND t.session_id = $5
+      AND t.runtime_instance_id = $6::uuid
+      AND t.generation = $7
+      AND t.call_id = $8
+      AND t.agent_id = $9
+      AND t.binding = $10::text
+      AND t.name = $11
     FOR SHARE OF t
 )
-UPDATE tool_invocations i SET state = 'executing', consumed_at = statement_timestamp()
+UPDATE tool_invocations i
+SET
+    state = 'executing',
+    consumed_at = statement_timestamp()
 FROM live t
-WHERE i.id = $1 AND i.session_id = t.session_id AND i.tool_id = t.tool_id
-  AND i.session_generation = t.generation AND i.state = 'authorized' AND i.expires_at > clock_timestamp()
-  AND i.task_id = $2 AND i.arguments_digest = $3
+WHERE i.id = $1
+  AND i.session_id = t.session_id
+  AND i.tool_id = t.tool_id
+  AND i.session_generation = t.generation
+  AND i.state = 'authorized'
+  AND i.expires_at > clock_timestamp()
+  AND i.task_id = $2
+  AND i.arguments_digest = $3
   AND i.operation = 'invoke'
-  AND (t.mode = 'automatic' OR EXISTS (
-      SELECT 1 FROM action_decisions WHERE invocation_id = i.id AND approved
-  ))
+  AND (
+      t.mode = 'automatic'
+      OR EXISTS (
+          SELECT 1
+          FROM action_decisions
+          WHERE invocation_id = i.id
+            AND approved
+      )
+  )
 `
 
 type ConsumeActionParams struct {
@@ -143,15 +181,27 @@ func (q *Queries) ConsumeAction(ctx context.Context, arg ConsumeActionParams) (i
 }
 
 const decideAction = `-- name: DecideAction :execrows
-INSERT INTO action_decisions (invocation_id, actor_id, approved)
-SELECT i.id, $1::uuid, $2::boolean
+INSERT INTO action_decisions (
+    invocation_id,
+    actor_id,
+    approved
+)
+SELECT
+    i.id,
+    $1::uuid,
+    $2::boolean
 FROM tool_invocations i
-JOIN live_external_actions t ON t.session_id = i.session_id
-  AND t.tool_id = i.tool_id AND t.generation = i.session_generation
-WHERE i.organization_id = $3 AND i.id = $4
-  AND i.state = 'pending' AND t.mode = 'approval'
+JOIN live_external_actions t
+  ON t.session_id = i.session_id
+  AND t.tool_id = i.tool_id
+  AND t.generation = i.session_generation
+WHERE i.organization_id = $3
+  AND i.id = $4
+  AND i.state = 'pending'
+  AND t.mode = 'approval'
   AND i.created_at > clock_timestamp() - interval '30 seconds'
-FOR UPDATE OF i ON CONFLICT DO NOTHING
+FOR UPDATE OF i
+ON CONFLICT DO NOTHING
 `
 
 type DecideActionParams struct {
@@ -175,8 +225,12 @@ func (q *Queries) DecideAction(ctx context.Context, arg DecideActionParams) (int
 }
 
 const denyPendingAction = `-- name: DenyPendingAction :exec
-UPDATE tool_invocations SET state = 'denied', completed_at = clock_timestamp()
-WHERE id = $1 AND state = 'pending'
+UPDATE tool_invocations
+SET
+    state = 'denied',
+    completed_at = clock_timestamp()
+WHERE id = $1
+  AND state = 'pending'
 `
 
 type DenyPendingActionParams struct {
@@ -189,12 +243,20 @@ func (q *Queries) DenyPendingAction(ctx context.Context, arg DenyPendingActionPa
 }
 
 const disableChangedAction = `-- name: DisableChangedAction :exec
-UPDATE agent_tools SET status = 'disabled', deleted_at = clock_timestamp()
-WHERE organization_id = $1 AND agent_id = $2
-  AND name = $3 AND operation = 'invoke' AND status = 'active'
-  AND ($4::text = 'disabled'
-       OR configuration->>'mode' IS DISTINCT FROM $4
-       OR configuration->>'binding' IS DISTINCT FROM $5::text)
+UPDATE agent_tools
+SET
+    status = 'disabled',
+    deleted_at = clock_timestamp()
+WHERE organization_id = $1
+  AND agent_id = $2
+  AND name = $3
+  AND operation = 'invoke'
+  AND status = 'active'
+  AND (
+      $4::text = 'disabled'
+      OR configuration ->> 'mode' IS DISTINCT FROM $4
+      OR configuration ->> 'binding' IS DISTINCT FROM $5::text
+  )
 `
 
 type DisableChangedActionParams struct {
@@ -218,15 +280,33 @@ func (q *Queries) DisableChangedAction(ctx context.Context, arg DisableChangedAc
 
 const enableAction = `-- name: EnableAction :exec
 INSERT INTO agent_tools (
-    organization_id, agent_id, name, operation, description, input_schema, configuration, created_at
-) VALUES (
-    $1, $2, $3, 'invoke', $4,
+    organization_id,
+    agent_id,
+    name,
+    operation,
+    description,
+    input_schema,
+    configuration,
+    created_at
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    'invoke',
+    $4,
     '{"type":"object","properties":{},"additionalProperties":false}',
-    jsonb_build_object('mode', $5::text, 'binding', $6::text,
-                       'region', $7::text), clock_timestamp()
+    jsonb_build_object(
+        'mode', $5::text,
+        'binding', $6::text,
+        'region', $7::text
+    ),
+    clock_timestamp()
 )
 ON CONFLICT (agent_id, name, operation)
-    WHERE status = 'active' AND deleted_at IS NULL DO NOTHING
+    WHERE status = 'active'
+      AND deleted_at IS NULL
+DO NOTHING
 `
 
 type EnableActionParams struct {
@@ -253,13 +333,20 @@ func (q *Queries) EnableAction(ctx context.Context, arg EnableActionParams) erro
 }
 
 const getActionDecision = `-- name: GetActionDecision :one
-SELECT CASE WHEN t.mode = 'automatic' OR d.approved THEN 'allow'
-            WHEN d.approved = false THEN 'deny' ELSE 'wait' END::text AS decision
+SELECT CASE
+    WHEN t.mode = 'automatic' OR d.approved THEN 'allow'
+    WHEN d.approved = false THEN 'deny'
+    ELSE 'wait'
+END::text AS decision
 FROM tool_invocations i
-JOIN live_external_actions t ON t.session_id = i.session_id
-  AND t.tool_id = i.tool_id AND t.generation = i.session_generation
-LEFT JOIN action_decisions d ON d.invocation_id = i.id
-WHERE i.id = $1 AND t.runtime_instance_id = $2::uuid
+JOIN live_external_actions t
+  ON t.session_id = i.session_id
+  AND t.tool_id = i.tool_id
+  AND t.generation = i.session_generation
+LEFT JOIN action_decisions d
+  ON d.invocation_id = i.id
+WHERE i.id = $1
+  AND t.runtime_instance_id = $2::uuid
   AND i.state = 'pending'
 `
 
@@ -276,9 +363,14 @@ func (q *Queries) GetActionDecision(ctx context.Context, arg GetActionDecisionPa
 }
 
 const getAuthorizedActionName = `-- name: GetAuthorizedActionName :one
-SELECT b.name FROM tool_invocations i
-JOIN agent_tools b ON i.tool_id = b.tool_id AND i.agent_id = b.agent_id AND i.operation = b.operation
-WHERE i.id = $1 AND i.organization_id = $2
+SELECT b.name
+FROM tool_invocations i
+JOIN agent_tools b
+  ON i.tool_id = b.tool_id
+  AND i.agent_id = b.agent_id
+  AND i.operation = b.operation
+WHERE i.id = $1
+  AND i.organization_id = $2
   AND i.state = 'authorized'
 `
 
@@ -295,11 +387,13 @@ func (q *Queries) GetAuthorizedActionName(ctx context.Context, arg GetAuthorized
 }
 
 const listActionEvents = `-- name: ListActionEvents :many
-SELECT sequence, organization_id, call_id, agent_id, invocation_id, name, operation, decision, actor_id, occurred_at FROM action_events
+SELECT sequence, organization_id, call_id, agent_id, invocation_id, name, operation, decision, actor_id, occurred_at
+FROM action_events
 WHERE organization_id = $1
   AND ($2::uuid IS NULL OR call_id = $2)
   AND sequence > $3
-ORDER BY sequence LIMIT 1000
+ORDER BY sequence
+LIMIT 1000
 `
 
 type ListActionEventsParams struct {
@@ -340,10 +434,16 @@ func (q *Queries) ListActionEvents(ctx context.Context, arg ListActionEventsPara
 }
 
 const listActionPermissions = `-- name: ListActionPermissions :many
-SELECT name, (configuration->>'binding')::text AS binding, (configuration->>'mode')::text AS mode
+SELECT
+    name,
+    (configuration ->> 'binding')::text AS binding,
+    (configuration ->> 'mode')::text AS mode
 FROM agent_tools
-WHERE organization_id = $1 AND agent_id = $2
-  AND operation = 'invoke' AND status = 'active' AND deleted_at IS NULL
+WHERE organization_id = $1
+  AND agent_id = $2
+  AND operation = 'invoke'
+  AND status = 'active'
+  AND deleted_at IS NULL
 `
 
 type ListActionPermissionsParams struct {
@@ -378,15 +478,21 @@ func (q *Queries) ListActionPermissions(ctx context.Context, arg ListActionPermi
 }
 
 const listActionReceipts = `-- name: ListActionReceipts :many
-SELECT e.sequence, e.organization_id, e.call_id, e.agent_id, e.invocation_id, e.name, e.operation, e.decision, e.actor_id, e.occurred_at FROM action_events e
-WHERE e.organization_id = $1 AND e.call_id = $2::uuid
+SELECT e.sequence, e.organization_id, e.call_id, e.agent_id, e.invocation_id, e.name, e.operation, e.decision, e.actor_id, e.occurred_at
+FROM action_events e
+WHERE e.organization_id = $1
+  AND e.call_id = $2::uuid
   AND e.sequence > $3
   AND NOT EXISTS (
-      SELECT 1 FROM action_events newer
-      WHERE newer.organization_id = e.organization_id AND newer.call_id = e.call_id
-        AND newer.invocation_id = e.invocation_id AND newer.sequence > e.sequence
+      SELECT 1
+      FROM action_events newer
+      WHERE newer.organization_id = e.organization_id
+        AND newer.call_id = e.call_id
+        AND newer.invocation_id = e.invocation_id
+        AND newer.sequence > e.sequence
   )
-ORDER BY e.sequence LIMIT 1000
+ORDER BY e.sequence
+LIMIT 1000
 `
 
 type ListActionReceiptsParams struct {
@@ -427,15 +533,28 @@ func (q *Queries) ListActionReceipts(ctx context.Context, arg ListActionReceipts
 }
 
 const listPendingActions = `-- name: ListPendingActions :many
-SELECT i.id AS invocation_id, t.name, i.agent_id, t.call_id,
-       (i.created_at + interval '30 seconds')::timestamptz AS expires_at
+SELECT
+    i.id AS invocation_id,
+    t.name,
+    i.agent_id,
+    t.call_id,
+    (i.created_at + interval '30 seconds')::timestamptz AS expires_at
 FROM tool_invocations i
-JOIN live_external_actions t ON t.session_id = i.session_id
-  AND t.tool_id = i.tool_id AND t.generation = i.session_generation
-WHERE i.organization_id = $1 AND i.state = 'pending' AND t.mode = 'approval'
+JOIN live_external_actions t
+  ON t.session_id = i.session_id
+  AND t.tool_id = i.tool_id
+  AND t.generation = i.session_generation
+WHERE i.organization_id = $1
+  AND i.state = 'pending'
+  AND t.mode = 'approval'
   AND i.created_at > clock_timestamp() - interval '30 seconds'
-  AND NOT EXISTS (SELECT 1 FROM action_decisions WHERE invocation_id = i.id)
-ORDER BY i.created_at LIMIT 100
+  AND NOT EXISTS (
+      SELECT 1
+      FROM action_decisions
+      WHERE invocation_id = i.id
+  )
+ORDER BY i.created_at
+LIMIT 100
 `
 
 type ListPendingActionsParams struct {
@@ -477,14 +596,22 @@ func (q *Queries) ListPendingActions(ctx context.Context, arg ListPendingActions
 }
 
 const listSessionActions = `-- name: ListSessionActions :many
-SELECT b.name, (b.configuration->>'binding')::text AS binding
+SELECT
+    b.name,
+    (b.configuration ->> 'binding')::text AS binding
 FROM agent_tools b
-JOIN runtime_sessions s ON s.agent_id = b.agent_id AND s.organization_id = b.organization_id
-JOIN action_residency ar ON ar.organization_id = s.organization_id AND ar.region = $1
+JOIN runtime_sessions s
+  ON s.agent_id = b.agent_id
+  AND s.organization_id = b.organization_id
+JOIN action_residency ar
+  ON ar.organization_id = s.organization_id
+  AND ar.region = $1
 WHERE s.organization_id = $2
   AND s.id = $3
-  AND b.operation = 'invoke' AND b.status = 'active'
-  AND b.deleted_at IS NULL AND b.created_at <= s.created_at
+  AND b.operation = 'invoke'
+  AND b.status = 'active'
+  AND b.deleted_at IS NULL
+  AND b.created_at <= s.created_at
 ORDER BY b.name
 `
 
@@ -520,9 +647,16 @@ func (q *Queries) ListSessionActions(ctx context.Context, arg ListSessionActions
 }
 
 const pinActionRegion = `-- name: PinActionRegion :execrows
-INSERT INTO action_residency (organization_id, region)
-VALUES ($1, $2)
-ON CONFLICT (organization_id) DO UPDATE SET region = excluded.region
+INSERT INTO action_residency (
+    organization_id,
+    region
+)
+VALUES (
+    $1,
+    $2
+)
+ON CONFLICT (organization_id) DO UPDATE
+SET region = excluded.region
 WHERE action_residency.region = excluded.region
 `
 
@@ -540,9 +674,22 @@ func (q *Queries) PinActionRegion(ctx context.Context, arg PinActionRegionParams
 }
 
 const recordActionPermission = `-- name: RecordActionPermission :exec
-INSERT INTO action_events (organization_id, agent_id, name, operation, decision, actor_id)
-VALUES ($1, $2, $3, 'permission',
-        $4, $5::uuid)
+INSERT INTO action_events (
+    organization_id,
+    agent_id,
+    name,
+    operation,
+    decision,
+    actor_id
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    'permission',
+    $4,
+    $5::uuid
+)
 `
 
 type RecordActionPermissionParams struct {
@@ -566,16 +713,25 @@ func (q *Queries) RecordActionPermission(ctx context.Context, arg RecordActionPe
 
 const recoverActions = `-- name: RecoverActions :exec
 WITH stale AS (
-    SELECT id FROM tool_invocations
+    SELECT id
+    FROM tool_invocations
     WHERE (state = 'pending' AND created_at < statement_timestamp() - interval '30 seconds')
        OR (state = 'authorized' AND expires_at <= statement_timestamp())
        OR (state = 'executing' AND consumed_at < statement_timestamp() - interval '30 seconds')
-    ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED
+    ORDER BY created_at
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
 )
 UPDATE tool_invocations i
-SET completed_at = clock_timestamp(),
-    state = CASE i.state WHEN 'authorized' THEN 'expired' WHEN 'executing' THEN 'unknown' ELSE 'denied' END
-FROM stale WHERE i.id = stale.id
+SET
+    completed_at = clock_timestamp(),
+    state = CASE i.state
+        WHEN 'authorized' THEN 'expired'
+        WHEN 'executing' THEN 'unknown'
+        ELSE 'denied'
+    END
+FROM stale
+WHERE i.id = stale.id
 `
 
 func (q *Queries) RecoverActions(ctx context.Context) error {
@@ -585,16 +741,37 @@ func (q *Queries) RecoverActions(ctx context.Context) error {
 
 const requestAction = `-- name: RequestAction :one
 INSERT INTO tool_invocations (
-    organization_id, session_id, agent_id, tool_id, operation, task_id,
-    session_generation, arguments_digest, state, created_at
+    organization_id,
+    session_id,
+    agent_id,
+    tool_id,
+    operation,
+    task_id,
+    session_generation,
+    arguments_digest,
+    state,
+    created_at
 )
-SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id, 'invoke', $1::text,
-       t.generation, $2::bytea, 'pending', clock_timestamp()
+SELECT
+    t.organization_id,
+    t.session_id,
+    t.agent_id,
+    t.tool_id,
+    'invoke',
+    $1::text,
+    t.generation,
+    $2::bytea,
+    'pending',
+    clock_timestamp()
 FROM live_external_actions t
-WHERE t.organization_id = $3 AND t.session_id = $4
-  AND t.call_id = $5 AND t.agent_id = $6
-  AND t.runtime_instance_id = $7::uuid AND t.generation = $8
-  AND t.name = $9 AND t.binding = $10::text
+WHERE t.organization_id = $3
+  AND t.session_id = $4
+  AND t.call_id = $5
+  AND t.agent_id = $6
+  AND t.runtime_instance_id = $7::uuid
+  AND t.generation = $8
+  AND t.name = $9
+  AND t.binding = $10::text
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
 RETURNING id
@@ -632,9 +809,12 @@ func (q *Queries) RequestAction(ctx context.Context, arg RequestActionParams) (u
 }
 
 const simulateAction = `-- name: SimulateAction :one
-SELECT mode::text FROM live_external_actions
-WHERE organization_id = $1 AND session_id = $2
-  AND name = $3 AND binding = $4::text
+SELECT mode::text
+FROM live_external_actions
+WHERE organization_id = $1
+  AND session_id = $2
+  AND name = $3
+  AND binding = $4::text
 `
 
 type SimulateActionParams struct {

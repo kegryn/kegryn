@@ -119,23 +119,6 @@ func (q *Queries) GetEventByID(ctx context.Context, arg GetEventByIDParams) (Out
 	return i, err
 }
 
-const getRecordedUsage = `-- name: GetRecordedUsage :one
-SELECT COALESCE(sum((metadata->>'duration_ms')::bigint), 0)::bigint AS duration_ms
-FROM processed_events
-WHERE consumer_name = 'usage' AND metadata->>'session_id' = $1::text
-`
-
-type GetRecordedUsageParams struct {
-	SessionID string `db:"session_id" json:"session_id"`
-}
-
-func (q *Queries) GetRecordedUsage(ctx context.Context, arg GetRecordedUsageParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getRecordedUsage, arg.SessionID)
-	var duration_ms int64
-	err := row.Scan(&duration_ms)
-	return duration_ms, err
-}
-
 const insertOutboxEvent = `-- name: InsertOutboxEvent :one
 INSERT INTO outbox_events (
     subject,

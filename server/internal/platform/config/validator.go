@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 )
 
@@ -17,6 +18,9 @@ func (c Config) Validate() error {
 }
 
 func (c Config) ValidateForServer() error {
+	if _, err := plans.NewCatalog(c.BillingCatalog); err != nil {
+		return err
+	}
 	return requireSettings(map[string]string{
 		"DATABASE_URL":                    c.DatabaseURL,
 		"VALKEY_ADDRESS":                  c.ValkeyAddress,

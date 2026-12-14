@@ -8,6 +8,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/observability"
 )
@@ -15,6 +16,7 @@ import (
 type Config struct {
 	Observability         observability.Config
 	Paddle                paddle.Config
+	BillingCatalog        plans.CatalogConfig
 	AppEnv                string   `env:"APP_ENV" envDefault:"development"`
 	FrontendURL           string   `env:"FRONTEND_URL" envDefault:"http://localhost:3000"`
 	BFFIdentityPublicKeys string   `env:"BFF_IDENTITY_PUBLIC_KEYS"`

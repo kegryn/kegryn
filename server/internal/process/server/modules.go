@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
@@ -32,6 +33,7 @@ import (
 )
 
 type modules struct {
+	billingCatalog       *plans.Catalog
 	paddle               *paddle.Client
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
@@ -52,6 +54,10 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	billingCatalog, err := plans.NewCatalog(cfg.BillingCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("initialize billing catalog: %w", err)
+	}
 	paddleClient, err := paddle.NewClient(cfg.Paddle)
 	if err != nil {
 		return nil, fmt.Errorf("initialize Paddle: %w", err)
@@ -188,6 +194,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
+		billingCatalog:       billingCatalog,
 		paddle:               paddleClient,
 		workers:              workers,
 		postgres:             postgresClient,

@@ -7,5 +7,11 @@ CREATE TABLE IF NOT EXISTS billing_topups (
     price_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     credited_at TIMESTAMPTZ,
+    verify_after TIMESTAMPTZ NOT NULL DEFAULT now(),
+    canceled_at TIMESTAMPTZ,
     UNIQUE (organization_id, request_id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_billing_topups_verification
+    ON billing_topups (verify_after, transaction_id)
+    WHERE credited_at IS NULL AND canceled_at IS NULL;

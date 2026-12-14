@@ -33,3 +33,19 @@ UPDATE billing_topups
 SET
     credited_at = statement_timestamp()
 WHERE transaction_id = sqlc.arg(transaction_id);
+
+-- name: BillingTopupsToVerify :many
+SELECT transaction_id
+FROM billing_topups
+WHERE credited_at IS NULL
+  AND canceled_at IS NULL
+  AND verify_after <= statement_timestamp()
+ORDER BY verify_after, transaction_id
+LIMIT 20;
+
+-- name: VerifyBillingTopup :exec
+UPDATE billing_topups
+SET
+    verify_after = statement_timestamp() + INTERVAL '15 minutes',
+    canceled_at = CASE WHEN sqlc.arg(canceled)::boolean THEN statement_timestamp() ELSE canceled_at END
+WHERE transaction_id = sqlc.arg(transaction_id);

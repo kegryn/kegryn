@@ -95,7 +95,15 @@ func TestLiveCharging(t *testing.T) {
 		must(err)
 		return b.PrepaidMicros
 	}
+	setLimit := func(amount int64) {
+		must(q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{OrganizationID: org, UsageLimitMicros: amount}))
+	}
 	add(15000)
+	setLimit(14999)
+	if err = repo.Admit(ctx, s, policy); !errors.Is(err, wallet.ErrFunds) {
+		t.Fatal("admission exceeded monthly cap", err)
+	}
+	setLimit(15000)
 	must(repo.Admit(ctx, s, policy))
 	must(repo.Transition(ctx, s, "starting", "active"))
 	if balance() != 0 {
@@ -114,6 +122,10 @@ func TestLiveCharging(t *testing.T) {
 		t.Fatal("token used held funds", err)
 	}
 	add(1000)
+	if _, err = service.Authorize(ctx, req); !errors.Is(err, wallet.ErrFunds) {
+		t.Fatal("token consumed reserved budget", err)
+	}
+	setLimit(16000)
 	broken := authorization.NewService(db, usage.NewService(wallet.NewService(policy)), brokenSigner{}, policy)
 	if _, err = broken.Authorize(ctx, req); err == nil || balance() != 1000 {
 		t.Fatal("failed signing committed a debit")
@@ -129,6 +141,11 @@ func TestLiveCharging(t *testing.T) {
 		t.Fatal("token was not debited")
 	}
 	add(5000)
+	req.TaskID = "over-budget"
+	if _, err = service.Authorize(ctx, req); !errors.Is(err, wallet.ErrFunds) {
+		t.Fatal("token exceeded monthly cap", err)
+	}
+	setLimit(0)
 	renew := sqlc.RenewRuntimeSessionParams{SessionID: row.ID, Generation: row.Generation, InstanceID: worker}
 	time.Sleep(1050 * time.Millisecond)
 	must(sessions.Renew(ctx, db, renew))

@@ -80,29 +80,42 @@ type BillingCheckout struct {
 }
 
 type BillingCreditBalance struct {
-	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
-	PrepaidMicros      int64              `db:"prepaid_micros" json:"prepaid_micros"`
-	MonthlyMicros      int64              `db:"monthly_micros" json:"monthly_micros"`
-	MonthlyExpiresAt   pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
-	LastGrantEnd       pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
-	PaidSubscriptionID *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
-	PaidPriceID        *string            `db:"paid_price_id" json:"paid_price_id"`
-	PrepaidDebt        int64              `db:"prepaid_debt" json:"prepaid_debt"`
-	MonthlyDebt        int64              `db:"monthly_debt" json:"monthly_debt"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PrepaidMicros          int64              `db:"prepaid_micros" json:"prepaid_micros"`
+	MonthlyMicros          int64              `db:"monthly_micros" json:"monthly_micros"`
+	MonthlyExpiresAt       pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
+	LastGrantEnd           pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
+	PaidSubscriptionID     *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
+	PaidPriceID            *string            `db:"paid_price_id" json:"paid_price_id"`
+	PrepaidDebt            int64              `db:"prepaid_debt" json:"prepaid_debt"`
+	MonthlyDebt            int64              `db:"monthly_debt" json:"monthly_debt"`
+	ThresholdMicros        int64              `db:"threshold_micros" json:"threshold_micros"`
+	RechargeMicros         int64              `db:"recharge_micros" json:"recharge_micros"`
+	RechargeLimitMicros    int64              `db:"recharge_limit_micros" json:"recharge_limit_micros"`
+	RechargeSubscriptionID *string            `db:"recharge_subscription_id" json:"recharge_subscription_id"`
+	UsageLimitMicros       int64              `db:"usage_limit_micros" json:"usage_limit_micros"`
+	UsageMonth             pgtype.Date        `db:"usage_month" json:"usage_month"`
+	SpentMicros            int64              `db:"spent_micros" json:"spent_micros"`
+	LowBalance             bool               `db:"low_balance" json:"low_balance"`
+	LedgerMismatch         bool               `db:"ledger_mismatch" json:"ledger_mismatch"`
+	CheckedAt              pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
+	AuditedAt              pgtype.Timestamptz `db:"audited_at" json:"audited_at"`
+	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type BillingFunding struct {
-	TransactionID  string             `db:"transaction_id" json:"transaction_id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CustomerID     string             `db:"customer_id" json:"customer_id"`
-	SubscriptionID *string            `db:"subscription_id" json:"subscription_id"`
-	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	IsUpgrade      bool               `db:"is_upgrade" json:"is_upgrade"`
-	TotalCents     int64              `db:"total_cents" json:"total_cents"`
-	GrantedMicros  int64              `db:"granted_micros" json:"granted_micros"`
-	ReversedMicros int64              `db:"reversed_micros" json:"reversed_micros"`
-	Disputed       bool               `db:"disputed" json:"disputed"`
+	TransactionID   string             `db:"transaction_id" json:"transaction_id"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CustomerID      string             `db:"customer_id" json:"customer_id"`
+	SubscriptionID  *string            `db:"subscription_id" json:"subscription_id"`
+	PeriodEnd       pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	IsUpgrade       bool               `db:"is_upgrade" json:"is_upgrade"`
+	TotalCents      int64              `db:"total_cents" json:"total_cents"`
+	GrantedMicros   int64              `db:"granted_micros" json:"granted_micros"`
+	ReversedMicros  int64              `db:"reversed_micros" json:"reversed_micros"`
+	Disputed        bool               `db:"disputed" json:"disputed"`
+	VerifyAfter     pgtype.Timestamptz `db:"verify_after" json:"verify_after"`
+	PaymentMismatch bool               `db:"payment_mismatch" json:"payment_mismatch"`
 }
 
 type BillingLedgerEntry struct {
@@ -116,9 +129,30 @@ type BillingLedgerEntry struct {
 }
 
 type BillingPaddleEvent struct {
-	EventID     string             `db:"event_id" json:"event_id"`
-	EventType   string             `db:"event_type" json:"event_type"`
-	ProcessedAt pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+	EventID      string             `db:"event_id" json:"event_id"`
+	EventType    string             `db:"event_type" json:"event_type"`
+	ProcessedAt  pgtype.Timestamptz `db:"processed_at" json:"processed_at"`
+	RetryPayload []byte             `db:"retry_payload" json:"retry_payload"`
+	RetryAt      pgtype.Timestamptz `db:"retry_at" json:"retry_at"`
+}
+
+type BillingRecharge struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	CustomerID     string             `db:"customer_id" json:"customer_id"`
+	ProductID      string             `db:"product_id" json:"product_id"`
+	AmountMicros   int64              `db:"amount_micros" json:"amount_micros"`
+	TransactionID  *string            `db:"transaction_id" json:"transaction_id"`
+	Status         string             `db:"status" json:"status"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type BillingReplay struct {
+	Singleton bool               `db:"singleton" json:"singleton"`
+	AfterID   string             `db:"after_id" json:"after_id"`
+	NextRun   pgtype.Timestamptz `db:"next_run" json:"next_run"`
 }
 
 type BillingReservation struct {
@@ -157,6 +191,8 @@ type BillingTopup struct {
 	PriceID        string             `db:"price_id" json:"price_id"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	CreditedAt     pgtype.Timestamptz `db:"credited_at" json:"credited_at"`
+	VerifyAfter    pgtype.Timestamptz `db:"verify_after" json:"verify_after"`
+	CanceledAt     pgtype.Timestamptz `db:"canceled_at" json:"canceled_at"`
 }
 
 type BillingUsageRecord struct {

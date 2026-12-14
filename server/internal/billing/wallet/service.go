@@ -45,6 +45,9 @@ func (u Usage) CostMicros() (int64, error) {
 }
 
 func (b Balance) Split(amount int64) (int64, int64, error) {
+	if b.Budget != nil && amount > *b.Budget {
+		return 0, 0, ErrFunds
+	}
 	if amount <= 0 || b.MonthlyMicros < 0 || b.PrepaidMicros < 0 {
 		return 0, 0, ErrFunds
 	}

@@ -12,6 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const billingFundingToVerify = `-- name: BillingFundingToVerify :many
+SELECT
+    f.transaction_id,
+    f.organization_id,
+    f.customer_id,
+    f.total_cents,
+    f.granted_micros,
+    COALESCE(f.subscription_id, r.subscription_id, '')::text AS expected_subscription
+FROM billing_funding f
+LEFT JOIN billing_recharges r ON r.transaction_id = f.transaction_id
+WHERE f.verify_after <= statement_timestamp()
+ORDER BY f.verify_after, f.transaction_id
+LIMIT 20
+`
+
+type BillingFundingToVerifyRow struct {
+	TransactionID        string    `db:"transaction_id" json:"transaction_id"`
+	OrganizationID       uuid.UUID `db:"organization_id" json:"organization_id"`
+	CustomerID           string    `db:"customer_id" json:"customer_id"`
+	TotalCents           int64     `db:"total_cents" json:"total_cents"`
+	GrantedMicros        int64     `db:"granted_micros" json:"granted_micros"`
+	ExpectedSubscription string    `db:"expected_subscription" json:"expected_subscription"`
+}
+
+func (q *Queries) BillingFundingToVerify(ctx context.Context) ([]BillingFundingToVerifyRow, error) {
+	rows, err := q.db.Query(ctx, billingFundingToVerify)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BillingFundingToVerifyRow{}
+	for rows.Next() {
+		var i BillingFundingToVerifyRow
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.OrganizationID,
+			&i.CustomerID,
+			&i.TotalCents,
+			&i.GrantedMicros,
+			&i.ExpectedSubscription,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const billingSpendingState = `-- name: BillingSpendingState :one
 SELECT
     statement_timestamp()::timestamptz AS observed_at,
@@ -19,7 +70,7 @@ SELECT
         SELECT 1
         FROM billing_funding
         WHERE organization_id = $1
-          AND disputed
+          AND (disputed OR payment_mismatch)
     ) AS disputed
 `
 
@@ -39,8 +90,23 @@ func (q *Queries) BillingSpendingState(ctx context.Context, arg BillingSpendingS
 	return i, err
 }
 
+const delayBillingVerification = `-- name: DelayBillingVerification :exec
+UPDATE billing_funding
+SET verify_after = statement_timestamp() + INTERVAL '5 minutes'
+WHERE transaction_id = $1
+`
+
+type DelayBillingVerificationParams struct {
+	TransactionID string `db:"transaction_id" json:"transaction_id"`
+}
+
+func (q *Queries) DelayBillingVerification(ctx context.Context, arg DelayBillingVerificationParams) error {
+	_, err := q.db.Exec(ctx, delayBillingVerification, arg.TransactionID)
+	return err
+}
+
 const lockBillingFunding = `-- name: LockBillingFunding :one
-SELECT transaction_id, organization_id, customer_id, subscription_id, period_end, is_upgrade, total_cents, granted_micros, reversed_micros, disputed
+SELECT transaction_id, organization_id, customer_id, subscription_id, period_end, is_upgrade, total_cents, granted_micros, reversed_micros, disputed, verify_after, payment_mismatch
 FROM billing_funding
 WHERE transaction_id = $1
 FOR UPDATE
@@ -64,6 +130,8 @@ func (q *Queries) LockBillingFunding(ctx context.Context, arg LockBillingFunding
 		&i.GrantedMicros,
 		&i.ReversedMicros,
 		&i.Disputed,
+		&i.VerifyAfter,
+		&i.PaymentMismatch,
 	)
 	return i, err
 }
@@ -157,5 +225,26 @@ func (q *Queries) RecordBillingFunding(ctx context.Context, arg RecordBillingFun
 		arg.GrantedMicros,
 		arg.IsUpgrade,
 	)
+	return err
+}
+
+const verifyBillingFunding = `-- name: VerifyBillingFunding :exec
+UPDATE billing_funding
+SET
+    verify_after = statement_timestamp() + CASE
+        WHEN $1::boolean THEN INTERVAL '15 minutes'
+        ELSE INTERVAL '7 days'
+    END,
+    payment_mismatch = $1
+WHERE transaction_id = $2
+`
+
+type VerifyBillingFundingParams struct {
+	PaymentMismatch bool   `db:"payment_mismatch" json:"payment_mismatch"`
+	TransactionID   string `db:"transaction_id" json:"transaction_id"`
+}
+
+func (q *Queries) VerifyBillingFunding(ctx context.Context, arg VerifyBillingFundingParams) error {
+	_, err := q.db.Exec(ctx, verifyBillingFunding, arg.PaymentMismatch, arg.TransactionID)
 	return err
 }

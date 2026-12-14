@@ -52,5 +52,5 @@ func Post(ctx context.Context, tx pgx.Tx, r Record, unit, m, p int64) error {
 			}
 		}
 	}
-	return nil
+	return sqlc.New(tx).TrackBillingSpend(ctx, sqlc.TrackBillingSpendParams{OrganizationID: r.OrganizationID, Cost: m + p})
 }

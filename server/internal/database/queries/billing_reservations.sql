@@ -26,3 +26,8 @@ RETURNING *;
 
 -- name: GetBillingClock :one
 SELECT statement_timestamp()::timestamptz AS observed_at;
+
+-- name: BillingHeldMicros :one
+SELECT COALESCE(SUM(monthly_micros + prepaid_micros), 0)::bigint AS held
+FROM billing_reservations
+WHERE organization_id = sqlc.arg(organization_id);

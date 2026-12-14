@@ -2,6 +2,7 @@ package wallet
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -37,11 +38,28 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 		return Balance{}, ErrFunds
 	}
 	v := Balance{Now: state.ObservedAt.Time, PrepaidMicros: b.PrepaidMicros}
+	if b.UsageLimitMicros > 0 {
+		held, err := sqlc.New(tx).BillingHeldMicros(ctx, sqlc.BillingHeldMicrosParams{OrganizationID: org})
+		if err != nil {
+			return Balance{}, err
+		}
+		remaining := b.UsageLimitMicros - Spent(b, v.Now) - held
+		v.Budget = &remaining
+	}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
 		v.MonthlyMicros = b.MonthlyMicros
 		v.Expires = b.MonthlyExpiresAt.Time
 	}
 	return v, nil
+}
+
+// Spent and TrackBillingSpend use the same UTC calendar month.
+func Spent(b sqlc.BillingCreditBalance, now time.Time) int64 {
+	now = now.UTC()
+	if now.Year() != b.UsageMonth.Time.Year() || now.Month() != b.UsageMonth.Time.Month() {
+		return 0
+	}
+	return b.SpentMicros
 }
 
 func ReturnCredits(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {

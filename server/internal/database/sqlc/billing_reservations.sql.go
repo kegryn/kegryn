@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const billingHeldMicros = `-- name: BillingHeldMicros :one
+SELECT COALESCE(SUM(monthly_micros + prepaid_micros), 0)::bigint AS held
+FROM billing_reservations
+WHERE organization_id = $1
+`
+
+type BillingHeldMicrosParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) BillingHeldMicros(ctx context.Context, arg BillingHeldMicrosParams) (int64, error) {
+	row := q.db.QueryRow(ctx, billingHeldMicros, arg.OrganizationID)
+	var held int64
+	err := row.Scan(&held)
+	return held, err
+}
+
 const createBillingReservation = `-- name: CreateBillingReservation :exec
 INSERT INTO billing_reservations (
     organization_id,

@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS billing_funding (
     granted_micros BIGINT NOT NULL CHECK (granted_micros > 0),
     reversed_micros BIGINT NOT NULL DEFAULT 0 CHECK (reversed_micros BETWEEN 0 AND granted_micros),
     disputed BOOLEAN NOT NULL DEFAULT false,
+    verify_after TIMESTAMPTZ NOT NULL DEFAULT now(),
+    payment_mismatch BOOLEAN NOT NULL DEFAULT false,
     CHECK ((subscription_id IS NULL) = (period_end IS NULL))
 );
 
@@ -16,4 +18,7 @@ CREATE INDEX IF NOT EXISTS billing_funding_org_period
     ON billing_funding (organization_id, period_end);
 
 CREATE INDEX IF NOT EXISTS billing_funding_disputes
-    ON billing_funding (organization_id) WHERE disputed;
+    ON billing_funding (organization_id) WHERE disputed OR payment_mismatch;
+
+CREATE INDEX IF NOT EXISTS idx_billing_funding_verification
+    ON billing_funding (verify_after, transaction_id);

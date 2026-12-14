@@ -93,8 +93,8 @@ Each higher tier includes the capabilities of the previous tier.
 
 | Available from | Additional capabilities |
 | --- | --- |
-| Developer | Auto-recharge for self-service plans |
-| Starter | Multi-trunk failover and BYOS audio storage |
+| Developer | Low-balance alerts and spending limits |
+| Starter | Optional automatic recharge, multi-trunk failover and BYOS audio storage |
 | Growth | Customer-managed KMS, custom token policies, advanced audit exports and OpenTelemetry export |
 | Enterprise | Dedicated infrastructure, private networking and SAML/OIDC SSO |
 
@@ -105,7 +105,7 @@ and seat limits, call history visibility, BYOS integration creation and
 custom token policy eligibility. Enterprise requires a contract resolver.
 Organizations without an eligible self-service subscription fall back to
 Developer limits. Checkout and payment processing are independent of runtime
-metering. Runtime and authorization charges are enforced by default. Auto-recharge remains inactive.
+metering. Runtime and authorization charges are enforced by default. Automatic recharge requires explicit enrollment.
 
 Admission counts distinct calls with starting, active or stopping sessions.
 Capacity checks serialize on the organization row using READ COMMITTED.
@@ -137,6 +137,73 @@ an integer number of dollars. Open the returned URL. Only a signed
 `transaction.completed` matching the stored transaction, customer binding,
 price, product, quantity and totals credits the wallet. Investigate failed
 deliveries in Paddle before retrying. Prepaid credits do not expire.
+
+## Wallet settings and notifications
+
+Owners and admins can inspect `GET /v1/organizations/{organization_id}/billing/wallet`.
+Replace settings with `PUT` at the same URL. All amounts are integer USD
+micros. This example asks Paddle for a $20 recharge when free credit falls
+to $5, limits automatic purchases to $60, and caps metered use at $100.
+
+```json
+{
+  "auto_recharge": true,
+  "threshold_micros": 5000000,
+  "recharge_micros": 20000000,
+  "recharge_limit_micros": 60000000,
+  "usage_limit_micros": 100000000
+}
+```
+
+Both budgets reset at the UTC calendar month boundary. Usage includes
+monthly grants and prepaid funds consumed by runtime and tokens. Active
+reservations also count against available budget. Zero disables the usage
+cap. Lowering it preserves already reserved work and blocks new commitments
+that exceed the cap. The purchase budget covers the face value of automatic
+recharges initiated that month, excluding taxes, subscriptions and manual
+checkouts. Refunds do not reopen the purchase budget.
+
+Automatic recharge defaults off. It requires an active, funded Starter or
+Growth subscription with no scheduled change. Developer accounts can use
+manual checkout, alerts and the usage cap. Set a positive purchase budget
+and a recharge of at least $10 in whole cents, larger than the threshold.
+Choose a threshold that covers the scan interval, provider processing and
+expected concurrent calls. A recharge cannot guarantee uninterrupted service.
+
+The server checks batches of wallets every five seconds. Each wallet becomes
+eligible for another scan after 30 seconds. It counts available prepaid and
+eligible monthly credits after escrow. The default notification threshold
+is $5. Subscribe organization webhooks to these transactional outbox events.
+
+- `billing.wallet.low_balance` fires once per low-balance episode.
+- `billing.wallet.recharge_failed` disables automatic charges. Update the
+  payment method in Paddle before opting in again.
+- `billing.wallet.recharge_uncertain` flags an ambiguous request or a missing
+  result after ten minutes. The outstanding attempt blocks further charges.
+  Confirm the transaction in Paddle and replay the terminal event. If Paddle
+  never created a transaction, operator investigation is required.
+- `billing.wallet.ledger_mismatch` suspends automatic recharge for review.
+- `billing.wallet.payment_mismatch` suspends spending until verification succeeds.
+
+## Reconciliation
+
+Give the Paddle key event and transaction read permissions and permission
+to create one-time subscription charges. Kegryn creates a non-catalog price
+against the top-up product. The server-generated attempt ID travels in price
+custom data. A completed transaction must match the recorded subscription,
+customer, product and USD amount. Keep the charge tax-exclusive.
+
+A server loop polls Paddle events every minute with a persisted cursor.
+It reuses the webhook processor and event receipts. Out-of-order events
+are retained for retry before the cursor advances. A separate transaction
+lookup recovers pending checkouts and checks recorded funding at least once
+per scan cycle, with a seven-day recheck interval after a match. Batches
+are bounded, so large backlogs take multiple cycles.
+
+An hourly wallet audit compares each ledger bucket with free balance plus
+outstanding reservations minus debt under the wallet lock. Investigate
+discrepancies using the ledger, reservations and Paddle receipts. The job
+preserves financial records and never silently overwrites balances.
 
 ## Runtime charging
 

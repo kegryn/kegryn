@@ -11,6 +11,36 @@ import (
 	"github.com/google/uuid"
 )
 
+const billingTopupsToVerify = `-- name: BillingTopupsToVerify :many
+SELECT transaction_id
+FROM billing_topups
+WHERE credited_at IS NULL
+  AND canceled_at IS NULL
+  AND verify_after <= statement_timestamp()
+ORDER BY verify_after, transaction_id
+LIMIT 20
+`
+
+func (q *Queries) BillingTopupsToVerify(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, billingTopupsToVerify)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var transaction_id string
+		if err := rows.Scan(&transaction_id); err != nil {
+			return nil, err
+		}
+		items = append(items, transaction_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completeBillingTopup = `-- name: CompleteBillingTopup :exec
 UPDATE billing_topups
 SET
@@ -68,7 +98,7 @@ func (q *Queries) CreateBillingTopup(ctx context.Context, arg CreateBillingTopup
 }
 
 const findBillingTopup = `-- name: FindBillingTopup :one
-SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at
+SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at, verify_after, canceled_at
 FROM billing_topups
 WHERE organization_id = $1
   AND request_id = $2
@@ -91,12 +121,14 @@ func (q *Queries) FindBillingTopup(ctx context.Context, arg FindBillingTopupPara
 		&i.PriceID,
 		&i.CreatedAt,
 		&i.CreditedAt,
+		&i.VerifyAfter,
+		&i.CanceledAt,
 	)
 	return i, err
 }
 
 const lockBillingTopup = `-- name: LockBillingTopup :one
-SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at
+SELECT transaction_id, organization_id, request_id, amount_micros, product_id, price_id, created_at, credited_at, verify_after, canceled_at
 FROM billing_topups
 WHERE transaction_id = $1
 FOR UPDATE
@@ -118,6 +150,26 @@ func (q *Queries) LockBillingTopup(ctx context.Context, arg LockBillingTopupPara
 		&i.PriceID,
 		&i.CreatedAt,
 		&i.CreditedAt,
+		&i.VerifyAfter,
+		&i.CanceledAt,
 	)
 	return i, err
+}
+
+const verifyBillingTopup = `-- name: VerifyBillingTopup :exec
+UPDATE billing_topups
+SET
+    verify_after = statement_timestamp() + INTERVAL '15 minutes',
+    canceled_at = CASE WHEN $1::boolean THEN statement_timestamp() ELSE canceled_at END
+WHERE transaction_id = $2
+`
+
+type VerifyBillingTopupParams struct {
+	Canceled      bool   `db:"canceled" json:"canceled"`
+	TransactionID string `db:"transaction_id" json:"transaction_id"`
+}
+
+func (q *Queries) VerifyBillingTopup(ctx context.Context, arg VerifyBillingTopupParams) error {
+	_, err := q.db.Exec(ctx, verifyBillingTopup, arg.Canceled, arg.TransactionID)
+	return err
 }

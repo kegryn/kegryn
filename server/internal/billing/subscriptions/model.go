@@ -19,6 +19,9 @@ type Item struct {
 	Proration *Proration `json:"proration"`
 	Quantity  int        `json:"quantity"`
 	Price     struct {
+		CustomData struct {
+			RechargeID string `json:"kegryn_recharge_id"`
+		} `json:"custom_data"`
 		BillingCycle *struct{} `json:"billing_cycle"`
 		ID           string    `json:"id"`
 		Product      string    `json:"product_id"`

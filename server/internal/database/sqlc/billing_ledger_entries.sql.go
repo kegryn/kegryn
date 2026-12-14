@@ -128,3 +128,43 @@ func (q *Queries) ListBillingLedgerEntries(ctx context.Context, arg ListBillingL
 	}
 	return items, nil
 }
+
+const reconcileBillingLedger = `-- name: ReconcileBillingLedger :one
+WITH ledger AS (
+    SELECT
+        COALESCE(SUM(amount_micros) FILTER (WHERE bucket = 'monthly'), 0) AS monthly,
+        COALESCE(SUM(amount_micros) FILTER (WHERE bucket = 'prepaid'), 0) AS prepaid
+    FROM billing_ledger_entries
+    WHERE organization_id = $1
+), escrow AS (
+    SELECT
+        COALESCE(SUM(monthly_micros), 0) AS monthly,
+        COALESCE(SUM(prepaid_micros), 0) AS prepaid
+    FROM billing_reservations
+    WHERE organization_id = $1
+)
+SELECT
+    (ledger.monthly - escrow.monthly - b.monthly_micros + b.monthly_debt)::bigint AS monthly_delta,
+    (ledger.prepaid - escrow.prepaid - b.prepaid_micros + b.prepaid_debt)::bigint AS prepaid_delta
+FROM billing_credit_balances b
+CROSS JOIN ledger
+CROSS JOIN escrow
+WHERE b.organization_id = $1
+`
+
+type ReconcileBillingLedgerParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type ReconcileBillingLedgerRow struct {
+	MonthlyDelta int64 `db:"monthly_delta" json:"monthly_delta"`
+	PrepaidDelta int64 `db:"prepaid_delta" json:"prepaid_delta"`
+}
+
+// The wallet lock serializes this snapshot with usage, escrow and payments.
+func (q *Queries) ReconcileBillingLedger(ctx context.Context, arg ReconcileBillingLedgerParams) (ReconcileBillingLedgerRow, error) {
+	row := q.db.QueryRow(ctx, reconcileBillingLedger, arg.OrganizationID)
+	var i ReconcileBillingLedgerRow
+	err := row.Scan(&i.MonthlyDelta, &i.PrepaidDelta)
+	return i, err
+}

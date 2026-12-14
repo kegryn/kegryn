@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -23,32 +25,73 @@ func creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
 	if err != nil || t.CreditedAt.Valid {
 		return err
 	}
-	totals := d.Details.Totals
-	cents := t.AmountMicros / 10000
-	total, err := strconv.ParseInt(totals.Total, 10, 64)
-	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) || totals.Discount != "0" || totals.Credit != "0" ||
-		d.Customer == "" || d.Status != "completed" || d.Currency != "USD" || d.Paid != nil || len(d.Items) != 1 {
+	if len(d.Items) != 1 || d.Paid != nil {
 		return subscriptions.ErrInvalid
 	}
 	item := d.Items[0]
-	if item.Price.BillingCycle != nil || item.Price.ID != t.PriceID || item.Price.Product != t.ProductID || int64(item.Quantity) != t.AmountMicros/1_000_000 {
+	if item.Price.ID != t.PriceID || item.Price.Product != t.ProductID || int64(item.Quantity) != t.AmountMicros/1_000_000 {
 		return subscriptions.ErrInvalid
 	}
-	if err = accounts.Bind(ctx, tx, t.OrganizationID, d.Customer); err != nil {
-		return err
-	}
-	if err = wallet.Post(ctx, tx, t.OrganizationID, "prepaid", "topup", "topup:"+d.ID, t.AmountMicros); err != nil {
-		return err
-	}
-	if err = wallet.ReturnCredits(ctx, tx, t.OrganizationID, 0, t.AmountMicros); err != nil {
-		return err
-	}
-	if err = q.RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
-		TransactionID: d.ID, OrganizationID: t.OrganizationID, CustomerID: d.Customer, TotalCents: total, GrantedMicros: t.AmountMicros,
-	}); err != nil {
+	if err = credit(ctx, tx, t.OrganizationID, t.AmountMicros, d); err != nil {
 		return err
 	}
 	return q.CompleteBillingTopup(ctx, sqlc.CompleteBillingTopupParams{TransactionID: d.ID})
+}
+
+func recharge(ctx context.Context, tx pgx.Tx, e Event) error {
+	d := e.Data
+	if len(d.Items) != 1 || d.Items[0].Price.CustomData.RechargeID == "" {
+		return nil
+	}
+	item := d.Items[0]
+	id, err := uuid.Parse(item.Price.CustomData.RechargeID)
+	if err != nil {
+		return subscriptions.ErrInvalid
+	}
+	q := sqlc.New(tx)
+	r, err := q.LockBillingRecharge(ctx, sqlc.LockBillingRechargeParams{ID: id})
+	if err != nil {
+		return err
+	}
+	if d.ID == "" || r.CustomerID != d.Customer || r.SubscriptionID != d.Subscription || r.ProductID != item.Price.Product ||
+		item.Quantity != 1 || item.Price.ID == "" || r.TransactionID != nil && *r.TransactionID != d.ID {
+		return subscriptions.ErrInvalid
+	}
+	if r.Status == "completed" {
+		return nil
+	}
+	if e.Type != "transaction.completed" {
+		return automation.Fail(ctx, q, r, "failed", &d.ID)
+	}
+	if err = credit(ctx, tx, r.OrganizationID, r.AmountMicros, d); err != nil {
+		return err
+	}
+	return q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"})
+}
+
+func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subscriptions.Data) error {
+	totals := d.Details.Totals
+	cents := amount / 10000
+	total, err := strconv.ParseInt(totals.Total, 10, 64)
+	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) || totals.Discount != "0" || totals.Credit != "0" ||
+		d.Customer == "" || d.Status != "completed" || d.Currency != "USD" || d.Items[0].Price.BillingCycle != nil {
+		return subscriptions.ErrInvalid
+	}
+	if err := accounts.Bind(ctx, tx, org, d.Customer); err != nil {
+		return err
+	}
+	if err := wallet.Post(ctx, tx, org, "prepaid", "topup", "topup:"+d.ID, amount); err != nil {
+		return err
+	}
+	if err := wallet.ReturnCredits(ctx, tx, org, 0, amount); err != nil {
+		return err
+	}
+	if err := sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
+		TransactionID: d.ID, OrganizationID: org, CustomerID: d.Customer, TotalCents: total, GrantedMicros: amount,
+	}); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Apply only the difference from the last reconciled total. Reversals

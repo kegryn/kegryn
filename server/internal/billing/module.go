@@ -2,6 +2,7 @@ package billing
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
@@ -13,6 +14,9 @@ import (
 )
 
 type Module struct {
+	Automation    *automation.Service
+	Recovery      *webhooks.Service
+	client        *paddle.Client
 	subscriptions *subscriptions.Handler
 	Entitlements  *entitlements.Service
 	Usage         *usage.Service
@@ -23,11 +27,15 @@ type Module struct {
 func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Module {
 	local := entitlements.NewService(db)
 	funds := wallet.NewService(local)
+	recovery := webhooks.NewService(db, catalog)
 	return &Module{
+		Automation:    automation.NewService(db, client, catalog, funds),
+		Recovery:      recovery,
+		client:        client,
 		subscriptions: subscriptions.NewHandler(subscriptions.NewService(db, client, catalog)),
 		Entitlements:  local,
 		Usage:         usage.NewService(funds),
 		checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
-		webhooks:      webhooks.NewHandler(client, webhooks.NewService(db, catalog)),
+		webhooks:      webhooks.NewHandler(client, recovery),
 	}
 }

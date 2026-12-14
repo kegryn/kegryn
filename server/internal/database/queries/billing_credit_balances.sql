@@ -59,3 +59,46 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND paid_subscription_id = sqlc.arg(subscription_id)::text
   AND paid_price_id = sqlc.arg(previous_price)::text
   AND last_grant_end = sqlc.arg(period_end)::timestamptz;
+
+-- name: ConfigureBillingWallet :exec
+UPDATE billing_credit_balances
+SET
+    threshold_micros = sqlc.arg(threshold_micros),
+    recharge_micros = sqlc.arg(recharge_micros),
+    recharge_limit_micros = sqlc.arg(recharge_limit_micros),
+    usage_limit_micros = sqlc.arg(usage_limit_micros),
+    recharge_subscription_id = sqlc.narg(recharge_subscription_id),
+    checked_at = NULL
+WHERE organization_id = sqlc.arg(organization_id);
+
+-- name: TrackBillingSpend :exec
+UPDATE billing_credit_balances
+SET
+    spent_micros = sqlc.arg(cost)::bigint + CASE
+        WHEN usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN spent_micros ELSE 0 END,
+    usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
+WHERE organization_id = sqlc.arg(organization_id);
+
+-- name: NextBillingWallet :one
+SELECT *
+FROM billing_credit_balances
+WHERE checked_at IS NULL OR checked_at < statement_timestamp() - INTERVAL '30 seconds'
+ORDER BY checked_at NULLS FIRST, organization_id
+LIMIT 1
+FOR UPDATE SKIP LOCKED;
+
+-- name: ObserveBillingWallet :exec
+UPDATE billing_credit_balances
+SET
+    low_balance = sqlc.arg(low_balance),
+    ledger_mismatch = sqlc.arg(ledger_mismatch),
+    checked_at = statement_timestamp(),
+    audited_at = CASE WHEN sqlc.arg(audited)::boolean THEN statement_timestamp() ELSE audited_at END
+WHERE organization_id = sqlc.arg(organization_id);
+
+-- name: DisableBillingRecharge :exec
+UPDATE billing_credit_balances
+SET recharge_subscription_id = NULL
+WHERE organization_id = sqlc.arg(organization_id)
+  AND recharge_subscription_id = sqlc.arg(subscription_id)::text;

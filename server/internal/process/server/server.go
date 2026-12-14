@@ -81,6 +81,14 @@ func Run(ctx context.Context) error {
 		go func() { controlErr <- control.Serve(listener) }()
 	}
 
+	billingCtx, stopBilling := context.WithCancel(ctx)
+	billingDone := make(chan struct{})
+	go func() {
+		defer close(billingDone)
+		modules.billing.Serve(billingCtx, func(err error) { logger.Warn(ctx, "billing reconciliation failed", "error", err) })
+	}()
+	defer func() { stopBilling(); <-billingDone }()
+
 	serverErr := make(chan error, 1)
 	go func() {
 		logger.Info(ctx, "server listening", "address", httpServer.Addr)

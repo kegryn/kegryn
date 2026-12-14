@@ -65,5 +65,34 @@ SELECT
         SELECT 1
         FROM billing_funding
         WHERE organization_id = sqlc.arg(organization_id)
-          AND disputed
+          AND (disputed OR payment_mismatch)
     ) AS disputed;
+
+-- name: BillingFundingToVerify :many
+SELECT
+    f.transaction_id,
+    f.organization_id,
+    f.customer_id,
+    f.total_cents,
+    f.granted_micros,
+    COALESCE(f.subscription_id, r.subscription_id, '')::text AS expected_subscription
+FROM billing_funding f
+LEFT JOIN billing_recharges r ON r.transaction_id = f.transaction_id
+WHERE f.verify_after <= statement_timestamp()
+ORDER BY f.verify_after, f.transaction_id
+LIMIT 20;
+
+-- name: VerifyBillingFunding :exec
+UPDATE billing_funding
+SET
+    verify_after = statement_timestamp() + CASE
+        WHEN sqlc.arg(payment_mismatch)::boolean THEN INTERVAL '15 minutes'
+        ELSE INTERVAL '7 days'
+    END,
+    payment_mismatch = sqlc.arg(payment_mismatch)
+WHERE transaction_id = sqlc.arg(transaction_id);
+
+-- name: DelayBillingVerification :exec
+UPDATE billing_funding
+SET verify_after = statement_timestamp() + INTERVAL '5 minutes'
+WHERE transaction_id = sqlc.arg(transaction_id);

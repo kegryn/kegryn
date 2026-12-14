@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,6 +46,9 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 		}
 		if e.Type == "adjustment.created" || e.Type == "adjustment.updated" {
 			return adjust(ctx, tx, e)
+		}
+		if e.Data.Origin == "subscription_charge" && strings.HasPrefix(e.Type, "transaction.") {
+			return recharge(ctx, tx, e)
 		}
 		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
 			return creditTopUp(ctx, tx, e.Data)

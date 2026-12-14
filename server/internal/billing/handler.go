@@ -4,18 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-func listPlans(w http.ResponseWriter, _ *http.Request) {
+func listPlans(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 	items := make([]map[string]any, 0, 4)
 	for _, code := range []plans.Code{plans.Developer, plans.Starter, plans.Growth} {
 		p, err := plans.Lookup(code)
@@ -52,12 +50,7 @@ func (m *Module) currentSubscription(ctx context.Context, org uuid.UUID) (map[st
 	}, nil
 }
 
-func (m *Module) subscription(w http.ResponseWriter, r *http.Request) {
-	org, err := accounts.OrganizationID(r)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+func (m *Module) subscription(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	sub, err := m.currentSubscription(r.Context(), org)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -66,20 +59,10 @@ func (m *Module) subscription(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, map[string]any{"subscription": sub})
 }
 
-func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
-	org, err := accounts.OrganizationID(r)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+func (m *Module) overview(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	ctx := r.Context()
-	plan, err := m.Entitlements.Resolve(ctx, org, time.Now())
-	if errors.Is(err, entitlements.ErrDenied) {
-		w.WriteHeader(http.StatusForbidden)
-		return
-	}
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+	view, ok := m.Entitlements.CurrentView(w, r, org)
+	if !ok {
 		return
 	}
 	sub, err := m.currentSubscription(ctx, org)
@@ -95,45 +78,33 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, map[string]any{
 		"organization_id": org,
 		"currency":        "USD",
-		"entitlements":    entitlements.View(plan),
+		"entitlements":    view,
 		"wallet":          wallet,
 		"subscription":    sub,
 	})
 }
 
-func (m *Module) usageHistory(w http.ResponseWriter, r *http.Request) {
-	page, err := historyPage(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
+// Both history queries use the same tenant, date bounds and pagination.
+func history[P sqlc.ListBillingUsageParams | sqlc.ListBillingLedgerParams, T any](
+	key string, list func(context.Context, P) ([]T, error),
+) func(http.ResponseWriter, *http.Request, uuid.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+		page, err := historyPage(r, org)
+		if err != nil {
+			httputil.Error(w, err)
+			return
+		}
+		rows, err := list(r.Context(), P(page))
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		limit := int(page.PageSize) - 1
+		httputil.OK(w, map[string]any{
+			key:        rows[:min(len(rows), limit)],
+			"limit":    limit,
+			"offset":   page.PageOffset,
+			"has_more": len(rows) > limit,
+		})
 	}
-	rows, err := m.queries.ListBillingUsage(r.Context(), page)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	writePage(w, "usage", rows, page)
-}
-
-func (m *Module) ledger(w http.ResponseWriter, r *http.Request) {
-	page, err := historyPage(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	rows, err := m.queries.ListBillingLedger(r.Context(), sqlc.ListBillingLedgerParams(page))
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	writePage(w, "ledger", rows, page)
-}
-
-func writePage[T any](w http.ResponseWriter, key string, rows []T, page sqlc.ListBillingUsageParams) {
-	limit := int(page.PageSize) - 1
-	more := len(rows) > limit
-	if more {
-		rows = rows[:limit]
-	}
-	httputil.OK(w, map[string]any{key: rows, "limit": limit, "offset": page.PageOffset, "has_more": more})
 }

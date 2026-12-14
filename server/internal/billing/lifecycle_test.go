@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing"
+	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
@@ -59,7 +60,12 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	_, err = q.CreateTrunkEndpoint(ctx, sqlc.CreateTrunkEndpointParams{OrganizationID: org, TrunkID: backup, Host: "sip.example.org"})
 	must(err)
 	router := routing.NewService(routing.NewRepository(q, db), nil, access)
-	route := routing.OutboundRequest{OrganizationID: org, TrunkID: &primary, FallbackTrunkIDs: []uuid.UUID{backup}, Destination: "sip:123@example.org"}
+	route := routing.OutboundRequest{
+		OrganizationID:   org,
+		TrunkID:          &primary,
+		FallbackTrunkIDs: []uuid.UUID{backup},
+		Destination:      "sip:123@example.org",
+	}
 	if _, err = router.ResolveOutbound(ctx, route); err == nil {
 		t.Fatal("Developer fallback accepted")
 	}
@@ -97,10 +103,27 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	}
 	now := current
 	period := &subscriptions.Period{Start: now.Add(-24 * time.Hour), End: now.Add(24 * time.Hour)}
-	sub := subscriptions.Data{ID: "sub_one", Customer: "ctm_one", Transaction: "txn_initial", Current: period, Updated: now, Status: "active", Items: []subscriptions.Item{starter}}
+	sub := subscriptions.Data{
+		ID:          "sub_one",
+		Customer:    "ctm_one",
+		Transaction: "txn_initial",
+		Current:     period,
+		Updated:     now,
+		Status:      "active",
+		Items:       []subscriptions.Item{starter},
+	}
 	must(deliver("subscription.created", sub))
 	check(now, plans.Developer, 0)
-	payment := subscriptions.Data{ID: sub.Transaction, Customer: sub.Customer, Subscription: sub.ID, Status: "completed", Origin: "api", Items: sub.Items, Paid: period, Currency: "USD"}
+	payment := subscriptions.Data{
+		ID:           sub.Transaction,
+		Customer:     sub.Customer,
+		Subscription: sub.ID,
+		Status:       "completed",
+		Origin:       "api",
+		Items:        sub.Items,
+		Paid:         period,
+		Currency:     "USD",
+	}
 	payment.Details.Totals.Total = "4900"
 	must(deliver("transaction.completed", payment))
 	check(now, plans.Starter, 50_000_000)
@@ -132,7 +155,15 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	must(service.Process(ctx, upgrade))
 	must(deliver("transaction.completed", payment))
 	check(now, plans.Growth, 135_000_000)
-	dispute := subscriptions.Data{ID: "adj_upgrade", Transaction: "txn_upgrade", Action: "chargeback", Status: "approved", Customer: sub.Customer, Updated: now, Currency: "USD"}
+	dispute := subscriptions.Data{
+		ID:          "adj_upgrade",
+		Transaction: "txn_upgrade",
+		Action:      "chargeback",
+		Status:      "approved",
+		Customer:    sub.Customer,
+		Updated:     now,
+		Currency:    "USD",
+	}
 	dispute.Totals.Total = "7500"
 	must(deliver("adjustment.created", dispute))
 	check(now, plans.Starter, 50_000_000)
@@ -156,7 +187,13 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	}
 
 	next := &subscriptions.Period{Start: period.End, End: period.End.Add(30 * 24 * time.Hour)}
-	failure := subscriptions.Data{ID: "txn_next", Origin: "subscription_recurring", Customer: sub.Customer, Subscription: sub.ID, Paid: next}
+	failure := subscriptions.Data{
+		ID:           "txn_next",
+		Origin:       "subscription_recurring",
+		Customer:     sub.Customer,
+		Subscription: sub.ID,
+		Paid:         next,
+	}
 	must(deliver("transaction.payment_failed", failure))
 	check(next.Start.Add(time.Hour), plans.Starter, 135_000_000)
 	sync("subscription.past_due", "past_due", starter)
@@ -179,7 +216,15 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	must(deliver("transaction.completed", payment))
 	check(now, plans.Starter, 50_000_000)
 	// A late refund cannot consume the replacement period.
-	adj := subscriptions.Data{ID: "adj_old", Action: "refund", Transaction: "txn_initial", Updated: now, Customer: sub.Customer, Currency: "USD", Status: "approved"}
+	adj := subscriptions.Data{
+		ID:          "adj_old",
+		Action:      "refund",
+		Transaction: "txn_initial",
+		Updated:     now,
+		Customer:    sub.Customer,
+		Currency:    "USD",
+		Status:      "approved",
+	}
 	adj.Totals.Total = "4900"
 	must(deliver("adjustment.created", adj))
 	check(now, plans.Starter, 50_000_000)
@@ -261,7 +306,10 @@ func TestManagementRoutes(t *testing.T) {
 		must(err)
 		_, err = q.UpsertBillingSubscription(ctx, sqlc.UpsertBillingSubscriptionParams{
 			OrganizationID: org, PaddleSubscriptionID: "sub_test", PaddleProductID: mapping.ProductID, PaddlePriceID: mapping.PriceID,
-			PlanCode: string(tc.plan), Status: tc.status, ProviderUpdatedAt: pgtype.Timestamptz{Time: now.Add(time.Duration(i) * time.Second), Valid: true},
+			PlanCode: string(tc.plan), Status: tc.status, ProviderUpdatedAt: pgtype.Timestamptz{
+				Time:  now.Add(time.Duration(i) * time.Second),
+				Valid: true,
+			},
 		})
 		must(err)
 		route, body := "subscription", tc.body
@@ -295,13 +343,16 @@ func TestEnterpriseContract(t *testing.T) {
 	plan, err := access.Resolve(ctx, org, now)
 	must(err)
 	router := chi.NewRouter()
-	router.Get("/{organization_id}/entitlements", access.ServeHTTP)
+	router.Get("/{organization_id}/entitlements", accounts.WithOrganization(access.Get))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/"+org.String()+"/entitlements", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"sso":true`) || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal(response.Code, response.Body.String())
 	}
-	if plan.Code != plans.Enterprise || !plan.SSO || !plan.PrivateNetworking || !plan.DedicatedInfrastructure || !plan.TraceExport || !plan.CustomerManagedKMS || plan.ConcurrentCalls != 350 || plan.Seats != 42 || plan.LogRetention != 90*24*time.Hour || plan.RuntimeSecondMicros != 410 || plan.AuthorizationTokenMicros != 800 {
+	if plan.Code != plans.Enterprise || !plan.SSO || !plan.PrivateNetworking || !plan.DedicatedInfrastructure ||
+		!plan.TraceExport || !plan.CustomerManagedKMS ||
+		plan.ConcurrentCalls != 350 || plan.Seats != 42 || plan.LogRetention != 90*24*time.Hour ||
+		plan.RuntimeSecondMicros != 410 || plan.AuthorizationTokenMicros != 800 {
 		t.Fatalf("invalid contract: %+v", plan)
 	}
 	for _, at := range []time.Time{now.Add(-time.Second), terms.EndsAt.Time} {

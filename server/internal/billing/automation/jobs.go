@@ -126,7 +126,10 @@ func Fail(ctx context.Context, q *sqlc.Queries, r sqlc.BillingRecharge, status s
 	if err := q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction}); err != nil {
 		return err
 	}
-	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{OrganizationID: r.OrganizationID, SubscriptionID: r.SubscriptionID}); err != nil {
+	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{
+		OrganizationID: r.OrganizationID,
+		SubscriptionID: r.SubscriptionID,
+	}); err != nil {
 		return err
 	}
 	return Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros)

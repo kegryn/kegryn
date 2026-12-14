@@ -6,17 +6,11 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	org, err := accounts.OrganizationID(r)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+func (s *Service) Wallet(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	if r.Method == http.MethodPut {
 		// Omission preserves the independent spending cap. Explicit zero removes it.
 		var req *struct {
@@ -29,7 +23,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		err = s.configure(r.Context(), org, req.Settings, req.Limit)
+		err := s.configure(r.Context(), org, req.Settings, req.Limit)
 		switch {
 		case errors.Is(err, ErrSettings):
 			w.WriteHeader(http.StatusBadRequest)

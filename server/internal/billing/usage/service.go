@@ -27,7 +27,13 @@ func (s *Service) ChargeToken(ctx context.Context, tx pgx.Tx, inv sqlc.ToolInvoc
 	if err != nil {
 		return err
 	}
-	r := Record{OrganizationID: inv.OrganizationID, Source: inv.ID.String(), Meter: "authorization_token", Quantity: 1, Occurred: inv.AuthorizedAt.Time}
+	r := Record{
+		OrganizationID: inv.OrganizationID,
+		Source:         inv.ID.String(),
+		Meter:          "authorization_token",
+		Quantity:       1,
+		Occurred:       inv.AuthorizedAt.Time,
+	}
 	if err = Post(ctx, tx, r, cost, m, p); err != nil {
 		return err
 	}

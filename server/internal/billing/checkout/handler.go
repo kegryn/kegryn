@@ -15,20 +15,15 @@ type Handler struct{ service *Service }
 
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	serve(w, r, h.service.Create)
+func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	serve(w, r, org, h.service.Create)
 }
 
-func (h *Handler) TopUp(w http.ResponseWriter, r *http.Request) {
-	serve(w, r, h.service.TopUp)
+func (h *Handler) TopUp(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	serve(w, r, org, h.service.TopUp)
 }
 
-func serve[T any](w http.ResponseWriter, r *http.Request, create func(context.Context, uuid.UUID, T) (string, error)) {
-	org, err := accounts.OrganizationID(r)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
+func serve[T any](w http.ResponseWriter, r *http.Request, org uuid.UUID, create func(context.Context, uuid.UUID, T) (string, error)) {
 	req, err := helper.DecodeJSON[T](r)
 	if err != nil {
 		httputil.Error(w, err)

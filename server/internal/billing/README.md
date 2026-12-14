@@ -41,11 +41,9 @@ from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
 
-An organization owner or admin can send an authenticated request to
-`POST /v1/billing/checkout` with
-`{"plan":"starter"}` or `{"plan":"growth"}`. Open the returned `url`.
-An existing pending checkout for that plan is reused. Cancel an abandoned
-transaction in Paddle before changing plans. A redirect grants no credits.
+Open the checkout URL returned by the API. Kegryn reuses a pending checkout
+for the same plan. Cancel an abandoned transaction in Paddle before switching
+plans. A redirect grants no credits.
 
 Register `POST /v1/webhooks/paddle` in Paddle for these events.
 
@@ -64,10 +62,12 @@ or delivery order. Event receipts and financial effects commit together.
 
 ## Subscription management
 
-Configure USD monthly catalog prices and give the backend Paddle subscription
-write and customer portal session permissions. Owners and admins can send
-JSON to `POST /v1/organizations/{organization_id}/billing/subscription`.
-HTTP 202 acknowledges the Paddle request. Signed webhooks control access.
+Grant the backend Paddle subscription write and customer portal session
+permissions. HTTP 202 acknowledges a request. Signed webhooks control access.
+
+The organization-scoped endpoint
+`POST /v1/organizations/{organization_id}/billing/subscription`
+supports these actions, including pause and resume.
 
 | Request body | Effect |
 | --- | --- |
@@ -136,10 +136,8 @@ Each higher tier includes the capabilities of the previous tier.
 
 ## Current enforcement
 
-`GET /v1/billing/entitlements` returns the
-effective plan, limits, usage prices and feature eligibility. Kegryn resolves
-the organization locally on each protected operation. Standard authorization
-and tenant isolation still apply. Active organizations without a paid plan
+Kegryn resolves entitlements locally for each protected operation.
+Standard authorization and tenant isolation still apply. Active organizations without a paid plan
 or current contract receive Developer limits. Runtime and authorization
 charges are enforced by default. Automatic recharge requires enrollment.
 
@@ -159,6 +157,19 @@ charges are enforced by default. Automatic recharge requires enrollment.
   OTLP protobuf lifecycle span from completed call timestamps within the
   history window. It excludes SIP addresses and private platform traces.
 
+Admission counts distinct calls with starting, active or stopping sessions.
+Capacity checks serialize on the organization row using READ COMMITTED.
+Invitations check availability at creation and acceptance. Only active members
+consume seats. Existing sessions and members survive downgrades.
+
+Conversation policies may shorten the history window. Expired terminal calls
+are excluded from call detail and list responses. This is a visibility limit.
+Call data remains stored. Recording deletion and audit retention are independent.
+Hangup, session stop and credential revocation remain available.
+
+Every eligible organization can use `call_status.read`. Custom token lifetimes
+preserve live assignment, generation, task and signature checks.
+
 ### Enterprise contracts
 
 An operator can provision a term in `billing_contracts` for an existing
@@ -172,21 +183,6 @@ outside the customer API. Dedicated infrastructure, private connectivity
 and SSO require separate provisioning. Billing reports their eligibility.
 Custom grants, invoicing and contract-specific recharge remain operational
 responsibilities.
-
-Admission counts distinct calls with starting, active or stopping sessions.
-Capacity checks serialize on the organization row using READ COMMITTED.
-Invitations check availability at creation and acceptance. Only active members
-consume seats. Existing sessions and members survive downgrades.
-
-Conversation policies may shorten the history window. Expired terminal calls
-are excluded from call detail and list responses. This is a visibility limit.
-Call data remains stored. Recording deletion and audit retention are independent.
-Hangup, session stop and credential revocation remain available.
-
-The standard `call_status.read` permission remains available to every eligible
-organization. A tool binding with a `token_policy` configuration key requires
-custom authorization eligibility. This check grants no new operations or
-claims. Live assignment, generation, task and signature checks still apply.
 
 ## Prepaid checkout
 
@@ -206,10 +202,8 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-Owners and admins can inspect `GET /v1/billing/wallet`.
-Replace recharge settings with `PUT /v1/billing/auto-recharge`.
-Omit `usage_limit_micros` to preserve the current spending cap. All amounts are integer USD
-micros. This example asks Paddle for a $20 recharge when free credit falls
+Omit `usage_limit_micros` from `PUT /v1/billing/auto-recharge` to preserve
+the current spending cap. This example requests a $20 recharge when free credit falls
 to $5, limits automatic purchases to $60, and caps metered use at $100.
 
 ```json
@@ -274,14 +268,15 @@ preserves financial records and never silently overwrites balances.
 
 ## Runtime charging
 
-Each admission reserves 30 seconds ($0.015) before contacting the worker.
+Admission reserves 30 seconds before contacting the worker ($0.015 at
+self-service rates).
 Balances exclude reserved funds. The ledger records consumption and funding.
 To reconcile a wallet, include its outstanding reservations. Eligible monthly
 credits are spent first. A replacement grant cannot inherit an old hold.
 
 The worker renews every second. PostgreSQL measures elapsed time from activation.
-Each renewal charges newly completed seconds at 500 micros each and replenishes
-the hold. Failure to fund a full lease fences the session and returns unused
+Each renewal charges newly completed seconds at the reserved rate and
+replenishes the hold. Failure to fund a full lease fences the session and returns unused
 credit. The last partial second rounds up once. Rejected starts cost nothing.
 The session recovery job settles abandoned holds with the session transition.
 For a stale worker it uses the last confirmed update and excludes downtime.

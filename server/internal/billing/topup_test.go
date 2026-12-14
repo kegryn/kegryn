@@ -174,7 +174,17 @@ func TestSignedPrepaidCheckout(t *testing.T) {
 	item := subscriptions.Item{Quantity: 10}
 	item.Price.ID = cat.TopUp.PriceID
 	item.Price.Product = cat.TopUp.ProductID
-	e := webhooks.Event{ID: "evt_1", Type: "transaction.completed", Data: subscriptions.Data{ID: "txn_1", Customer: "ctm_1", Status: "completed", Currency: "USD", Items: []subscriptions.Item{item}}}
+	e := webhooks.Event{
+		ID:   "evt_1",
+		Type: "transaction.completed",
+		Data: subscriptions.Data{
+			ID:       "txn_1",
+			Customer: "ctm_1",
+			Status:   "completed",
+			Currency: "USD",
+			Items:    []subscriptions.Item{item},
+		},
+	}
 	totals := &e.Data.Details.Totals
 	totals.Total, totals.Subtotal, totals.Discount, totals.Credit = "999", "1000", "0", "0"
 	if deliver(e) == nil {
@@ -198,7 +208,15 @@ func TestSignedPrepaidCheckout(t *testing.T) {
 		t.Fatal(balance)
 	}
 
-	adjustment := webhooks.Event{Type: "adjustment.created", Data: subscriptions.Data{Transaction: "txn_1", Customer: "ctm_1", Currency: "USD", Updated: time.Now().UTC().Truncate(time.Second)}}
+	adjustment := webhooks.Event{
+		Type: "adjustment.created",
+		Data: subscriptions.Data{
+			Transaction: "txn_1",
+			Customer:    "ctm_1",
+			Currency:    "USD",
+			Updated:     time.Now().UTC().Truncate(time.Second),
+		},
+	}
 	apply := func(id, action, status, total string, prepaid, debt int64, disputed bool) {
 		t.Helper()
 		adjustment.ID = uuid.NewString()

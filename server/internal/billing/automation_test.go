@@ -38,7 +38,15 @@ func TestRecharge(t *testing.T) {
 				item.Price.CustomData.RechargeID = attempt.Load().(string)
 				item.Price.Product = cat.TopUp.ProductID
 				item.Price.ID = "pri_custom"
-				d := subscriptions.Data{ID: "txn_recharge", Status: "completed", Origin: "subscription_charge", Customer: "ctm_one", Subscription: "sub_one", Items: []subscriptions.Item{item}, Currency: "USD"}
+				d := subscriptions.Data{
+					ID:           "txn_recharge",
+					Status:       "completed",
+					Origin:       "subscription_charge",
+					Customer:     "ctm_one",
+					Subscription: "sub_one",
+					Items:        []subscriptions.Item{item},
+					Currency:     "USD",
+				}
 				totals := &d.Details.Totals
 				totals.Total, totals.Subtotal, totals.Discount, totals.Credit = "1000", "1000", "0", "0"
 				return d
@@ -107,9 +115,21 @@ func TestRecharge(t *testing.T) {
 				ProviderUpdatedAt: stamp(0), PeriodStart: stamp(-time.Hour), PeriodEnd: end,
 			})
 			must(err)
-			must(q.GrantBillingCredits(ctx, sqlc.GrantBillingCreditsParams{OrganizationID: org, Amount: 1_000_000, PeriodEnd: end, SubscriptionID: "sub_one", PriceID: price.PriceID}))
+			must(q.GrantBillingCredits(ctx, sqlc.GrantBillingCreditsParams{
+				OrganizationID: org,
+				Amount:         1_000_000,
+				PeriodEnd:      end,
+				SubscriptionID: "sub_one",
+				PriceID:        price.PriceID,
+			}))
 			if scenario != "mismatch" {
-				_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{OrganizationID: org, Bucket: "monthly", AmountMicros: 1_000_000, Kind: "grant", IdempotencyKey: "seed"})
+				_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{
+					OrganizationID: org,
+					Bucket:         "monthly",
+					AmountMicros:   1_000_000,
+					Kind:           "grant",
+					IdempotencyKey: "seed",
+				})
 				must(err)
 			}
 			must(m.Automation.Configure(ctx, org, settings))
@@ -147,7 +167,13 @@ func TestRecharge(t *testing.T) {
 					t.Fatal(v)
 				}
 				must(q.DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Prepaid: 10_000_000}))
-				_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{OrganizationID: org, Bucket: "prepaid", AmountMicros: -10_000_000, Kind: "usage", IdempotencyKey: "spend"})
+				_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{
+					OrganizationID: org,
+					Bucket:         "prepaid",
+					AmountMicros:   -10_000_000,
+					Kind:           "usage",
+					IdempotencyKey: "spend",
+				})
 				must(err)
 				must(m.Automation.Configure(ctx, org, settings))
 			case "failed":
@@ -198,7 +224,14 @@ func TestRecoverPendingTopUp(t *testing.T) {
 	must(err)
 	_, err = q.CreateBillingCreditBalance(ctx, sqlc.CreateBillingCreditBalanceParams{OrganizationID: org})
 	must(err)
-	must(q.CreateBillingTopup(ctx, sqlc.CreateBillingTopupParams{OrganizationID: org, TransactionID: "txn_lost", RequestID: uuid.New(), AmountMicros: 10_000_000, ProductID: cat.TopUp.ProductID, PriceID: cat.TopUp.PriceID}))
+	must(q.CreateBillingTopup(ctx, sqlc.CreateBillingTopupParams{
+		OrganizationID: org,
+		TransactionID:  "txn_lost",
+		RequestID:      uuid.New(),
+		AmountMicros:   10_000_000,
+		ProductID:      cat.TopUp.ProductID,
+		PriceID:        cat.TopUp.PriceID,
+	}))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/events" {

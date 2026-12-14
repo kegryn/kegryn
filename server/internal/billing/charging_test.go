@@ -73,11 +73,22 @@ func TestLiveCharging(t *testing.T) {
 	must(q.RegisterRuntimeBoot(ctx, sqlc.RegisterRuntimeBootParams{InstanceID: worker, Identity: worker.String(), Endpoint: "test"}))
 	repo := sessions.NewRepository(db, q)
 	newSession := func() (sqlc.RuntimeSession, sessions.Session) {
-		call, err := q.CreateCall(ctx, sqlc.CreateCallParams{OrganizationID: org, Direction: "inbound", State: "answered", FromUri: "a", ToUri: "b"})
+		call, err := q.CreateCall(ctx, sqlc.CreateCallParams{
+			OrganizationID: org,
+			Direction:      "inbound",
+			State:          "answered",
+			FromUri:        "a",
+			ToUri:          "b",
+		})
 		must(err)
 		row, err := repo.Create(ctx, org, call.ID, agent.ID)
 		must(err)
-		s := sessions.Session{ID: row.ID.String(), OrganizationID: org.String(), Generation: row.Generation, RuntimeInstanceID: worker.String()}
+		s := sessions.Session{
+			ID:                row.ID.String(),
+			OrganizationID:    org.String(),
+			Generation:        row.Generation,
+			RuntimeInstanceID: worker.String(),
+		}
 		return row, s
 	}
 	row, s := newSession()
@@ -137,7 +148,13 @@ func TestLiveCharging(t *testing.T) {
 	_, err = keys.Verify(ctx, grant.Token)
 	must(err)
 	gateway := tools.NewGateway(q, keys, policy)
-	execution := tools.Execution{InstanceID: worker, SessionID: row.ID, TaskID: req.TaskID, Token: grant.Token, Arguments: []byte("{}")}
+	execution := tools.Execution{
+		InstanceID: worker,
+		SessionID:  row.ID,
+		TaskID:     req.TaskID,
+		Token:      grant.Token,
+		Arguments:  []byte("{}"),
+	}
 	_, err = gateway.Execute(ctx, execution)
 	must(err)
 	if _, err = gateway.Execute(ctx, execution); !errors.Is(err, authorization.ErrDenied) {

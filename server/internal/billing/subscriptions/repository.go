@@ -69,7 +69,11 @@ func subscription(ctx context.Context, tx pgx.Tx, id string) (sqlc.BillingSubscr
 }
 
 func matchesCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, id, price string) (bool, error) {
-	return sqlc.New(tx).BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{OrganizationID: org, TransactionID: id, PriceID: price})
+	return sqlc.New(tx).BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{
+		OrganizationID: org,
+		TransactionID:  id,
+		PriceID:        price,
+	})
 }
 
 func cancelCheckout(ctx context.Context, tx pgx.Tx, id string) error {

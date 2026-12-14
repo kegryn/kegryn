@@ -21,7 +21,11 @@ func TestBillingAPI(t *testing.T) {
 	db, other, cat, must := billingFixture(t)
 	q := sqlc.New(db)
 	id := uuid.NewString()
-	user, err := q.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{IdentityIssuer: "test", IdentitySubject: id, Email: id + "@example.org"})
+	user, err := q.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{
+		IdentityIssuer:  "test",
+		IdentitySubject: id,
+		Email:           id + "@example.org",
+	})
 	must(err)
 	org, err := q.CreateOrganizationWithOwner(ctx, sqlc.CreateOrganizationWithOwnerParams{Name: "api", UserID: user.ID})
 	must(err)
@@ -39,7 +43,10 @@ func TestBillingAPI(t *testing.T) {
 			}
 		})
 	})
-	principal := authn.Principal{Subject: authn.Subject{ID: user.ID, Type: authn.SubjectUser}, Credential: authn.Credential{Type: authn.CredentialBFFAssertion}}
+	principal := authn.Principal{
+		Subject:    authn.Subject{ID: user.ID, Type: authn.SubjectUser},
+		Credential: authn.Credential{Type: authn.CredentialBFFAssertion},
+	}
 	request := func(method, path, body, tenant string, status int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, "/v1/billing"+path, strings.NewReader(body))
@@ -86,15 +93,37 @@ func TestBillingAPI(t *testing.T) {
 	must(err)
 	for i, owner := range []uuid.UUID{org.ID, org.ID, other} {
 		amount := int64(i+1) * 500
-		_, err = q.CreateBillingUsageRecord(ctx, sqlc.CreateBillingUsageRecordParams{OrganizationID: owner, Meter: "runtime_second", Quantity: int64(i + 1), UnitPriceMicros: 500, AmountMicros: amount, SourceKey: uuid.NewString(), OccurredAt: pgtype.Timestamptz{Time: time.Date(2026, 1, i+1, 0, 0, 0, 0, time.UTC), Valid: true}})
+		_, err = q.CreateBillingUsageRecord(ctx, sqlc.CreateBillingUsageRecordParams{
+			OrganizationID:  owner,
+			Meter:           "runtime_second",
+			Quantity:        int64(i + 1),
+			UnitPriceMicros: 500,
+			AmountMicros:    amount,
+			SourceKey:       uuid.NewString(),
+			OccurredAt: pgtype.Timestamptz{
+				Time:  time.Date(2026, 1, i+1, 0, 0, 0, 0, time.UTC),
+				Valid: true,
+			},
+		})
 		must(err)
-		_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{OrganizationID: owner, Kind: "usage", AmountMicros: -amount, Bucket: "prepaid", IdempotencyKey: uuid.NewString()})
+		_, err = q.AppendBillingLedgerEntry(ctx, sqlc.AppendBillingLedgerEntryParams{
+			OrganizationID: owner,
+			Kind:           "usage",
+			AmountMicros:   -amount,
+			Bucket:         "prepaid",
+			IdempotencyKey: uuid.NewString(),
+		})
 		must(err)
 	}
 	for _, path := range []string{"/usage", "/ledger"} {
 		body := request("GET", path+"?limit=1", "", tenant, 200)
-		if !strings.Contains(body, `"has_more":true`) || strings.Contains(body, `"amount_micros":1500`) || strings.Contains(body, `"amount_micros":-1500`) || strings.Contains(body, "source_key") || strings.Contains(body, "idempotency_key") {
+		if !strings.Contains(body, `"has_more":true`) {
 			t.Fatal(body)
+		}
+		for _, unexpected := range []string{`"amount_micros":1500`, `"amount_micros":-1500`, "source_key", "idempotency_key"} {
+			if strings.Contains(body, unexpected) {
+				t.Fatalf("%s leaked %s", path, unexpected)
+			}
 		}
 		body = request("GET", path+"?limit=1&offset=1", "", tenant, 200)
 		if !strings.Contains(body, `"has_more":false`) {

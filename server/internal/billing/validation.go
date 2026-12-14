@@ -4,22 +4,18 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-func historyPage(r *http.Request) (sqlc.ListBillingUsageParams, error) {
-	var page sqlc.ListBillingUsageParams
-	org, err := accounts.OrganizationID(r)
-	if err != nil {
-		return page, apperror.NewBadRequest("organization required")
-	}
-	page.OrganizationID = org
+func historyPage(r *http.Request, org uuid.UUID) (sqlc.ListBillingUsageParams, error) {
+	// Fetch one extra row to detect another page without a count query.
+	const defaultLimit = 50
+	page := sqlc.ListBillingUsageParams{OrganizationID: org, PageSize: defaultLimit + 1}
 	q := r.URL.Query()
-	page.PageSize = 51
 	if q.Has("limit") {
 		n, err := strconv.ParseInt(q.Get("limit"), 10, 32)
 		if err != nil || n < 1 || n > 100 {

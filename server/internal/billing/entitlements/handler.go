@@ -29,27 +29,5 @@ func (s *Service) CurrentView(w http.ResponseWriter, r *http.Request, org uuid.U
 		w.WriteHeader(http.StatusInternalServerError)
 		return nil, false
 	}
-	return View(plan), true
-}
-
-func View(plan plans.Plan) map[string]any {
-	return map[string]any{
-		"plan":                       plan.Code,
-		"concurrent_calls":           plan.ConcurrentCalls,
-		"seats":                      plan.Seats,
-		"max_log_retention_days":     int(plan.LogRetention / (24 * time.Hour)),
-		"runtime_second_micros":      plan.RuntimeSecondMicros,
-		"authorization_token_micros": plan.AuthorizationTokenMicros,
-		"features": map[string]bool{
-			"multi_trunk_failover":     plan.MultiTrunkFailover,
-			"byos_audio":               plan.BYOSAudio,
-			"customer_managed_kms":     plan.CustomerManagedKMS,
-			"custom_token_policies":    plan.CustomAuthorizationPolicies,
-			"audit_export":             plan.AdvancedAuditGovernance,
-			"trace_export":             plan.TraceExport,
-			"dedicated_infrastructure": plan.DedicatedInfrastructure,
-			"private_networking":       plan.PrivateNetworking,
-			"sso":                      plan.SSO,
-		},
-	}
+	return plans.View(plan), true
 }

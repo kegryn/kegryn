@@ -34,6 +34,16 @@ subscription actions for pause and resume. The subscription view reports
 provider state. Use entitlements to determine current access during a
 payment failure, grace period or pending plan change.
 
+### Route ownership
+
+Each capability registers its endpoints in its own `routes.go`. The billing
+module wires dependencies and applies the same access checks to both URL
+groups. The `overview` handler combines entitlements, subscription and wallet
+data. The `wallet` module serves balances and ledger history, while
+`automation` handles recharge settings. Usage and ledger share pagination
+through `internal/history`. The `webhooks` module registers the signed Paddle
+endpoint outside both user-authenticated groups.
+
 ## Paddle setup
 
 Configure the API key, endpoint secret, environment and three product/price pairs
@@ -288,7 +298,4 @@ task cannot mint or charge twice. Paddle is outside both runtime paths.
 
 ## Testing
 
-Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database with
-extension privileges and run `go test -count=1 ./internal/billing/...` from
-the server directory. The integration test creates a private schema and
-runs the Paddle Go SDK against a local HTTP test server. No Paddle credentials are needed.
+Run `go test -count=1 ./internal/billing/...` from the server directory.

@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -56,19 +55,24 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request, org uuid.UUID, r
 }
 
 func (h *Handler) Portal(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	account, err := h.service.q.GetBillingAccount(r.Context(), sqlc.GetBillingAccountParams{OrganizationID: org})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && account.PaddleCustomerID == nil {
+	link, err := h.service.Portal(r.Context(), org)
+	switch {
+	case errors.Is(err, ErrConflict):
 		w.WriteHeader(http.StatusConflict)
-		return
+	case errors.Is(err, ErrPortal):
+		w.WriteHeader(http.StatusBadGateway)
+	case err != nil:
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		httputil.OK(w, map[string]string{"url": link})
 	}
+}
+
+func (h *Handler) Get(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	sub, err := h.service.Current(r.Context(), org)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	link, err := h.service.client.Portal(r.Context(), *account.PaddleCustomerID)
-	if err != nil {
-		w.WriteHeader(http.StatusBadGateway)
-		return
-	}
-	httputil.OK(w, map[string]string{"url": link})
+	httputil.OK(w, map[string]any{"subscription": sub})
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 )
 
+var ErrPortal = errors.New("Paddle customer portal unavailable")
 var ErrUnbound = errors.New("pending or unknown Paddle subscription binding")
 var ErrInvalid = errors.New("invalid Paddle subscription or billing period")
 

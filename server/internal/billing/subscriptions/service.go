@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -152,4 +153,38 @@ func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) er
 		return ErrInvalid
 	}
 	return s.client.Schedule(ctx, id, r.Action)
+}
+
+func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, error) {
+	row, err := s.q.GetCurrentBillingSubscription(ctx, sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"plan":                row.PlanCode,
+		"status":              row.Status,
+		"period_start":        row.PeriodStart,
+		"period_end":          row.PeriodEnd,
+		"scheduled_action":    row.ScheduledAction,
+		"scheduled_at":        row.ScheduledAt,
+		"failed_period_start": row.FailedPeriodStart,
+	}, nil
+}
+
+func (s *Service) Portal(ctx context.Context, org uuid.UUID) (string, error) {
+	account, err := s.q.GetBillingAccount(ctx, sqlc.GetBillingAccountParams{OrganizationID: org})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && account.PaddleCustomerID == nil {
+		return "", ErrConflict
+	}
+	if err != nil {
+		return "", err
+	}
+	link, err := s.client.Portal(ctx, *account.PaddleCustomerID)
+	if err != nil {
+		return "", errors.Join(ErrPortal, err)
+	}
+	return link, nil
 }

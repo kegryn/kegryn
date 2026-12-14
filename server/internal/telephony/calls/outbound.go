@@ -31,6 +31,21 @@ func (s *Service) Create(
 		return sqlc.Call{}, err
 	}
 
+	routeRequest := routing.OutboundRequest{
+		OrganizationID:   organizationID,
+		TrunkID:          req.TrunkID,
+		Destination:      req.ToURI,
+		FallbackTrunkIDs: req.FallbackTrunkIDs,
+	}
+	// Resolve paid routing before creating a call so a denied request leaves no record.
+	var decision routing.OutboundDecision
+	if len(req.FallbackTrunkIDs) > 0 {
+		decision, err = s.router.ResolveOutbound(ctx, routeRequest)
+		if err != nil {
+			return sqlc.Call{}, err
+		}
+	}
+
 	sipCallID := uuid.NewString() + "@kegryn.invalid"
 	req.SIPCallID = &sipCallID
 
@@ -39,22 +54,18 @@ func (s *Service) Create(
 		return sqlc.Call{}, apperror.NewInternal("create call", err)
 	}
 
-	decision, err := s.router.ResolveOutbound(ctx, routing.OutboundRequest{
-		OrganizationID: organizationID,
-		TrunkID:        req.TrunkID,
-		Destination:    req.ToURI,
-	})
-	if err != nil {
-		reason := "route_resolution_failed"
-		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
-		return sqlc.Call{}, err
+	// Keep the existing failure history for ordinary single-trunk calls.
+	if len(req.FallbackTrunkIDs) == 0 {
+		decision, err = s.router.ResolveOutbound(ctx, routeRequest)
 	}
-
 	route, ok := decision.Primary()
-	if !ok {
+	if err != nil || !ok {
 		reason := "route_resolution_failed"
 		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
-		return sqlc.Call{}, apperror.NewNotFound("no eligible outbound route")
+		if err == nil {
+			err = apperror.NewNotFound("no eligible outbound route")
+		}
+		return sqlc.Call{}, err
 	}
 
 	trunkID := route.TrunkID

@@ -20,6 +20,10 @@ WHERE NOT EXISTS (
     WHERE organization_id = $1
       AND status <> 'canceled'
 )
+AND NOT EXISTS (
+    SELECT 1 FROM billing_contracts
+    WHERE organization_id = $1 AND ends_at > statement_timestamp()
+)
 ON CONFLICT DO NOTHING
 RETURNING id
 `

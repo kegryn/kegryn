@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/usage"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
@@ -16,6 +17,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 )
 
 type brokenSigner struct{}
@@ -134,6 +136,13 @@ func TestLiveCharging(t *testing.T) {
 	must(err)
 	_, err = keys.Verify(ctx, grant.Token)
 	must(err)
+	gateway := tools.NewGateway(q, keys, policy)
+	execution := tools.Execution{InstanceID: worker, SessionID: row.ID, TaskID: req.TaskID, Token: grant.Token, Arguments: []byte("{}")}
+	_, err = gateway.Execute(ctx, execution)
+	must(err)
+	if _, err = gateway.Execute(ctx, execution); !errors.Is(err, authorization.ErrDenied) {
+		t.Fatal("consumed twice", err)
+	}
 	if _, err = service.Authorize(ctx, req); !errors.Is(err, authorization.ErrDenied) {
 		t.Fatalf("task replay: %v", err)
 	}
@@ -210,23 +219,69 @@ func TestLiveCharging(t *testing.T) {
 	}
 
 	// Exercise real database lease expiry without changing the database clock.
-	if testing.Short() {
-		return
+	if !testing.Short() {
+		add(20000)
+		before = balance()
+		lost, session := newSession()
+		must(repo.Admit(ctx, session, policy))
+		must(repo.Transition(ctx, session, "starting", "active"))
+		time.Sleep(1100 * time.Millisecond)
+		renew.SessionID = lost.ID
+		must(sessions.Renew(ctx, db, renew))
+		last, err := q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{OrganizationID: org, ID: lost.ID})
+		must(err)
+		seconds = int64((last.UpdatedAt.Time.Sub(last.StartedAt.Time) + time.Second - 1) / time.Second)
+		time.Sleep(31 * time.Second)
+		must(job.Run(ctx, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 10}))
+		if balance() != before-seconds*500 {
+			t.Fatalf("expected %d confirmed seconds after crash, debit %d", seconds, before-balance())
+		}
+	}
+
+	// Contract rates apply to both the hold and each newly authorized task.
+	permissions := tools.NewService(tools.NewRepository(db, q), policy)
+	enabled, ttl := true, int32(5)
+	setting := tools.SetPermissionRequest{Enabled: &enabled, TokenTTLSeconds: &ttl}
+	if permissions.Set(ctx, org, agent.ID, tools.CallStatus, setting) == nil {
+		t.Fatal("Developer configured custom policy")
+	}
+	_, err = q.CreateBillingContract(ctx, sqlc.CreateBillingContractParams{
+		OrganizationID: org, StartsAt: pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true},
+		EndsAt:          pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+		ConcurrentCalls: 250, Seats: 20, RetentionDays: 60, RuntimeSecondMicros: 400, AuthorizationTokenMicros: 800})
+	must(err)
+	must(permissions.Set(ctx, org, agent.ID, tools.CallStatus, setting))
+	bindings, err := permissions.List(ctx, org, agent.ID)
+	must(err)
+	if len(bindings) != 1 || bindings[0].TokenTTLSeconds == nil || *bindings[0].TokenTTLSeconds != 5 {
+		t.Fatal("missing policy")
 	}
 	add(20000)
 	before = balance()
-	lost, session := newSession()
-	must(repo.Admit(ctx, session, policy))
-	must(repo.Transition(ctx, session, "starting", "active"))
-	time.Sleep(1100 * time.Millisecond)
-	renew.SessionID = lost.ID
-	must(sessions.Renew(ctx, db, renew))
-	last, err := q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{OrganizationID: org, ID: lost.ID})
+	contractRow, contractSession := newSession()
+	must(repo.Admit(ctx, contractSession, policy))
+	must(repo.Transition(ctx, contractSession, "starting", "active"))
+	if balance() != before-12000 {
+		t.Fatal("incorrect contract hold")
+	}
+	req.SessionID, req.CallID, req.Generation, req.TaskID = contractRow.ID, contractRow.CallID, uint64(contractRow.Generation), "contract"
+	grant, err = service.Authorize(ctx, req)
 	must(err)
-	seconds = int64((last.UpdatedAt.Time.Sub(last.StartedAt.Time) + time.Second - 1) / time.Second)
-	time.Sleep(31 * time.Second)
-	must(job.Run(ctx, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 10}))
-	if balance() != before-seconds*500 {
-		t.Fatalf("expected %d confirmed seconds after crash, debit %d", seconds, before-balance())
+	if time.Until(grant.ExpiresAt) > 6*time.Second || balance() != before-12800 {
+		t.Fatal("incorrect custom TTL or price")
+	}
+	execution.SessionID, execution.TaskID, execution.Token = req.SessionID, req.TaskID, grant.Token
+	ttl = 3
+	must(permissions.Set(ctx, org, agent.ID, tools.CallStatus, setting))
+	if _, err = gateway.Execute(ctx, execution); !errors.Is(err, authorization.ErrDenied) {
+		t.Fatal("stale policy accepted", err)
+	}
+	must(repo.Transition(ctx, contractSession, "active", "stopping"))
+	must(repo.Transition(ctx, contractSession, "stopping", "completed"))
+	done, err = q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{OrganizationID: org, ID: contractRow.ID})
+	must(err)
+	seconds = int64((done.EndedAt.Time.Sub(done.StartedAt.Time) + time.Second - 1) / time.Second)
+	if balance() != before-800-seconds*400 {
+		t.Fatal("contract settlement mismatch")
 	}
 }

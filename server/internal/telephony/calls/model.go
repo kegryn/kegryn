@@ -57,12 +57,13 @@ type LifecycleEvent struct {
 }
 
 type CreateRequest struct {
-	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
-	FromURI         string     `json:"from_uri"`
-	ToURI           string     `json:"to_uri"`
-	Privacy         bool       `json:"privacy,omitempty"`
-	DTMFMode        string     `json:"dtmf_mode,omitempty"`
-	MediaEncryption string     `json:"media_encryption,omitempty"`
+	FallbackTrunkIDs []uuid.UUID `json:"fallback_trunk_ids,omitempty"`
+	TrunkID          *uuid.UUID  `json:"trunk_id,omitempty"`
+	FromURI          string      `json:"from_uri"`
+	ToURI            string      `json:"to_uri"`
+	Privacy          bool        `json:"privacy,omitempty"`
+	DTMFMode         string      `json:"dtmf_mode,omitempty"`
+	MediaEncryption  string      `json:"media_encryption,omitempty"`
 
 	Direction Direction `json:"-"`
 	SIPCallID *string   `json:"-"`

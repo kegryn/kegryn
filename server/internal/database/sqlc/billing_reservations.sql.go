@@ -37,6 +37,7 @@ INSERT INTO billing_reservations (
     prepaid_micros,
     expires_at,
     grant_end,
+    unit_price_micros,
     charged_seconds
 )
 VALUES (
@@ -46,18 +47,20 @@ VALUES (
     $4,
     $5,
     $6,
-    $7
+    $7,
+    $8
 )
 `
 
 type CreateBillingReservationParams struct {
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
-	MonthlyMicros  int64              `db:"monthly_micros" json:"monthly_micros"`
-	PrepaidMicros  int64              `db:"prepaid_micros" json:"prepaid_micros"`
-	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	GrantEnd       pgtype.Timestamptz `db:"grant_end" json:"grant_end"`
-	ChargedSeconds int64              `db:"charged_seconds" json:"charged_seconds"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID          uuid.UUID          `db:"call_id" json:"call_id"`
+	MonthlyMicros   int64              `db:"monthly_micros" json:"monthly_micros"`
+	PrepaidMicros   int64              `db:"prepaid_micros" json:"prepaid_micros"`
+	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	GrantEnd        pgtype.Timestamptz `db:"grant_end" json:"grant_end"`
+	UnitPriceMicros int64              `db:"unit_price_micros" json:"unit_price_micros"`
+	ChargedSeconds  int64              `db:"charged_seconds" json:"charged_seconds"`
 }
 
 func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillingReservationParams) error {
@@ -68,6 +71,7 @@ func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillin
 		arg.PrepaidMicros,
 		arg.ExpiresAt,
 		arg.GrantEnd,
+		arg.UnitPriceMicros,
 		arg.ChargedSeconds,
 	)
 	return err
@@ -88,7 +92,7 @@ const takeBillingReservation = `-- name: TakeBillingReservation :one
 DELETE FROM billing_reservations
 WHERE organization_id = $1
   AND call_id = $2
-RETURNING organization_id, call_id, monthly_micros, prepaid_micros, expires_at, charged_seconds, grant_end
+RETURNING organization_id, call_id, monthly_micros, prepaid_micros, expires_at, unit_price_micros, charged_seconds, grant_end
 `
 
 type TakeBillingReservationParams struct {
@@ -105,6 +109,7 @@ func (q *Queries) TakeBillingReservation(ctx context.Context, arg TakeBillingRes
 		&i.MonthlyMicros,
 		&i.PrepaidMicros,
 		&i.ExpiresAt,
+		&i.UnitPriceMicros,
 		&i.ChargedSeconds,
 		&i.GrantEnd,
 	)

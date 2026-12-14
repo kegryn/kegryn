@@ -18,6 +18,11 @@ const (
 )
 
 type Plan struct {
+	RuntimeSecondMicros         int64
+	AuthorizationTokenMicros    int64
+	DedicatedInfrastructure     bool
+	PrivateNetworking           bool
+	SSO                         bool
 	Code                        Code
 	MonthlyPriceMicros          int64
 	MonthlyCreditMicros         int64

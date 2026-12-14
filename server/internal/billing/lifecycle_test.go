@@ -21,6 +21,9 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/platform/storage"
+	"github.com/kegryn/kegryn/server/internal/telephony/routing"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 func TestSubscriptionLifecycle(t *testing.T) {
@@ -48,17 +51,51 @@ func TestSubscriptionLifecycle(t *testing.T) {
 		return service.Process(ctx, webhooks.Event{ID: uuid.NewString(), Type: kind, Data: d})
 	}
 	access := entitlements.NewService(db)
+	primary, backup := uuid.New(), uuid.New()
+	for _, trunk := range []uuid.UUID{primary, backup} {
+		_, err := q.CreateTrunk(ctx, sqlc.CreateTrunkParams{OrganizationID: org, ID: trunk, Name: trunk.String()})
+		must(err)
+	}
+	_, err = q.CreateTrunkEndpoint(ctx, sqlc.CreateTrunkEndpointParams{OrganizationID: org, TrunkID: backup, Host: "sip.example.org"})
+	must(err)
+	router := routing.NewService(routing.NewRepository(q, db), nil, access)
+	route := routing.OutboundRequest{OrganizationID: org, TrunkID: &primary, FallbackTrunkIDs: []uuid.UUID{backup}, Destination: "sip:123@example.org"}
+	if _, err = router.ResolveOutbound(ctx, route); err == nil {
+		t.Fatal("Developer fallback accepted")
+	}
+	current := time.Now().UTC().Truncate(time.Second)
 	check := func(at time.Time, code plans.Code, credits int64) {
 		t.Helper()
 		plan, err := access.Resolve(ctx, org, at)
 		must(err)
+		if at.Equal(current) {
+			paid := code == plans.Starter || code == plans.Growth
+			advanced := code == plans.Growth
+			for _, test := range []struct {
+				name string
+				err  error
+				want bool
+			}{
+				{"storage", access.CheckStorage(ctx, org, ""), paid},
+				{"failover", access.CheckFailover(ctx, org), paid},
+				{"kms", access.CheckStorage(ctx, org, "key"), advanced},
+				{"export", access.CheckAuditExport(ctx, org), advanced},
+				{"trace", access.CheckTraceExport(ctx, org), advanced},
+				{"custom", access.CheckToolAccess(ctx, org, true), advanced},
+				{"baseline", access.CheckToolAccess(ctx, org, false), true},
+			} {
+				if (test.err == nil) != test.want {
+					t.Fatalf("%s %s: %v", code, test.name, test.err)
+				}
+			}
+		}
 		b, err := q.GetBillingCreditBalance(ctx, sqlc.GetBillingCreditBalanceParams{OrganizationID: org})
 		must(err)
 		if plan.Code != code || b.MonthlyMicros != credits {
 			t.Fatalf("got %s %d, want %s %d", plan.Code, b.MonthlyMicros, code, credits)
 		}
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := current
 	period := &subscriptions.Period{Start: now.Add(-24 * time.Hour), End: now.Add(24 * time.Hour)}
 	sub := subscriptions.Data{ID: "sub_one", Customer: "ctm_one", Transaction: "txn_initial", Current: period, Updated: now, Status: "active", Items: []subscriptions.Item{starter}}
 	must(deliver("subscription.created", sub))
@@ -67,6 +104,12 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	payment.Details.Totals.Total = "4900"
 	must(deliver("transaction.completed", payment))
 	check(now, plans.Starter, 50_000_000)
+
+	decision, err := router.ResolveOutbound(ctx, route)
+	must(err)
+	if selected, ok := decision.Primary(); !ok || selected.TrunkID != backup {
+		t.Fatal("missing fallback", decision)
+	}
 
 	// Payment can arrive before the price update. Its event must remain retryable.
 	payment.ID = "txn_upgrade"
@@ -99,6 +142,18 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	check(now, plans.Growth, 135_000_000)
 	sync("subscription.updated", "active", starter)
 	check(now, plans.Starter, 135_000_000)
+	stored, err := q.CreateStorageIntegration(ctx, sqlc.CreateStorageIntegrationParams{
+		ID: uuid.New(), OrganizationID: org, Name: "previous Growth bucket", EndpointUrl: "https://s3.example.org",
+		Bucket: "recordings", Region: "eu-west-2", KmsKeyID: "arn:aws:kms:eu-west-2:123456789012:key/12345678-1234-1234-1234-123456789abc",
+		AccessKeyID: "test", SecretAccessKeyCiphertext: "unreadable"})
+	must(err)
+	buckets := storage.NewService(storage.NewRepository(db), nil, access)
+	_, playbackErr := buckets.ForRecording(ctx, org, &stored.ID)
+	for _, denial := range []error{playbackErr, buckets.Test(ctx, org, stored.ID), buckets.RotateCredentials(ctx, org, stored.ID, storage.Credentials{})} {
+		if e, ok := denial.(*apperror.AppError); !ok || e.Status != http.StatusForbidden {
+			t.Fatal("downgraded KMS bucket accessible", denial)
+		}
+	}
 
 	next := &subscriptions.Period{Start: period.End, End: period.End.Add(30 * 24 * time.Hour)}
 	failure := subscriptions.Data{ID: "txn_next", Origin: "subscription_recurring", Customer: sub.Customer, Subscription: sub.ID, Paid: next}
@@ -212,6 +267,40 @@ func TestManagementRoutes(t *testing.T) {
 		req := send("subscription", tc.body, 202)
 		if req.path != "/subscriptions/sub_test"+tc.path || !strings.Contains(req.body, tc.contains) || tc.path == "" && req.method != "PATCH" {
 			t.Fatal(req)
+		}
+	}
+}
+
+func TestEnterpriseContract(t *testing.T) {
+	ctx := t.Context()
+	db, org, _, must := billingFixture(t)
+	q := sqlc.New(db)
+	_, err := q.EnsureBillingAccount(ctx, sqlc.EnsureBillingAccountParams{OrganizationID: org})
+	must(err)
+	now := time.Now().UTC().Truncate(time.Second)
+	terms := sqlc.CreateBillingContractParams{OrganizationID: org,
+		StartsAt: pgtype.Timestamptz{Time: now, Valid: true}, EndsAt: pgtype.Timestamptz{Time: now.Add(time.Hour), Valid: true},
+		ConcurrentCalls: 350, Seats: 42, RetentionDays: 90, RuntimeSecondMicros: 410, AuthorizationTokenMicros: 800}
+	_, err = q.CreateBillingContract(ctx, terms)
+	must(err)
+	access := entitlements.NewService(db)
+	plan, err := access.Resolve(ctx, org, now)
+	must(err)
+	router := chi.NewRouter()
+	router.Get("/{organization_id}/entitlements", access.ServeHTTP)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/"+org.String()+"/entitlements", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"sso":true`) || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	if plan.Code != plans.Enterprise || !plan.SSO || !plan.PrivateNetworking || !plan.DedicatedInfrastructure || !plan.TraceExport || !plan.CustomerManagedKMS || plan.ConcurrentCalls != 350 || plan.Seats != 42 || plan.LogRetention != 90*24*time.Hour || plan.RuntimeSecondMicros != 410 || plan.AuthorizationTokenMicros != 800 {
+		t.Fatalf("invalid contract: %+v", plan)
+	}
+	for _, at := range []time.Time{now.Add(-time.Second), terms.EndsAt.Time} {
+		p, err := access.Resolve(ctx, org, at)
+		must(err)
+		if p.Code != plans.Developer || p.SSO || p.RuntimeSecondMicros != 500 {
+			t.Fatalf("outside term: %+v", p)
 		}
 	}
 }

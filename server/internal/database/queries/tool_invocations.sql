@@ -6,7 +6,7 @@ INSERT INTO tool_invocations (
 )
 SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id,
        t.operation, sqlc.arg(task_id), t.generation, sqlc.arg(arguments_digest),
-       'authorized', statement_timestamp(), statement_timestamp() + interval '10 seconds'
+       'authorized', statement_timestamp(), statement_timestamp() + t.ttl_seconds * interval '1 second'
 FROM live_call_tools t
 WHERE t.session_id = sqlc.arg(session_id)
   AND t.organization_id = sqlc.arg(organization_id)
@@ -21,12 +21,8 @@ WHERE t.session_id = sqlc.arg(session_id)
   )
   AND t.name = sqlc.arg(tool_name)
   AND t.operation = sqlc.arg(operation)
-  AND (sqlc.arg(allow_custom_policy)::boolean OR NOT EXISTS (
-      SELECT 1 FROM agent_tools AS policy
-      WHERE policy.organization_id = t.organization_id AND policy.agent_id = t.agent_id
-        AND policy.tool_id = t.tool_id AND policy.operation = t.operation
-        AND policy.configuration ? 'token_policy'
-  ))
+  AND t.ttl_seconds IS NOT NULL
+  AND (NOT t.custom_policy OR sqlc.arg(allow_custom_policy)::boolean)
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
 RETURNING *;
@@ -40,6 +36,7 @@ WITH live AS (
       AND t.call_id = sqlc.arg(call_id)
       AND t.agent_id = sqlc.arg(agent_id)
       AND t.generation = sqlc.arg(session_generation)
+      AND (NOT t.custom_policy OR sqlc.arg(allow_custom_policy)::boolean)
     FOR SHARE OF t
 )
 UPDATE tool_invocations AS i
@@ -58,4 +55,5 @@ WHERE i.id = sqlc.arg(id)
   AND i.arguments_digest = sqlc.arg(arguments_digest)
   AND i.state = 'authorized'
   AND i.expires_at > clock_timestamp()
+  AND i.expires_at = i.authorized_at + live.ttl_seconds * interval '1 second'
 RETURNING live.call_state;

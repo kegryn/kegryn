@@ -7,6 +7,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 type Object struct {
@@ -30,13 +31,18 @@ func (c *Client) PutObject(
 		return fmt.Errorf("S3 object body and positive size are required")
 	}
 
-	_, err = c.sdk.PutObject(ctx, &awss3.PutObjectInput{
+	input := &awss3.PutObjectInput{
 		Bucket:        aws.String(c.bucket),
 		Key:           aws.String(objectKey),
 		ContentType:   aws.String(contentType),
 		ContentLength: aws.Int64(size),
 		Body:          body,
-	})
+	}
+	if c.kmsKeyID != "" {
+		input.ServerSideEncryption = types.ServerSideEncryptionAwsKms
+		input.SSEKMSKeyId = aws.String(c.kmsKeyID)
+	}
+	_, err = c.sdk.PutObject(ctx, input)
 	if err != nil {
 		return operationError(ctx, "put S3 object", err)
 	}

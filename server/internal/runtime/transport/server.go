@@ -68,7 +68,7 @@ func New(caFile, identityFile string, db *pgxpool.Pool, registry *metrics.Regist
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
 		db:         db,
 		authorizer: authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
-		gateway:    tools.NewGateway(queries, keys),
+		gateway:    tools.NewGateway(queries, keys, payments.Entitlements),
 	})
 	return server, nil
 }

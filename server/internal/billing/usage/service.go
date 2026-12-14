@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -19,11 +18,11 @@ func NewService(funds *wallet.Service) *Service {
 
 // ChargeToken commits with the invocation and only after signing succeeds.
 func (s *Service) ChargeToken(ctx context.Context, tx pgx.Tx, inv sqlc.ToolInvocation) error {
-	b, _, err := s.wallet.Available(ctx, tx, inv.OrganizationID)
+	b, plan, err := s.wallet.Available(ctx, tx, inv.OrganizationID)
 	if err != nil {
 		return err
 	}
-	cost := plans.AuthorizationTokenMicros
+	cost := plan.AuthorizationTokenMicros
 	m, p, err := b.Split(cost)
 	if err != nil {
 		return err

@@ -61,8 +61,14 @@ FOR UPDATE OF a;
 
 -- name: GetBillingEntitlements :one
 SELECT
+    COALESCE(c.concurrent_calls, 0)::int AS concurrent_calls,
+    COALESCE(c.seats, 0)::int AS seats,
+    COALESCE(c.retention_days, 0)::int AS retention_days,
+    COALESCE(c.runtime_second_micros, 0)::bigint AS runtime_second_micros,
+    COALESCE(c.authorization_token_micros, 0)::bigint AS authorization_token_micros,
     (o.status = 'active' AND o.deleted_at IS NULL)::boolean AS enabled,
     CASE
+        WHEN c.organization_id IS NOT NULL THEN 'enterprise'
         WHEN s.plan_code = 'growth' AND (
             b.paid_price_id <> s.paddle_price_id OR EXISTS (
                 SELECT 1
@@ -84,6 +90,9 @@ SELECT
     s.failed_period_start,
     b.last_grant_end
 FROM organizations o
+LEFT JOIN billing_contracts c ON c.organization_id = o.id
+    AND c.starts_at <= sqlc.arg(as_of)::timestamptz
+    AND c.ends_at > sqlc.arg(as_of)::timestamptz
 LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
 LEFT JOIN billing_credit_balances b ON b.organization_id = o.id
     AND b.paid_subscription_id = s.paddle_subscription_id

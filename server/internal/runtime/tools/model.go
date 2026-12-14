@@ -5,13 +5,15 @@ import "github.com/google/uuid"
 const CallStatus = "call_status"
 
 type Permission struct {
-	Name      string `json:"name"`
-	Operation string `json:"operation"`
-	Enabled   bool   `json:"enabled"`
+	Name            string `json:"name"`
+	Operation       string `json:"operation"`
+	TokenTTLSeconds *int32 `json:"token_ttl_seconds,omitempty"`
+	Enabled         bool   `json:"enabled"`
 }
 
 type SetPermissionRequest struct {
-	Enabled *bool `json:"enabled"`
+	TokenTTLSeconds *int32 `json:"token_ttl_seconds,omitempty"`
+	Enabled         *bool  `json:"enabled"`
 }
 
 type Execution struct {

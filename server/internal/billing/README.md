@@ -100,12 +100,42 @@ Each higher tier includes the capabilities of the previous tier.
 
 ## Current enforcement
 
-The tables describe commercial terms. The server currently enforces session
-and seat limits, call history visibility, BYOS integration creation and
-custom token policy eligibility. Enterprise requires a contract resolver.
-Organizations without an eligible self-service subscription fall back to
-Developer limits. Checkout and payment processing are independent of runtime
-metering. Runtime and authorization charges are enforced by default. Automatic recharge requires explicit enrollment.
+`GET /v1/organizations/{organization_id}/billing/entitlements` returns the
+effective plan, limits, usage prices and feature eligibility. Kegryn resolves
+the organization locally on each protected operation. Standard authorization
+and tenant isolation still apply. Active organizations without a paid plan
+or current contract receive Developer limits. Runtime and authorization
+charges are enforced by default. Automatic recharge requires enrollment.
+
+- Starter and above may supply up to eight distinct `fallback_trunk_ids`
+  with an outbound `trunk_id`. Kegryn picks the first eligible trunk in order
+  before dialing. Database failures and ambiguous SIP outcomes stop selection.
+  Multiple endpoints on a single trunk remain available to every plan.
+- Starter and above can configure and use BYOS. A Growth or Enterprise
+  integration can include `kms_key_id`, an AWS KMS key ARN in the bucket
+  region. Verification and audio uploads request SSE-KMS. Testing, rotation,
+  upload and playback recheck eligibility. Deletion remains available.
+- Growth and Enterprise may set `token_ttl_seconds` from 1 through 9 on an
+  enabled tool. Omitting it on replacement restores the ten-second default.
+  Issuance and redemption check the binding and the effective plan.
+- Growth and Enterprise can download `GET /audit-events/export` as NDJSON
+  with the list filters and pagination. `GET /calls/{id}/trace` returns an
+  OTLP protobuf lifecycle span from completed call timestamps within the
+  history window. It excludes SIP addresses and private platform traces.
+
+### Enterprise contracts
+
+An operator can provision a term in `billing_contracts` for an existing
+billing account without an open checkout or current subscription. Use
+`CreateBillingContract` under the same account lock as checkout. The term
+includes its start and excludes its end. A contract supplies call capacity,
+seat count, history days and discounted positive integer micro-dollar rates.
+A reservation keeps its quoted rate through settlement. New reservations
+and tool authorizations resolve current prices. Contract provisioning is
+outside the customer API. Dedicated infrastructure, private connectivity
+and SSO require separate provisioning. Billing reports their eligibility.
+Custom grants, invoicing and contract-specific recharge remain operational
+responsibilities.
 
 Admission counts distinct calls with starting, active or stopping sessions.
 Capacity checks serialize on the organization row using READ COMMITTED.
@@ -220,7 +250,7 @@ The session recovery job settles abandoned holds with the session transition.
 For a stale worker it uses the last confirmed update and excludes downtime.
 Settlement is capped by call end and the funded deadline.
 
-A live, funded tool authorization costs 1,000 micros. The task binding, debit
+A self-service tool authorization costs 1,000 micros. The task binding, debit
 and ledger entry commit together after successful signing. Retries of the same
 task cannot mint or charge twice. Paddle is outside both runtime paths.
 

@@ -69,7 +69,7 @@ func New(
 	policy *entitlements.Service,
 ) *Module {
 	auditRepository := auditlog.NewRepository(db)
-	auditService := auditlog.NewService(auditRepository)
+	auditService := auditlog.NewService(auditRepository, policy)
 
 	idempotencyRepository := idempotency.NewRepository(queries)
 	idempotencyService := idempotency.NewService(

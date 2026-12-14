@@ -8,6 +8,27 @@ import (
 // Lookup returns a value copy of the commercial entitlement defaults.
 // Enterprise requires an explicit contract before entitlements are assigned.
 func Lookup(code Code) (Plan, error) {
+	plan, err := terms(code)
+	if err == nil && !plan.CustomTerms {
+		plan.RuntimeSecondMicros = RuntimeSecondMicros
+		plan.AuthorizationTokenMicros = AuthorizationTokenMicros
+	}
+	return plan, err
+}
+
+// Contract applies negotiated limits to the full feature set.
+func Contract(calls, seats int, retention time.Duration, runtimeRate, tokenRate int64) Plan {
+	plan, _ := terms(Growth)
+	plan.Code = Enterprise
+	plan.CustomTerms = true
+	plan.MonthlyPriceMicros, plan.MonthlyCreditMicros = 0, 0
+	plan.DedicatedInfrastructure, plan.PrivateNetworking, plan.SSO = true, true, true
+	plan.ConcurrentCalls, plan.Seats, plan.LogRetention = calls, seats, retention
+	plan.RuntimeSecondMicros, plan.AuthorizationTokenMicros = runtimeRate, tokenRate
+	return plan
+}
+
+func terms(code Code) (Plan, error) {
 	switch code {
 	case Developer:
 		return Plan{

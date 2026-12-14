@@ -20,12 +20,16 @@ func NewService(repository *Repository, policy *entitlements.Service) *Service {
 }
 
 func (s *Service) List(ctx context.Context, org, agent uuid.UUID) ([]Permission, error) {
-	enabled, err := s.repository.enabled(ctx, org, agent)
+	row, err := s.repository.permission(ctx, org, agent)
 	if err != nil {
 		return nil, agentError(err)
 	}
+	var ttl *int32
+	if row.TtlSeconds != 0 {
+		ttl = &row.TtlSeconds
+	}
 	return []Permission{
-		{Name: CallStatus, Operation: "read", Enabled: enabled},
+		{Name: CallStatus, Operation: "read", Enabled: row.AllowCallStatus, TokenTTLSeconds: ttl},
 	}, nil
 }
 
@@ -41,12 +45,19 @@ func (s *Service) Set(
 	if req.Enabled == nil {
 		return apperror.NewBadRequest("enabled is required")
 	}
+	var ttl int32
+	if req.TokenTTLSeconds != nil {
+		ttl = *req.TokenTTLSeconds
+		if !*req.Enabled || ttl < 1 || ttl > 9 {
+			return apperror.NewBadRequest("custom token TTL requires an enabled tool and must be 1 to 9 seconds")
+		}
+	}
 	if *req.Enabled {
-		if err := s.policy.CheckToolAccess(ctx, org); err != nil {
+		if err := s.policy.CheckToolAccess(ctx, org, ttl != 0); err != nil {
 			return err
 		}
 	}
-	return agentError(s.repository.set(ctx, org, agent, *req.Enabled))
+	return agentError(s.repository.set(ctx, org, agent, *req.Enabled, ttl))
 }
 
 func agentError(err error) error {

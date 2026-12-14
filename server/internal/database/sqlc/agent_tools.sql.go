@@ -12,10 +12,12 @@ import (
 )
 
 const disableCallStatus = `-- name: DisableCallStatus :exec
-UPDATE agent_tools SET status = 'disabled', deleted_at = statement_timestamp()
-WHERE organization_id = $1 AND agent_id = $2
-  AND name = 'call_status' AND operation = 'read'
-  AND status = 'active' AND deleted_at IS NULL
+UPDATE agent_tools
+SET status = 'disabled', deleted_at = statement_timestamp()
+WHERE organization_id = $1
+    AND agent_id = $2
+    AND name = 'call_status' AND operation = 'read'
+    AND status = 'active' AND deleted_at IS NULL
 `
 
 type DisableCallStatusParams struct {
@@ -34,27 +36,39 @@ INSERT INTO agent_tools (
 )
 VALUES (
     $1, $2, 'call_status', 'read', 'Read current call state',
-    '{"type":"object","properties":{},"additionalProperties":false}', '{}'
+    '{"type":"object","properties":{},"additionalProperties":false}',
+    CASE WHEN $3::int = 0 THEN '{}'::jsonb
+         ELSE jsonb_build_object('token_policy', jsonb_build_object('ttl_seconds', $3::int))
+    END
 )
 ON CONFLICT (agent_id, name, operation)
     WHERE status = 'active' AND deleted_at IS NULL
-DO NOTHING
+DO UPDATE SET configuration = (agent_tools.configuration - 'token_policy') || EXCLUDED.configuration
+WHERE agent_tools.organization_id = EXCLUDED.organization_id
 `
 
 type EnableCallStatusParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+	TtlSeconds     int32     `db:"ttl_seconds" json:"ttl_seconds"`
 }
 
 func (q *Queries) EnableCallStatus(ctx context.Context, arg EnableCallStatusParams) error {
-	_, err := q.db.Exec(ctx, enableCallStatus, arg.OrganizationID, arg.AgentID)
+	_, err := q.db.Exec(ctx, enableCallStatus, arg.OrganizationID, arg.AgentID, arg.TtlSeconds)
 	return err
 }
 
 const getAgentToolPermission = `-- name: GetAgentToolPermission :one
-SELECT allow_call_status
-FROM configured_agents
-WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT a.allow_call_status,
+       COALESCE((t.configuration #>> '{token_policy,ttl_seconds}')::int, 0)::int AS ttl_seconds
+FROM configured_agents AS a
+LEFT JOIN agent_tools AS t
+    ON t.organization_id = a.organization_id AND t.agent_id = a.id
+    AND t.name = 'call_status' AND t.operation = 'read'
+    AND t.status = 'active' AND t.deleted_at IS NULL
+WHERE a.organization_id = $1
+    AND a.id = $2
+    AND a.deleted_at IS NULL
 `
 
 type GetAgentToolPermissionParams struct {
@@ -62,16 +76,24 @@ type GetAgentToolPermissionParams struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) GetAgentToolPermission(ctx context.Context, arg GetAgentToolPermissionParams) (bool, error) {
+type GetAgentToolPermissionRow struct {
+	AllowCallStatus bool  `db:"allow_call_status" json:"allow_call_status"`
+	TtlSeconds      int32 `db:"ttl_seconds" json:"ttl_seconds"`
+}
+
+func (q *Queries) GetAgentToolPermission(ctx context.Context, arg GetAgentToolPermissionParams) (GetAgentToolPermissionRow, error) {
 	row := q.db.QueryRow(ctx, getAgentToolPermission, arg.OrganizationID, arg.ID)
-	var allow_call_status bool
-	err := row.Scan(&allow_call_status)
-	return allow_call_status, err
+	var i GetAgentToolPermissionRow
+	err := row.Scan(&i.AllowCallStatus, &i.TtlSeconds)
+	return i, err
 }
 
 const lockToolAgent = `-- name: LockToolAgent :one
-SELECT id FROM agents
-WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT id
+FROM agents
+WHERE organization_id = $1
+    AND id = $2
+    AND deleted_at IS NULL
 FOR UPDATE
 `
 

@@ -14,6 +14,7 @@ var (
 )
 
 type State struct {
+	Contract                                   *plans.Plan
 	Enabled                                    bool
 	Code                                       plans.Code
 	Status                                     string

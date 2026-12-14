@@ -68,7 +68,12 @@ EXECUTE FUNCTION set_updated_at();
 CREATE VIEW live_call_tools AS
 SELECT s.id AS session_id, s.organization_id, s.agent_id, s.call_id,
        s.runtime_instance_id, s.generation, b.tool_id, b.name, b.operation,
-       c.state AS call_state
+       c.state AS call_state,
+       b.configuration ? 'token_policy' AS custom_policy,
+       CASE WHEN NOT (b.configuration ? 'token_policy') THEN 10
+            WHEN b.configuration #>> '{token_policy,ttl_seconds}' ~ '^[1-9]$'
+                THEN (b.configuration #>> '{token_policy,ttl_seconds}')::int
+       END AS ttl_seconds
 FROM runtime_sessions s
 JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
 JOIN agents a ON a.id = s.agent_id AND a.organization_id = s.organization_id

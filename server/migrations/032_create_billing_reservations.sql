@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS billing_reservations (
     monthly_micros BIGINT NOT NULL CHECK (monthly_micros >= 0),
     prepaid_micros BIGINT NOT NULL CHECK (prepaid_micros >= 0),
     expires_at TIMESTAMPTZ NOT NULL,
+    unit_price_micros BIGINT NOT NULL CHECK (unit_price_micros BETWEEN 1 AND 500),
     charged_seconds BIGINT NOT NULL DEFAULT 0 CHECK (charged_seconds >= 0),
     grant_end TIMESTAMPTZ,
 

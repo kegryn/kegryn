@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/usage"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -88,14 +87,14 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 	delta := seconds - h.ChargedSeconds
 	key := fmt.Sprintf("%s:%d", s.ID, seconds)
 	if delta > 0 {
-		cost := delta * plans.RuntimeSecondMicros
+		cost := delta * h.UnitPriceMicros
 		m := min(h.MonthlyMicros, cost)
 		p := cost - m
 		if p > h.PrepaidMicros {
 			return wallet.ErrFunds
 		}
 		r := usage.Record{OrganizationID: s.OrganizationID, Source: key, Meter: "runtime_second", Quantity: delta, Occurred: end}
-		if err = usage.Post(ctx, tx, r, plans.RuntimeSecondMicros, m, p); err != nil {
+		if err = usage.Post(ctx, tx, r, h.UnitPriceMicros, m, p); err != nil {
 			return err
 		}
 		h.MonthlyMicros -= m

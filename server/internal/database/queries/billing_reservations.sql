@@ -6,6 +6,7 @@ INSERT INTO billing_reservations (
     prepaid_micros,
     expires_at,
     grant_end,
+    unit_price_micros,
     charged_seconds
 )
 VALUES (
@@ -15,6 +16,7 @@ VALUES (
     sqlc.arg(prepaid_micros),
     sqlc.arg(expires_at),
     sqlc.narg(grant_end),
+    sqlc.arg(unit_price_micros),
     sqlc.arg(charged_seconds)
 );
 

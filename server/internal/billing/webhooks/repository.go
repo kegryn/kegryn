@@ -4,9 +4,10 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func claim(ctx context.Context, tx pgx.Tx, e Event) (bool, error) {
-	tag, err := tx.Exec(ctx, "INSERT INTO billing_paddle_events(event_id,event_type) VALUES ($1,$2) ON CONFLICT DO NOTHING", e.ID, e.Type)
-	return tag.RowsAffected() == 1, err
+	n, err := sqlc.New(tx).ClaimBillingPaddleEvent(ctx, sqlc.ClaimBillingPaddleEventParams{EventID: e.ID, EventType: e.Type})
+	return n == 1, err
 }

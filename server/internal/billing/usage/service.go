@@ -5,9 +5,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func settle(ctx context.Context, tx pgx.Tx, r Record) error {
@@ -50,13 +52,14 @@ func settle(ctx context.Context, tx pgx.Tx, r Record) error {
 		b.MonthlyMicros = 0
 	}
 	if r.Meter == "runtime_second" {
-		var m, p int64
-		err = tx.QueryRow(ctx, `DELETE FROM billing_reservations WHERE organization_id=$1 AND call_id=$2 AND expires_at>$3 RETURNING monthly_micros,prepaid_micros`, r.OrganizationID, r.CallID, b.Now).Scan(&m, &p)
+		held, err := sqlc.New(tx).ConsumeBillingReservation(ctx, sqlc.ConsumeBillingReservationParams{
+			OrganizationID: r.OrganizationID, CallID: r.CallID, ObservedAt: pgtype.Timestamptz{Time: b.Now, Valid: true},
+		})
 		if err != nil {
 			return err
 		}
-		b.MonthlyMicros = m
-		b.PrepaidMicros = p
+		b.MonthlyMicros = held.MonthlyMicros
+		b.PrepaidMicros = held.PrepaidMicros
 	}
 	m, p, err := b.Split(cost)
 	if err != nil {
@@ -69,6 +72,5 @@ func settle(ctx context.Context, tx pgx.Tx, r Record) error {
 			}
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE billing_credit_balances SET monthly_micros=monthly_micros-$2,prepaid_micros=prepaid_micros-$3 WHERE organization_id=$1`, r.OrganizationID, m, p)
-	return err
+	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: r.OrganizationID, Monthly: m, Prepaid: p})
 }

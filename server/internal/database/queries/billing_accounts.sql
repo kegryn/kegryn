@@ -21,3 +21,10 @@ SET
 WHERE organization_id = sqlc.arg(organization_id)
 AND (paddle_customer_id IS NULL OR paddle_customer_id = sqlc.arg(paddle_customer_id)::text)
 RETURNING *;
+
+-- name: EnsureBillingAccount :one
+INSERT INTO billing_accounts (organization_id)
+VALUES (sqlc.arg(organization_id))
+ON CONFLICT (organization_id) DO UPDATE
+SET organization_id = EXCLUDED.organization_id
+RETURNING paddle_customer_id;

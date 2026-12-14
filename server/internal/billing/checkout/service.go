@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func (s Service) Create(ctx context.Context, org uuid.UUID, req Request) (string, error) {
@@ -22,8 +23,7 @@ func (s Service) Create(ctx context.Context, org uuid.UUID, req Request) (string
 	defer tx.Rollback(ctx)
 	id, customer, err := accounts.BeginCheckout(ctx, tx, org, m.PriceID)
 	if errors.Is(err, accounts.ErrConflict) {
-		var prior string
-		err = tx.QueryRow(ctx, "SELECT transaction_id FROM billing_checkouts WHERE organization_id=$1 AND price_id=$2 AND closed_at IS NULL", org, m.PriceID).Scan(&prior)
+		prior, err := sqlc.New(tx).GetOpenBillingTransaction(ctx, sqlc.GetOpenBillingTransactionParams{OrganizationID: org, PriceID: m.PriceID})
 		if err == pgx.ErrNoRows {
 			return "", accounts.ErrConflict
 		}
@@ -53,7 +53,7 @@ func (s Service) Create(ctx context.Context, org uuid.UUID, req Request) (string
 	if tr == nil || tr.ID == "" || tr.Checkout == nil || tr.Checkout.URL == nil || !validURL(*tr.Checkout.URL) {
 		return "", errors.New("missing Paddle checkout URL")
 	}
-	_, err = tx.Exec(ctx, "UPDATE billing_checkouts SET transaction_id=$2 WHERE id=$1", id, tr.ID)
+	err = sqlc.New(tx).SetBillingCheckoutTransaction(ctx, sqlc.SetBillingCheckoutTransactionParams{ID: id, TransactionID: tr.ID})
 	if err != nil {
 		return "", err
 	}

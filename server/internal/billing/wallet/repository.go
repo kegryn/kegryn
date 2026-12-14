@@ -19,13 +19,11 @@ func Available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	if err != nil {
 		return Balance{}, err
 	}
-	var v Balance
-	err = tx.QueryRow(ctx, `SELECT coalesce(sum(monthly_micros),0),coalesce(sum(prepaid_micros),0),count(*),statement_timestamp() FROM billing_reservations WHERE organization_id=$1 AND expires_at>statement_timestamp()`, org).Scan(&v.MonthlyMicros, &v.PrepaidMicros, &v.Calls, &v.Now)
+	held, err := sqlc.New(tx).SummarizeBillingReservations(ctx, sqlc.SummarizeBillingReservationsParams{OrganizationID: org})
 	if err != nil {
 		return Balance{}, err
 	}
-	v.PrepaidMicros = b.PrepaidMicros - v.PrepaidMicros
-	v.MonthlyMicros = -v.MonthlyMicros
+	v := Balance{Now: held.ObservedAt.Time, Calls: int(held.Calls), PrepaidMicros: b.PrepaidMicros - held.Prepaid, MonthlyMicros: -held.Monthly}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
 		v.MonthlyMicros += b.MonthlyMicros
 		v.Expires = b.MonthlyExpiresAt.Time

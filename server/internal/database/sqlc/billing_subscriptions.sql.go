@@ -12,6 +12,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getBillingEntitlements = `-- name: GetBillingEntitlements :one
+SELECT
+    (o.status = 'active' AND o.deleted_at IS NULL)::boolean AS enabled,
+    COALESCE(s.plan_code, 'developer')::text AS plan_code,
+    COALESCE(s.status, '')::text AS status,
+    s.period_start,
+    s.period_end,
+    b.last_grant_end
+FROM organizations o
+LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
+LEFT JOIN billing_credit_balances b ON b.organization_id = o.id
+    AND b.paid_subscription_id = s.paddle_subscription_id
+    AND b.paid_price_id = s.paddle_price_id
+WHERE o.id = $1
+`
+
+type GetBillingEntitlementsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type GetBillingEntitlementsRow struct {
+	Enabled      bool               `db:"enabled" json:"enabled"`
+	PlanCode     string             `db:"plan_code" json:"plan_code"`
+	Status       string             `db:"status" json:"status"`
+	PeriodStart  pgtype.Timestamptz `db:"period_start" json:"period_start"`
+	PeriodEnd    pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	LastGrantEnd pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
+}
+
+func (q *Queries) GetBillingEntitlements(ctx context.Context, arg GetBillingEntitlementsParams) (GetBillingEntitlementsRow, error) {
+	row := q.db.QueryRow(ctx, getBillingEntitlements, arg.OrganizationID)
+	var i GetBillingEntitlementsRow
+	err := row.Scan(
+		&i.Enabled,
+		&i.PlanCode,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.LastGrantEnd,
+	)
+	return i, err
+}
+
 const getBillingSubscriptionByPaddleID = `-- name: GetBillingSubscriptionByPaddleID :one
 SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at
 FROM billing_subscriptions
@@ -69,6 +112,27 @@ func (q *Queries) GetCurrentBillingSubscription(ctx context.Context, arg GetCurr
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockBillingSubscriptionOwner = `-- name: LockBillingSubscriptionOwner :one
+SELECT a.organization_id
+FROM billing_subscriptions s
+JOIN billing_accounts a ON a.organization_id = s.organization_id
+WHERE s.paddle_subscription_id = $1
+AND a.paddle_customer_id = $2::text
+FOR UPDATE OF a
+`
+
+type LockBillingSubscriptionOwnerParams struct {
+	SubscriptionID string `db:"subscription_id" json:"subscription_id"`
+	CustomerID     string `db:"customer_id" json:"customer_id"`
+}
+
+func (q *Queries) LockBillingSubscriptionOwner(ctx context.Context, arg LockBillingSubscriptionOwnerParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockBillingSubscriptionOwner, arg.SubscriptionID, arg.CustomerID)
+	var organization_id uuid.UUID
+	err := row.Scan(&organization_id)
+	return organization_id, err
 }
 
 const upsertBillingSubscription = `-- name: UpsertBillingSubscription :one

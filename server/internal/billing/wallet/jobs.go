@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -38,6 +39,8 @@ func Grant(ctx context.Context, tx pgx.Tx, org uuid.UUID, key, subscription, pri
 	if err = Post(ctx, tx, org, "monthly", "grant", "transaction:"+key, amount); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE billing_credit_balances SET monthly_micros=$2,monthly_expires_at=$3,last_grant_end=$3,paid_subscription_id=$4,paid_price_id=$5 WHERE organization_id=$1`, org, amount, end, subscription, price)
-	return err
+	return sqlc.New(tx).GrantBillingCredits(ctx, sqlc.GrantBillingCreditsParams{
+		OrganizationID: org, Amount: amount, PeriodEnd: pgtype.Timestamptz{Time: end, Valid: true},
+		SubscriptionID: subscription, PriceID: price,
+	})
 }

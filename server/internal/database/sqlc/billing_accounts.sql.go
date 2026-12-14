@@ -60,6 +60,25 @@ func (q *Queries) CreateBillingAccount(ctx context.Context, arg CreateBillingAcc
 	return i, err
 }
 
+const ensureBillingAccount = `-- name: EnsureBillingAccount :one
+INSERT INTO billing_accounts (organization_id)
+VALUES ($1)
+ON CONFLICT (organization_id) DO UPDATE
+SET organization_id = EXCLUDED.organization_id
+RETURNING paddle_customer_id
+`
+
+type EnsureBillingAccountParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) EnsureBillingAccount(ctx context.Context, arg EnsureBillingAccountParams) (*string, error) {
+	row := q.db.QueryRow(ctx, ensureBillingAccount, arg.OrganizationID)
+	var paddle_customer_id *string
+	err := row.Scan(&paddle_customer_id)
+	return paddle_customer_id, err
+}
+
 const getBillingAccount = `-- name: GetBillingAccount :one
 SELECT organization_id, paddle_customer_id, created_at, updated_at
 FROM billing_accounts

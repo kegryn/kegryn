@@ -20,8 +20,9 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 	_, err := sqlc.New(tx).UpsertBillingSubscription(ctx, params)
 	if err == pgx.ErrNoRows {
 		// A stale event is safe to acknowledge only for the same organization.
-		var same bool
-		if err = tx.QueryRow(ctx, "SELECT organization_id=$2 FROM billing_subscriptions WHERE paddle_subscription_id=$1", d.ID, org).Scan(&same); err == nil && !same {
+		var existing sqlc.BillingSubscription
+		existing, err = sqlc.New(tx).GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: d.ID})
+		if err == nil && existing.OrganizationID != org {
 			return ErrUnbound
 		}
 	}
@@ -29,9 +30,7 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) e
 }
 
 func owner(ctx context.Context, tx pgx.Tx, sub, customer string) (uuid.UUID, error) {
-	var org uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT organization_id FROM billing_subscriptions JOIN billing_accounts USING(organization_id)
-WHERE paddle_subscription_id=$1 AND paddle_customer_id=$2 FOR UPDATE OF billing_accounts`, sub, customer).Scan(&org)
+	org, err := sqlc.New(tx).LockBillingSubscriptionOwner(ctx, sqlc.LockBillingSubscriptionOwnerParams{SubscriptionID: sub, CustomerID: customer})
 	if err == pgx.ErrNoRows {
 		err = ErrUnbound
 	}

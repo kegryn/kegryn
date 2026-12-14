@@ -8,6 +8,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p plans.Plan) error {
@@ -16,8 +17,8 @@ func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p pl
 	}
 	var org uuid.UUID
 	if created {
-		err := tx.QueryRow(ctx, `UPDATE billing_checkouts SET closed_at=coalesce(closed_at,now())
-WHERE transaction_id=$1 AND price_id=$2 RETURNING organization_id`, d.Transaction, d.Items[0].Price.ID).Scan(&org)
+		var err error
+		org, err = sqlc.New(tx).CompleteBillingCheckout(ctx, sqlc.CompleteBillingCheckoutParams{TransactionID: d.Transaction, PriceID: d.Items[0].Price.ID})
 		if err != nil {
 			return err
 		}
@@ -42,15 +43,18 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 	if err != nil {
 		return err
 	}
-	var state, price string
-	var period Period
-	err = tx.QueryRow(ctx, `SELECT status,paddle_price_id,period_start,period_end FROM billing_subscriptions WHERE paddle_subscription_id=$1 AND period_end IS NOT NULL`, d.Subscription).Scan(&state, &price, &period.Start, &period.End)
+	q := sqlc.New(tx)
+	sub, err := q.GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: d.Subscription})
 	if err != nil {
 		return err
 	}
+	if !sub.PeriodStart.Valid || !sub.PeriodEnd.Valid {
+		return ErrUnbound
+	}
+	state, price := sub.Status, sub.PaddlePriceID
+	period := Period{Start: sub.PeriodStart.Time, End: sub.PeriodEnd.Time}
 	if d.Origin != "subscription_recurring" {
-		var linked bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM billing_checkouts WHERE transaction_id=$1 AND organization_id=$2 AND price_id=$3)`, d.ID, org, price).Scan(&linked)
+		linked, err := q.BillingCheckoutMatches(ctx, sqlc.BillingCheckoutMatchesParams{TransactionID: d.ID, OrganizationID: org, PriceID: price})
 		if err != nil {
 			return err
 		}

@@ -39,6 +39,24 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 	return i, err
 }
 
+const debitBillingCredits = `-- name: DebitBillingCredits :exec
+UPDATE billing_credit_balances
+SET monthly_micros = monthly_micros - $1::bigint,
+    prepaid_micros = prepaid_micros - $2::bigint
+WHERE organization_id = $3
+`
+
+type DebitBillingCreditsParams struct {
+	Monthly        int64     `db:"monthly" json:"monthly"`
+	Prepaid        int64     `db:"prepaid" json:"prepaid"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) DebitBillingCredits(ctx context.Context, arg DebitBillingCreditsParams) error {
+	_, err := q.db.Exec(ctx, debitBillingCredits, arg.Monthly, arg.Prepaid, arg.OrganizationID)
+	return err
+}
+
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
 SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
 FROM billing_credit_balances
@@ -63,6 +81,35 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.PaidPriceID,
 	)
 	return i, err
+}
+
+const grantBillingCredits = `-- name: GrantBillingCredits :exec
+UPDATE billing_credit_balances
+SET monthly_micros = $1::bigint,
+    monthly_expires_at = $2::timestamptz,
+    last_grant_end = $2::timestamptz,
+    paid_subscription_id = $3::text,
+    paid_price_id = $4::text
+WHERE organization_id = $5
+`
+
+type GrantBillingCreditsParams struct {
+	Amount         int64              `db:"amount" json:"amount"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	PriceID        string             `db:"price_id" json:"price_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) GrantBillingCredits(ctx context.Context, arg GrantBillingCreditsParams) error {
+	_, err := q.db.Exec(ctx, grantBillingCredits,
+		arg.Amount,
+		arg.PeriodEnd,
+		arg.SubscriptionID,
+		arg.PriceID,
+		arg.OrganizationID,
+	)
+	return err
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one

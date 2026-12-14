@@ -3,7 +3,6 @@ package webhooks
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,13 +10,14 @@ import (
 	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/usage"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/database/testdb"
 )
 
 type fakePaddle struct{ created int }
@@ -44,26 +44,17 @@ func TestBillingFlow(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	cfg, err := pgxpool.ParseConfig(dsn)
+	db := testdb.Open(t, dsn, "../../../migrations")
+	q := sqlc.New(db)
+	organization, err := q.CreateOrganization(ctx, sqlc.CreateOrganizationParams{Name: "billing-test"})
 	must(err)
-	schema := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	must(err)
-	defer db.Close()
-	_, err = db.Exec(ctx, "CREATE SCHEMA "+schema)
-	must(err)
-	defer db.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
-	files, err := filepath.Glob("../../../migrations/*.sql")
-	must(err)
-	for _, path := range files {
-		data, err := os.ReadFile(path)
+	org := organization.ID
+	newCall := func() uuid.UUID {
+		t.Helper()
+		row, err := q.CreateCall(ctx, sqlc.CreateCallParams{OrganizationID: org, Direction: "inbound", State: "initiating", FromUri: "a", ToUri: "b"})
 		must(err)
-		_, err = db.Exec(ctx, string(data))
-		must(err)
+		return row.ID
 	}
-	var org, call uuid.UUID
-	must(db.QueryRow(ctx, "INSERT INTO organizations(name) VALUES('billing-test') RETURNING id").Scan(&org))
 	a, b := strings.Repeat("a", 26), strings.Repeat("b", 26)
 	cat, err := plans.NewCatalog(plans.CatalogConfig{StarterProductID: "pro_" + a, StarterPriceID: "pri_" + a, GrowthProductID: "pro_" + b, GrowthPriceID: "pri_" + b})
 	must(err)
@@ -107,7 +98,7 @@ func TestBillingFlow(t *testing.T) {
 	paid.ID = "evt_duplicate_payment"
 	must(s.Process(ctx, paid))
 	checkPlan(plans.Starter)
-	must(db.QueryRow(ctx, "INSERT INTO calls(organization_id,direction,from_uri,to_uri) VALUES($1,'inbound','a','b') RETURNING id", org).Scan(&call))
+	call := newCall()
 	must(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		_, err := admission.Reserve(ctx, tx, admission.Request{OrganizationID: org, CallID: call, Seconds: 60})
 		return err
@@ -115,8 +106,14 @@ func TestBillingFlow(t *testing.T) {
 	r := usage.Record{OrganizationID: org, CallID: call, Source: "interval1", Quantity: 10, Meter: "runtime_second", Occurred: now}
 	must(usage.Consume(ctx, db, r))
 	must(usage.Consume(ctx, db, r))
-	var remaining, total int64
-	must(db.QueryRow(ctx, "SELECT monthly_micros,(SELECT sum(amount_micros) FROM billing_ledger_entries WHERE organization_id=$1) FROM billing_credit_balances WHERE organization_id=$1", org).Scan(&remaining, &total))
+	balance, err := q.GetBillingCreditBalance(ctx, sqlc.GetBillingCreditBalanceParams{OrganizationID: org})
+	must(err)
+	entries, err := q.ListBillingLedgerEntries(ctx, sqlc.ListBillingLedgerEntriesParams{OrganizationID: org, PageSize: 3})
+	must(err)
+	if len(entries) != 2 {
+		t.Fatalf("expected one grant and one debit, got %d entries", len(entries))
+	}
+	remaining, total := balance.MonthlyMicros, entries[0].AmountMicros+entries[1].AmountMicros
 	if remaining != 49995000 || total != remaining {
 		t.Fatalf("balance %d, ledger %d", remaining, total)
 	}
@@ -135,15 +132,15 @@ func TestBillingFlow(t *testing.T) {
 	if usage.Consume(ctx, db, r) == nil {
 		t.Fatal("charged monthly credits while paused")
 	}
-	_, err = db.Exec(ctx, "UPDATE billing_credit_balances SET prepaid_micros=10000000 WHERE organization_id=$1", org)
+	_, err = q.UpdateBillingCreditBalance(ctx, sqlc.UpdateBillingCreditBalanceParams{
+		OrganizationID: org, PrepaidMicros: plans.MinimumTopUpMicros, MonthlyMicros: balance.MonthlyMicros, MonthlyExpiresAt: balance.MonthlyExpiresAt,
+	})
 	must(err)
 	must(usage.Consume(ctx, db, r))
 	// Concurrent requests share the same two PAYG slots.
 	var calls []uuid.UUID
 	for range 4 {
-		var id uuid.UUID
-		must(db.QueryRow(ctx, "INSERT INTO calls(organization_id,direction,from_uri,to_uri) VALUES($1,'inbound','a','b') RETURNING id", org).Scan(&id))
-		calls = append(calls, id)
+		calls = append(calls, newCall())
 	}
 	for _, id := range calls {
 		go func() {

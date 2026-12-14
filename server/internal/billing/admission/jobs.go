@@ -7,6 +7,5 @@ import (
 )
 
 func ReleaseExpired(ctx context.Context, db sqlc.DBTX) error {
-	_, err := db.Exec(ctx, "DELETE FROM billing_reservations WHERE expires_at<=now()")
-	return err
+	return sqlc.New(db).ReleaseExpiredBillingReservations(ctx)
 }

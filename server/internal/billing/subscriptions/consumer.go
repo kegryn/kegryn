@@ -5,12 +5,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Data) error {
 	if kind == "transaction.canceled" {
-		_, err := tx.Exec(ctx, "UPDATE billing_checkouts SET closed_at=now() WHERE transaction_id=$1 AND closed_at IS NULL", d.ID)
-		return err
+		return sqlc.New(tx).CancelBillingCheckout(ctx, sqlc.CancelBillingCheckoutParams{TransactionID: d.ID})
 	}
 	if kind == "transaction.completed" && (d.Subscription == "" || (d.Origin != "api" && d.Origin != "web" && d.Origin != "subscription_recurring")) {
 		return nil

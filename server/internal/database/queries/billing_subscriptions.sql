@@ -44,3 +44,26 @@ AND status <> 'canceled';
 SELECT *
 FROM billing_subscriptions
 WHERE paddle_subscription_id = sqlc.arg(paddle_subscription_id);
+
+-- name: LockBillingSubscriptionOwner :one
+SELECT a.organization_id
+FROM billing_subscriptions s
+JOIN billing_accounts a ON a.organization_id = s.organization_id
+WHERE s.paddle_subscription_id = sqlc.arg(subscription_id)
+AND a.paddle_customer_id = sqlc.arg(customer_id)::text
+FOR UPDATE OF a;
+
+-- name: GetBillingEntitlements :one
+SELECT
+    (o.status = 'active' AND o.deleted_at IS NULL)::boolean AS enabled,
+    COALESCE(s.plan_code, 'developer')::text AS plan_code,
+    COALESCE(s.status, '')::text AS status,
+    s.period_start,
+    s.period_end,
+    b.last_grant_end
+FROM organizations o
+LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
+LEFT JOIN billing_credit_balances b ON b.organization_id = o.id
+    AND b.paid_subscription_id = s.paddle_subscription_id
+    AND b.paid_price_id = s.paddle_price_id
+WHERE o.id = sqlc.arg(organization_id);

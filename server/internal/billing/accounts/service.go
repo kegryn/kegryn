@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 func BeginCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) (uuid.UUID, *string, error) {
@@ -12,10 +13,7 @@ func BeginCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) 
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
-	var id uuid.UUID
-	err = tx.QueryRow(ctx, `INSERT INTO billing_checkouts(organization_id,price_id)
-SELECT $1,$2 WHERE NOT EXISTS(SELECT 1 FROM billing_subscriptions WHERE organization_id=$1 AND status<>'canceled')
-ON CONFLICT DO NOTHING RETURNING id`, org, price).Scan(&id)
+	id, err := sqlc.New(tx).BeginBillingCheckout(ctx, sqlc.BeginBillingCheckoutParams{OrganizationID: org, PriceID: price})
 	if err == pgx.ErrNoRows {
 		err = ErrConflict
 	}
@@ -23,8 +21,8 @@ ON CONFLICT DO NOTHING RETURNING id`, org, price).Scan(&id)
 }
 
 func Bind(ctx context.Context, tx pgx.Tx, org uuid.UUID, customer string) error {
-	tag, err := tx.Exec(ctx, `UPDATE billing_accounts SET paddle_customer_id=$2 WHERE organization_id=$1 AND (paddle_customer_id IS NULL OR paddle_customer_id=$2)`, org, customer)
-	if err == nil && tag.RowsAffected() != 1 {
+	_, err := sqlc.New(tx).BindBillingPaddleCustomer(ctx, sqlc.BindBillingPaddleCustomerParams{OrganizationID: org, PaddleCustomerID: customer})
+	if err == pgx.ErrNoRows {
 		return ErrConflict
 	}
 	return err

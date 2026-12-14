@@ -12,6 +12,9 @@ var ErrInvalidUsage = errors.New("negative usage or cost exceeds int64 micros")
 type MonthlyGrant struct {
 	OrganizationID uuid.UUID
 	TransactionID  string
+	CustomerID     string
+	TotalCents     int64
+	IsUpgrade      bool
 	SubscriptionID string
 	PriceID        string
 	Start          time.Time

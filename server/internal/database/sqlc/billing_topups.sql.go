@@ -13,8 +13,10 @@ import (
 
 const addBillingCredits = `-- name: AddBillingCredits :execrows
 UPDATE billing_credit_balances
-SET prepaid_micros = prepaid_micros + $1::bigint,
-    monthly_micros = monthly_micros + $2::bigint
+SET prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + $1::bigint),
+    prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - $1::bigint),
+    monthly_micros = GREATEST(0, monthly_micros - monthly_debt + $2::bigint),
+    monthly_debt = GREATEST(0, monthly_debt - monthly_micros - $2::bigint)
 WHERE organization_id = $3
 `
 

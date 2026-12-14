@@ -1,4 +1,4 @@
-h1:Dfp2d9FEKMjKwZMAtn21W3Q5p54LhZUKb8oIKNSn5uE=
+h1:G9SSkxjoD1SWv/kOvAMI1+1lA8Kuv7hqQWyPgAaDBdU=
 001_extensions.sql h1:V12FA/dbb8clPffRf/1QJRpbB/S0eECkElwvfOVRda4=
 002_create_users.sql h1:A8QgMNSr3X1LDbsREovjWArG6XB288ZaJjzS8a8BpfA=
 003_create_organizations.sql h1:MdB8pUW8r4aMdwi8wLCatwZFSps3cNsy2fi90cBQTrQ=
@@ -32,3 +32,4 @@ h1:Dfp2d9FEKMjKwZMAtn21W3Q5p54LhZUKb8oIKNSn5uE=
 031_create_billing_paddle_events.sql h1:Ks/5cbW/0xjXD5IF9tjHy4izCMyJbgQwIz1etKwy/3s=
 032_create_billing_reservations.sql h1:c17zvDQhdWH/fPOLsp0nc72vh1kavL3SJs4nmNs8DMI=
 033_prepaid_charging.sql h1:vk7Obw/dEUPCcl0ynyjagRNQqH6hlOkdv5PBzCuY8js=
+034_subscription_lifecycle.sql h1:Bxy8NX/5KMCURn6oCkp8naKH6K+CnStyKMy3ylqdY6w=

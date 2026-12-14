@@ -26,7 +26,8 @@ RETURNING *;
 
 -- name: GrantBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = sqlc.arg(amount)::bigint,
+SET monthly_micros = GREATEST(0, sqlc.arg(amount)::bigint - monthly_debt),
+    monthly_debt = GREATEST(0, monthly_debt - sqlc.arg(amount)::bigint),
     monthly_expires_at = sqlc.arg(period_end)::timestamptz,
     last_grant_end = sqlc.arg(period_end)::timestamptz,
     paid_subscription_id = sqlc.arg(subscription_id)::text,
@@ -38,3 +39,7 @@ UPDATE billing_credit_balances
 SET monthly_micros = monthly_micros - sqlc.arg(monthly)::bigint,
     prepaid_micros = prepaid_micros - sqlc.arg(prepaid)::bigint
 WHERE organization_id = sqlc.arg(organization_id);
+
+-- name: BillingSpendingState :one
+SELECT statement_timestamp()::timestamptz AS observed_at,
+    EXISTS (SELECT 1 FROM billing_funding WHERE organization_id = $1 AND disputed) AS disputed;

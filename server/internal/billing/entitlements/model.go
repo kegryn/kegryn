@@ -14,15 +14,24 @@ var (
 )
 
 type State struct {
-	Enabled               bool
-	Code                  plans.Code
-	Status                string
-	Start, End, PaidUntil *time.Time
+	Enabled                                    bool
+	Code                                       plans.Code
+	Status                                     string
+	Start, End, PaidUntil, StopAt, FailedStart *time.Time
 }
 
+const renewalGrace = 72 * time.Hour
+
 func (s State) paid(now time.Time) bool {
-	if s.Status != "active" || s.Start == nil || s.End == nil || s.PaidUntil == nil {
+	if s.PaidUntil == nil || s.StopAt != nil && !now.Before(*s.StopAt) {
 		return false
 	}
-	return !now.Before(*s.Start) && now.Before(*s.End) && s.PaidUntil.Equal(*s.End)
+	if s.Status != "active" && s.Status != "past_due" {
+		return false
+	}
+	if !now.Before(*s.PaidUntil) {
+		failed := s.Status == "past_due" || s.FailedStart != nil && s.FailedStart.Equal(*s.PaidUntil)
+		return failed && now.Before(s.PaidUntil.Add(renewalGrace))
+	}
+	return s.Start != nil && s.End != nil && !now.Before(*s.Start) && s.PaidUntil.Equal(*s.End)
 }

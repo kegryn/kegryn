@@ -77,6 +77,9 @@ func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 	if err = Post(ctx, tx, g.OrganizationID, "monthly", "grant", "transaction:"+g.TransactionID, g.AmountMicros); err != nil {
 		return err
 	}
+	if err = RecordFunding(ctx, tx, g); err != nil {
+		return err
+	}
 	return applyGrant(ctx, tx, g)
 }
 

@@ -13,6 +13,8 @@ UPDATE billing_topups SET credited_at = statement_timestamp() WHERE transaction_
 
 -- name: AddBillingCredits :execrows
 UPDATE billing_credit_balances
-SET prepaid_micros = prepaid_micros + sqlc.arg(prepaid)::bigint,
-    monthly_micros = monthly_micros + sqlc.arg(monthly)::bigint
+SET prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + sqlc.arg(prepaid)::bigint),
+    prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - sqlc.arg(prepaid)::bigint),
+    monthly_micros = GREATEST(0, monthly_micros - monthly_debt + sqlc.arg(monthly)::bigint),
+    monthly_debt = GREATEST(0, monthly_debt - monthly_micros - sqlc.arg(monthly)::bigint)
 WHERE organization_id = sqlc.arg(organization_id);

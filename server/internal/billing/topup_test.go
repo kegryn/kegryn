@@ -17,6 +17,7 @@ import (
 	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
@@ -69,7 +70,8 @@ func testPaddle(t *testing.T, price string) (*paddle.Client, *atomic.Int32) {
 	return client, &created
 }
 
-func TestSignedPrepaidCheckout(t *testing.T) {
+func billingFixture(t *testing.T) (*pgxpool.Pool, uuid.UUID, *plans.Catalog, func(error)) {
+	t.Helper()
 	dsn := os.Getenv("BILLING_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set BILLING_TEST_DATABASE_URL to a disposable PostgreSQL database")
@@ -106,6 +108,13 @@ func TestSignedPrepaidCheckout(t *testing.T) {
 		GrowthPriceID:    "pri_" + b,
 	})
 	must(err)
+	return db, org, cat, must
+}
+
+func TestSignedPrepaidCheckout(t *testing.T) {
+	db, org, cat, must := billingFixture(t)
+	q := sqlc.New(db)
+	ctx := context.Background()
 	client, created := testPaddle(t, cat.TopUp.PriceID)
 	module := billing.New(db, client, cat)
 	router := chi.NewRouter()
@@ -188,4 +197,34 @@ func TestSignedPrepaidCheckout(t *testing.T) {
 	if balance.PrepaidMicros != 10_000_000 {
 		t.Fatal(balance)
 	}
+
+	adjustment := webhooks.Event{Type: "adjustment.created", Data: subscriptions.Data{Transaction: "txn_1", Customer: "ctm_1", Currency: "USD", Updated: time.Now().UTC().Truncate(time.Second)}}
+	apply := func(id, action, status, total string, prepaid, debt int64, disputed bool) {
+		t.Helper()
+		adjustment.ID = uuid.NewString()
+		d := &adjustment.Data
+		d.ID, d.Action, d.Status, d.Totals.Total = id, action, status, total
+		d.Updated = d.Updated.Add(time.Second)
+		must(deliver(adjustment))
+		adjustment.Type = "adjustment.updated"
+		adjustment.ID = uuid.NewString()
+		must(deliver(adjustment))
+		balance, err := q.GetBillingCreditBalance(ctx, sqlc.GetBillingCreditBalanceParams{OrganizationID: org})
+		must(err)
+		frozen, err := q.BillingSpendingState(ctx, sqlc.BillingSpendingStateParams{OrganizationID: org})
+		must(err)
+		if balance.PrepaidMicros != prepaid || balance.PrepaidDebt != debt || frozen.Disputed != disputed {
+			t.Fatalf("%s %s: prepaid %d, debt %d, disputed %t", action, status, balance.PrepaidMicros, balance.PrepaidDebt, frozen.Disputed)
+		}
+	}
+	apply("adj_refund", "refund", "pending_approval", "250", 10_000_000, 0, false)
+	stale := adjustment
+	apply("adj_refund", "refund", "approved", "250", 7_500_000, 0, false)
+	stale.ID = uuid.NewString()
+	must(deliver(stale))
+	apply("adj_warning", "chargeback_warning", "approved", "750", 7_500_000, 0, true)
+	apply("adj_clear", "chargeback_warning_reverse", "approved", "750", 7_500_000, 0, false)
+	must(q.DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Prepaid: 5_000_000}))
+	apply("adj_dispute", "chargeback", "approved", "750", 0, 5_000_000, false)
+	apply("adj_restore", "chargeback_reverse", "approved", "750", 2_500_000, 0, false)
 }

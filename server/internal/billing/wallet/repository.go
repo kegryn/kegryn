@@ -29,11 +29,14 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	if err != nil {
 		return Balance{}, err
 	}
-	now, err := sqlc.New(tx).GetBillingClock(ctx)
+	state, err := sqlc.New(tx).BillingSpendingState(ctx, sqlc.BillingSpendingStateParams{OrganizationID: org})
 	if err != nil {
 		return Balance{}, err
 	}
-	v := Balance{Now: now.Time, PrepaidMicros: b.PrepaidMicros}
+	if state.Disputed {
+		return Balance{}, ErrFunds
+	}
+	v := Balance{Now: state.ObservedAt.Time, PrepaidMicros: b.PrepaidMicros}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
 		v.MonthlyMicros = b.MonthlyMicros
 		v.Expires = b.MonthlyExpiresAt.Time
@@ -64,5 +67,14 @@ func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 		PeriodEnd:      pgtype.Timestamptz{Time: g.End, Valid: true},
 		SubscriptionID: g.SubscriptionID,
 		PriceID:        g.PriceID,
+	})
+}
+
+// RecordFunding bounds future reversals to the credit issued by this payment.
+func RecordFunding(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
+	return sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
+		TransactionID: g.TransactionID, CustomerID: g.CustomerID, OrganizationID: g.OrganizationID,
+		SubscriptionID: &g.SubscriptionID, PeriodEnd: pgtype.Timestamptz{Time: g.End, Valid: true},
+		TotalCents: g.TotalCents, GrantedMicros: g.AmountMicros, IsUpgrade: g.IsUpgrade,
 	})
 }

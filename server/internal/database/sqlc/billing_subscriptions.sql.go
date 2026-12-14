@@ -12,19 +12,65 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changeFundedPrice = `-- name: ChangeFundedPrice :execrows
+UPDATE billing_credit_balances SET paid_price_id = $1::text
+WHERE organization_id = $2
+AND paid_subscription_id = $3::text
+AND paid_price_id = $4::text
+AND last_grant_end = $5::timestamptz
+`
+
+type ChangeFundedPriceParams struct {
+	PriceID        string             `db:"price_id" json:"price_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	PreviousPrice  string             `db:"previous_price" json:"previous_price"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+}
+
+func (q *Queries) ChangeFundedPrice(ctx context.Context, arg ChangeFundedPriceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeFundedPrice,
+		arg.PriceID,
+		arg.OrganizationID,
+		arg.SubscriptionID,
+		arg.PreviousPrice,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getBillingEntitlements = `-- name: GetBillingEntitlements :one
 SELECT
     (o.status = 'active' AND o.deleted_at IS NULL)::boolean AS enabled,
-    COALESCE(s.plan_code, 'developer')::text AS plan_code,
+    CASE
+        WHEN s.plan_code = 'growth' AND (
+            b.paid_price_id <> s.paddle_price_id OR EXISTS (
+                SELECT 1 FROM billing_funding f
+                WHERE f.organization_id = o.id AND f.period_end = b.last_grant_end
+                AND f.subscription_id = s.paddle_subscription_id AND f.is_upgrade
+                AND f.reversed_micros = f.granted_micros
+            )
+        ) THEN 'starter'
+        ELSE COALESCE(s.plan_code, 'developer')
+    END::text AS plan_code,
     COALESCE(s.status, '')::text AS status,
     s.period_start,
     s.period_end,
+    s.scheduled_action, s.scheduled_at, s.failed_period_start,
     b.last_grant_end
 FROM organizations o
 LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
 LEFT JOIN billing_credit_balances b ON b.organization_id = o.id
     AND b.paid_subscription_id = s.paddle_subscription_id
-    AND b.paid_price_id = s.paddle_price_id
+    AND (b.paid_price_id = s.paddle_price_id OR s.plan_code = 'growth')
+    AND NOT EXISTS (
+        SELECT 1 FROM billing_funding f WHERE f.organization_id = o.id
+        AND f.subscription_id = s.paddle_subscription_id AND f.period_end = b.last_grant_end
+        AND NOT f.is_upgrade AND f.reversed_micros = f.granted_micros
+    )
 WHERE o.id = $1
 `
 
@@ -33,12 +79,15 @@ type GetBillingEntitlementsParams struct {
 }
 
 type GetBillingEntitlementsRow struct {
-	Enabled      bool               `db:"enabled" json:"enabled"`
-	PlanCode     string             `db:"plan_code" json:"plan_code"`
-	Status       string             `db:"status" json:"status"`
-	PeriodStart  pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd    pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	LastGrantEnd pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
+	Enabled           bool               `db:"enabled" json:"enabled"`
+	PlanCode          string             `db:"plan_code" json:"plan_code"`
+	Status            string             `db:"status" json:"status"`
+	PeriodStart       pgtype.Timestamptz `db:"period_start" json:"period_start"`
+	PeriodEnd         pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	ScheduledAction   *string            `db:"scheduled_action" json:"scheduled_action"`
+	ScheduledAt       pgtype.Timestamptz `db:"scheduled_at" json:"scheduled_at"`
+	FailedPeriodStart pgtype.Timestamptz `db:"failed_period_start" json:"failed_period_start"`
+	LastGrantEnd      pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
 }
 
 func (q *Queries) GetBillingEntitlements(ctx context.Context, arg GetBillingEntitlementsParams) (GetBillingEntitlementsRow, error) {
@@ -50,13 +99,16 @@ func (q *Queries) GetBillingEntitlements(ctx context.Context, arg GetBillingEnti
 		&i.Status,
 		&i.PeriodStart,
 		&i.PeriodEnd,
+		&i.ScheduledAction,
+		&i.ScheduledAt,
+		&i.FailedPeriodStart,
 		&i.LastGrantEnd,
 	)
 	return i, err
 }
 
 const getBillingSubscriptionByPaddleID = `-- name: GetBillingSubscriptionByPaddleID :one
-SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at
+SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at, scheduled_action, scheduled_at, failed_period_start
 FROM billing_subscriptions
 WHERE paddle_subscription_id = $1
 `
@@ -80,12 +132,15 @@ func (q *Queries) GetBillingSubscriptionByPaddleID(ctx context.Context, arg GetB
 		&i.ProviderUpdatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ScheduledAction,
+		&i.ScheduledAt,
+		&i.FailedPeriodStart,
 	)
 	return i, err
 }
 
 const getCurrentBillingSubscription = `-- name: GetCurrentBillingSubscription :one
-SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at
+SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at, scheduled_action, scheduled_at, failed_period_start
 FROM billing_subscriptions
 WHERE organization_id = $1
 AND status <> 'canceled'
@@ -110,6 +165,9 @@ func (q *Queries) GetCurrentBillingSubscription(ctx context.Context, arg GetCurr
 		&i.ProviderUpdatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ScheduledAction,
+		&i.ScheduledAt,
+		&i.FailedPeriodStart,
 	)
 	return i, err
 }
@@ -135,6 +193,25 @@ func (q *Queries) LockBillingSubscriptionOwner(ctx context.Context, arg LockBill
 	return organization_id, err
 }
 
+const markBillingRenewalFailed = `-- name: MarkBillingRenewalFailed :exec
+UPDATE billing_subscriptions SET failed_period_start = $1
+WHERE paddle_subscription_id = $2
+AND (failed_period_start IS NULL OR failed_period_start < $1)
+AND EXISTS (SELECT 1 FROM billing_credit_balances b
+    WHERE b.paid_subscription_id = billing_subscriptions.paddle_subscription_id
+    AND b.last_grant_end = $1)
+`
+
+type MarkBillingRenewalFailedParams struct {
+	PeriodStart    pgtype.Timestamptz `db:"period_start" json:"period_start"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+}
+
+func (q *Queries) MarkBillingRenewalFailed(ctx context.Context, arg MarkBillingRenewalFailedParams) error {
+	_, err := q.db.Exec(ctx, markBillingRenewalFailed, arg.PeriodStart, arg.SubscriptionID)
+	return err
+}
+
 const upsertBillingSubscription = `-- name: UpsertBillingSubscription :one
 INSERT INTO billing_subscriptions (
     paddle_subscription_id,
@@ -145,6 +222,8 @@ INSERT INTO billing_subscriptions (
     status,
     period_start,
     period_end,
+    scheduled_action,
+    scheduled_at,
     provider_updated_at
 )
 VALUES (
@@ -156,7 +235,9 @@ VALUES (
     $6,
     $7,
     $8,
-    $9
+    $9,
+    $10,
+    $11
 )
 ON CONFLICT (paddle_subscription_id) DO UPDATE
 SET
@@ -166,10 +247,12 @@ SET
     status = EXCLUDED.status,
     period_start = EXCLUDED.period_start,
     period_end = EXCLUDED.period_end,
+    scheduled_action = EXCLUDED.scheduled_action,
+    scheduled_at = EXCLUDED.scheduled_at,
     provider_updated_at = EXCLUDED.provider_updated_at
 WHERE billing_subscriptions.organization_id = EXCLUDED.organization_id
 AND billing_subscriptions.provider_updated_at < EXCLUDED.provider_updated_at
-RETURNING paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at
+RETURNING paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, provider_updated_at, created_at, updated_at, scheduled_action, scheduled_at, failed_period_start
 `
 
 type UpsertBillingSubscriptionParams struct {
@@ -181,6 +264,8 @@ type UpsertBillingSubscriptionParams struct {
 	Status               string             `db:"status" json:"status"`
 	PeriodStart          pgtype.Timestamptz `db:"period_start" json:"period_start"`
 	PeriodEnd            pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	ScheduledAction      *string            `db:"scheduled_action" json:"scheduled_action"`
+	ScheduledAt          pgtype.Timestamptz `db:"scheduled_at" json:"scheduled_at"`
 	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
 }
 
@@ -194,6 +279,8 @@ func (q *Queries) UpsertBillingSubscription(ctx context.Context, arg UpsertBilli
 		arg.Status,
 		arg.PeriodStart,
 		arg.PeriodEnd,
+		arg.ScheduledAction,
+		arg.ScheduledAt,
 		arg.ProviderUpdatedAt,
 	)
 	var i BillingSubscription
@@ -209,6 +296,9 @@ func (q *Queries) UpsertBillingSubscription(ctx context.Context, arg UpsertBilli
 		&i.ProviderUpdatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ScheduledAction,
+		&i.ScheduledAt,
+		&i.FailedPeriodStart,
 	)
 	return i, err
 }

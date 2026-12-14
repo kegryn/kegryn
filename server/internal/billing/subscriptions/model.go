@@ -3,6 +3,8 @@ package subscriptions
 import (
 	"errors"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 )
 
 var ErrUnbound = errors.New("pending or unknown Paddle subscription binding")
@@ -14,8 +16,9 @@ type Period struct {
 }
 
 type Item struct {
-	Quantity int `json:"quantity"`
-	Price    struct {
+	Proration *Proration `json:"proration"`
+	Quantity  int        `json:"quantity"`
+	Price     struct {
 		BillingCycle *struct{} `json:"billing_cycle"`
 		ID           string    `json:"id"`
 		Product      string    `json:"product_id"`
@@ -23,6 +26,11 @@ type Item struct {
 }
 
 type Data struct {
+	Scheduled *ScheduledChange `json:"scheduled_change"`
+	Action    string           `json:"action"`
+	Totals    struct {
+		Total string `json:"total"`
+	} `json:"totals"`
 	Currency string `json:"currency_code"`
 	Details  struct {
 		Totals struct {
@@ -42,4 +50,21 @@ type Data struct {
 	Current      *Period   `json:"current_billing_period"`
 	Paid         *Period   `json:"billing_period"`
 	Items        []Item    `json:"items"`
+}
+
+var ErrConflict = errors.New("subscription cannot accept this change")
+
+type ChangeRequest struct {
+	Action string     `json:"action"`
+	Plan   plans.Code `json:"plan"`
+}
+
+type Proration struct {
+	Rate   string `json:"rate"`
+	Period Period `json:"billing_period"`
+}
+
+type ScheduledChange struct {
+	Action string    `json:"action"`
+	At     time.Time `json:"effective_at"`
 }

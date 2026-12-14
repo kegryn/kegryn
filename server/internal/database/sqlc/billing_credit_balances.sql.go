@@ -12,11 +12,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const billingSpendingState = `-- name: BillingSpendingState :one
+SELECT statement_timestamp()::timestamptz AS observed_at,
+    EXISTS (SELECT 1 FROM billing_funding WHERE organization_id = $1 AND disputed) AS disputed
+`
+
+type BillingSpendingStateParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type BillingSpendingStateRow struct {
+	ObservedAt pgtype.Timestamptz `db:"observed_at" json:"observed_at"`
+	Disputed   bool               `db:"disputed" json:"disputed"`
+}
+
+func (q *Queries) BillingSpendingState(ctx context.Context, arg BillingSpendingStateParams) (BillingSpendingStateRow, error) {
+	row := q.db.QueryRow(ctx, billingSpendingState, arg.OrganizationID)
+	var i BillingSpendingStateRow
+	err := row.Scan(&i.ObservedAt, &i.Disputed)
+	return i, err
+}
+
 const createBillingCreditBalance = `-- name: CreateBillingCreditBalance :one
 INSERT INTO billing_credit_balances (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO NOTHING
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
 `
 
 type CreateBillingCreditBalanceParams struct {
@@ -35,6 +56,8 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
 	)
 	return i, err
 }
@@ -58,7 +81,7 @@ func (q *Queries) DebitBillingCredits(ctx context.Context, arg DebitBillingCredi
 }
 
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
 FROM billing_credit_balances
 WHERE organization_id = $1
 `
@@ -79,13 +102,16 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
 	)
 	return i, err
 }
 
 const grantBillingCredits = `-- name: GrantBillingCredits :exec
 UPDATE billing_credit_balances
-SET monthly_micros = $1::bigint,
+SET monthly_micros = GREATEST(0, $1::bigint - monthly_debt),
+    monthly_debt = GREATEST(0, monthly_debt - $1::bigint),
     monthly_expires_at = $2::timestamptz,
     last_grant_end = $2::timestamptz,
     paid_subscription_id = $3::text,
@@ -113,7 +139,7 @@ func (q *Queries) GrantBillingCredits(ctx context.Context, arg GrantBillingCredi
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
 FROM billing_credit_balances
 WHERE organization_id = $1
 FOR UPDATE
@@ -135,6 +161,8 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
 	)
 	return i, err
 }
@@ -146,7 +174,7 @@ SET
     monthly_micros = $2,
     monthly_expires_at = $3
 WHERE organization_id = $4
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt
 `
 
 type UpdateBillingCreditBalanceParams struct {
@@ -173,6 +201,8 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.LastGrantEnd,
 		&i.PaidSubscriptionID,
 		&i.PaidPriceID,
+		&i.PrepaidDebt,
+		&i.MonthlyDebt,
 	)
 	return i, err
 }

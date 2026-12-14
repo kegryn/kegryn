@@ -61,6 +61,15 @@ type BillingAccount struct {
 	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type BillingAdjustment struct {
+	AdjustmentID      string             `db:"adjustment_id" json:"adjustment_id"`
+	TransactionID     string             `db:"transaction_id" json:"transaction_id"`
+	Action            string             `db:"action" json:"action"`
+	Status            string             `db:"status" json:"status"`
+	AmountCents       int64              `db:"amount_cents" json:"amount_cents"`
+	ProviderUpdatedAt pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
+}
+
 type BillingCheckout struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -79,6 +88,21 @@ type BillingCreditBalance struct {
 	LastGrantEnd       pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
 	PaidSubscriptionID *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
 	PaidPriceID        *string            `db:"paid_price_id" json:"paid_price_id"`
+	PrepaidDebt        int64              `db:"prepaid_debt" json:"prepaid_debt"`
+	MonthlyDebt        int64              `db:"monthly_debt" json:"monthly_debt"`
+}
+
+type BillingFunding struct {
+	TransactionID  string             `db:"transaction_id" json:"transaction_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CustomerID     string             `db:"customer_id" json:"customer_id"`
+	SubscriptionID *string            `db:"subscription_id" json:"subscription_id"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+	IsUpgrade      bool               `db:"is_upgrade" json:"is_upgrade"`
+	TotalCents     int64              `db:"total_cents" json:"total_cents"`
+	GrantedMicros  int64              `db:"granted_micros" json:"granted_micros"`
+	ReversedMicros int64              `db:"reversed_micros" json:"reversed_micros"`
+	Disputed       bool               `db:"disputed" json:"disputed"`
 }
 
 type BillingLedgerEntry struct {
@@ -119,6 +143,9 @@ type BillingSubscription struct {
 	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
 	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ScheduledAction      *string            `db:"scheduled_action" json:"scheduled_action"`
+	ScheduledAt          pgtype.Timestamptz `db:"scheduled_at" json:"scheduled_at"`
+	FailedPeriodStart    pgtype.Timestamptz `db:"failed_period_start" json:"failed_period_start"`
 }
 
 type BillingTopup struct {

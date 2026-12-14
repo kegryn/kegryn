@@ -23,5 +23,11 @@ func load(ctx context.Context, q *sqlc.Queries, org uuid.UUID) (State, error) {
 	if row.LastGrantEnd.Valid {
 		s.PaidUntil = &row.LastGrantEnd.Time
 	}
+	if row.ScheduledAction != nil && (*row.ScheduledAction == "pause" || *row.ScheduledAction == "cancel") && row.ScheduledAt.Valid {
+		s.StopAt = &row.ScheduledAt.Time
+	}
+	if row.FailedPeriodStart.Valid {
+		s.FailedStart = &row.FailedPeriodStart.Time
+	}
 	return s, nil
 }

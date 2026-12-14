@@ -8,7 +8,11 @@ import (
 
 // RegisterRoutes keeps signed Paddle deliveries outside browser authentication.
 func RegisterRoutes(root, api chi.Router, m *Module, userAccess func(string) func(http.Handler) http.Handler) {
-	api.With(userAccess("billing")).Post("/organizations/{organization_id}/billing/top-up", m.checkout.TopUp)
 	root.Post("/v1/webhooks/paddle", m.webhooks.ServeHTTP)
-	api.With(userAccess("billing")).Post("/organizations/{organization_id}/billing/checkout", m.checkout.ServeHTTP)
+	api.With(userAccess("billing")).Route("/organizations/{organization_id}/billing", func(r chi.Router) {
+		r.Post("/checkout", m.checkout.ServeHTTP)
+		r.Post("/top-up", m.checkout.TopUp)
+		r.Post("/subscription", m.subscriptions.Change)
+		r.Post("/portal", m.subscriptions.Portal)
+	})
 }

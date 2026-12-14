@@ -16,7 +16,9 @@ Register `POST /v1/webhooks/paddle` in Paddle for these events.
 - `subscription.created`, `subscription.activated`, `subscription.updated`,
   `subscription.paused`, `subscription.resumed`, `subscription.canceled`,
   `subscription.past_due`, `subscription.trialing`
-- `transaction.completed` and `transaction.canceled`
+- `transaction.completed`, `transaction.canceled`, `transaction.payment_failed`,
+  `transaction.past_due`
+- `adjustment.created` and `adjustment.updated`
 
 The SDK verifies the original request body. Subscription creation binds
 the customer through the locally recorded Paddle transaction ID. A payment
@@ -24,10 +26,52 @@ that arrives before its subscription or matching period returns 503 so
 Paddle can retry. Replay failed events from Paddle after fixing configuration
 or delivery order. Event receipts and financial effects commit together.
 
-Only an active subscription with a matching funded period and price enables
-paid features. Other self-service states fall back to Developer and preserve
-prepaid funds. Enterprise requires separate contract handling. Upgrades,
-proration and refunds require additional reconciliation.
+## Subscription management
+
+Configure USD monthly catalog prices and give the backend Paddle subscription
+write and customer portal session permissions. Owners and admins can send
+JSON to `POST /v1/organizations/{organization_id}/billing/subscription`.
+HTTP 202 acknowledges the Paddle request. Signed webhooks control access.
+
+| Request body | Effect |
+| --- | --- |
+| `{"action":"change_plan","plan":"growth"}` | Paddle charges the prorated difference immediately and prevents the change on payment failure. |
+| `{"action":"change_plan","plan":"starter"}` | Starter limits apply when Paddle confirms the change. Existing credits remain until expiry. The lower price starts next renewal. |
+| `{"action":"cancel"}` | Cancel at the next billing boundary. |
+| `{"action":"pause"}` | Pause at the next billing boundary. |
+| `{"action":"resume"}` | Resume a paused subscription immediately with a new paid period. |
+
+A completed mid-period upgrade grants the remaining fraction of the $170
+difference in monthly allowances. Kegryn uses Paddle's item proration rate,
+rounded down to whole micros. A halfway upgrade adds $85. The original
+expiry stays in place. Starter access continues while payment is pending.
+A scheduled pause or cancellation takes precedence over renewal grace.
+Paused and canceled organizations fall back to Developer with prepaid funds.
+
+Failed renewals preserve paid capabilities for 72 hours from the funded
+period end. Retries do not extend grace. No monthly credits are issued until
+payment completes. Calls and token issuance still require spendable funds.
+Enterprise contracts require separate handling.
+
+Use `POST /v1/organizations/{organization_id}/billing/portal` to obtain a fresh
+Paddle overview URL for the bound customer. Open it directly and never log
+or cache the URL. Customers can update their payment method there.
+
+## Refunds and disputes
+
+Initiate refunds and handle disputes in Paddle. Approved adjustments reverse
+the corresponding proportion of the original grant, capped at that grant.
+Pending or rejected refunds do not debit funds. A full reversal removes the
+affected paid access. A reversed upgrade leaves the base Starter allocation.
+A chargeback warning suspends wallet spending pending reversal. Chargeback
+reversals restore only the amount previously deducted.
+
+If a refund exceeds free credit, the shortfall offsets future credits in
+the same bucket, including returned reservations. Historical monthly
+adjustments are recorded without changing a replacement grant. Reconcile
+the ledger against free credit plus escrow less outstanding debt.
+Adjustments require a matching local funding record. Before rollout,
+reconcile any payments predating migration 034 and replay unmatched events.
 
 ## Plan comparison
 

@@ -16,7 +16,7 @@ const createBillingCreditBalance = `-- name: CreateBillingCreditBalance :one
 INSERT INTO billing_credit_balances (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO NOTHING
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
 `
 
 type CreateBillingCreditBalanceParams struct {
@@ -32,12 +32,17 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
 		&i.UpdatedAt,
+		&i.LastGrantEnd,
+		&i.PaidSubscriptionID,
+		&i.PaidPriceID,
 	)
 	return i, err
 }
 
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at FROM billing_credit_balances WHERE organization_id = $1
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+FROM billing_credit_balances
+WHERE organization_id = $1
 `
 
 type GetBillingCreditBalanceParams struct {
@@ -53,12 +58,18 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
 		&i.UpdatedAt,
+		&i.LastGrantEnd,
+		&i.PaidSubscriptionID,
+		&i.PaidPriceID,
 	)
 	return i, err
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at FROM billing_credit_balances WHERE organization_id = $1 FOR UPDATE
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
+FROM billing_credit_balances
+WHERE organization_id = $1
+FOR UPDATE
 `
 
 type LockBillingCreditBalanceParams struct {
@@ -74,17 +85,21 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
 		&i.UpdatedAt,
+		&i.LastGrantEnd,
+		&i.PaidSubscriptionID,
+		&i.PaidPriceID,
 	)
 	return i, err
 }
 
 const updateBillingCreditBalance = `-- name: UpdateBillingCreditBalance :one
 UPDATE billing_credit_balances
-SET prepaid_micros = $1,
+SET
+    prepaid_micros = $1,
     monthly_micros = $2,
     monthly_expires_at = $3
 WHERE organization_id = $4
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, updated_at, last_grant_end, paid_subscription_id, paid_price_id
 `
 
 type UpdateBillingCreditBalanceParams struct {
@@ -108,6 +123,9 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.MonthlyMicros,
 		&i.MonthlyExpiresAt,
 		&i.UpdatedAt,
+		&i.LastGrantEnd,
+		&i.PaidSubscriptionID,
+		&i.PaidPriceID,
 	)
 	return i, err
 }

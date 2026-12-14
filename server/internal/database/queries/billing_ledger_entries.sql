@@ -27,5 +27,5 @@ SELECT *
 FROM billing_ledger_entries
 WHERE organization_id = sqlc.arg(organization_id)
 ORDER BY created_at DESC, id DESC
-LIMIT sqlc.arg(limit)
-OFFSET sqlc.arg(offset);
+LIMIT sqlc.arg(page_size)
+OFFSET sqlc.arg(page_offset);

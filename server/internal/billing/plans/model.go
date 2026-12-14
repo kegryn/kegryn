@@ -30,3 +30,19 @@ type Plan struct {
 	TraceExport                 bool
 	CustomTerms                 bool
 }
+
+type CatalogConfig struct {
+	StarterProductID string `env:"PADDLE_STARTER_PRODUCT_ID"`
+	StarterPriceID   string `env:"PADDLE_STARTER_PRICE_ID"`
+	GrowthProductID  string `env:"PADDLE_GROWTH_PRODUCT_ID"`
+	GrowthPriceID    string `env:"PADDLE_GROWTH_PRICE_ID"`
+}
+
+type Mapping struct {
+	ProductID string
+	PriceID   string
+}
+
+type Catalog struct {
+	mappings map[Code]Mapping
+}

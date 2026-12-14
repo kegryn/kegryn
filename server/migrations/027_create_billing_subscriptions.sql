@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS billing_subscriptions (
     ),
     CONSTRAINT chk_billing_subscriptions_period CHECK (
         (period_start IS NULL AND period_end IS NULL)
-        OR (period_start IS NOT NULL AND period_end > period_start)
+        OR (period_start IS NOT NULL AND period_end IS NOT NULL AND period_end > period_start)
     ),
     CONSTRAINT chk_billing_subscriptions_ids CHECK (
         length(trim(paddle_subscription_id)) > 0

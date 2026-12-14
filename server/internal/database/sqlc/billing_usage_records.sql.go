@@ -14,10 +14,23 @@ import (
 
 const createBillingUsageRecord = `-- name: CreateBillingUsageRecord :one
 INSERT INTO billing_usage_records (
-    organization_id, meter, source_key, quantity, unit_price_micros,
-    amount_micros, occurred_at
+    organization_id,
+    meter,
+    source_key,
+    quantity,
+    unit_price_micros,
+    amount_micros,
+    occurred_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7
+)
 ON CONFLICT (organization_id, meter, source_key) DO NOTHING
 RETURNING id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
 `
@@ -58,8 +71,11 @@ func (q *Queries) CreateBillingUsageRecord(ctx context.Context, arg CreateBillin
 }
 
 const getBillingUsageRecord = `-- name: GetBillingUsageRecord :one
-SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at FROM billing_usage_records
-WHERE organization_id = $1 AND meter = $2 AND source_key = $3
+SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
+FROM billing_usage_records
+WHERE organization_id = $1
+AND meter = $2
+AND source_key = $3
 `
 
 type GetBillingUsageRecordParams struct {
@@ -86,27 +102,31 @@ func (q *Queries) GetBillingUsageRecord(ctx context.Context, arg GetBillingUsage
 }
 
 const listBillingUsageRecords = `-- name: ListBillingUsageRecords :many
-SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at FROM billing_usage_records
-WHERE organization_id = $1 AND occurred_at >= $2 AND occurred_at < $3
+SELECT id, organization_id, meter, source_key, quantity, unit_price_micros, amount_micros, occurred_at, created_at
+FROM billing_usage_records
+WHERE organization_id = $1
+AND occurred_at >= $2
+AND occurred_at < $3
 ORDER BY occurred_at DESC, id DESC
-LIMIT $4 OFFSET $5
+LIMIT $5
+OFFSET $4
 `
 
 type ListBillingUsageRecordsParams struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	OccurredAt_2   pgtype.Timestamptz `db:"occurred_at_2" json:"occurred_at_2"`
-	Limit          int32              `db:"limit" json:"limit"`
-	Offset         int32              `db:"offset" json:"offset"`
+	StartAt        pgtype.Timestamptz `db:"start_at" json:"start_at"`
+	EndAt          pgtype.Timestamptz `db:"end_at" json:"end_at"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageSize       int32              `db:"page_size" json:"page_size"`
 }
 
 func (q *Queries) ListBillingUsageRecords(ctx context.Context, arg ListBillingUsageRecordsParams) ([]BillingUsageRecord, error) {
 	rows, err := q.db.Query(ctx, listBillingUsageRecords,
 		arg.OrganizationID,
-		arg.OccurredAt,
-		arg.OccurredAt_2,
-		arg.Limit,
-		arg.Offset,
+		arg.StartAt,
+		arg.EndAt,
+		arg.PageOffset,
+		arg.PageSize,
 	)
 	if err != nil {
 		return nil, err

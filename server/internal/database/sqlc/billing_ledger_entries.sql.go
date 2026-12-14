@@ -13,9 +13,19 @@ import (
 
 const appendBillingLedgerEntry = `-- name: AppendBillingLedgerEntry :one
 INSERT INTO billing_ledger_entries (
-    organization_id, bucket, amount_micros, kind, idempotency_key
+    organization_id,
+    bucket,
+    amount_micros,
+    kind,
+    idempotency_key
 )
-VALUES ($1, $2, $3, $4, $5)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+)
 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
 RETURNING id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at
 `
@@ -50,8 +60,10 @@ func (q *Queries) AppendBillingLedgerEntry(ctx context.Context, arg AppendBillin
 }
 
 const getBillingLedgerEntry = `-- name: GetBillingLedgerEntry :one
-SELECT id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at FROM billing_ledger_entries
-WHERE organization_id = $1 AND idempotency_key = $2
+SELECT id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at
+FROM billing_ledger_entries
+WHERE organization_id = $1
+AND idempotency_key = $2
 `
 
 type GetBillingLedgerEntryParams struct {
@@ -75,20 +87,22 @@ func (q *Queries) GetBillingLedgerEntry(ctx context.Context, arg GetBillingLedge
 }
 
 const listBillingLedgerEntries = `-- name: ListBillingLedgerEntries :many
-SELECT id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at FROM billing_ledger_entries
+SELECT id, organization_id, bucket, kind, amount_micros, idempotency_key, created_at
+FROM billing_ledger_entries
 WHERE organization_id = $1
 ORDER BY created_at DESC, id DESC
-LIMIT $2 OFFSET $3
+LIMIT $3
+OFFSET $2
 `
 
 type ListBillingLedgerEntriesParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Limit          int32     `db:"limit" json:"limit"`
-	Offset         int32     `db:"offset" json:"offset"`
+	PageOffset     int32     `db:"page_offset" json:"page_offset"`
+	PageSize       int32     `db:"page_size" json:"page_size"`
 }
 
 func (q *Queries) ListBillingLedgerEntries(ctx context.Context, arg ListBillingLedgerEntriesParams) ([]BillingLedgerEntry, error) {
-	rows, err := q.db.Query(ctx, listBillingLedgerEntries, arg.OrganizationID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listBillingLedgerEntries, arg.OrganizationID, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

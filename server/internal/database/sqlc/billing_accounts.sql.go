@@ -13,14 +13,15 @@ import (
 
 const bindBillingPaddleCustomer = `-- name: BindBillingPaddleCustomer :one
 UPDATE billing_accounts
-SET paddle_customer_id = $1
+SET
+    paddle_customer_id = $1::text
 WHERE organization_id = $2
-  AND (paddle_customer_id IS NULL OR paddle_customer_id = $1)
+AND (paddle_customer_id IS NULL OR paddle_customer_id = $1::text)
 RETURNING organization_id, paddle_customer_id, created_at, updated_at
 `
 
 type BindBillingPaddleCustomerParams struct {
-	PaddleCustomerID *string   `db:"paddle_customer_id" json:"paddle_customer_id"`
+	PaddleCustomerID string    `db:"paddle_customer_id" json:"paddle_customer_id"`
 	OrganizationID   uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
@@ -60,7 +61,9 @@ func (q *Queries) CreateBillingAccount(ctx context.Context, arg CreateBillingAcc
 }
 
 const getBillingAccount = `-- name: GetBillingAccount :one
-SELECT organization_id, paddle_customer_id, created_at, updated_at FROM billing_accounts WHERE organization_id = $1
+SELECT organization_id, paddle_customer_id, created_at, updated_at
+FROM billing_accounts
+WHERE organization_id = $1
 `
 
 type GetBillingAccountParams struct {
@@ -80,11 +83,13 @@ func (q *Queries) GetBillingAccount(ctx context.Context, arg GetBillingAccountPa
 }
 
 const getBillingAccountByPaddleCustomer = `-- name: GetBillingAccountByPaddleCustomer :one
-SELECT organization_id, paddle_customer_id, created_at, updated_at FROM billing_accounts WHERE paddle_customer_id = $1
+SELECT organization_id, paddle_customer_id, created_at, updated_at
+FROM billing_accounts
+WHERE paddle_customer_id = $1::text
 `
 
 type GetBillingAccountByPaddleCustomerParams struct {
-	PaddleCustomerID *string `db:"paddle_customer_id" json:"paddle_customer_id"`
+	PaddleCustomerID string `db:"paddle_customer_id" json:"paddle_customer_id"`
 }
 
 func (q *Queries) GetBillingAccountByPaddleCustomer(ctx context.Context, arg GetBillingAccountByPaddleCustomerParams) (BillingAccount, error) {

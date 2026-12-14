@@ -8,63 +8,52 @@ import (
 // Lookup returns a value copy of the commercial entitlement defaults.
 // Enterprise requires an explicit contract before entitlements are assigned.
 func Lookup(code Code) (Plan, error) {
+	if code == Enterprise {
+		return Plan{Code: code, CustomTerms: true}, nil
+	}
+
+	plan := Plan{
+		Code:                     code,
+		RuntimeSecondMicros:      RuntimeSecondMicros,
+		AuthorizationTokenMicros: AuthorizationTokenMicros,
+		MinimumTopUpMicros:       MinimumTopUpMicros,
+		BYOCSIP:                  true,
+		KYOK:                     true,
+		CallBoundIdentity:        true,
+		PIIRedaction:             true,
+		AutoRecharge:             true,
+	}
+
 	switch code {
 	case Developer:
-		return Plan{
-			Code:              code,
-			BYOCSIP:           true,
-			KYOK:              true,
-			CallBoundIdentity: true,
-			PIIRedaction:      true,
-			AutoRecharge:      true,
-			ConcurrentCalls:   2,
-			Seats:             1,
-			LogRetention:      24 * time.Hour,
-		}, nil
+		plan.ConcurrentCalls = 2
+		plan.Seats = 1
+		plan.LogRetention = 24 * time.Hour
 	case Starter:
-		return Plan{
-			Code:                code,
-			BYOCSIP:             true,
-			KYOK:                true,
-			CallBoundIdentity:   true,
-			PIIRedaction:        true,
-			AutoRecharge:        true,
-			MonthlyPriceMicros:  49_000_000,
-			MonthlyCreditMicros: 50_000_000,
-			ConcurrentCalls:     10,
-			Seats:               3,
-			LogRetention:        7 * 24 * time.Hour,
-			BYOSAudio:           true,
-			MultiTrunkFailover:  true,
-		}, nil
+		plan.MonthlyPriceMicros = 49_000_000
+		plan.MonthlyCreditMicros = 50_000_000
+		plan.ConcurrentCalls = 10
+		plan.Seats = 3
+		plan.LogRetention = 7 * 24 * time.Hour
+		plan.BYOSAudio = true
+		plan.MultiTrunkFailover = true
 	case Growth:
-		return Plan{
-			Code:                        code,
-			BYOCSIP:                     true,
-			KYOK:                        true,
-			CallBoundIdentity:           true,
-			PIIRedaction:                true,
-			AutoRecharge:                true,
-			MonthlyPriceMicros:          199_000_000,
-			MonthlyCreditMicros:         220_000_000,
-			ConcurrentCalls:             50,
-			Seats:                       10,
-			LogRetention:                30 * 24 * time.Hour,
-			BYOSAudio:                   true,
-			MultiTrunkFailover:          true,
-			CustomerManagedKMS:          true,
-			CustomAuthorizationPolicies: true,
-			AdvancedAuditGovernance:     true,
-			TraceExport:                 true,
-		}, nil
-	case Enterprise:
-		return Plan{
-			Code:        code,
-			CustomTerms: true,
-		}, nil
+		plan.MonthlyPriceMicros = 199_000_000
+		plan.MonthlyCreditMicros = 220_000_000
+		plan.ConcurrentCalls = 50
+		plan.Seats = 10
+		plan.LogRetention = 30 * 24 * time.Hour
+		plan.BYOSAudio = true
+		plan.MultiTrunkFailover = true
+		plan.CustomerManagedKMS = true
+		plan.CustomAuthorizationPolicies = true
+		plan.AdvancedAuditGovernance = true
+		plan.TraceExport = true
 	default:
 		return Plan{}, fmt.Errorf("unknown billing plan")
 	}
+
+	return plan, nil
 }
 
 func NewCatalog(cfg CatalogConfig) (*Catalog, error) {

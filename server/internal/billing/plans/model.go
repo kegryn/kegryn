@@ -21,6 +21,9 @@ type Plan struct {
 	Code                        Code
 	MonthlyPriceMicros          int64
 	MonthlyCreditMicros         int64
+	RuntimeSecondMicros         int64
+	AuthorizationTokenMicros    int64
+	MinimumTopUpMicros          int64
 	ConcurrentCalls             int
 	Seats                       int
 	LogRetention                time.Duration

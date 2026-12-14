@@ -112,12 +112,12 @@ func (s *Service) Start(
 		// Only the bridge's explicit pre-admission refusal permits reassignment.
 		// Transport limits and lost replies can leave a live worker behind.
 		st := status.Convert(err)
-		if session.State == "pending" && st.Code() == codes.ResourceExhausted &&
-			st.Message() == "worker full" {
+		if session.State == "pending" && st.Code() == codes.Unavailable &&
+			st.Message() == "worker draining" {
 			if err := s.repository.release(ctx, session); err != nil {
 				return nil, err
 			}
-			return nil, placement.ErrNoCapacity
+			return nil, placement.ErrNoWorker
 		}
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func (c *Controller) Start(
 			row.Generation,
 			port,
 		)
-		if errors.Is(err, placement.ErrNoCapacity) && row.RuntimeInstanceID == nil {
+		if errors.Is(err, placement.ErrNoWorker) && row.RuntimeInstanceID == nil {
 			if attempts >= maxAdmissionAttempts {
 				return nil, err
 			}
@@ -217,7 +217,7 @@ func (c *Controller) Start(
 	if row.RuntimeInstanceID != nil {
 		return nil, placement.ErrOwnerUnavailable
 	}
-	return nil, placement.ErrNoCapacity
+	return nil, placement.ErrNoWorker
 }
 
 func (c *Controller) Stop(ctx context.Context, org, id string, generation int64) error {

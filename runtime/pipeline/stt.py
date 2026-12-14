@@ -87,7 +87,12 @@ class STTProcessor(Processor):
                 await self._discard_utterance(session_id)
                 raise ValueError("user utterance exceeds configured size limit")
             if frame.data:
-                await utterance.audio.put(frame.data)
+                try:
+                    async with asyncio.timeout(5):
+                        await utterance.audio.put(frame.data)
+                except TimeoutError:
+                    await self._discard_utterance(session_id)
+                    raise
             return ()
 
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_ended":
@@ -98,9 +103,10 @@ class STTProcessor(Processor):
             started_at = monotonic()
             outcome = "success"
             try:
-                await utterance.audio.put(None)
-                if utterance.task is not None:
-                    await utterance.task
+                async with asyncio.timeout(10):
+                    await utterance.audio.put(None)
+                    if utterance.task is not None:
+                        await utterance.task
                 transcript = self._final_transcript(utterance.events)
             except asyncio.CancelledError:
                 outcome = "cancelled"
@@ -109,6 +115,9 @@ class STTProcessor(Processor):
                     await asyncio.gather(utterance.task, return_exceptions=True)
                 raise
             except Exception:
+                if utterance.task is not None and not utterance.task.done():
+                    utterance.task.cancel()
+                    await asyncio.gather(utterance.task, return_exceptions=True)
                 outcome = "error"
                 raise
             finally:

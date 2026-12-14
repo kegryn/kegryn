@@ -125,6 +125,7 @@ services:
 
     # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
     runtime:
+        stop_grace_period: 90s
         build:
             context: ../..
             dockerfile: runtime/Dockerfile

@@ -94,6 +94,7 @@ class PipelineContext:
     agent_id: str
     metadata: dict[str, object] = field(default_factory=dict)
     metrics: MetricRegistry | None = field(default=None, repr=False)
+    history: list[tuple[int, tuple[ModelMessage, ...]]] = field(default_factory=list, repr=False)
     emit: FrameEmitter | None = field(default=None, repr=False)
 
 

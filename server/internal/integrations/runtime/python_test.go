@@ -19,6 +19,7 @@ import (
 	"time"
 
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -44,12 +45,14 @@ func TestPythonRuntimeMTLS(t *testing.T) {
 import asyncio
 import sys
 from pathlib import Path
+from opentelemetry import trace
 from runtime.bridge.service import create_server, server_credentials
 from runtime.adapters import Provider
 from types import SimpleNamespace
 from runtime.adapters.verification import CredentialRejected, ModelUnavailable
 
 async def check(key, models):
+    assert trace.get_current_span().get_span_context().trace_id == 0x42
     if key != "fixture":
         raise CredentialRejected
     if models and models != (("llm", "chat"), ("tts", "voice")):
@@ -128,6 +131,9 @@ asyncio.run(run())
 		if err != nil || len(catalog.GetProviders()) != 101 {
 			t.Fatalf("catalog: %v", err)
 		}
+		traced := trace.ContextWithSpanContext(ctx, trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID: trace.TraceID{15: 0x42}, SpanID: trace.SpanID{7: 1}, TraceFlags: trace.FlagsSampled,
+		}))
 		for _, tc := range []struct {
 			name, key string
 			models    []*runtimepb.ModelSelection
@@ -139,7 +145,7 @@ asyncio.run(run())
 			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}}, runtimepb.VerificationResponse_RESULT_VERIFIED},
 			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}}, runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE},
 		} {
-			result, err := c.CheckProvider(ctx, tc.name, tc.key, tc.models)
+			result, err := c.CheckProvider(traced, tc.name, tc.key, tc.models)
 			if err != nil || result.GetResult() != tc.want {
 				t.Fatalf("%s: got %v, want %v, err %v", tc.name, result.GetResult(), tc.want, err)
 			}

@@ -88,13 +88,16 @@ message GetRuntimeStatusRequest {}
 
 message GetRuntimeStatusResponse {
   string instance_id = 3;
-  uint32 available_sessions = 4;
+  reserved 4;
+
+  // A draining worker still serves existing calls but refuses new assignments.
+  bool draining = 5;
+
   // False until an agent, provider adapters, and a pipeline are composed.
   bool runtime_configured = 1;
 
   // False until the RTP/media-to-runtime audio bridge is implemented.
   bool media_bridge_configured = 2;
-
 }
 
 message StartSessionRequest {

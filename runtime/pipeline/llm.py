@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
+from contextlib import aclosing
+from dataclasses import asdict
 from time import monotonic
 from typing import cast
 
@@ -26,6 +28,7 @@ from .contracts import (
     ToolDefinition,
     ToolResultFrame,
 )
+from .deadlines import bounded_stream
 
 
 class LLMGenerationProcessor(Processor):
@@ -72,9 +75,12 @@ class LLMGenerationProcessor(Processor):
         emitter: FrameEmitter,
         tools: tuple[ToolDefinition, ...],
     ) -> None:
-        instructions = context.metadata.get("agent_instructions", "")
-        prompt = f"{instructions}\n\n{frame.text}" if instructions else frame.text
-        messages: list[ModelMessage] = [ModelMessage(role="user", content=prompt)]
+        # Provider construction owns system instructions. Only the transcript
+        # belongs in the user message, including on tool continuations.
+        prompt = frame.text
+        messages = [message for _, turn in context.history for message in turn]
+        start = len(messages)
+        messages.append(ModelMessage(role="user", content=prompt))
 
         for round_index in range(self._max_tool_rounds + 1):
             text, calls = await self._stream_model(
@@ -86,6 +92,9 @@ class LLMGenerationProcessor(Processor):
                 tuple(messages),
             )
             if not calls:
+                if text.strip() and hasattr(self._model, "stream_generate"):
+                    messages.append(ModelMessage(role="assistant", content=text))
+                    self._remember(context, tuple(messages[start:]))
                 return
             if round_index >= self._max_tool_rounds:
                 raise RuntimeError("language model exceeded the configured tool-call limit")
@@ -147,6 +156,15 @@ class LLMGenerationProcessor(Processor):
 
         raise RuntimeError("tool continuation ended without a final assistant response")
 
+    @staticmethod
+    def _remember(context: PipelineContext, turn: tuple[ModelMessage, ...]) -> None:
+        """Retain a contiguous suffix of complete turns, including tool exchanges."""
+        size = len(json.dumps([asdict(message) for message in turn], ensure_ascii=False).encode())
+        history = context.history
+        history.append((size, turn))
+        while len(history) > 8 or sum(length for length, _ in history) > 32_768:
+            history.pop(0)
+
     async def _stream_model(
         self,
         prompt: str,
@@ -159,11 +177,12 @@ class LLMGenerationProcessor(Processor):
         if not hasattr(self._model, "stream_generate"):
             if tools:
                 raise RuntimeError("tool-enabled agents require a streaming model adapter")
-            response = await self._model.generate(
-                prompt,
-                session_id=context.session_id,
-                agent_id=context.agent_id,
-            )
+            async with asyncio.timeout(30):
+                response = await self._model.generate(
+                    prompt,
+                    session_id=context.session_id,
+                    agent_id=context.agent_id,
+                )
             if response.strip():
                 await emitter(
                     TextFrame(
@@ -179,17 +198,17 @@ class LLMGenerationProcessor(Processor):
         model = cast(StreamingLanguageModel, self._model)
         text_parts: list[str] = []
         calls: list[ToolCallEvent] = []
-        stream: AsyncIterator[TextDelta | ToolCallEvent]
-        if tools or len(messages) > 1:
-            stream = model.stream_generate(
-                prompt,
-                session_id=context.session_id,
-                agent_id=context.agent_id,
-                tools=tools,
-                messages=messages,
-            )
-        else:
-            stream = model.stream_generate(
+
+        def open_stream() -> AsyncIterator[TextDelta | ToolCallEvent]:
+            if tools or len(messages) > 1:
+                return model.stream_generate(
+                    prompt,
+                    session_id=context.session_id,
+                    agent_id=context.agent_id,
+                    tools=tools,
+                    messages=messages,
+                )
+            return model.stream_generate(
                 prompt,
                 session_id=context.session_id,
                 agent_id=context.agent_id,
@@ -199,27 +218,30 @@ class LLMGenerationProcessor(Processor):
         first_output_at: float | None = None
         outcome = "success"
         try:
-            async for event in stream:
-                if isinstance(event, ToolCallEvent):
-                    if first_output_at is None:
-                        first_output_at = monotonic()
-                    calls.append(event)
-                    continue
-                if event.text:
-                    if first_output_at is None:
-                        first_output_at = monotonic()
-                    text_parts.append(event.text)
-                    await emitter(
-                        TextFrame(
-                            session_id=frame.session_id,
-                            sequence=frame.sequence,
-                            text=event.text,
-                            is_final=False,
-                            role="assistant",
-                        ),
-                    )
-                if event.is_final:
-                    break
+            async with aclosing(bounded_stream(open_stream, retry_first=not tools)) as stream:
+                async for event in stream:
+                    if isinstance(event, ToolCallEvent):
+                        if first_output_at is None:
+                            first_output_at = monotonic()
+                        calls.append(event)
+                        continue
+                    if event.text:
+                        if first_output_at is None:
+                            first_output_at = monotonic()
+                        text_parts.append(event.text)
+                        await emitter(
+                            TextFrame(
+                                session_id=frame.session_id,
+                                sequence=frame.sequence,
+                                text=event.text,
+                                is_final=False,
+                                role="assistant",
+                            ),
+                        )
+                    if event.is_final:
+                        break
+                else:
+                    raise RuntimeError("language model stream ended without a final event")
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise

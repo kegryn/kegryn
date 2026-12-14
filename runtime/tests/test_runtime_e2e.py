@@ -186,6 +186,18 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
                 messages: tuple[ModelMessage, ...] = (),
             ) -> AsyncIterator[TextDelta | ToolCallEvent]:
                 self.requests.append(tuple(messages))
+                if len(self.requests) == 3:
+                    assert [m.role for m in messages] == [
+                        "user",
+                        "assistant",
+                        "tool",
+                        "assistant",
+                        "user",
+                    ]
+                    assert messages[1].tool_calls[0].call_id == messages[2].tool_call_id
+                    assert messages[3].content == "The calendar is clear."
+                    yield TextDelta("Yes.", is_final=True)
+                    return
                 if len(self.requests) == 1:
                     assert tools[0].name == "calendar_lookup"
                     yield ToolCallEvent(
@@ -267,6 +279,9 @@ def test_llm_tool_call_executes_and_continues_with_tool_result() -> None:
         assert isinstance(first_output, HistogramSnapshot)
         assert llm_latency.count == 2
         assert first_output.count == 2
+        await pipeline.process(TextFrame("call-9", 5, "Really?", True), context)
+        assert len(model.requests) == 3
+        assert len(gateway.calls) == 1
         await pipeline.close()
 
     asyncio.run(scenario())

@@ -77,9 +77,32 @@ or zero for sessions that never activated.
 | `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Presidio threads, 1–8, each with its own spaCy model |
 
 Each worker needs an address reachable on the control and media networks.
-Sessions stay on the original worker boot. The default limit is 128 sessions
-per worker. To override it, pass `RUNTIME_MAX_SESSIONS` into the runtime container.
+Sessions stay on the original worker boot. Workers accept new calls until draining begins.
 
 Build the image from the repository root with
 `docker build -f runtime/Dockerfile -t kegryn/runtime .`. For an HTTPS proxy
 with a custom CA, add `--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem`.
+
+## Conversation lifetime
+
+The OpenAI and Gemini streaming adapters receive instructions through their
+system fields. The runtime retains up to eight completed turns and 32 KiB of
+serialized message history per session in memory. Each turn includes the
+transcript after any configured privacy processing, tool exchanges and the
+assistant reply. The current request and provider framing are outside this
+budget. Older turns are evicted whole. A turn larger than the budget clears
+the history to avoid resuming from stale context.
+
+Generation completion means the final model event passed through the pipeline.
+It does not guarantee that the caller heard every queued audio frame. Failed
+or interrupted generations do not enter history. Session close cancels active
+processing and clears history. Provider retention policies apply separately.
+
+## Usage delivery
+
+Use the stable X-Kegryn-Event-ID header and a fixed consumer name. Commit the
+deduplication receipt and accounting effect together before acknowledging.
+If using a separate ledger, apply a delta only when a receipt was newly
+inserted. A successful conflict-ignoring insert alone cannot establish that.
+
+See [voice reliability exercises](../reliability/README.md) for SIPp, worker profiling, draining, timeouts, tracing and database recovery.

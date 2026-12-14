@@ -91,6 +91,15 @@ groups:
                 summary: 'Provider errors exceed 10% for {{ $labels.stage }}'
                 description: Compare errors and latency by provider. Check connectivity and quotas.
 
+          - alert: KegrynRuntimeLoopLag
+            expr: histogram_quantile(0.95, rate(runtime_event_loop_lag_seconds_bucket[5m])) > 0.1
+            for: 5m
+            labels:
+                severity: warning
+            annotations:
+                summary: 'Runtime p95 event loop lag exceeds 100 ms on {{ $labels.instance }}'
+                description: Check process CPU, resident memory and blocking callbacks.
+
           - alert: KegrynRuntimeLoopStalled
             expr: increase(runtime_event_loop_lag_seconds_count[2m]) < 30
             for: 1m

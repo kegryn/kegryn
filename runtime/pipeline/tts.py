@@ -20,6 +20,7 @@ from .contracts import (
     StreamingSpeechSynthesizer,
     TextFrame,
 )
+from .deadlines import bounded_stream
 
 
 def extract_text_chunks(
@@ -199,7 +200,9 @@ class TTSProcessor(Processor):
                         session_id=frame.session_id,
                         sequence=next_sequence,
                     )
-                    async with aclosing(stream) as audio_stream:
+                    async with aclosing(
+                        bounded_stream(lambda stream=stream: stream)
+                    ) as audio_stream:
                         async for audio in audio_stream:
                             emitted = AudioFrame(
                                 session_id=audio.session_id,
@@ -213,11 +216,12 @@ class TTSProcessor(Processor):
                             await emitter(emitted)
                             next_sequence += 1
                 else:
-                    audio = await self._synthesizer.synthesize(
-                        text,
-                        session_id=frame.session_id,
-                        sequence=next_sequence,
-                    )
+                    async with asyncio.timeout(30):
+                        audio = await self._synthesizer.synthesize(
+                            text,
+                            session_id=frame.session_id,
+                            sequence=next_sequence,
+                        )
                     emitted = AudioFrame(
                         session_id=audio.session_id,
                         sequence=next_sequence,

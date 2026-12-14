@@ -2,5 +2,5 @@ package placement
 
 import "errors"
 
-var ErrNoCapacity = errors.New("no runtime capacity available")
+var ErrNoWorker = errors.New("no runtime worker available")
 var ErrOwnerUnavailable = errors.New("runtime session owner unavailable")

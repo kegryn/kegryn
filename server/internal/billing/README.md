@@ -1,6 +1,6 @@
-# Paddle subscriptions
+# Paddle subscriptions and prepaid billing
 
-Configure the API key, endpoint secret, environment and two product/price pairs
+Configure the API key, endpoint secret, environment and three product/price pairs
 from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
@@ -27,7 +27,7 @@ or delivery order. Event receipts and financial effects commit together.
 Only an active subscription with a matching funded period and price enables
 paid features. Other self-service states fall back to Developer and preserve
 prepaid funds. Enterprise requires separate contract handling. Upgrades,
-proration, refunds and prepaid purchases require additional reconciliation.
+proration and refunds require additional reconciliation.
 
 ## Plan comparison
 
@@ -61,7 +61,7 @@ and seat limits, call history visibility, BYOS integration creation and
 custom token policy eligibility. Enterprise requires a contract resolver.
 Organizations without an eligible self-service subscription fall back to
 Developer limits. Checkout and payment processing are independent of runtime
-metering. Live deductions and auto-recharge remain inactive.
+metering. Runtime and authorization charges are enforced by default. Auto-recharge remains inactive.
 
 Admission counts distinct calls with starting, active or stopping sessions.
 Capacity checks serialize on the organization row using READ COMMITTED.
@@ -78,25 +78,40 @@ organization. A tool binding with a `token_policy` configuration key requires
 custom authorization eligibility. This check grants no new operations or
 claims. Live assignment, generation, task and signature checks still apply.
 
-## Future metering integration
+## Prepaid checkout
 
-`billing.New` builds the local entitlement, wallet, admission and usage services.
-Only the checkout and webhook handlers depend on the Paddle integration.
-Inject the relevant service from the module into each consuming component.
-Use `module.Entitlements.WithTx(tx).Resolve` for checks inside a transaction.
+Set `PADDLE_TOPUP_PRODUCT_ID` and `PADDLE_TOPUP_PRICE_ID` to a one-time
+$1 USD catalog item. Enable quantities from 10 through the maximum purchase
+you support. Use USD, no discounts or currency conversion, and tax-exclusive
+pricing. Taxes do not increase the wallet balance.
 
-Use `module.Admission.Reserve` in a READ COMMITTED transaction for an existing call.
-Commit before starting work. Each reservation covers one interval, capped
-at one hour and the monthly credit deadline when applicable. Settle before
-expiry using `module.Usage.Consume` with a stable interval source key. Settlement
-releases the slot. Reserve again before continuing. Expired rows are ignored
-and can be removed by `admission.ReleaseExpired`. Use a unique invocation ID
-as the source for each authorization token.
+An owner or admin can request a payment link with
+`POST /v1/organizations/{organization_id}/billing/top-up` and a JSON body
+such as `{"request_id":"1680520d-799b-4763-88d5-349ce2b92307","amount_usd":10}`.
+Use a new UUID for each purchase and reuse it for retries. The amount is
+an integer number of dollars. Open the returned URL. Only a signed
+`transaction.completed` matching the stored transaction, customer binding,
+price, product, quantity and totals credits the wallet. Investigate failed
+deliveries in Paddle before retrying. Prepaid credits do not expire.
 
-Use `module.Usage.Settle` when a caller owns the transaction. Roll back the
-whole transaction on any error. Return a token only after commit.
+## Runtime charging
 
-Runtime and token issuance currently use local policy checks only.
+Each admission reserves 30 seconds ($0.015) before contacting the worker.
+Balances exclude reserved funds. The ledger records consumption and funding.
+To reconcile a wallet, include its outstanding reservations. Eligible monthly
+credits are spent first. A replacement grant cannot inherit an old hold.
+
+The worker renews every second. PostgreSQL measures elapsed time from activation.
+Each renewal charges newly completed seconds at 500 micros each and replenishes
+the hold. Failure to fund a full lease fences the session and returns unused
+credit. The last partial second rounds up once. Rejected starts cost nothing.
+The session recovery job settles abandoned holds with the session transition.
+For a stale worker it uses the last confirmed update and excludes downtime.
+Settlement is capped by call end and the funded deadline.
+
+A live, funded tool authorization costs 1,000 micros. The task binding, debit
+and ledger entry commit together after successful signing. Retries of the same
+task cannot mint or charge twice. Paddle is outside both runtime paths.
 
 ## Testing
 

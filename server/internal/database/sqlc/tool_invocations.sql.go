@@ -27,6 +27,11 @@ WHERE t.session_id = $3
   AND t.call_id = $6
   AND t.agent_id = $7
   AND t.generation = $8
+  AND EXISTS (
+      SELECT 1 FROM billing_reservations r
+      WHERE r.organization_id = t.organization_id AND r.call_id = t.call_id
+        AND r.expires_at > statement_timestamp()
+  )
   AND t.name = $9
   AND t.operation = $10
   AND ($11::boolean OR NOT EXISTS (

@@ -6,7 +6,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -96,7 +98,7 @@ func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.
 	if err != nil {
 		return conflict(err)
 	}
-	if err = publish(ctx, q, row, s.Generation); err != nil {
+	if err = publish(ctx, tx, row, s.Generation); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -240,4 +242,37 @@ func (r *Repository) FinishInbound(ctx context.Context, id uuid.UUID, sipID stri
 		return Session{}, err
 	}
 	return s, tx.Commit(ctx)
+}
+
+// Renew locks the live assignment before metering. If escrow cannot be
+// replenished, undo the provisional charge and settle once as a final stop.
+func Renew(ctx context.Context, db Database, p sqlc.RenewRuntimeSessionParams) error {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := sqlc.New(tx)
+	row, err := q.RenewRuntimeSession(ctx, p)
+	if err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, tx, func(inner pgx.Tx) error { return admission.Renew(ctx, inner, row) })
+	if err == nil {
+		return tx.Commit(ctx)
+	}
+	if !errors.Is(err, wallet.ErrFunds) && !errors.Is(err, entitlements.ErrDenied) {
+		return err
+	}
+	failed, e := q.FailUnfundedSession(ctx, sqlc.FailUnfundedSessionParams{ID: row.ID, Generation: row.Generation})
+	if e != nil {
+		return e
+	}
+	if e = publish(ctx, tx, failed, row.Generation); e != nil {
+		return e
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return e
+	}
+	return err
 }

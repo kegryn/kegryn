@@ -103,6 +103,8 @@ type BillingReservation struct {
 	MonthlyMicros  int64              `db:"monthly_micros" json:"monthly_micros"`
 	PrepaidMicros  int64              `db:"prepaid_micros" json:"prepaid_micros"`
 	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ChargedSeconds int64              `db:"charged_seconds" json:"charged_seconds"`
+	GrantEnd       pgtype.Timestamptz `db:"grant_end" json:"grant_end"`
 }
 
 type BillingSubscription struct {
@@ -117,6 +119,17 @@ type BillingSubscription struct {
 	ProviderUpdatedAt    pgtype.Timestamptz `db:"provider_updated_at" json:"provider_updated_at"`
 	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type BillingTopup struct {
+	TransactionID  string             `db:"transaction_id" json:"transaction_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	RequestID      uuid.UUID          `db:"request_id" json:"request_id"`
+	AmountMicros   int64              `db:"amount_micros" json:"amount_micros"`
+	ProductID      string             `db:"product_id" json:"product_id"`
+	PriceID        string             `db:"price_id" json:"price_id"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	CreditedAt     pgtype.Timestamptz `db:"credited_at" json:"credited_at"`
 }
 
 type BillingUsageRecord struct {

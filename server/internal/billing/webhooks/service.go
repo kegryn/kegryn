@@ -42,6 +42,9 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 		if err != nil || inserted == 0 {
 			return err
 		}
+		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
+			return creditTopUp(ctx, tx, e.Data)
+		}
 		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)
 	})
 }

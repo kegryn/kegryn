@@ -5,9 +5,11 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
@@ -39,14 +41,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req Request) (strin
 		if err != nil {
 			return "", err
 		}
-		if err = tx.Commit(ctx); err != nil {
-			return "", err
-		}
-		existing, err := s.client.ResumeCheckout(ctx, prior)
-		if errors.Is(err, paddle.ErrCheckoutUnavailable) {
-			return "", accounts.ErrConflict
-		}
-		return existing.URL, err
+		return s.resume(ctx, tx, prior)
 	}
 	if err != nil {
 		return "", err
@@ -63,4 +58,59 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req Request) (strin
 		return "", err
 	}
 	return created.URL, nil
+}
+
+// The catalog price is a single non-recurring USD dollar.
+func (s *Service) TopUp(ctx context.Context, org uuid.UUID, r TopUpRequest) (string, error) {
+	if r.RequestID == uuid.Nil || r.AmountUSD < plans.MinimumTopUpMicros/1_000_000 || r.AmountUSD > 999999 {
+		return "", ErrInvalidTopUp
+	}
+	amount := r.AmountUSD * 1_000_000
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	customer, err := accounts.Ensure(ctx, tx, org)
+	if err != nil {
+		return "", err
+	}
+	q := sqlc.New(tx)
+	prior, err := q.FindBillingTopup(ctx, sqlc.FindBillingTopupParams{OrganizationID: org, RequestID: r.RequestID})
+	if err == nil {
+		if prior.AmountMicros != amount || prior.CreditedAt.Valid {
+			return "", accounts.ErrConflict
+		}
+		return s.resume(ctx, tx, prior.TransactionID)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	mapping := s.catalog.TopUp
+	created, err := s.client.CreateTransactionCheckout(ctx, customer, mapping.PriceID, int(r.AmountUSD))
+	if err != nil {
+		return "", err
+	}
+	err = q.CreateBillingTopup(ctx, sqlc.CreateBillingTopupParams{
+		TransactionID: created.TransactionID, OrganizationID: org, RequestID: r.RequestID,
+		AmountMicros: amount, ProductID: mapping.ProductID, PriceID: mapping.PriceID,
+	})
+	if err != nil {
+		return "", err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return created.URL, nil
+}
+
+func (s *Service) resume(ctx context.Context, tx pgx.Tx, id string) (string, error) {
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	existing, err := s.client.ResumeCheckout(ctx, id)
+	if errors.Is(err, paddle.ErrCheckoutUnavailable) {
+		return "", accounts.ErrConflict
+	}
+	return existing.URL, err
 }

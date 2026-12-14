@@ -14,6 +14,11 @@ WHERE t.session_id = sqlc.arg(session_id)
   AND t.call_id = sqlc.arg(call_id)
   AND t.agent_id = sqlc.arg(agent_id)
   AND t.generation = sqlc.arg(session_generation)
+  AND EXISTS (
+      SELECT 1 FROM billing_reservations r
+      WHERE r.organization_id = t.organization_id AND r.call_id = t.call_id
+        AND r.expires_at > statement_timestamp()
+  )
   AND t.name = sqlc.arg(tool_name)
   AND t.operation = sqlc.arg(operation)
   AND (sqlc.arg(allow_custom_policy)::boolean OR NOT EXISTS (

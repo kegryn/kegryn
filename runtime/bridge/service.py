@@ -102,14 +102,17 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + 25
         while True:
-            await asyncio.sleep(5)
+            await asyncio.sleep(1)
             if leg.task.done() or loop.time() - leg.last_packet > 30 or loop.time() >= deadline:
                 break
             try:
                 await self._control.renew(sid, instance, admission.generation)
                 deadline = loop.time() + 25
             except grpc.aio.AioRpcError as error:
-                if error.code() == grpc.StatusCode.FAILED_PRECONDITION:
+                if error.code() in (
+                    grpc.StatusCode.FAILED_PRECONDITION,
+                    grpc.StatusCode.RESOURCE_EXHAUSTED,
+                ):
                     break
         async with self._lock:
             await self._stop(sid, admission)

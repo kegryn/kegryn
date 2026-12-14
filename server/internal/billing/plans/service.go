@@ -56,10 +56,13 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &Catalog{mappings: map[Code]Mapping{
-		Starter: {ProductID: cfg.StarterProductID, PriceID: cfg.StarterPriceID},
-		Growth:  {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
-	}}, nil
+	return &Catalog{
+		TopUp: Mapping{ProductID: cfg.TopUpProductID, PriceID: cfg.TopUpPriceID},
+		mappings: map[Code]Mapping{
+			Starter: {ProductID: cfg.StarterProductID, PriceID: cfg.StarterPriceID},
+			Growth:  {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
+		},
+	}, nil
 }
 
 func (c *Catalog) Mapping(code Code) (Mapping, error) {

@@ -12,36 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const consumeBillingReservation = `-- name: ConsumeBillingReservation :one
-DELETE FROM billing_reservations
-WHERE organization_id = $1
-AND call_id = $2
-AND expires_at > $3
-RETURNING monthly_micros, prepaid_micros
-`
-
-type ConsumeBillingReservationParams struct {
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID         uuid.UUID          `db:"call_id" json:"call_id"`
-	ObservedAt     pgtype.Timestamptz `db:"observed_at" json:"observed_at"`
-}
-
-type ConsumeBillingReservationRow struct {
-	MonthlyMicros int64 `db:"monthly_micros" json:"monthly_micros"`
-	PrepaidMicros int64 `db:"prepaid_micros" json:"prepaid_micros"`
-}
-
-func (q *Queries) ConsumeBillingReservation(ctx context.Context, arg ConsumeBillingReservationParams) (ConsumeBillingReservationRow, error) {
-	row := q.db.QueryRow(ctx, consumeBillingReservation, arg.OrganizationID, arg.CallID, arg.ObservedAt)
-	var i ConsumeBillingReservationRow
-	err := row.Scan(&i.MonthlyMicros, &i.PrepaidMicros)
-	return i, err
-}
-
 const createBillingReservation = `-- name: CreateBillingReservation :exec
-INSERT INTO billing_reservations (organization_id, call_id, monthly_micros, prepaid_micros, expires_at)
-VALUES ($1, $2, $3,
-        $4, $5)
+INSERT INTO billing_reservations (organization_id, call_id, monthly_micros, prepaid_micros, expires_at, grant_end, charged_seconds)
+VALUES ($1,$2,$3,$4,$5,$6,$7)
 `
 
 type CreateBillingReservationParams struct {
@@ -50,6 +23,8 @@ type CreateBillingReservationParams struct {
 	MonthlyMicros  int64              `db:"monthly_micros" json:"monthly_micros"`
 	PrepaidMicros  int64              `db:"prepaid_micros" json:"prepaid_micros"`
 	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	GrantEnd       pgtype.Timestamptz `db:"grant_end" json:"grant_end"`
+	ChargedSeconds int64              `db:"charged_seconds" json:"charged_seconds"`
 }
 
 func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillingReservationParams) error {
@@ -59,66 +34,60 @@ func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillin
 		arg.MonthlyMicros,
 		arg.PrepaidMicros,
 		arg.ExpiresAt,
+		arg.GrantEnd,
+		arg.ChargedSeconds,
 	)
 	return err
 }
 
-const releaseExpiredBillingReservation = `-- name: ReleaseExpiredBillingReservation :exec
-DELETE FROM billing_reservations
-WHERE organization_id = $1
-AND call_id = $2
-AND expires_at <= clock_timestamp()
+const getBillingCallEnd = `-- name: GetBillingCallEnd :one
+SELECT ended_at FROM calls WHERE organization_id = $1 AND id = $2
 `
 
-type ReleaseExpiredBillingReservationParams struct {
+type GetBillingCallEndParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) GetBillingCallEnd(ctx context.Context, arg GetBillingCallEndParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getBillingCallEnd, arg.OrganizationID, arg.ID)
+	var ended_at pgtype.Timestamptz
+	err := row.Scan(&ended_at)
+	return ended_at, err
+}
+
+const getBillingClock = `-- name: GetBillingClock :one
+SELECT statement_timestamp()::timestamptz AS observed_at
+`
+
+func (q *Queries) GetBillingClock(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getBillingClock)
+	var observed_at pgtype.Timestamptz
+	err := row.Scan(&observed_at)
+	return observed_at, err
+}
+
+const takeBillingReservation = `-- name: TakeBillingReservation :one
+DELETE FROM billing_reservations WHERE organization_id = $1 AND call_id = $2
+RETURNING organization_id, call_id, monthly_micros, prepaid_micros, expires_at, charged_seconds, grant_end
+`
+
+type TakeBillingReservationParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	CallID         uuid.UUID `db:"call_id" json:"call_id"`
 }
 
-func (q *Queries) ReleaseExpiredBillingReservation(ctx context.Context, arg ReleaseExpiredBillingReservationParams) error {
-	_, err := q.db.Exec(ctx, releaseExpiredBillingReservation, arg.OrganizationID, arg.CallID)
-	return err
-}
-
-const releaseExpiredBillingReservations = `-- name: ReleaseExpiredBillingReservations :exec
-DELETE FROM billing_reservations WHERE expires_at <= now()
-`
-
-func (q *Queries) ReleaseExpiredBillingReservations(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, releaseExpiredBillingReservations)
-	return err
-}
-
-const summarizeBillingReservations = `-- name: SummarizeBillingReservations :one
-SELECT
-    COALESCE(SUM(monthly_micros), 0)::bigint AS monthly,
-    COALESCE(SUM(prepaid_micros), 0)::bigint AS prepaid,
-    COUNT(*) AS calls,
-    statement_timestamp()::timestamptz AS observed_at
-FROM billing_reservations
-WHERE organization_id = $1
-AND expires_at > statement_timestamp()
-`
-
-type SummarizeBillingReservationsParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-type SummarizeBillingReservationsRow struct {
-	Monthly    int64              `db:"monthly" json:"monthly"`
-	Prepaid    int64              `db:"prepaid" json:"prepaid"`
-	Calls      int64              `db:"calls" json:"calls"`
-	ObservedAt pgtype.Timestamptz `db:"observed_at" json:"observed_at"`
-}
-
-func (q *Queries) SummarizeBillingReservations(ctx context.Context, arg SummarizeBillingReservationsParams) (SummarizeBillingReservationsRow, error) {
-	row := q.db.QueryRow(ctx, summarizeBillingReservations, arg.OrganizationID)
-	var i SummarizeBillingReservationsRow
+func (q *Queries) TakeBillingReservation(ctx context.Context, arg TakeBillingReservationParams) (BillingReservation, error) {
+	row := q.db.QueryRow(ctx, takeBillingReservation, arg.OrganizationID, arg.CallID)
+	var i BillingReservation
 	err := row.Scan(
-		&i.Monthly,
-		&i.Prepaid,
-		&i.Calls,
-		&i.ObservedAt,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.MonthlyMicros,
+		&i.PrepaidMicros,
+		&i.ExpiresAt,
+		&i.ChargedSeconds,
+		&i.GrantEnd,
 	)
 	return i, err
 }

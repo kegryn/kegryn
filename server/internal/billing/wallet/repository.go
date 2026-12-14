@@ -20,29 +20,37 @@ func Post(ctx context.Context, tx pgx.Tx, org uuid.UUID, bucket, kind, key strin
 	return err
 }
 
-// available serializes writers before reading active holds. Use READ COMMITTED.
+// Balances exclude escrow. Serialize all changes on the organization wallet.
 func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	b, err := lockBalance(ctx, tx, org)
+	if err == pgx.ErrNoRows {
+		return Balance{}, ErrFunds
+	}
 	if err != nil {
 		return Balance{}, err
 	}
-	held, err := sqlc.New(tx).SummarizeBillingReservations(ctx, sqlc.SummarizeBillingReservationsParams{
-		OrganizationID: org,
-	})
+	now, err := sqlc.New(tx).GetBillingClock(ctx)
 	if err != nil {
 		return Balance{}, err
 	}
-	v := Balance{
-		Now:           held.ObservedAt.Time,
-		Calls:         int(held.Calls),
-		PrepaidMicros: b.PrepaidMicros - held.Prepaid,
-		MonthlyMicros: -held.Monthly,
-	}
+	v := Balance{Now: now.Time, PrepaidMicros: b.PrepaidMicros}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
-		v.MonthlyMicros += b.MonthlyMicros
+		v.MonthlyMicros = b.MonthlyMicros
 		v.Expires = b.MonthlyExpiresAt.Time
 	}
 	return v, nil
+}
+
+func ReturnCredits(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
+	n, err := sqlc.New(tx).AddBillingCredits(ctx, sqlc.AddBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
+	if err == nil && n != 1 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+func Debit(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
+	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
 }
 
 func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingCreditBalance, error) {

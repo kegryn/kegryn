@@ -113,7 +113,10 @@ SET generation = s.generation + 1,
         WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
         ELSE 'failed'
     END,
-    ended_at = statement_timestamp()
+    -- A lost worker proves usage only through its last heartbeat.
+    ended_at = CASE WHEN s.updated_at < statement_timestamp() - interval '30 seconds'
+        THEN GREATEST(s.started_at, s.updated_at)
+        ELSE statement_timestamp() END
 FROM calls AS c
 WHERE s.id = sqlc.arg(id)
   AND s.organization_id = sqlc.arg(organization_id)
@@ -129,7 +132,7 @@ WHERE s.id = sqlc.arg(id)
   )
 RETURNING s.*;
 
--- name: RenewRuntimeSession :execrows
+-- name: RenewRuntimeSession :one
 UPDATE runtime_sessions s SET updated_at = statement_timestamp()
 FROM calls c, runtime_instances i
 WHERE s.id = sqlc.arg(session_id)
@@ -139,7 +142,8 @@ WHERE s.id = sqlc.arg(session_id)
   AND s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.id = s.call_id AND c.organization_id = s.organization_id
-  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL;
+  AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL
+RETURNING s.*;
 
 -- name: EnsureRuntimeSession :one
 INSERT INTO runtime_sessions (
@@ -195,3 +199,8 @@ SELECT id, organization_id, call_id, agent_id, runtime_instance_id,
     state, generation, started_at, ended_at, created_at, updated_at
 FROM runtime_sessions
 WHERE organization_id = $1 AND id = $2;
+
+-- name: FailUnfundedSession :one
+UPDATE runtime_sessions SET state = 'failed', ended_at = statement_timestamp(), generation = generation + 1
+WHERE id = sqlc.arg(id) AND generation = sqlc.arg(generation) AND state = 'active'
+RETURNING *;

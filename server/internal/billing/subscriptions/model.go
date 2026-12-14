@@ -16,12 +16,22 @@ type Period struct {
 type Item struct {
 	Quantity int `json:"quantity"`
 	Price    struct {
-		ID      string `json:"id"`
-		Product string `json:"product_id"`
+		BillingCycle *struct{} `json:"billing_cycle"`
+		ID           string    `json:"id"`
+		Product      string    `json:"product_id"`
 	} `json:"price"`
 }
 
 type Data struct {
+	Currency string `json:"currency_code"`
+	Details  struct {
+		Totals struct {
+			Subtotal string `json:"subtotal"`
+			Discount string `json:"discount"`
+			Total    string `json:"total"`
+			Credit   string `json:"credit"`
+		} `json:"totals"`
+	} `json:"details"`
 	ID           string    `json:"id"`
 	Customer     string    `json:"customer_id"`
 	Subscription string    `json:"subscription_id"`

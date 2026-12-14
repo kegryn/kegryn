@@ -318,6 +318,39 @@ func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSes
 	return i, err
 }
 
+const failUnfundedSession = `-- name: FailUnfundedSession :one
+UPDATE runtime_sessions SET state = 'failed', ended_at = statement_timestamp(), generation = generation + 1
+WHERE id = $1 AND generation = $2 AND state = 'active'
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+`
+
+type FailUnfundedSessionParams struct {
+	ID         uuid.UUID `db:"id" json:"id"`
+	Generation int64     `db:"generation" json:"generation"`
+}
+
+func (q *Queries) FailUnfundedSession(ctx context.Context, arg FailUnfundedSessionParams) (RuntimeSession, error) {
+	row := q.db.QueryRow(ctx, failUnfundedSession, arg.ID, arg.Generation)
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentID,
+		&i.Instructions,
+		&i.ModelConfiguration,
+		&i.CallStatusToolID,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const fenceOrphanedRuntimeSession = `-- name: FenceOrphanedRuntimeSession :one
 UPDATE runtime_sessions AS s
 SET generation = s.generation + 1,
@@ -326,7 +359,10 @@ SET generation = s.generation + 1,
         WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
         ELSE 'failed'
     END,
-    ended_at = statement_timestamp()
+    -- A lost worker proves usage only through its last heartbeat.
+    ended_at = CASE WHEN s.updated_at < statement_timestamp() - interval '30 seconds'
+        THEN GREATEST(s.started_at, s.updated_at)
+        ELSE statement_timestamp() END
 FROM calls AS c
 WHERE s.id = $1
   AND s.organization_id = $2
@@ -579,7 +615,7 @@ func (q *Queries) ReleaseRejectedAdmission(ctx context.Context, arg ReleaseRejec
 	return i, err
 }
 
-const renewRuntimeSession = `-- name: RenewRuntimeSession :execrows
+const renewRuntimeSession = `-- name: RenewRuntimeSession :one
 UPDATE runtime_sessions s SET updated_at = statement_timestamp()
 FROM calls c, runtime_instances i
 WHERE s.id = $1
@@ -590,6 +626,7 @@ WHERE s.id = $1
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.id = s.call_id AND c.organization_id = s.organization_id
   AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id)) AND c.ended_at IS NULL
+RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 
 type RenewRuntimeSessionParams struct {
@@ -598,12 +635,26 @@ type RenewRuntimeSessionParams struct {
 	InstanceID uuid.UUID `db:"instance_id" json:"instance_id"`
 }
 
-func (q *Queries) RenewRuntimeSession(ctx context.Context, arg RenewRuntimeSessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, renewRuntimeSession, arg.SessionID, arg.Generation, arg.InstanceID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) RenewRuntimeSession(ctx context.Context, arg RenewRuntimeSessionParams) (RuntimeSession, error) {
+	row := q.db.QueryRow(ctx, renewRuntimeSession, arg.SessionID, arg.Generation, arg.InstanceID)
+	var i RuntimeSession
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.AgentID,
+		&i.Instructions,
+		&i.ModelConfiguration,
+		&i.CallStatusToolID,
+		&i.RuntimeInstanceID,
+		&i.State,
+		&i.Generation,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const stopRuntimeSession = `-- name: StopRuntimeSession :one

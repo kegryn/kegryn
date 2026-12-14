@@ -9,6 +9,9 @@ import (
 )
 
 func (c Config) Validate() error {
+	if err := c.Paddle.Validate(); err != nil {
+		return err
+	}
 	_, err := c.SIPEgressPolicy()
 	return err
 }

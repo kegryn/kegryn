@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
@@ -31,6 +32,7 @@ import (
 )
 
 type modules struct {
+	paddle               *paddle.Client
 	postgres             *postgres.Client
 	opensips             *opensipsintegration.Client
 	valkey               *valkeyintegration.Client
@@ -50,6 +52,11 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	paddleClient, err := paddle.NewClient(cfg.Paddle)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Paddle: %w", err)
+	}
+
 	postgresClient, err := postgres.New(ctx, postgres.DefaultConfig(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)
@@ -181,6 +188,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
+		paddle:               paddleClient,
 		workers:              workers,
 		postgres:             postgresClient,
 		opensips:             opensipsClient,

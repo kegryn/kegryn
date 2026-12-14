@@ -1,35 +1,32 @@
-package sessions
+package actions
 
 import (
 	"context"
 	"crypto/sha256"
 	"errors"
-
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc/fixtures"
 	"github.com/kegryn/kegryn/server/internal/integrations/nats"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
-	"github.com/kegryn/kegryn/server/internal/runtime/testdb"
+	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 )
 
 func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Open(t)
+	db := openDatabase(t)
 	q := sqlc.New(db)
 	digest := sha256.Sum256([]byte("{}"))
-	req := authorization.Request{OrganizationID: uuid.New(), InstanceID: uuid.New(), SessionID: uuid.New(),
-		AgentID: uuid.New(), Generation: 1, ToolName: "call_status", Operation: "read", TaskID: "first", ArgumentsDigest: digest[:]}
-	req.CallID = req.SessionID
-	testdb.SeedAgent(t, db, req.OrganizationID, req.AgentID, req.InstanceID)
+	org, agent, instance := createAgent(t, q)
+	req := authorization.Request{OrganizationID: org, InstanceID: instance, AgentID: agent, Generation: 1, ToolName: "call_status", Operation: "read", TaskID: "first", ArgumentsDigest: digest[:]}
 	if err := q.EnableCallStatus(ctx, sqlc.EnableCallStatusParams{OrganizationID: req.OrganizationID, AgentID: req.AgentID}); err != nil {
 		t.Fatal(err)
 	}
-	testdb.StartSession(t, db, req.OrganizationID, req.AgentID, req.InstanceID, req.SessionID)
+	req.SessionID = startSession(t, q, org, agent, instance)
+	req.CallID = req.SessionID
 	keys, err := authorization.NewKeys()
 	if err != nil {
 		t.Fatal(err)
@@ -57,8 +54,8 @@ func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	}
 	req.TaskID = "pending"
 	pending := issue()
-	repo := NewRepository(db, q)
-	session := Session{ID: req.SessionID.String(), OrganizationID: req.OrganizationID.String(), RuntimeInstanceID: req.InstanceID.String(), Generation: 1}
+	repo := sessions.NewRepository(db, q)
+	session := sessions.Session{ID: req.SessionID.String(), OrganizationID: req.OrganizationID.String(), RuntimeInstanceID: req.InstanceID.String(), Generation: 1}
 	if err = repo.Transition(ctx, session, "active", "stopping"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,33 +69,44 @@ func TestCallAuthorizationAndUsageLifecycle(t *testing.T) {
 	if err = repo.Transition(ctx, session, "stopping", "completed"); err != nil {
 		t.Fatal(err)
 	}
-	if err = repo.Transition(ctx, session, "stopping", "completed"); !errors.Is(err, ErrConflict) {
+	if err = repo.Transition(ctx, session, "stopping", "completed"); !errors.Is(err, sessions.ErrConflict) {
 		t.Fatalf("duplicate completion: %v", err)
 	}
-	verifyUsageRedelivery(t, db, req.SessionID)
+	verifyUsageRedelivery(t, q, org, req.SessionID)
 }
 
-func verifyUsageRedelivery(t *testing.T, db sqlc.DBTX, session uuid.UUID) {
+func verifyUsageRedelivery(t *testing.T, q *sqlc.Queries, org, session uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
-	fixture := fixtures.New(db)
-	expectation, err := fixture.GetUsageExpectation(ctx, fixtures.GetUsageExpectationParams{SessionID: session})
-	event, expected := expectation.EventID, expectation.DurationMs
-	if err != nil || expected < 2000 {
-		t.Fatalf("duration %d: %v", expected, err)
+	completed, err := q.GetRuntimeSession(ctx, sqlc.GetRuntimeSessionParams{OrganizationID: org, ID: session})
+	if err != nil {
+		t.Fatal(err)
 	}
-	q := sqlc.New(db)
-	row, err := q.GetEventByID(ctx, sqlc.GetEventByIDParams{ID: event})
-	if err != nil || row.AggregateID != session {
-		t.Fatalf("usage event: %v %v", row.AggregateID, err)
+	expected := completed.EndedAt.Time.Sub(completed.StartedAt.Time).Milliseconds()
+	events, err := q.ListPendingEvents(ctx, sqlc.ListPendingEventsParams{LimitCount: 100})
+	if err != nil {
+		t.Fatal(err)
 	}
+	var row sqlc.OutboxEvent
+	for _, e := range events {
+		if e.AggregateID == session && e.Subject == "runtime.usage.recorded" {
+			if row.ID != uuid.Nil {
+				t.Fatal("duplicate usage event")
+			}
+			row = e
+		}
+	}
+	if row.ID == uuid.Nil || expected <= 0 {
+		t.Fatalf("missing usage event or invalid duration %d", expected)
+	}
+	event := row.ID
 	publisher := outbox.NewPublisher(usageSink{q, event})
 	for range 2 {
 		if err = publisher.Publish(ctx, row); err != nil {
 			t.Fatal(err)
 		}
 	}
-	total, err := fixture.GetRecordedUsage(ctx, fixtures.GetRecordedUsageParams{SessionID: session.String()})
+	total, err := q.GetRecordedUsage(ctx, sqlc.GetRecordedUsageParams{SessionID: session.String()})
 	if err != nil || total != expected {
 		t.Fatalf("usage %d, want %d: %v", total, expected, err)
 	}

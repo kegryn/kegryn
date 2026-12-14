@@ -9,12 +9,15 @@ import (
 	"github.com/google/uuid"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/runtime/actions"
 	"github.com/kegryn/kegryn/server/internal/runtime/placement"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+type ActionDefinitions interface {
+	Definitions(context.Context, uuid.UUID, uuid.UUID) ([]*runtimepb.ExternalAction, error)
+}
 
 type RuntimeClient interface {
 	StartSession(
@@ -25,7 +28,7 @@ type RuntimeClient interface {
 }
 
 type Service struct {
-	external   *actions.Service
+	external   ActionDefinitions
 	providers  *providers.Service
 	repository *Repository
 	client     RuntimeClient
@@ -158,7 +161,7 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
-	external  *actions.Service
+	external  ActionDefinitions
 	providers *providers.Service
 	db        Database
 	q         *sqlc.Queries
@@ -169,7 +172,7 @@ func NewController(
 	db Database,
 	q *sqlc.Queries,
 	workers *placement.Service,
-	external *actions.Service,
+	external ActionDefinitions,
 	credentials *providers.Service,
 ) *Controller {
 	return &Controller{

@@ -19,9 +19,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc/fixtures"
-	"github.com/kegryn/kegryn/server/internal/runtime/testdb"
-
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
@@ -37,9 +34,10 @@ func (membership) GetOrganizationMember(context.Context, sqlc.GetOrganizationMem
 
 func TestApprovalDispatchAndAudit(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Open(t)
-	fixture := fixtures.New(db)
-	org, agent, session, instance, actor := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	db := openDatabase(t)
+	q := sqlc.New(db)
+	org, agent, instance := createAgent(t, q)
+	actor := uuid.New()
 	var received atomic.Int32
 	secret := strings.Repeat("a", 32)
 	destination := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +72,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 	s.client.Transport = destination.Client().Transport
 	router := chi.NewRouter()
 	access := middleware.NewOrganizationMiddleware(membership{})
-	s.Register(router.With(access.Require, access.RequireAccess("voice-agents")))
+	RegisterRoutes(router.With(access.Require, access.RequireAccess("voice-agents")), s)
 	api := func(tenant uuid.UUID, method, path, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -87,13 +85,13 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		}
 		return out.Body.String()
 	}
-	testdb.SeedAgent(t, db, org, agent, instance)
+
 	path := "/agents/" + agent.String() + "/actions/" + name
 	api(org, "PUT", path, `{"mode":"approval"}`, 204)
 	s.region = "us"
 	api(org, "GET", "/actions/audit.ndjson", "", 403)
 	s.region = "eu"
-	testdb.StartSession(t, db, org, agent, instance, session)
+	session := startSession(t, q, org, agent, instance)
 	defs, err := s.Definitions(ctx, org, session)
 	if err != nil || len(defs) != 1 || defs[0].Name != name {
 		t.Fatalf("definitions: %v %v", defs, err)
@@ -111,7 +109,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 	}
 	digest := sha256.Sum256([]byte("{}"))
 	req := authorization.Request{OrganizationID: org, CallID: session, SessionID: session, InstanceID: instance, AgentID: agent, Generation: 1, Operation: "invoke", ToolName: name, ArgumentsDigest: digest[:]}
-	review := func(task string, approve bool) tools.Execution {
+	review := func(task string, approve bool) (tools.Execution, time.Time) {
 		t.Helper()
 		request := req
 		request.TaskID = task
@@ -156,10 +154,10 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		if approve && got.err != nil || !approve && !errors.Is(got.err, denied) {
 			t.Fatalf("approval: %v", got.err)
 		}
-		return tools.Execution{Token: got.grant.Token, SessionID: session, InstanceID: instance, TaskID: task, Arguments: []byte("{}")}
+		return tools.Execution{Token: got.grant.Token, SessionID: session, InstanceID: instance, TaskID: task, Arguments: []byte("{}")}, got.grant.ExpiresAt
 	}
 	review("reject", false)
-	execution := review("approve", true)
+	execution, _ := review("approve", true)
 	output, err := s.Execute(ctx, execution)
 	if err != nil || !strings.Contains(string(output), "succeeded") {
 		t.Fatalf("execute %s: %v", output, err)
@@ -167,17 +165,16 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 	if _, err = s.Execute(ctx, execution); !errors.Is(err, denied) {
 		t.Fatal("replay")
 	}
-	expired := review("expire", true)
-	if err = fixture.ExpireTestGrant(ctx, fixtures.ExpireTestGrantParams{SessionID: session, TaskID: "expire"}); err != nil {
-		t.Fatal(err)
-	}
+	expired, expiresAt := review("expire", true)
+	// Let the database grant expire before testing recovery.
+	time.Sleep(time.Until(expiresAt) + 50*time.Millisecond)
 	if _, err = s.Execute(ctx, expired); !errors.Is(err, denied) {
 		t.Fatal("expired")
 	}
-	if err := sqlc.New(db).RecoverActions(ctx); err != nil {
+	if err := q.RecoverActions(ctx); err != nil {
 		t.Fatal(err)
 	}
-	revoked := review("revoke", true)
+	revoked, _ := review("revoke", true)
 	api(org, "PUT", path, `{"mode":"disabled"}`, 204)
 	if _, err = s.Execute(ctx, revoked); !errors.Is(err, denied) {
 		t.Fatal("revoked")
@@ -203,8 +200,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 	}
 	// A replacement grant applies only on a fresh call. Acceptance without a
 	// definitive result must remain unknown and must never cause a replay.
-	fresh := uuid.New()
-	testdb.StartSession(t, db, org, agent, instance, fresh)
+	fresh := startSession(t, q, org, agent, instance)
 	req.CallID, req.SessionID, req.TaskID = fresh, fresh, "auto"
 	grant, err := s.Authorize(ctx, req)
 	if err != nil {
@@ -224,7 +220,7 @@ func TestApprovalDispatchAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	auto.TaskID, auto.Token = req.TaskID, grant.Token
-	if err = fixture.EndTestCall(ctx, fixtures.EndTestCallParams{CallID: fresh}); err != nil {
+	if _, err = q.MarkCallCompleted(ctx, sqlc.MarkCallCompletedParams{OrganizationID: org, ID: fresh}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.Execute(ctx, auto); !errors.Is(err, denied) || received.Load() != 2 {

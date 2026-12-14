@@ -101,8 +101,12 @@ processing and clears history. Provider retention policies apply separately.
 
 ## External tool execution contract
 
-External actions are disabled by default. See the [regional connector guide](actions.md)
-for enrollment, human approvals, policy simulation, timelines and audit exports.
+External actions are disabled by default. To enable them in docker.yaml, set
+`ACTION_REGISTRY_FILE` to an absolute path to a private JSON array and
+`ACTION_DATA_REGION` to the deployment region. Only the Go server mounts the
+file. Each entry requires `organization_id`, an `ext_` action `name`,
+`description`, matching `region`, HTTPS `url`, and a unique random `secret`
+of at least 32 bytes. Restart the server after registry changes.
 Connectors must meet these requirements before activation.
 
 1. Bind one stable business operation ID to the organization, session, task,

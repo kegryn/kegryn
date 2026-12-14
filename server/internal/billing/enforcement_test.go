@@ -34,8 +34,7 @@ func TestUnchargedLimits(t *testing.T) {
 	db := testdb.Open(t, dsn, "../../migrations")
 	q := sqlc.New(db)
 	local := entitlements.NewService(db)
-	policy := entitlements.NewPolicy(local, true)
-	off := entitlements.NewPolicy(local, false)
+	policy := entitlements.NewPolicy(local)
 	user := func() uuid.UUID {
 		id := uuid.NewString()
 		u, err := q.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{
@@ -52,8 +51,6 @@ func TestUnchargedLimits(t *testing.T) {
 	if _, err = members.NewRepository(db, q, policy).Add(ctx, add); !errors.Is(err, entitlements.ErrSeatLimit) {
 		t.Fatalf("seat limit: %v", err)
 	}
-	_, err = members.NewRepository(db, q, off).Add(ctx, add)
-	must(err)
 	policies := retention.NewService(retention.NewRepository(q), policy)
 	request := retention.UpsertRequest{Enabled: true, RetentionDays: 2}
 	if _, err = policies.Upsert(ctx, org, retention.ResourceConversations, request); err == nil {

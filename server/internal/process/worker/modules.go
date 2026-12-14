@@ -85,7 +85,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize storage credential cipher: %w", err)
 	}
-	billingPolicy := entitlements.NewPolicy(entitlements.NewService(postgresClient.Pool()), cfg.EnforceEntitlements)
+	billingPolicy := entitlements.NewPolicy(entitlements.NewService(postgresClient.Pool()))
 	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(

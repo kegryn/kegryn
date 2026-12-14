@@ -123,7 +123,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	queries := sqlc.New(postgresClient.Pool())
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
-	policy := entitlements.NewPolicy(billingModule.Entitlements, cfg.EnforceEntitlements)
+	policy := entitlements.NewPolicy(billingModule.Entitlements)
 	identityModule := identity.New(queries)
 	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"

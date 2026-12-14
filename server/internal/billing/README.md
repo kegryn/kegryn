@@ -31,8 +31,8 @@ proration, refunds and prepaid purchases require additional reconciliation.
 
 ## Local enforcement
 
-`BILLING_ENFORCE_ENTITLEMENTS` defaults to `false`. Set it consistently across
-replicas when testing limits. Neither setting activates runtime charges,
+Plan limits apply automatically. Organizations without a paid subscription
+receive Developer limits. Enforcement does not activate runtime charges,
 wallet reservations, auto-recharge or token deductions. Checkout and verified
 payment processing remain independent.
 
@@ -58,7 +58,7 @@ The standard call_status.read permission remains available to every eligible
 organization. A tool binding with a token_policy configuration key requires
 custom authorization eligibility. This check grants no new operations or
 claims. Live assignment, generation, task and signature checks still apply.
-Enterprise contracts require a separate resolver before enabling these checks
+Enterprise contracts require a separate resolver to grant access
 for Enterprise tenants.
 
 ## Future metering integration

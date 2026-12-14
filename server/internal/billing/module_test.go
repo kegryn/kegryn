@@ -221,7 +221,7 @@ func TestBillingFlow(t *testing.T) {
 	paid.ID = "evt_duplicate_payment"
 	must(deliver(paid))
 	checkPlan(plans.Starter)
-	policy := entitlements.NewPolicy(module.Entitlements, true)
+	policy := entitlements.NewPolicy(module.Entitlements)
 	must(policy.CheckStorage(ctx, org))
 	custom, err := policy.CustomTokenPolicies(ctx, org)
 	must(err)

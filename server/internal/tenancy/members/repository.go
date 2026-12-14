@@ -21,9 +21,6 @@ func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlemen
 }
 
 func (r *Repository) Add(ctx context.Context, arg sqlc.AddOrganizationMemberParams) (sqlc.OrganizationMember, error) {
-	if !r.policy.Enabled() {
-		return r.queries.AddOrganizationMember(ctx, arg)
-	}
 	var member sqlc.OrganizationMember
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := r.policy.CheckSeat(ctx, tx, arg.OrganizationID); err != nil {

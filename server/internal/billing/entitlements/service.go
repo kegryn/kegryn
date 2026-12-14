@@ -35,14 +35,11 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 // Policy enforces local limits only. No payment, reservation or ledger writes.
 type Policy struct {
 	service *Service
-	enabled bool
 }
 
-func NewPolicy(service *Service, enabled bool) *Policy {
-	return &Policy{service: service, enabled: enabled}
+func NewPolicy(service *Service) *Policy {
+	return &Policy{service: service}
 }
-
-func (p *Policy) Enabled() bool { return p.enabled }
 
 func (p *Policy) locked(ctx context.Context, tx pgx.Tx, org uuid.UUID) (plans.Plan, error) {
 	svc := p.service.WithTx(tx)
@@ -54,9 +51,6 @@ func (p *Policy) locked(ctx context.Context, tx pgx.Tx, org uuid.UUID) (plans.Pl
 
 // CheckSession runs in the transaction that moves a pending session to starting.
 func (p *Policy) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	if !p.enabled {
-		return nil
-	}
 	plan, err := p.locked(ctx, tx, org)
 	if err != nil {
 		return err
@@ -73,9 +67,6 @@ func (p *Policy) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) err
 
 // CheckSeat counts active members. An invitation does not reserve a seat.
 func (p *Policy) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	if !p.enabled {
-		return nil
-	}
 	plan, err := p.locked(ctx, tx, org)
 	if err != nil {
 		return err
@@ -92,25 +83,16 @@ func (p *Policy) CheckSeat(ctx context.Context, tx pgx.Tx, org uuid.UUID) error 
 
 // CheckToolAccess validates the organization even for the standard tool.
 func (p *Policy) CheckToolAccess(ctx context.Context, org uuid.UUID) error {
-	if !p.enabled {
-		return nil
-	}
 	_, err := p.service.Resolve(ctx, org, time.Now())
 	return err
 }
 
 func (p *Policy) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool, error) {
-	if !p.enabled {
-		return true, nil
-	}
 	plan, err := p.service.Resolve(ctx, org, time.Now())
 	return plan.CustomAuthorizationPolicies, err
 }
 
 func (p *Policy) CheckStorage(ctx context.Context, org uuid.UUID) error {
-	if !p.enabled {
-		return nil
-	}
 	plan, err := p.service.Resolve(ctx, org, time.Now())
 	if err != nil {
 		return err
@@ -122,9 +104,6 @@ func (p *Policy) CheckStorage(ctx context.Context, org uuid.UUID) error {
 }
 
 func (p *Policy) MaxLogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
-	if !p.enabled {
-		return 0, nil
-	}
 	plan, err := p.service.Resolve(ctx, org, time.Now())
 	return plan.LogRetention, err
 }
@@ -132,7 +111,7 @@ func (p *Policy) MaxLogWindow(ctx context.Context, org uuid.UUID) (time.Duration
 // LogWindow honors shorter customer settings while always enforcing the plan ceiling.
 func (p *Policy) LogWindow(ctx context.Context, org uuid.UUID) (time.Duration, error) {
 	maxWindow, err := p.MaxLogWindow(ctx, org)
-	if err != nil || !p.enabled {
+	if err != nil {
 		return maxWindow, err
 	}
 	row, err := p.service.queries.GetRetentionPolicy(ctx, sqlc.GetRetentionPolicyParams{

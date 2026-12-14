@@ -264,7 +264,15 @@ func TestManagementRoutes(t *testing.T) {
 			PlanCode: string(tc.plan), Status: tc.status, ProviderUpdatedAt: pgtype.Timestamptz{Time: now.Add(time.Duration(i) * time.Second), Valid: true},
 		})
 		must(err)
-		req := send("subscription", tc.body, 202)
+		route, body := "subscription", tc.body
+		switch tc.path {
+		case "":
+			route = "subscription/change"
+			body = strings.Replace(body, `"action":"change_plan",`, "", 1)
+		case "/cancel":
+			route, body = "subscription/cancel", ""
+		}
+		req := send(route, body, 202)
 		if req.path != "/subscriptions/sub_test"+tc.path || !strings.Contains(req.body, tc.contains) || tc.path == "" && req.method != "PATCH" {
 			t.Fatal(req)
 		}

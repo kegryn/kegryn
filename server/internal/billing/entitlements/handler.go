@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 // ServeHTTP reports eligibility. Provisioning and user permissions remain separate.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	org, err := uuid.Parse(chi.URLParam(r, "organization_id"))
+	org, err := accounts.OrganizationID(r)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -27,7 +27,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, map[string]any{
+	httputil.OK(w, View(plan))
+}
+
+func View(plan plans.Plan) map[string]any {
+	return map[string]any{
 		"plan":                       plan.Code,
 		"concurrent_calls":           plan.ConcurrentCalls,
 		"seats":                      plan.Seats,
@@ -45,5 +49,5 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"private_networking":       plan.PrivateNetworking,
 			"sso":                      plan.SSO,
 		},
-	})
+	}
 }

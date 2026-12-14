@@ -26,7 +26,11 @@ func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog,
 }
 
 func (s *Service) Configure(ctx context.Context, org uuid.UUID, r Settings) error {
-	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 || r.UsageLimit < 0 ||
+	return s.configure(ctx, org, r, &r.UsageLimit)
+}
+
+func (s *Service) configure(ctx context.Context, org uuid.UUID, r Settings, usageLimit *int64) error {
+	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 || (usageLimit != nil && *usageLimit < 0) ||
 		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
@@ -49,7 +53,7 @@ func (s *Service) Configure(ctx context.Context, org uuid.UUID, r Settings) erro
 		}
 		return q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{
 			OrganizationID: org, ThresholdMicros: r.Threshold, RechargeMicros: r.Amount,
-			RechargeSubscriptionID: subscription, RechargeLimitMicros: r.RechargeLimit, UsageLimitMicros: r.UsageLimit,
+			RechargeSubscriptionID: subscription, RechargeLimitMicros: r.RechargeLimit, UsageLimitMicros: usageLimit,
 		})
 	})
 }

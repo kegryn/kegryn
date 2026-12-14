@@ -66,7 +66,7 @@ SET
     threshold_micros = sqlc.arg(threshold_micros),
     recharge_micros = sqlc.arg(recharge_micros),
     recharge_limit_micros = sqlc.arg(recharge_limit_micros),
-    usage_limit_micros = sqlc.arg(usage_limit_micros),
+    usage_limit_micros = COALESCE(sqlc.narg(usage_limit_micros)::bigint, usage_limit_micros),
     recharge_subscription_id = sqlc.narg(recharge_subscription_id),
     checked_at = NULL
 WHERE organization_id = sqlc.arg(organization_id);

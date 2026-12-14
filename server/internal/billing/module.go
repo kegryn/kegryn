@@ -10,10 +10,12 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/usage"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
 type Module struct {
+	queries       *sqlc.Queries
 	Automation    *automation.Service
 	Recovery      *webhooks.Service
 	client        *paddle.Client
@@ -29,6 +31,7 @@ func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Modul
 	funds := wallet.NewService(local)
 	recovery := webhooks.NewService(db, catalog)
 	return &Module{
+		queries:       sqlc.New(db),
 		Automation:    automation.NewService(db, client, catalog, funds),
 		Recovery:      recovery,
 		client:        client,

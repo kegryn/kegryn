@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -17,14 +17,32 @@ type Handler struct{ service *Service }
 func NewHandler(s *Service) *Handler { return &Handler{service: s} }
 
 func (h *Handler) Change(w http.ResponseWriter, r *http.Request) {
-	org, err := uuid.Parse(chi.URLParam(r, "organization_id"))
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
 	req, err := helper.DecodeJSON[ChangeRequest](r)
 	if err != nil {
 		httputil.Error(w, err)
+		return
+	}
+	h.apply(w, r, req)
+}
+
+func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request) {
+	req, err := helper.DecodeJSON[ChangeRequest](r)
+	if err != nil || (req.Plan != plans.Starter && req.Plan != plans.Growth) || (req.Action != "" && req.Action != "change_plan") {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	req.Action = "change_plan"
+	h.apply(w, r, req)
+}
+
+func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
+	h.apply(w, r, ChangeRequest{Action: "cancel"})
+}
+
+func (h *Handler) apply(w http.ResponseWriter, r *http.Request, req ChangeRequest) {
+	org, err := accounts.OrganizationID(r)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	err = h.service.Change(r.Context(), org, req)
@@ -42,7 +60,7 @@ func (h *Handler) Change(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Portal(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	org, err := uuid.Parse(chi.URLParam(r, "organization_id"))
+	org, err := accounts.OrganizationID(r)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return

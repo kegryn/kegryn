@@ -98,7 +98,7 @@ func TestLiveCharging(t *testing.T) {
 		return b.PrepaidMicros
 	}
 	setLimit := func(amount int64) {
-		must(q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{OrganizationID: org, UsageLimitMicros: amount}))
+		must(q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{OrganizationID: org, UsageLimitMicros: &amount}))
 	}
 	add(15000)
 	setLimit(14999)

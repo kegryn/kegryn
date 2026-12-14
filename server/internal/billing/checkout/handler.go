@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/pkg/helper"
@@ -25,7 +24,7 @@ func (h *Handler) TopUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func serve[T any](w http.ResponseWriter, r *http.Request, create func(context.Context, uuid.UUID, T) (string, error)) {
-	org, err := uuid.Parse(chi.URLParam(r, "organization_id"))
+	org, err := accounts.OrganizationID(r)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return

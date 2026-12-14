@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const appendBillingLedgerEntry = `-- name: AppendBillingLedgerEntry :one
@@ -84,6 +85,65 @@ func (q *Queries) GetBillingLedgerEntry(ctx context.Context, arg GetBillingLedge
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listBillingLedger = `-- name: ListBillingLedger :many
+SELECT id, bucket, kind, amount_micros, created_at
+FROM billing_ledger_entries
+WHERE organization_id = $1
+  AND ($2::timestamptz IS NULL OR created_at >= $2)
+  AND ($3::timestamptz IS NULL OR created_at < $3)
+ORDER BY created_at DESC, id
+LIMIT $5::int
+OFFSET $4::int
+`
+
+type ListBillingLedgerParams struct {
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageSize       int32              `db:"page_size" json:"page_size"`
+}
+
+type ListBillingLedgerRow struct {
+	ID           uuid.UUID          `db:"id" json:"id"`
+	Bucket       string             `db:"bucket" json:"bucket"`
+	Kind         string             `db:"kind" json:"kind"`
+	AmountMicros int64              `db:"amount_micros" json:"amount_micros"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) ListBillingLedger(ctx context.Context, arg ListBillingLedgerParams) ([]ListBillingLedgerRow, error) {
+	rows, err := q.db.Query(ctx, listBillingLedger,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBillingLedgerRow{}
+	for rows.Next() {
+		var i ListBillingLedgerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Bucket,
+			&i.Kind,
+			&i.AmountMicros,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBillingLedgerEntries = `-- name: ListBillingLedgerEntries :many

@@ -1,12 +1,48 @@
 # Paddle subscriptions and prepaid billing
 
+## Billing API
+
+All routes below use a signed user assertion and the active organization's
+`X-Organization-ID` header. The server checks membership before serving reads.
+Owners and admins can submit changes. Responses use `Cache-Control: no-store`.
+Amounts ending in `_micros` represent millionths of a US dollar.
+
+| Method and path | Result or request |
+| --- | --- |
+| `GET /v1/billing` | Organization ID, currency, effective entitlements, wallet and current subscription |
+| `GET /v1/billing/plans` | Public prices, monthly grants, minimum top-ups, limits and Enterprise custom terms |
+| `GET /v1/billing/entitlements` | Effective local rates, capacity and feature eligibility |
+| `GET /v1/billing/wallet` | Available funds, reservations, debt, monthly spending and recharge settings |
+| `GET /v1/billing/usage` | Meter, quantity, unit price, charge and occurrence time |
+| `GET /v1/billing/ledger` | Signed amounts by bucket, entry kind and creation time |
+| `GET /v1/billing/subscription` | Current Paddle plan, status, period and scheduled changes. `subscription` is null without a current subscription |
+| `POST /v1/billing/checkout` | Send `{"plan":"starter"}` or `{"plan":"growth"}` for a checkout URL |
+| `POST /v1/billing/top-up` | Send an integer `amount_usd` and UUID `request_id` for a one-time checkout URL |
+| `POST /v1/billing/portal` | Get a new Paddle portal URL |
+| `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
+| `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
+| `PUT /v1/billing/auto-recharge` | Replace recharge settings using the wallet example below |
+
+Usage and ledger accept `limit` (1–100, default 50), `offset` (default 0),
+and optional RFC3339 `from` (inclusive) and `to` (exclusive). Each page is
+ordered newest first with an ID tie-breaker. The response data contains
+`usage` or `ledger`, plus `limit`, `offset` and `has_more`. New records can
+shift offsets between requests. Use a fixed upper time bound for exports.
+
+The existing organization-scoped routes remain available, including the
+subscription actions for pause and resume. The subscription view reports
+provider state. Use entitlements to determine current access during a
+payment failure, grace period or pending plan change.
+
+## Paddle setup
+
 Configure the API key, endpoint secret, environment and three product/price pairs
 from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
 
 An organization owner or admin can send an authenticated request to
-`POST /v1/organizations/{organization_id}/billing/checkout` with
+`POST /v1/billing/checkout` with
 `{"plan":"starter"}` or `{"plan":"growth"}`. Open the returned `url`.
 An existing pending checkout for that plan is reused. Cancel an abandoned
 transaction in Paddle before changing plans. A redirect grants no credits.
@@ -53,7 +89,7 @@ period end. Retries do not extend grace. No monthly credits are issued until
 payment completes. Calls and token issuance still require spendable funds.
 Enterprise contracts require separate handling.
 
-Use `POST /v1/organizations/{organization_id}/billing/portal` to obtain a fresh
+Use `POST /v1/billing/portal` to obtain a fresh
 Paddle overview URL for the bound customer. Open it directly and never log
 or cache the URL. Customers can update their payment method there.
 
@@ -100,7 +136,7 @@ Each higher tier includes the capabilities of the previous tier.
 
 ## Current enforcement
 
-`GET /v1/organizations/{organization_id}/billing/entitlements` returns the
+`GET /v1/billing/entitlements` returns the
 effective plan, limits, usage prices and feature eligibility. Kegryn resolves
 the organization locally on each protected operation. Standard authorization
 and tenant isolation still apply. Active organizations without a paid plan
@@ -160,7 +196,7 @@ you support. Use USD, no discounts or currency conversion, and tax-exclusive
 pricing. Taxes do not increase the wallet balance.
 
 An owner or admin can request a payment link with
-`POST /v1/organizations/{organization_id}/billing/top-up` and a JSON body
+`POST /v1/billing/top-up` and a JSON body
 such as `{"request_id":"1680520d-799b-4763-88d5-349ce2b92307","amount_usd":10}`.
 Use a new UUID for each purchase and reuse it for retries. The amount is
 an integer number of dollars. Open the returned URL. Only a signed
@@ -170,8 +206,9 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-Owners and admins can inspect `GET /v1/organizations/{organization_id}/billing/wallet`.
-Replace settings with `PUT` at the same URL. All amounts are integer USD
+Owners and admins can inspect `GET /v1/billing/wallet`.
+Replace recharge settings with `PUT /v1/billing/auto-recharge`.
+Omit `usage_limit_micros` to preserve the current spending cap. All amounts are integer USD
 micros. This example asks Paddle for a $20 recharge when free credit falls
 to $5, limits automatic purchases to $60, and caps metered use at $100.
 

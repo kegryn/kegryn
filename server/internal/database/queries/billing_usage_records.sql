@@ -36,3 +36,13 @@ WHERE organization_id = sqlc.arg(organization_id)
 ORDER BY occurred_at DESC, id DESC
 LIMIT sqlc.arg(page_size)
 OFFSET sqlc.arg(page_offset);
+
+-- name: ListBillingUsage :many
+SELECT id, meter, quantity, unit_price_micros, amount_micros, occurred_at
+FROM billing_usage_records
+WHERE organization_id = sqlc.arg(organization_id)
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR occurred_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR occurred_at < sqlc.narg(date_to))
+ORDER BY occurred_at DESC, id
+LIMIT sqlc.arg(page_size)::int
+OFFSET sqlc.arg(page_offset)::int;

@@ -74,7 +74,7 @@ SET
     threshold_micros = $1,
     recharge_micros = $2,
     recharge_limit_micros = $3,
-    usage_limit_micros = $4,
+    usage_limit_micros = COALESCE($4::bigint, usage_limit_micros),
     recharge_subscription_id = $5,
     checked_at = NULL
 WHERE organization_id = $6
@@ -84,7 +84,7 @@ type ConfigureBillingWalletParams struct {
 	ThresholdMicros        int64     `db:"threshold_micros" json:"threshold_micros"`
 	RechargeMicros         int64     `db:"recharge_micros" json:"recharge_micros"`
 	RechargeLimitMicros    int64     `db:"recharge_limit_micros" json:"recharge_limit_micros"`
-	UsageLimitMicros       int64     `db:"usage_limit_micros" json:"usage_limit_micros"`
+	UsageLimitMicros       *int64    `db:"usage_limit_micros" json:"usage_limit_micros"`
 	RechargeSubscriptionID *string   `db:"recharge_subscription_id" json:"recharge_subscription_id"`
 	OrganizationID         uuid.UUID `db:"organization_id" json:"organization_id"`
 }

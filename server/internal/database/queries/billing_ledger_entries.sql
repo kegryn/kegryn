@@ -52,3 +52,13 @@ FROM billing_credit_balances b
 CROSS JOIN ledger
 CROSS JOIN escrow
 WHERE b.organization_id = sqlc.arg(organization_id);
+
+-- name: ListBillingLedger :many
+SELECT id, bucket, kind, amount_micros, created_at
+FROM billing_ledger_entries
+WHERE organization_id = sqlc.arg(organization_id)
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR created_at < sqlc.narg(date_to))
+ORDER BY created_at DESC, id
+LIMIT sqlc.arg(page_size)::int
+OFFSET sqlc.arg(page_offset)::int;

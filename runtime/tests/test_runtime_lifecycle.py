@@ -5,12 +5,13 @@ from contextlib import AsyncExitStack
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from runtime import bootstrap
 from runtime.agent import Agent, AgentConfig
 from runtime.pipeline.contracts import Frame, PipelineContext, Processor, TextFrame
 from runtime.pipeline.voice import Pipeline
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import MetricRegistry
+
+from runtime import bootstrap
 
 
 class BlockingProcessor(Processor):

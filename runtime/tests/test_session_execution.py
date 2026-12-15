@@ -247,3 +247,73 @@ def test_failed_stage_releases_next_submission() -> None:
         await session.close()
 
     asyncio.run(scenario())
+
+
+def test_cancelled_session_close_waiter_does_not_cancel_cleanup() -> None:
+    async def scenario() -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        ended: list[str] = []
+
+        class Cleanup(RecordingProcessor):
+            async def on_session_end(self, session_id: str) -> None:
+                entered.set()
+                await release.wait()
+                ended.append(session_id)
+
+        session = RuntimeSession("a", "agent", Pipeline((Cleanup(),)))
+        session.start()
+        closing = asyncio.create_task(session.close())
+        await asyncio.wait_for(entered.wait(), 1)
+        closing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+        assert session.state.value == "closing"
+        release.set()
+        await asyncio.wait_for(session.close(), 1)
+        assert ended == ["a"]
+        assert session.state.value == "closed"
+
+    asyncio.run(scenario())
+
+
+def test_repeated_interrupts_preserve_cancellation_cleanup() -> None:
+    async def scenario() -> None:
+        entered = asyncio.Event()
+        cleaning = asyncio.Event()
+        release = asyncio.Event()
+        completed = asyncio.Event()
+
+        class SlowCancellation(RecordingProcessor):
+            async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
+                if frame.sequence == 0:
+                    entered.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cleaning.set()
+                        await release.wait()
+                        completed.set()
+                return await super().process(frame, context)
+
+        processor = SlowCancellation()
+        session = RuntimeSession("a", "agent", Pipeline((processor,)))
+        session.start()
+        active = submit(session, 0)
+        await asyncio.wait_for(entered.wait(), 1)
+        first = asyncio.create_task(
+            session.process(ControlFrame(session_id="a", sequence=1, action="user_turn_started"))
+        )
+        await asyncio.wait_for(cleaning.wait(), 1)
+        second = asyncio.create_task(
+            session.process(ControlFrame(session_id="a", sequence=2, action="user_turn_started"))
+        )
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 1)
+        assert completed.is_set()
+        assert active.cancelled()
+        assert processor.sequences == [1, 2]
+        await session.close()
+
+    asyncio.run(scenario())

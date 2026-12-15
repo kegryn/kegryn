@@ -387,7 +387,7 @@ async def serve() -> None:
                 )
             )
             runtime, composer, source = build(control, stack, metrics)
-            await stack.enter_async_context(runtime)
+            await runtime.start()
             service = RuntimeService(
                 runtime, composer, source, os.environ["RTPENGINE_MEDIA_HOST"], control
             )

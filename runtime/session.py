@@ -84,7 +84,8 @@ class RuntimeSession:
         self._execution = asyncio.Lock()
         self._active: asyncio.Task[tuple[Frame, ...]] | None = None
         self._last_sequence = -1
-        self._close_lock = asyncio.Lock()
+        self._close_task: asyncio.Task[None] | None = None
+        self._interrupting = False
 
     @property
     def state(self) -> SessionState:
@@ -126,13 +127,17 @@ class RuntimeSession:
         self._last_sequence = frame.sequence
 
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_started":
-            if self._active is not None:
+            if (
+                self._active is not None
+                and not self._interrupting
+                and not self._active.cancelling()
+            ):
                 self._active.cancel()
-            return await self._execute(frame)
+            return await self._execute(frame, interrupt=True)
         async with self._normal:
             return await self._execute(frame)
 
-    async def _execute(self, frame: Frame) -> tuple[Frame, ...]:
+    async def _execute(self, frame: Frame, *, interrupt: bool = False) -> tuple[Frame, ...]:
         async with self._execution:
             if self.state is not SessionState.ACTIVE:
                 raise asyncio.CancelledError
@@ -147,27 +152,34 @@ class RuntimeSession:
             finally:
                 if token is not None:
                     otel_context.detach(token)
+            self._interrupting = interrupt
             try:
                 return await self._active
             finally:
                 self._active = None
+                self._interrupting = False
 
     async def close(self) -> None:
-        """Wait for cancellation cleanup before releasing processor state."""
-        async with self._close_lock:
+        """Share one cleanup task, even when a close caller is cancelled."""
+        if self._close_task is None:
             if self.state is SessionState.CLOSED:
                 return
             if self.state is SessionState.CREATED:
                 self._lifecycle.close()
                 return
-            if self.state in (SessionState.ACTIVE, SessionState.FAILED):
-                self._lifecycle.begin_close()
-            if self._active is not None:
-                self._active.cancel()
-            async with self._execution:
-                try:
-                    await self._pipeline.on_session_end(self.session_id)
-                finally:
-                    self.context.history.clear()
-                    self.context.metadata.clear()
-                    self._lifecycle.close()
+            self._lifecycle.begin_close()
+            self._close_task = asyncio.create_task(
+                self._close(), name=f"session-close-{self.session_id}"
+            )
+        await asyncio.shield(self._close_task)
+
+    async def _close(self) -> None:
+        if self._active is not None and not self._active.cancelling():
+            self._active.cancel()
+        async with self._execution:
+            try:
+                await self._pipeline.on_session_end(self.session_id)
+            finally:
+                self.context.history.clear()
+                self.context.metadata.clear()
+                self._lifecycle.close()

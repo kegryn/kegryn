@@ -160,7 +160,7 @@ class RuntimeSession:
             if self.state is SessionState.CREATED:
                 self._lifecycle.close()
                 return
-            if self.state is SessionState.ACTIVE:
+            if self.state in (SessionState.ACTIVE, SessionState.FAILED):
                 self._lifecycle.begin_close()
             if self._active is not None:
                 self._active.cancel()
@@ -169,4 +169,5 @@ class RuntimeSession:
                     await self._pipeline.on_session_end(self.session_id)
                 finally:
                     self.context.history.clear()
+                    self.context.metadata.clear()
                     self._lifecycle.close()

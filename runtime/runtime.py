@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from .agent import Agent
+from .agent import Agent, AgentState
 from .audio.streaming import AudioIngress, AudioInput
 from .pipeline.contracts import AudioOutput, ControlFrame, Frame
 from .pipeline.voice import Pipeline
@@ -95,6 +95,7 @@ class Runtime:
     def _register(self, agent: Agent, pipeline: Pipeline) -> None:
         if agent.agent_id in self._agents:
             raise ValueError(f"agent {agent.agent_id!r} is already registered")
+        self._require_unowned(agent, pipeline)
         pipeline.configure_telemetry(self.metrics, self.tracer)
         if self.started:
             agent.start()
@@ -103,6 +104,14 @@ class Runtime:
             pipeline=pipeline,
         )
 
+    def _require_unowned(self, agent: Agent, pipeline: Pipeline) -> None:
+        if agent.state is not AgentState.CREATED:
+            raise ValueError("agent must be newly created")
+        for resources in (self._agents, self._session_agents):
+            for item in resources.values():
+                if item.agent is agent or item.pipeline is pipeline:
+                    raise ValueError("agent or pipeline is already owned by the runtime")
+
     async def start(self) -> None:
         """Start agents atomically, rolling back partial startup."""
         async with self._lock:
@@ -110,6 +119,9 @@ class Runtime:
                 raise RuntimeError("runtime is closed")
             if self._started:
                 raise RuntimeError("runtime is already started")
+
+            if any(item.agent.state is not AgentState.CREATED for item in self._agents.values()):
+                raise RuntimeError("registered agents must be newly created")
 
             started: list[Agent] = []
             try:
@@ -129,20 +141,22 @@ class Runtime:
         async with self._lock:
             if not self.started:
                 raise RuntimeError("runtime is not accepting sessions")
+            if not session_id or not agent_id:
+                raise ValueError("session_id and agent_id must not be empty")
             if session_id in self._sessions or session_id in self._closing_sessions:
                 raise ValueError(f"session {session_id!r} is already active")
             if composed is not None:
                 agent, pipeline = composed
                 if agent.agent_id != agent_id:
                     raise ValueError("agent identity mismatch")
+                self._require_unowned(agent, pipeline)
                 pipeline.configure_telemetry(self.metrics, self.tracer)
-                agent.start()
                 item = _AgentRuntime(agent, pipeline)
             else:
                 item = self._agents.get(agent_id)
             if item is None:
                 raise KeyError(f"unknown agent {agent_id!r}")
-            if item.agent.state.value != "running":
+            if composed is None and item.agent.state is not AgentState.RUNNING:
                 raise RuntimeError(f"agent {agent_id!r} is not running")
 
             session = RuntimeSession(session_id, agent_id, item.pipeline)
@@ -150,8 +164,16 @@ class Runtime:
             session.context.metadata["agent_instructions"] = item.agent.config.instructions
             session.context.metadata["agent_tools"] = item.agent.config.tools
             session.context.metrics = self.metrics
-            if self._audio_ingress:
-                self._audio_ingress.add_session(session_id)
+            # Until admission commits, the caller still owns the composed pipeline.
+            if composed is not None:
+                item.agent.start()
+            try:
+                if self._audio_ingress:
+                    self._audio_ingress.add_session(session_id)
+            except BaseException:
+                if composed is not None:
+                    item.agent.stop()
+                raise
             if composed is not None:
                 self._session_agents[session_id] = item
             self._sessions[session_id] = session
@@ -291,13 +313,14 @@ class Runtime:
                 try:
                     await session.close()
                 finally:
-                    owned = self._session_agents.pop(session.session_id, None)
+                    owned = self._session_agents.get(session.session_id)
                     if owned is not None:
                         try:
                             await owned.pipeline.close()
                         finally:
                             owned.agent.stop()
         finally:
+            self._session_agents.pop(session.session_id, None)
             self._closing_sessions.pop(session.session_id, None)
 
     async def _audio_session_active(self, session_id: str) -> bool:
@@ -350,8 +373,11 @@ class Runtime:
             with collect_cleanup_failure():
                 await item.pipeline.close()
             with collect_cleanup_failure():
-                item.agent.stop()
+                if item.agent.state is not AgentState.STOPPED:
+                    item.agent.stop()
 
+        self._agents.clear()
+        self._audio_ingress = None
         self._closed = True
         if failures:
             raise BaseExceptionGroup("runtime shutdown encountered failures", failures)

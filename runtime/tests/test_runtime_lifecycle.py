@@ -210,3 +210,35 @@ def test_cancelled_close_caller_cannot_release_session_id_early() -> None:
         assert ended == ["call", "call"]
 
     asyncio.run(scenario())
+
+
+def test_composed_session_rejects_shared_pipeline() -> None:
+    async def scenario() -> None:
+        runtime = Runtime()
+        agent = Agent(AgentConfig(agent_id="shared", name="Assistant"))
+        pipeline = Pipeline(())
+        await runtime.register_agent(agent, pipeline)
+        async with runtime:
+            composed = Agent(AgentConfig(agent_id="shared", name="Assistant"))
+            with pytest.raises(ValueError, match="already owned"):
+                await runtime.create_session("call", "shared", composed=(composed, pipeline))
+            assert composed.state.value == "created"
+            await runtime.create_session("call", "shared")
+
+    asyncio.run(scenario())
+
+
+def test_invalid_session_identity_does_not_start_composed_agent() -> None:
+    async def scenario() -> None:
+        runtime = Runtime()
+        agent = Agent(AgentConfig(agent_id="agent", name="Assistant"))
+        pipeline = Pipeline(())
+        async with runtime:
+            with pytest.raises(ValueError, match="must not be empty"):
+                await runtime.create_session("", "agent", composed=(agent, pipeline))
+            assert agent.state.value == "created"
+            assert runtime.metrics.gauge("runtime_sessions_active").value == 0
+            await runtime.create_session("call", "agent", composed=(agent, pipeline))
+        assert agent.state.value == "stopped"
+
+    asyncio.run(scenario())

@@ -307,7 +307,14 @@ class AudioIngress:
 
     def add_session(self, session_id: str) -> None:
         queue = self._input.open_session(session_id)
-        self._tasks[session_id] = asyncio.create_task(self._run(queue), name=f"audio-{session_id}")
+        worker = self._run(queue)
+        try:
+            task = asyncio.create_task(worker, name=f"audio-{session_id}")
+        except BaseException:
+            worker.close()
+            self._input.close_session(session_id)
+            raise
+        self._tasks[session_id] = task
 
     async def _run(self, queue: AudioQueue) -> None:
         """Consume raw chunks until the owning runtime cancels this task."""

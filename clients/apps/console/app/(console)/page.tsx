@@ -1,3 +1,3 @@
-export default function ConsolePage() {
-  return <h1>hello console</h1>;
+export default function OverviewPage() {
+  return <h1>hello overview</h1>;
 }

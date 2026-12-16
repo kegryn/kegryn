@@ -282,13 +282,11 @@ class Runtime:
             ).increment()
             raise
         finally:
+            # No await here: repeated cancellation must not strand admission tracking.
+            self._inflight_processes.discard(task)
+            if not self._inflight_processes:
+                self._process_idle.set()
             self._process_duration.observe(monotonic() - started_at)
-            async with self._lock:
-                task = asyncio.current_task()
-                if task is not None:
-                    self._inflight_processes.discard(task)
-                if not self._inflight_processes:
-                    self._process_idle.set()
 
     async def close_session(self, session_id: str) -> None:
         """Remove session admission before cancelling and releasing its resources."""

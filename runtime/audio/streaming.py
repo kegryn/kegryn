@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import monotonic
+from typing import TypeVar
 
 import numpy as np
 
@@ -15,6 +16,26 @@ from ..telemetry.metrics import Gauge, MetricRegistry
 from .codecs import AudioFormat, SampleFormat, decode_pcm, encode_pcm
 from .resampling import StreamingResampler
 from .vad import VAD_WINDOW_SAMPLES, SileroVAD, SpeechTurn, VADResult
+
+
+_T = TypeVar("_T")
+
+
+async def _finish_native(job: asyncio.Task[_T]) -> _T:
+    """Keep the stream lock until a native operation actually finishes."""
+    cancelled = False
+    while not job.done():
+        try:
+            await asyncio.shield(job)
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            break
+    if cancelled:
+        if not job.cancelled():
+            job.exception()
+        raise asyncio.CancelledError
+    return job.result()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +109,9 @@ class StreamingAudioProcessor:
             if state.source_format.sample_rate == self.target_sample_rate:
                 resampled = mono
             else:
-                resampled = await asyncio.to_thread(state.resampler.process, mono)
+                resampled = await _finish_native(
+                    asyncio.create_task(asyncio.to_thread(state.resampler.process, mono))
+                )
             detections = await self.vad.process(
                 session_id, resampled[:, 0], self.target_sample_rate
             )
@@ -110,8 +133,12 @@ class StreamingAudioProcessor:
             return None
 
         async with state.lock:
-            tail = await asyncio.to_thread(
-                state.resampler.process, np.zeros((0, 1), dtype=np.float32), final=True
+            tail = await _finish_native(
+                asyncio.create_task(
+                    asyncio.to_thread(
+                        state.resampler.process, np.zeros((0, 1), dtype=np.float32), final=True
+                    )
+                )
             )
             state.resampler.reset()
 
@@ -124,7 +151,8 @@ class StreamingAudioProcessor:
         async with self._lock:
             state = self._streams.pop(session_id, None)
         if state is not None:
-            await self.vad.reset(session_id)
+            async with state.lock:
+                await self.vad.reset(session_id)
 
     async def close(self) -> None:
         async with self._lock:
@@ -320,6 +348,7 @@ class AudioIngress:
         """Consume raw chunks until the owning runtime cancels this task."""
         turn = SpeechTurn()
         response: asyncio.Task[None] | None = None
+        responses: set[asyncio.Task[None]] = set()
         try:
             while True:
                 chunk = await queue.get()
@@ -330,7 +359,13 @@ class AudioIngress:
                     if turns:
                         # Keep VAD running while the pipeline generates a response.
                         response = asyncio.create_task(self._respond(chunk.session_id, turns))
-                        response.add_done_callback(lambda _: queue.chunks.task_done())
+                        responses.add(response)
+
+                        def completed(task: asyncio.Task[None]) -> None:
+                            responses.discard(task)
+                            queue.chunks.task_done()
+
+                        response.add_done_callback(completed)
                         deferred = True
                         await asyncio.sleep(0)
                 except asyncio.CancelledError:
@@ -343,9 +378,11 @@ class AudioIngress:
                     if not deferred:
                         queue.chunks.task_done()
         finally:
-            if response is not None:
-                response.cancel()
-                await asyncio.gather(response, return_exceptions=True)
+            pending = tuple(responses)
+            for task in pending:
+                if not task.cancelling():
+                    task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
 
     async def _respond(self, session_id: str, turns: int) -> None:
         try:

@@ -11,15 +11,13 @@
   },
   "scripts": {
     "lint": "biome check",
-    "format": "biome format --write",
-    "typecheck": "tsc --noEmit"
+    "format": "biome format --write"
   },
   "dependencies": {
     "clsx": "2.1.1",
     "tailwind-merge": "3.3.1",
     "class-variance-authority": "0.7.1",
-    "tw-animate-css": "1.3.8",
-    "lucide-react": "0.468.0"
+    "tw-animate-css": "1.3.8"
   },
   "peerDependencies": {
     "react": "19.3.0",

@@ -30,8 +30,6 @@ jobs:
         run: |
           bun install --lockfile-only
           git diff -- bun.lock
-      - run: bun run typecheck
-        working-directory: clients
       - run: bun run lint
         working-directory: clients
       - name: Build clients

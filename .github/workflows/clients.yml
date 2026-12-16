@@ -20,7 +20,17 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
+      - name: Install dependencies
+        id: install
+        run: bun install --frozen-lockfile
+        working-directory: clients
+      - name: Diagnose lockfile drift
+        if: failure() && steps.install.outcome == 'failure'
+        working-directory: clients
+        run: |
+          bun install --lockfile-only
+          git diff -- bun.lock
+      - run: bun run typecheck
         working-directory: clients
       - run: bun run lint
         working-directory: clients

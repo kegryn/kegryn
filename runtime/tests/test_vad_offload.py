@@ -240,3 +240,37 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for rate in (8000, 16000):
         asyncio.run(measure(rate))
+
+
+def test_vad_reset_waits_for_cancelled_native_inference() -> None:
+    import threading
+
+    async def scenario() -> None:
+        entered = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        class BlockingSession(_FakeSession):
+            def run(self, outputs: None, feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+                loop.call_soon_threadsafe(entered.set)
+                assert release.wait(3)
+                return super().run(outputs, feed)
+
+        vad = _vad(BlockingSession())
+        task = asyncio.create_task(vad.process("call", np.zeros(_WINDOW, dtype=np.float32)))
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            reset = asyncio.create_task(vad.reset("call"))
+            await asyncio.sleep(0)
+            assert not reset.done()
+            release.set()
+            await asyncio.wait_for(reset, 1)
+            assert "call" not in vad._states
+        finally:
+            release.set()
+            await vad.close()
+
+    asyncio.run(scenario())

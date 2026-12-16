@@ -37,6 +37,7 @@ class _VADState:
     context: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
     pending: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    job: asyncio.Task[tuple[list[float], FloatAudio]] | None = None
 
 
 class SileroVAD:
@@ -128,6 +129,9 @@ class SileroVAD:
             raise ValueError("VAD input must contain finite normalized samples in [-1, 1]")
         state = await self._state_for(session_id, sample_rate)
         async with state.lock:
+            if state.job is not None:
+                _, state.recurrent = await asyncio.shield(state.job)
+                state.job = None
             state.pending = np.concatenate((state.pending, audio))
             window, context_size = VAD_WINDOW_SAMPLES[sample_rate], self._CONTEXT[sample_rate]
             model_inputs: list[FloatAudio] = []
@@ -143,7 +147,9 @@ class SileroVAD:
                 asyncio.to_thread(self._score_windows, model_inputs, state.recurrent, sample_rate)
             )
             job.add_done_callback(self._release_slot)
+            state.job = job
             probabilities, state.recurrent = await asyncio.shield(job)
+            state.job = None
             return [VADResult(value, value >= self.threshold) for value in probabilities]
 
     def _release_slot(self, job: asyncio.Task[tuple[list[float], FloatAudio]]) -> None:
@@ -179,11 +185,19 @@ class SileroVAD:
 
     async def reset(self, session_id: str) -> None:
         async with self._states_lock:
-            self._states.pop(session_id, None)
+            state = self._states.get(session_id)
+        if state is not None:
+            async with state.lock:
+                if state.job is not None:
+                    await asyncio.gather(asyncio.shield(state.job), return_exceptions=True)
+                async with self._states_lock:
+                    if self._states.get(session_id) is state:
+                        self._states.pop(session_id)
 
     async def close(self) -> None:
         async with self._states_lock:
-            self._states.clear()
+            session_ids = tuple(self._states)
+        await asyncio.gather(*(self.reset(session_id) for session_id in session_ids))
 
 
 @dataclass(slots=True)

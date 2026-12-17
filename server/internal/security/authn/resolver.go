@@ -50,7 +50,10 @@ func (r *Resolver) resolveSession(ctx context.Context, token string) (Principal,
 		return Principal{}, ErrInvalidCredential
 	}
 	userID, credentialID, err := r.sessions.Resolve(ctx, token)
-	if err != nil || userID == uuid.Nil || credentialID == uuid.Nil {
+	if err != nil {
+		return Principal{}, err
+	}
+	if userID == uuid.Nil || credentialID == uuid.Nil {
 		return Principal{}, ErrInvalidCredential
 	}
 	return Principal{

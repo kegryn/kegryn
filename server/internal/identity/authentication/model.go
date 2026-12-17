@@ -19,6 +19,9 @@ const (
 )
 
 var (
+	ErrExpired       = errors.New("authentication flow expired")
+	ErrConflict      = errors.New("authentication transition conflict")
+	ErrForbidden     = errors.New("operation forbidden")
 	ErrInvalidMethod = errors.New("invalid authentication method")
 	ErrDelivery      = errors.New("verification delivery failed")
 	ErrDenied        = errors.New("authentication rejected")

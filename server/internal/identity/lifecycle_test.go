@@ -187,11 +187,11 @@ func TestLifecycle(t *testing.T) {
 		c.Version = v
 		return accept(request(c, flow), want)
 	}
-	deny := func(c cmd) {
+	deny := func(c cmd, want int) {
 		t.Helper()
 		c.Version = v
-		if w := request(c, flow); w.Code < 400 {
-			t.Fatalf("accepted %s", c.Action)
+		if w := request(c, flow); w.Code != want {
+			t.Fatalf("%s returned %d, want %d", c.Action, w.Code, want)
 		}
 	}
 	start := func() { t.Helper(); step(cmd{Action: "start", Email: email}, "method") }
@@ -206,7 +206,11 @@ func TestLifecycle(t *testing.T) {
 		if b.Code == 200 {
 			a, b = b, a
 		}
-		if b.Code != 401 {
+		wantFailure := http.StatusConflict
+		if c.Action == "exchange" {
+			wantFailure = http.StatusUnauthorized
+		}
+		if b.Code != wantFailure {
 			t.Fatalf("duplicate %s returned %d", c.Action, b.Code)
 		}
 		return accept(a, want)
@@ -225,10 +229,17 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	assertNoFlow()
+	if got := call("POST", "auth/flows", map[string]string{"unexpected": "field"}, nil).Code; got != 400 {
+		t.Fatalf("malformed request returned %d", got)
+	}
 	created := step(cmd{Action: "start"}, "identify")
+	if got := call("POST", "auth/flows/identify", map[string]string{"email": email}, flow).Code; got != 400 {
+		t.Fatalf("missing version returned %d", got)
+	}
+	deny(cmd{Action: "identify", Email: "invalid"}, 422)
 	step(cmd{Action: "identify", Email: email}, "method")
-	deny(cmd{Action: "register"})
-	deny(cmd{Action: "method", Method: "unsupported"})
+	deny(cmd{Action: "register"}, 409)
+	deny(cmd{Action: "method", Method: "unsupported"}, 422)
 	step(cmd{Action: "method", Method: "password"}, "password")
 	step(cmd{Action: "method", Method: "email_otp"}, "email_verification")
 	before := v
@@ -237,10 +248,10 @@ func TestLifecycle(t *testing.T) {
 		resumed.Method == nil || *resumed.Method != "email_otp" || resumed.Email == nil || *resumed.Email != strings.ToLower(email) {
 		t.Fatal("resuming changed the flow")
 	}
-	if request(cmd{Action: "cancel", Version: v - 1}, flow).Code != 401 {
+	if request(cmd{Action: "cancel", Version: v - 1}, flow).Code != 409 {
 		t.Fatal("stale cancellation accepted")
 	}
-	deny(cmd{Action: "verify", Code: "invalid"})
+	deny(cmd{Action: "verify", Code: "invalid"}, 401)
 	var attempts int
 	if e = db.QueryRow(ctx, "SELECT attempts FROM auth_challenges").
 		Scan(&attempts); e != nil ||
@@ -264,6 +275,9 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	const passwordPath = "users/credentials/password"
+	if got := call("POST", passwordPath, map[string]string{"password": "short"}, sessionCookie).Code; got != 422 {
+		t.Fatalf("invalid password returned %d", got)
+	}
 	methods := call("GET", "users/credentials", nil, sessionCookie)
 	if methods.Code != 200 || !strings.Contains(methods.Body.String(), `"password":false`) {
 		t.Fatal("passwordless credential status")
@@ -299,7 +313,7 @@ func TestLifecycle(t *testing.T) {
 	old := sessionCookie
 	start()
 	step(cmd{Action: "method", Method: "password"}, "password")
-	deny(cmd{Action: "authenticate", Password: password})
+	deny(cmd{Action: "authenticate", Password: password}, 401)
 	step(cmd{Action: "recover"}, "email_verification")
 	if _, err := db.Exec(
 		ctx,
@@ -313,7 +327,7 @@ func TestLifecycle(t *testing.T) {
 	if !accept(call("GET", currentPath, nil, flow), "email_verification").Recovery {
 		t.Fatal("lost recovery state on resume")
 	}
-	deny(cmd{Action: "reset", Password: password})
+	deny(cmd{Action: "reset", Password: password}, 409)
 	step(cmd{Action: "verify", Code: mail.code}, "recovery")
 	step(cmd{Action: "reset", Password: password}, "completed")
 	if call("GET", "users/me", nil, old).Code != 401 {
@@ -322,8 +336,8 @@ func TestLifecycle(t *testing.T) {
 	resetSession := sessionCookie
 	start()
 	step(cmd{Action: "method", Method: "password"}, "password")
-	deny(cmd{Action: "authenticate", Password: "wrong"})
-	deny(cmd{Action: "authenticate", Password: password, RedirectURI: origin + ".evil/verify"})
+	deny(cmd{Action: "authenticate", Password: "wrong"}, 401)
+	deny(cmd{Action: "authenticate", Password: password, RedirectURI: origin + ".evil/verify"}, 403)
 	out := step(cmd{Action: "authenticate", Password: password, RedirectURI: callback}, "completed")
 	exchange := cmd{Action: "exchange", Code: out.Exchange, RedirectURI: callback}
 	wrong := *flow
@@ -332,7 +346,7 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("wrong browser accepted")
 	}
 	race(exchange, "completed")
-	deny(exchange)
+	deny(exchange, 401)
 	if call("GET", "auth/sessions", nil, sessionCookie).Code != 200 {
 		t.Fatal("listing sessions")
 	}
@@ -347,12 +361,12 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "otp"}, "email_verification")
 	stale := v
 	step(cmd{Action: "identify", Email: "other@example.com"}, "method")
-	if request(cmd{Action: "verify", Version: stale, Code: mail.code}, flow).Code != 401 {
+	if request(cmd{Action: "verify", Version: stale, Code: mail.code}, flow).Code != 409 {
 		t.Fatal("stale proof accepted")
 	}
 	step(cmd{Action: "cancel"}, "cancelled")
 	assertNoFlow()
-	deny(cmd{Action: "method", Method: "password"})
+	deny(cmd{Action: "method", Method: "password"}, 409)
 	start()
 	if _, e = db.Exec(
 		ctx,
@@ -361,8 +375,10 @@ func TestLifecycle(t *testing.T) {
 	); e != nil {
 		t.Fatal(e)
 	}
-	deny(cmd{Action: "otp"})
-	assertNoFlow()
+	deny(cmd{Action: "otp"}, 410)
+	if got := call("GET", currentPath, nil, flow).Code; got != 410 {
+		t.Fatalf("expired flow returned %d", got)
+	}
 	if call("DELETE", "auth/sessions", nil, sessionCookie).Code != 204 ||
 		call("GET", "users/me", nil, resetSession).Code != 401 ||
 		call("GET", "users/me", nil, sessionCookie).Code != 401 {
@@ -383,7 +399,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	start()
 	step(cmd{Action: "method", Method: "password"}, "password")
-	deny(cmd{Action: "authenticate", Password: password})
+	deny(cmd{Action: "authenticate", Password: password}, 401)
 
 	step(cmd{Action: "start", Email: "resend" + email}, "method")
 	step(cmd{Action: "otp"}, "email_verification")
@@ -402,11 +418,11 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("resend did not revoke old code", e)
 	}
 	for range 5 {
-		deny(cmd{Action: "verify", Code: "bad"})
+		deny(cmd{Action: "verify", Code: "bad"}, 401)
 	}
-	deny(cmd{Action: "verify", Code: mail.code})
+	deny(cmd{Action: "verify", Code: mail.code}, 401)
 	step(cmd{Action: "method", Method: "password"}, "password")
-	deny(cmd{Action: "verify", Code: mail.code})
+	deny(cmd{Action: "verify", Code: mail.code}, 409)
 	// A fresh cookie must not reset the per-identifier delivery budget.
 	for range 3 {
 		step(cmd{Action: "start", Email: "budget" + email}, "method")
@@ -420,6 +436,15 @@ func TestLifecycle(t *testing.T) {
 	if request(cmd{Action: "otp", Version: v}, flow).Code != 429 {
 		t.Fatal("delivery limit bypassed")
 	}
+	// A database outage must not be reported as an invalid proof or session.
+	db.Close()
+	if got := call("GET", currentPath, nil, flow).Code; got != 500 {
+		t.Fatalf("flow lookup outage returned %d", got)
+	}
+	if got := call("GET", "users/me", nil, sessionCookie).Code; got != 500 {
+		t.Fatalf("session lookup outage returned %d", got)
+	}
+
 }
 
 func checkManagement(
@@ -452,7 +477,7 @@ func checkManagement(
 		path,
 		map[string]string{"current_password": "bad", "password": "another example password"},
 		existing,
-	).Code != 403 {
+	).Code != 401 {
 		t.Fatal("wrong password accepted")
 	}
 	row := call("GET", "auth/sessions/current", nil, existing)

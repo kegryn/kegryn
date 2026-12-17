@@ -9,11 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ulule/limiter/v3"
-
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/ulule/limiter/v3"
 )
 
 // RateLimitMiddleware enforces shared organization and credential request
@@ -139,7 +138,7 @@ func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 		}
 		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+address.String())
 		if err != nil {
-			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
+			httputil.Error(w, apperror.NewInternal("rate limit service unavailable", err))
 			return
 		}
 		if budget.Reached {

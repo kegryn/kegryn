@@ -110,3 +110,8 @@ FROM auth_flows f
 WHERE f.token_hash = sqlc.arg(token_hash)
   AND f.state NOT IN ('completed', 'cancelled')
   AND f.expires_at > clock_timestamp();
+
+-- name: AuthFlowExpired :one
+SELECT (expires_at <= clock_timestamp())::boolean AS expired
+FROM auth_flows
+WHERE token_hash = sqlc.arg(token_hash);

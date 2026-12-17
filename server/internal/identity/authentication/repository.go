@@ -2,9 +2,11 @@ package authentication
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
@@ -21,6 +23,9 @@ func (s Service) Current(ctx context.Context, token string) (Result, error) {
 	flow, err := sqlc.New(s.DB).GetCurrentAuthFlow(ctx, sqlc.GetCurrentAuthFlowParams{
 		TokenHash: sessions.Digest(token),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Result{}, s.flowFailure(ctx, token, pgx.ErrNoRows)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -32,4 +37,22 @@ func (s Service) Current(ctx context.Context, token string) (Result, error) {
 		Recovery:  flow.Recovery,
 		ExpiresAt: flow.ExpiresAt.Time,
 	}, nil
+}
+
+// A filtered lookup alone cannot distinguish an expired flow from an unknown token.
+// This diagnostic read never authorizes a transition.
+func (s Service) flowFailure(ctx context.Context, token string, fallback error) error {
+	expired, err := sqlc.New(s.DB).AuthFlowExpired(ctx, sqlc.AuthFlowExpiredParams{
+		TokenHash: sessions.Digest(token),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDenied
+	}
+	if err != nil {
+		return err
+	}
+	if expired {
+		return ErrExpired
+	}
+	return fallback
 }

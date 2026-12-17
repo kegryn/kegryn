@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
-
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -53,9 +52,9 @@ func Browser(frontendURL string) func(http.Handler) http.Handler {
 				mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 
 				if err != nil || mediaType != "application/json" {
-					httputil.JSON(w, http.StatusUnsupportedMediaType, httputil.Response{
+					httputil.JSON(w, http.StatusBadRequest, httputil.Response{
 						Error: &httputil.ErrorObj{
-							Code:    "UNSUPPORTED_MEDIA_TYPE",
+							Code:    "BAD_REQUEST",
 							Message: "Content-Type must be application/json",
 						},
 					})

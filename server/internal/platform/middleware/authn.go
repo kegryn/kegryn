@@ -1,11 +1,12 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
-
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -47,6 +48,10 @@ func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.Cr
 
 		principal, err := m.resolver.Resolve(r.Context(), credentialType, token)
 		if err != nil {
+			if credentialType == authn.CredentialSession && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, authn.ErrInvalidCredential) && !errors.Is(err, sessions.ErrInvalidSession) {
+				httputil.Error(w, apperror.NewInternal("session lookup failed", err))
+				return
+			}
 			httputil.Error(w, apperror.NewUnauthorized(message))
 			return
 		}

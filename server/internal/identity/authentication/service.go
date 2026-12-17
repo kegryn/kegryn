@@ -45,13 +45,16 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		case "exchange":
 			out, err = s.exchange(ctx, q, token, cmd)
 		default:
-			if err = s.checkBudget(ctx, q, token, cmd); err != nil {
-				return err
-			}
 			out, err = s.advance(ctx, q, token, cmd)
 		}
 		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		if cmd.Action == "exchange" {
+			return Result{}, ErrDenied
+		}
+		return Result{}, s.flowFailure(ctx, token, ErrConflict)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -85,22 +88,28 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 	var out Result
 	key := sessions.Digest(token)
 	flow, err := q.LockActiveAuthFlow(ctx, sqlc.LockActiveAuthFlowParams{TokenHash: key})
-	if err != nil || flow.Version != cmd.Version {
-		return out, ErrDenied
+	if err != nil {
+		return out, err
+	}
+	if flow.Version != cmd.Version {
+		return out, ErrConflict
+	}
+	if err := s.checkBudget(ctx, flow, cmd); err != nil {
+		return out, err
 	}
 
 	var previousPurpose challenges.Purpose
 	// Resend inherits the purpose of the previous challenge under the flow lock.
 	if cmd.Action == "resend" {
 		if flow.State != StateEmailVerification {
-			return out, ErrDenied
+			return out, ErrConflict
 		}
 		purpose, err := q.GetResendPurpose(ctx, sqlc.GetResendPurposeParams{
 			FlowID:      flow.ID,
 			FlowVersion: flow.Version,
 		})
 		if err != nil {
-			return out, ErrDenied
+			return out, err
 		}
 		previousPurpose = challenges.Purpose(purpose)
 	}
@@ -134,7 +143,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 	}
 
 	if flow.Identifier == nil {
-		return out, ErrDenied
+		return out, ErrConflict
 	}
 	user, err := resolveUser(ctx, q, flow, cmd)
 	if err != nil {
@@ -155,18 +164,24 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 		}
 	case "authenticate":
 		if flow.State != StatePassword {
-			return out, ErrDenied
+			return out, ErrConflict
 		}
 		err = credentials.Authenticate(ctx, q, user.ID, cmd.Password)
-		if err != nil || !user.EmailVerifiedAt.Valid {
+		if err != nil {
+			return out, err
+		}
+		if !user.EmailVerifiedAt.Valid {
 			return out, ErrDenied
 		}
 		next = StatePassword
 	case "verify":
 		if flow.State != StateEmailVerification {
-			return out, ErrDenied
+			return out, ErrConflict
 		}
 		purpose, valid, err := s.Keys.Verify(ctx, q, flow, cmd.Code)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, ErrDenied
+		}
 		if err != nil {
 			return out, err
 		}
@@ -176,7 +191,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 		switch purpose {
 		case challenges.PurposeEmailVerification:
 			if id != nil {
-				return out, ErrDenied
+				return out, ErrConflict
 			}
 			next = StateRegistration
 		case challenges.PurposeEmailLogin, challenges.PurposePasswordRecovery:
@@ -194,10 +209,10 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 				next = StateRecovery
 			}
 		default:
-			return out, ErrDenied
+			return out, ErrConflict
 		}
 	default:
-		return out, ErrDenied
+		return out, ErrConflict
 	}
 	if next != "" {
 		flow, err = q.MarkAuthFlowVerified(
@@ -251,7 +266,7 @@ func (s Service) complete(
 		return out, err
 	}
 	if cmd.RedirectURI != s.Redirect {
-		return Result{}, ErrDenied
+		return Result{}, ErrForbidden
 	}
 	out.Exchange = sessions.Token()
 	expiry := time.Now().Add(time.Minute)
@@ -320,12 +335,18 @@ func (s Service) selectMethod(
 }
 
 func (s Service) exchange(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
-	if token == "" || cmd.RedirectURI != s.Redirect {
+	if cmd.RedirectURI != s.Redirect {
+		return Result{}, ErrForbidden
+	}
+	if token == "" {
 		return Result{}, ErrDenied
 	}
 	hash := sessions.Digest(cmd.Code)
 	owner, err := q.ExchangeOwner(ctx, sqlc.ExchangeOwnerParams{CodeHash: hash})
-	if err != nil || owner.Method == nil {
+	if err != nil {
+		return Result{}, err
+	}
+	if owner.Method == nil {
 		return Result{}, ErrDenied
 	}
 	if _, err = q.LockActiveIdentityUser(

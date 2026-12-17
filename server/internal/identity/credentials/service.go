@@ -117,7 +117,10 @@ func (s Service) SetPassword(
 	rate := limiter.Rate{Period: 10 * time.Minute, Limit: 10}
 	budget, err := limiter.New(s.Store, rate).
 		Get(ctx, "identity:password-change:"+current.UserID.String())
-	if err != nil || budget.Reached {
+	if err != nil {
+		return "", err
+	}
+	if budget.Reached {
 		return "", ErrLimited
 	}
 
@@ -145,7 +148,7 @@ func (s Service) SetPassword(
 			action = "identity.password.created"
 			if active.AuthenticationMethod != "email_otp" ||
 				time.Since(active.AuthenticatedAt.Time) > 10*time.Minute {
-				return ErrInvalidCredentials
+				return ErrRecentProofRequired
 			}
 		} else if !verify(credential.PasswordHash, input.CurrentPassword) {
 			return ErrInvalidCredentials

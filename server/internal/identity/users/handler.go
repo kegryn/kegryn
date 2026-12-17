@@ -2,6 +2,7 @@ package users
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -18,18 +19,26 @@ func (h *Handler) Profile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	var input ProfileInput
+	input := new(ProfileInput)
 	if r.Method == http.MethodPatch {
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Name == nil {
+		if decoder.Decode(&input) != nil || input == nil || decoder.Decode(new(any)) != io.EOF {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 	}
-	user, err := h.Service.Profile(r.Context(), current, input)
+	if r.Method == http.MethodPatch && input.Name == nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	user, err := h.Service.Profile(r.Context(), current, *input)
+	if errors.Is(err, ErrInvalidName) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(sessions.FailureStatus(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

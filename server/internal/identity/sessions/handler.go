@@ -2,11 +2,13 @@ package sessions
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
 
@@ -47,7 +49,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.Service.List(r.Context(), current)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(FailureStatus(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -62,7 +64,7 @@ func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
 	}
 	row, err := h.Service.Current(r.Context(), current)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(FailureStatus(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -96,11 +98,19 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request, target uuid.UUI
 		target = current.SessionID
 	}
 	if err := h.Service.Revoke(r.Context(), current, target, action); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(FailureStatus(err))
 		return
 	}
 	if action == "logout-all" || target == current.SessionID {
 		SetCookie(w, Cookie, "", -time.Second)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// FailureStatus covers session revalidation after acquiring the user lock.
+func FailureStatus(err error) int {
+	if errors.Is(err, ErrInvalidSession) || errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusUnauthorized
+	}
+	return http.StatusInternalServerError
 }

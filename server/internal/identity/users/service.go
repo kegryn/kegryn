@@ -20,10 +20,7 @@ func Register(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, value strin
 	if err != nil {
 		return sqlc.User{}, err
 	}
-	return q.CreateVerifiedIdentityUser(
-		ctx,
-		sqlc.CreateVerifiedIdentityUserParams{Email: *f.Identifier, Name: n},
-	)
+	return (Repository{Q: q}).createVerified(ctx, *f.Identifier, n)
 }
 
 func rename(ctx context.Context, q *sqlc.Queries, id uuid.UUID, value string) (sqlc.User, error) {

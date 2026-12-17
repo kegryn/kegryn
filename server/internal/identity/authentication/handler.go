@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/identity/credentials"
+	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/users"
 )
 
 const flowCookie = "__Host-kegryn-flow"
@@ -39,16 +42,20 @@ func (h *Handler) Action(action string) http.HandlerFunc {
 func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
-	var cmd Command
+	var cmd *Command
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&cmd) != nil || decoder.Decode(new(any)) != io.EOF {
+	if decoder.Decode(&cmd) != nil || cmd == nil || decoder.Decode(new(any)) != io.EOF {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if action != "start" && action != "exchange" && cmd.Version < 1 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	cmd.Action = action
 	if action == "method" && cmd.selectAction() != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
 	}
 	var token string
@@ -62,19 +69,14 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		}
 		token = cookie.Value
 	}
-	out, err := h.Service.Execute(ctx, token, cmd)
-	if errors.Is(err, ErrDelivery) {
-		slog.ErrorContext(ctx, "verification delivery failed")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		return
+	out, err := h.Service.Execute(ctx, token, *cmd)
+	if err == nil && out.State == "rejected" {
+		err = ErrDenied
 	}
-	if err != nil || out.State == "rejected" {
-		slog.WarnContext(ctx, "identity request rejected", "flow", sessions.Digest(token)[:16])
-		if errors.Is(err, ErrLimited) {
-			w.WriteHeader(http.StatusTooManyRequests)
-		} else {
-			w.WriteHeader(http.StatusUnauthorized)
-		}
+	if err != nil {
+		status := failureStatus(err)
+		slog.WarnContext(ctx, "identity request failed", "status", status, "flow", sessions.Digest(token)[:16])
+		w.WriteHeader(status)
 		return
 	}
 	slog.InfoContext(ctx, "identity transition",
@@ -98,8 +100,12 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	cookie, err := r.Cookie(flowCookie)
-	if err != nil || len(cookie.Value) != 64 {
+	if err != nil {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if len(cookie.Value) != 64 {
+		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 	flow, err := h.Service.Current(r.Context(), cookie.Value)
@@ -108,9 +114,34 @@ func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		w.WriteHeader(http.StatusServiceUnavailable)
+		w.WriteHeader(failureStatus(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(flow)
+}
+
+func failureStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrDenied), errors.Is(err, credentials.ErrInvalidCredentials):
+		return http.StatusUnauthorized
+	case errors.Is(err, ErrForbidden):
+		return http.StatusForbidden
+	case errors.Is(err, ErrConflict),
+		errors.Is(err, users.ErrVerificationRequired),
+		errors.Is(err, users.ErrAlreadyRegistered),
+		errors.Is(err, recovery.ErrProofRequired):
+		return http.StatusConflict
+	case errors.Is(err, ErrExpired):
+		return http.StatusGone
+	case errors.Is(err, ErrInvalidMethod),
+		errors.Is(err, users.ErrInvalidEmail),
+		errors.Is(err, users.ErrInvalidName),
+		errors.Is(err, credentials.ErrPasswordLength):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, ErrLimited):
+		return http.StatusTooManyRequests
+	default:
+		return http.StatusInternalServerError
+	}
 }

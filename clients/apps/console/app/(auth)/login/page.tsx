@@ -16,6 +16,17 @@ const endpoints: Record<string, string> = {
   reset: "recovery/reset",
 };
 
+const failures: Record<number, string> = {
+  400: "We couldn’t read the request. Please start again.",
+  401: "We couldn’t verify your details. Check them and try again.",
+  403: "This request isn’t allowed. Please start again.",
+  409: "Your sign-in step changed. Reload this page to continue.",
+  410: "Your sign-in expired. Please start again.",
+  422: "Check your entries and try again.",
+  429: "Please wait before trying again.",
+  500: "Something went wrong. Please try again later.",
+};
+
 type Flow = {
   state: string;
   version: number;
@@ -48,7 +59,11 @@ export default function LoginPage() {
           signal: controller.signal,
         });
         if (response.status === 204) return;
-        if (!response.ok) throw new Error("Flow unavailable");
+        if (!response.ok) {
+          if (!controller.signal.aborted)
+            setError(failures[response.status] ?? "Couldn’t resume sign-in.");
+          return;
+        }
         const current: Flow = await response.json();
         if (!controller.signal.aborted) setFlow(current);
       } catch {
@@ -81,12 +96,12 @@ export default function LoginPage() {
         }),
       });
       if (!res.ok) {
+        if (res.status === 410) {
+          setFlow(undefined);
+          setEditing(false);
+        }
         setError(
-          res.status === 429
-            ? "Please wait before trying again."
-            : res.status === 503
-              ? "Email delivery failed. Start again."
-              : "We couldn’t continue. Check your details or start again.",
+          failures[res.status] ?? "We couldn’t continue. Please try again.",
         );
         return;
       }

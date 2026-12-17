@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const authFlowExpired = `-- name: AuthFlowExpired :one
+SELECT (expires_at <= clock_timestamp())::boolean AS expired
+FROM auth_flows
+WHERE token_hash = $1
+`
+
+type AuthFlowExpiredParams struct {
+	TokenHash string `db:"token_hash" json:"token_hash"`
+}
+
+func (q *Queries) AuthFlowExpired(ctx context.Context, arg AuthFlowExpiredParams) (bool, error) {
+	row := q.db.QueryRow(ctx, authFlowExpired, arg.TokenHash)
+	var expired bool
+	err := row.Scan(&expired)
+	return expired, err
+}
+
 const cancelAuthFlow = `-- name: CancelAuthFlow :one
 UPDATE auth_flows
 SET state = 'cancelled',

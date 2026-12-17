@@ -66,6 +66,8 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 
 	router.Route("/v1", func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
+		r.Use(modules.rateLimit.HandleAuth)
+		modules.identity.Register(r, modules.authn.RequireUser)
 		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(

@@ -643,8 +643,6 @@ type User struct {
 	Email           string             `db:"email" json:"email"`
 	Name            *string            `db:"name" json:"name"`
 	EmailVerifiedAt pgtype.Timestamptz `db:"email_verified_at" json:"email_verified_at"`
-	IdentityIssuer  *string            `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject *string            `db:"identity_subject" json:"identity_subject"`
 	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`

@@ -10,7 +10,7 @@ FROM auth_flows AS f
 WHERE f.id = sqlc.arg(flow_id)
   AND f.version = sqlc.arg(flow_version)
   AND f.state IN ('email_verification', 'registration', 'recovery')
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
   AND sqlc.arg(expires_at)::timestamptz <= f.expires_at
 RETURNING *;
 
@@ -19,11 +19,10 @@ SELECT *
 FROM auth_challenges
 WHERE flow_id = sqlc.arg(flow_id)
   AND flow_version = sqlc.arg(flow_version)
-  AND purpose = sqlc.arg(purpose)
   AND consumed_at IS NULL
   AND revoked_at IS NULL
   AND attempts < max_attempts
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 FOR UPDATE;
 
 -- name: RecordAuthChallengeAttempt :one
@@ -39,11 +38,11 @@ WHERE c.id = sqlc.arg(id)
   AND c.flow_id = f.id
   AND c.flow_version = f.version
   AND f.state NOT IN ('completed', 'cancelled')
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
   AND c.attempts < c.max_attempts
-  AND c.expires_at > now()
+  AND c.expires_at > clock_timestamp()
 RETURNING c.*;
 
 -- name: RevokeAuthFlowChallenges :execrows
@@ -57,3 +56,7 @@ WHERE flow_id = sqlc.arg(flow_id)
 -- name: DeleteExpiredAuthChallenges :execrows
 DELETE FROM auth_challenges
 WHERE expires_at <= sqlc.arg(cutoff);
+
+-- name: RecentlySent :one
+SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = sqlc.arg(flow_id)
+ AND created_at > clock_timestamp() - interval '45 seconds') AS recent;

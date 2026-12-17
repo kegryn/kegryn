@@ -4,8 +4,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+
 	"github.com/kegryn/kegryn/server/internal/security/authn"
-	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -23,20 +24,21 @@ func (m *AuthnMiddleware) RequireAuthenticated(next http.Handler) http.Handler {
 }
 
 func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
-	return m.requireCredential(next, authn.CredentialBFFAssertion, "authenticated user required")
+	return m.requireCredential(next, authn.CredentialSession, "authenticated user required")
 }
 
 func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.CredentialType, message string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerToken(r)
-		if !ok {
-			httputil.Error(w, apperror.NewUnauthorized(message))
-			return
-		}
-
 		credentialType := authn.CredentialOrganizationToken
-		if bffidentity.IsAssertion(token) {
-			credentialType = authn.CredentialBFFAssertion
+		if !ok {
+			cookie, e := r.Cookie(sessions.Cookie)
+			if e != nil || r.Header.Get("Authorization") != "" {
+				httputil.Error(w, apperror.NewUnauthorized(message))
+				return
+			}
+			token = cookie.Value
+			credentialType = authn.CredentialSession
 		}
 		if required != "" && required != credentialType {
 			httputil.Error(w, apperror.NewUnauthorized(message))

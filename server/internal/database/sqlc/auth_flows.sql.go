@@ -24,7 +24,7 @@ SET state = 'cancelled',
 WHERE token_hash = $1
   AND version = $2
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
@@ -62,10 +62,10 @@ SET state = 'completed',
     version = version + 1
 WHERE id = $2
   AND version = $3
-  AND state NOT IN ('completed', 'cancelled', 'recovery')
+  AND state NOT IN ('completed', 'cancelled')
   AND verified_at IS NOT NULL
   AND (user_id IS NULL OR user_id = $1)
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
@@ -151,7 +151,7 @@ SELECT id, token_hash, identifier, user_id, state, method, version, verified_at,
 FROM auth_flows
 WHERE token_hash = $1
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 `
 
 type GetActiveAuthFlowParams struct {
@@ -189,8 +189,8 @@ SET identifier = $1,
     version = version + 1
 WHERE token_hash = $2
   AND version = $3
-  AND state IN ('identify', 'method', 'password', 'email_verification')
-  AND expires_at > now()
+  AND state IN ('identify', 'method', 'password', 'email_verification', 'registration', 'recovery')
+  AND expires_at > clock_timestamp()
 RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
@@ -226,7 +226,7 @@ SELECT id, token_hash, identifier, user_id, state, method, version, verified_at,
 FROM auth_flows
 WHERE token_hash = $1
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 FOR UPDATE
 `
 
@@ -266,7 +266,7 @@ WHERE id = $3
   AND state = $5
   AND state IN ('password', 'email_verification', 'recovery')
   AND $2::text IN ('registration', 'recovery', 'password', 'email_verification')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
@@ -319,9 +319,9 @@ SET method = $1,
 WHERE token_hash = $2
   AND version = $3
   AND identifier IS NOT NULL
-  AND state IN ('method', 'password', 'email_verification')
+  AND state IN ('method', 'password', 'email_verification', 'registration', 'recovery')
   AND $1::text IN ('password', 'email_otp')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 

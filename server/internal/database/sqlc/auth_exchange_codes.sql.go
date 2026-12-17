@@ -20,14 +20,14 @@ WHERE c.code_hash = $1
   AND c.code_challenge = $2
   AND c.redirect_uri = $3
   AND c.consumed_at IS NULL
-  AND c.expires_at > now()
+  AND c.expires_at > clock_timestamp()
   AND u.id = c.user_id
   AND u.disabled_at IS NULL
   AND u.email_verified_at IS NOT NULL
   AND f.id = c.flow_id
   AND f.user_id = c.user_id
   AND f.state = 'completed'
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
 RETURNING c.id, c.flow_id, c.user_id, c.code_hash, c.code_challenge, c.redirect_uri, c.expires_at, c.consumed_at, c.created_at
 `
 
@@ -68,7 +68,7 @@ JOIN users AS u ON u.id = f.user_id
 WHERE f.id = $5
   AND f.state = 'completed'
   AND f.verified_at IS NOT NULL
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
   AND u.disabled_at IS NULL
   AND u.email_verified_at IS NOT NULL
   AND $4::timestamptz <= f.expires_at
@@ -121,4 +121,39 @@ func (q *Queries) DeleteExpiredAuthExchangeCodes(ctx context.Context, arg Delete
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const exchangeOwner = `-- name: ExchangeOwner :one
+SELECT c.user_id, f.method FROM auth_exchange_codes c JOIN auth_flows f ON f.id = c.flow_id
+WHERE c.code_hash = $1 AND c.consumed_at IS NULL
+`
+
+type ExchangeOwnerParams struct {
+	CodeHash string `db:"code_hash" json:"code_hash"`
+}
+
+type ExchangeOwnerRow struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+	Method *string   `db:"method" json:"method"`
+}
+
+func (q *Queries) ExchangeOwner(ctx context.Context, arg ExchangeOwnerParams) (ExchangeOwnerRow, error) {
+	row := q.db.QueryRow(ctx, exchangeOwner, arg.CodeHash)
+	var i ExchangeOwnerRow
+	err := row.Scan(&i.UserID, &i.Method)
+	return i, err
+}
+
+const revokePendingExchanges = `-- name: RevokePendingExchanges :exec
+UPDATE auth_exchange_codes SET consumed_at = now()
+WHERE user_id = $1 AND consumed_at IS NULL
+`
+
+type RevokePendingExchangesParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) RevokePendingExchanges(ctx context.Context, arg RevokePendingExchangesParams) error {
+	_, err := q.db.Exec(ctx, revokePendingExchanges, arg.UserID)
+	return err
 }

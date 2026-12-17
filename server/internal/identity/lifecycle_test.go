@@ -1,0 +1,272 @@
+package identity
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/authentication"
+	"github.com/kegryn/kegryn/server/internal/identity/challenges"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/ulule/limiter/v3/drivers/store/memory"
+)
+
+// Requires a disposable cluster with CREATEDB privileges.
+func fresh(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("IDENTITY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set IDENTITY_TEST_DATABASE_URL")
+	}
+	ctx := context.Background()
+	admin, e := pgx.Connect(ctx, dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	name := "identity_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if _, e = admin.Exec(ctx, "CREATE DATABASE "+name); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() {
+		_, err := admin.Exec(ctx, "DROP DATABASE "+name)
+		if err != nil {
+			t.Error(err)
+		}
+		admin.Close(ctx)
+	})
+	cfg, e := pgxpool.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg.ConnConfig.Database = name
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(db.Close)
+	files, e := filepath.Glob("../../migrations/*.sql")
+	if e != nil || len(files) == 0 {
+		t.Fatal("missing migrations")
+	}
+	for _, f := range files {
+		b, e := os.ReadFile(f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(b)); e != nil {
+			t.Fatalf("%s: %v", f, e)
+		}
+	}
+	return db
+}
+
+type inbox struct{ code string }
+
+func (i *inbox) Send(_ context.Context, _, _, html string) (string, error) {
+	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
+	if len(match) != 2 {
+		return "", authentication.ErrDenied
+	}
+	i.code = match[1]
+	return "test", nil
+}
+
+func TestLifecycle(t *testing.T) {
+	db := fresh(t)
+	ctx := t.Context()
+	const origin = "https://console.test"
+	const callback = origin + "/verify"
+	const email = "Test@Example.com"
+	const password = "a long test password"
+	keys, e := challenges.NewKeys(sessions.Token())
+	if e != nil {
+		t.Fatal(e)
+	}
+	mail := new(inbox)
+	m := Module{Auth: authentication.Handler{DB: db, Origin: origin, Mail: mail, Store: memory.NewStore(), Service: authentication.Service{Keys: keys, Redirect: callback}}, Sessions: sessions.Service{Q: sqlc.New(db)}}
+	r := chi.NewRouter()
+	r.Use(middleware.Browser(origin))
+	r.Route("/v1", func(r chi.Router) {
+		m.Register(r, middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions, nil)).RequireUser)
+	})
+	request := func(path string, c authentication.Command, cookie *http.Cookie) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(c)
+		if path != "flow" {
+			b = []byte("{}")
+		}
+		req := httptest.NewRequest("POST", "/v1/auth/"+path, bytes.NewReader(b))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	var flow, session *http.Cookie
+	var v int64
+	accept := func(w *httptest.ResponseRecorder, want string) authentication.Result {
+		t.Helper()
+		var out authentication.Result
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.State != want {
+			t.Fatalf("want %s, got HTTP %d state %s", want, w.Code, out.State)
+		}
+		v = out.Version
+		for _, cookie := range w.Result().Cookies() {
+			if !cookie.Secure || !cookie.HttpOnly || cookie.Path != "/" {
+				t.Fatal("unsafe cookie")
+			}
+			if cookie.MaxAge < 0 {
+				continue
+			}
+			if cookie.Name == sessions.Cookie {
+				session = cookie
+			} else {
+				flow = cookie
+			}
+		}
+		return out
+	}
+	type cmd = authentication.Command
+	step := func(c cmd, want string) authentication.Result {
+		t.Helper()
+		c.Version = v
+		return accept(request("flow", c, flow), want)
+	}
+	deny := func(c cmd) {
+		t.Helper()
+		c.Version = v
+		if w := request("flow", c, flow); w.Code < 400 {
+			t.Fatalf("accepted %s", c.Action)
+		}
+	}
+	start := func() { t.Helper(); step(cmd{Action: "start", Email: email}, "method") }
+	race := func(c cmd, want string) authentication.Result {
+		t.Helper()
+		c.Version = v
+		ch := make(chan *httptest.ResponseRecorder, 2)
+		for range 2 {
+			go func() { ch <- request("flow", c, flow) }()
+		}
+		a, b := <-ch, <-ch
+		if b.Code == 200 {
+			a, b = b, a
+		}
+		if b.Code != 401 {
+			t.Fatalf("duplicate %s returned %d", c.Action, b.Code)
+		}
+		return accept(a, want)
+	}
+	start()
+	deny(cmd{Action: "register"})
+	step(cmd{Action: "otp"}, "email_verification")
+	deny(cmd{Action: "verify", Code: "invalid"})
+	var attempts int
+	if e = db.QueryRow(ctx, "SELECT attempts FROM auth_challenges").Scan(&attempts); e != nil || attempts != 1 {
+		t.Fatal("failed attempt not recorded", e)
+	}
+	race(cmd{Action: "verify", Code: mail.code}, "registration")
+	step(cmd{Action: "register", Name: "Test"}, "completed")
+	if session == nil || request("profile", cmd{}, session).Code != 200 {
+		t.Fatal("no authenticated profile")
+	}
+	old := session
+	start()
+	step(cmd{Action: "password"}, "password")
+	deny(cmd{Action: "authenticate", Password: password})
+	step(cmd{Action: "recover"}, "email_verification")
+	deny(cmd{Action: "reset", Password: password})
+	step(cmd{Action: "verify", Code: mail.code}, "recovery")
+	step(cmd{Action: "reset", Password: password}, "completed")
+	if request("profile", cmd{}, old).Code != 401 {
+		t.Fatal("old session survived recovery")
+	}
+	resetSession := session
+	start()
+	step(cmd{Action: "password"}, "password")
+	deny(cmd{Action: "authenticate", Password: "wrong"})
+	deny(cmd{Action: "authenticate", Password: password, RedirectURI: origin + ".evil/verify"})
+	out := step(cmd{Action: "authenticate", Password: password, RedirectURI: callback}, "completed")
+	exchange := cmd{Action: "exchange", Code: out.Exchange, RedirectURI: callback}
+	wrong := *flow
+	wrong.Value = sessions.Token()
+	if request("flow", exchange, &wrong).Code != 401 {
+		t.Fatal("wrong browser accepted")
+	}
+	race(exchange, "completed")
+	deny(exchange)
+	if request("sessions", cmd{}, session).Code != 200 {
+		t.Fatal("listing sessions")
+	}
+	if request("logout", cmd{}, session).Code != 200 || request("sessions", cmd{}, session).Code != 401 {
+		t.Fatal("logout failed")
+	}
+	start()
+	step(cmd{Action: "otp"}, "email_verification")
+	race(cmd{Action: "verify", Code: mail.code}, "completed")
+	start()
+	step(cmd{Action: "otp"}, "email_verification")
+	stale := v
+	step(cmd{Action: "identify", Email: "other@example.com"}, "method")
+	if request("flow", cmd{Action: "verify", Version: stale, Code: mail.code}, flow).Code != 401 {
+		t.Fatal("stale proof accepted")
+	}
+	step(cmd{Action: "cancel"}, "cancelled")
+	deny(cmd{Action: "password"})
+	start()
+	if _, e = db.Exec(ctx, "UPDATE auth_flows SET created_at=now()-interval '1 hour', expires_at=now()-interval '1 second' WHERE token_hash=$1", sessions.Digest(flow.Value)); e != nil {
+		t.Fatal(e)
+	}
+	deny(cmd{Action: "otp"})
+	if request("logout-all", cmd{}, session).Code != 200 || request("profile", cmd{}, resetSession).Code != 401 || request("profile", cmd{}, session).Code != 401 {
+		t.Fatal("global logout failed")
+	}
+	start()
+	step(cmd{Action: "password"}, "password")
+	step(cmd{Action: "authenticate", Password: password}, "completed")
+	if _, e = db.Exec(ctx, "UPDATE users SET disabled_at=now()"); e != nil {
+		t.Fatal(e)
+	}
+	if request("profile", cmd{}, session).Code != 401 {
+		t.Fatal("disabled session accepted")
+	}
+	start()
+	step(cmd{Action: "password"}, "password")
+	deny(cmd{Action: "authenticate", Password: password})
+
+	step(cmd{Action: "start", Email: "resend@example.com"}, "method")
+	step(cmd{Action: "otp"}, "email_verification")
+	original := v
+	if request("flow", cmd{Action: "otp", Version: v}, flow).Code != 429 {
+		t.Fatal("cooldown not enforced")
+	}
+	if _, e = db.Exec(ctx, "UPDATE auth_challenges SET created_at=now()-interval '1 minute'"); e != nil {
+		t.Fatal(e)
+	}
+	step(cmd{Action: "otp"}, "email_verification")
+	var revoked bool
+	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", sessions.Digest(flow.Value), original).Scan(&revoked); e != nil || !revoked {
+		t.Fatal("resend did not revoke old code", e)
+	}
+	for range 5 {
+		deny(cmd{Action: "verify", Code: "bad"})
+	}
+	deny(cmd{Action: "verify", Code: mail.code})
+	step(cmd{Action: "password"}, "password")
+	deny(cmd{Action: "verify", Code: mail.code})
+}

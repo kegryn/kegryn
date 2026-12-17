@@ -8,14 +8,14 @@ SELECT *
 FROM auth_flows
 WHERE token_hash = sqlc.arg(token_hash)
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now();
+  AND expires_at > clock_timestamp();
 
 -- name: LockActiveAuthFlow :one
 SELECT *
 FROM auth_flows
 WHERE token_hash = sqlc.arg(token_hash)
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 FOR UPDATE;
 
 -- name: IdentifyAuthFlow :one
@@ -28,8 +28,8 @@ SET identifier = sqlc.arg(identifier),
     version = version + 1
 WHERE token_hash = sqlc.arg(token_hash)
   AND version = sqlc.arg(expected_version)
-  AND state IN ('identify', 'method', 'password', 'email_verification')
-  AND expires_at > now()
+  AND state IN ('identify', 'method', 'password', 'email_verification', 'registration', 'recovery')
+  AND expires_at > clock_timestamp()
 RETURNING *;
 
 -- name: SelectAuthFlowMethod :one
@@ -45,9 +45,9 @@ SET method = sqlc.arg(method),
 WHERE token_hash = sqlc.arg(token_hash)
   AND version = sqlc.arg(expected_version)
   AND identifier IS NOT NULL
-  AND state IN ('method', 'password', 'email_verification')
+  AND state IN ('method', 'password', 'email_verification', 'registration', 'recovery')
   AND sqlc.arg(method)::text IN ('password', 'email_otp')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING *;
 
 -- name: MarkAuthFlowVerified :one
@@ -62,7 +62,7 @@ WHERE id = sqlc.arg(id)
   AND state = sqlc.arg(expected_state)
   AND state IN ('password', 'email_verification', 'recovery')
   AND sqlc.arg(next_state)::text IN ('registration', 'recovery', 'password', 'email_verification')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING *;
 
 -- name: CompleteVerifiedAuthFlow :one
@@ -73,10 +73,10 @@ SET state = 'completed',
     version = version + 1
 WHERE id = sqlc.arg(id)
   AND version = sqlc.arg(expected_version)
-  AND state NOT IN ('completed', 'cancelled', 'recovery')
+  AND state NOT IN ('completed', 'cancelled')
   AND verified_at IS NOT NULL
   AND (user_id IS NULL OR user_id = sqlc.arg(user_id))
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING *;
 
 -- name: CancelAuthFlow :one
@@ -91,7 +91,7 @@ SET state = 'cancelled',
 WHERE token_hash = sqlc.arg(token_hash)
   AND version = sqlc.arg(expected_version)
   AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 RETURNING *;
 
 -- name: DeleteExpiredAuthFlows :execrows

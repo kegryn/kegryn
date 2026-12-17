@@ -23,7 +23,7 @@ FROM auth_flows AS f
 WHERE f.id = $7
   AND f.version = $8
   AND f.state IN ('email_verification', 'registration', 'recovery')
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
   AND $6::timestamptz <= f.expires_at
 RETURNING id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, created_at
 `
@@ -92,22 +92,20 @@ SELECT id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_at
 FROM auth_challenges
 WHERE flow_id = $1
   AND flow_version = $2
-  AND purpose = $3
   AND consumed_at IS NULL
   AND revoked_at IS NULL
   AND attempts < max_attempts
-  AND expires_at > now()
+  AND expires_at > clock_timestamp()
 FOR UPDATE
 `
 
 type LockActiveAuthChallengeParams struct {
 	FlowID      uuid.UUID `db:"flow_id" json:"flow_id"`
 	FlowVersion int64     `db:"flow_version" json:"flow_version"`
-	Purpose     string    `db:"purpose" json:"purpose"`
 }
 
 func (q *Queries) LockActiveAuthChallenge(ctx context.Context, arg LockActiveAuthChallengeParams) (AuthChallenge, error) {
-	row := q.db.QueryRow(ctx, lockActiveAuthChallenge, arg.FlowID, arg.FlowVersion, arg.Purpose)
+	row := q.db.QueryRow(ctx, lockActiveAuthChallenge, arg.FlowID, arg.FlowVersion)
 	var i AuthChallenge
 	err := row.Scan(
 		&i.ID,
@@ -127,6 +125,22 @@ func (q *Queries) LockActiveAuthChallenge(ctx context.Context, arg LockActiveAut
 	return i, err
 }
 
+const recentlySent = `-- name: RecentlySent :one
+SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = $1
+ AND created_at > clock_timestamp() - interval '45 seconds') AS recent
+`
+
+type RecentlySentParams struct {
+	FlowID uuid.UUID `db:"flow_id" json:"flow_id"`
+}
+
+func (q *Queries) RecentlySent(ctx context.Context, arg RecentlySentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, recentlySent, arg.FlowID)
+	var recent bool
+	err := row.Scan(&recent)
+	return recent, err
+}
+
 const recordAuthChallengeAttempt = `-- name: RecordAuthChallengeAttempt :one
 UPDATE auth_challenges AS c
 SET attempts = c.attempts + 1,
@@ -138,11 +152,11 @@ WHERE c.id = $2
   AND c.flow_id = f.id
   AND c.flow_version = f.version
   AND f.state NOT IN ('completed', 'cancelled')
-  AND f.expires_at > now()
+  AND f.expires_at > clock_timestamp()
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
   AND c.attempts < c.max_attempts
-  AND c.expires_at > now()
+  AND c.expires_at > clock_timestamp()
 RETURNING c.id, c.flow_id, c.flow_version, c.purpose, c.code_digest, c.key_id, c.attempts, c.max_attempts, c.version, c.expires_at, c.consumed_at, c.revoked_at, c.created_at
 `
 

@@ -11,8 +11,65 @@ import (
 	"github.com/google/uuid"
 )
 
+const createVerifiedIdentityUser = `-- name: CreateVerifiedIdentityUser :one
+INSERT INTO users (email, name, email_verified_at)
+VALUES ($1, $2, now())
+RETURNING id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+`
+
+type CreateVerifiedIdentityUserParams struct {
+	Email string  `db:"email" json:"email"`
+	Name  *string `db:"name" json:"name"`
+}
+
+func (q *Queries) CreateVerifiedIdentityUser(ctx context.Context, arg CreateVerifiedIdentityUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, createVerifiedIdentityUser, arg.Email, arg.Name)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getActiveIdentityUserByEmail = `-- name: GetActiveIdentityUserByEmail :one
+SELECT id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+FROM users
+WHERE email = $1
+  AND disabled_at IS NULL
+LIMIT 1
+`
+
+type GetActiveIdentityUserByEmailParams struct {
+	Email string `db:"email" json:"email"`
+}
+
+func (q *Queries) GetActiveIdentityUserByEmail(ctx context.Context, arg GetActiveIdentityUserByEmailParams) (User, error) {
+	row := q.db.QueryRow(ctx, getActiveIdentityUserByEmail, arg.Email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+SELECT id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 FROM users
 WHERE id = $1
   AND disabled_at IS NULL
@@ -30,6 +87,67 @@ func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User,
 		&i.ID,
 		&i.Email,
 		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockActiveIdentityUser = `-- name: LockActiveIdentityUser :one
+SELECT id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+FROM users
+WHERE id = $1
+  AND disabled_at IS NULL
+FOR UPDATE
+`
+
+type LockActiveIdentityUserParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) LockActiveIdentityUser(ctx context.Context, arg LockActiveIdentityUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, lockActiveIdentityUser, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const markIdentityUserEmailVerified = `-- name: MarkIdentityUserEmailVerified :one
+UPDATE users
+SET email_verified_at = COALESCE(email_verified_at, now())
+WHERE id = $1
+  AND email = $2
+  AND disabled_at IS NULL
+RETURNING id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+`
+
+type MarkIdentityUserEmailVerifiedParams struct {
+	ID    uuid.UUID `db:"id" json:"id"`
+	Email string    `db:"email" json:"email"`
+}
+
+func (q *Queries) MarkIdentityUserEmailVerified(ctx context.Context, arg MarkIdentityUserEmailVerifiedParams) (User, error) {
+	row := q.db.QueryRow(ctx, markIdentityUserEmailVerified, arg.ID, arg.Email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
 		&i.DisabledAt,
@@ -53,12 +171,12 @@ SET
     name = EXCLUDED.name,
     updated_at = NOW()
 WHERE users.disabled_at IS NULL
-RETURNING id, email, name, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+RETURNING id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
 `
 
 type ResolveBFFIdentityUserParams struct {
-	IdentityIssuer  string  `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string  `db:"identity_subject" json:"identity_subject"`
+	IdentityIssuer  *string `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject *string `db:"identity_subject" json:"identity_subject"`
 	Email           string  `db:"email" json:"email"`
 	Name            *string `db:"name" json:"name"`
 }
@@ -77,6 +195,37 @@ func (q *Queries) ResolveBFFIdentityUser(ctx context.Context, arg ResolveBFFIden
 		&i.ID,
 		&i.Email,
 		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.IdentityIssuer,
+		&i.IdentitySubject,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateIdentityUserName = `-- name: UpdateIdentityUserName :one
+UPDATE users
+SET name = $1
+WHERE id = $2
+  AND disabled_at IS NULL
+RETURNING id, email, name, email_verified_at, identity_issuer, identity_subject, disabled_at, created_at, updated_at
+`
+
+type UpdateIdentityUserNameParams struct {
+	Name *string   `db:"name" json:"name"`
+	ID   uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) UpdateIdentityUserName(ctx context.Context, arg UpdateIdentityUserNameParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateIdentityUserName, arg.Name, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
 		&i.IdentityIssuer,
 		&i.IdentitySubject,
 		&i.DisabledAt,

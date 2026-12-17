@@ -54,6 +54,50 @@ type AuditEvent struct {
 	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
 }
 
+type AuthChallenge struct {
+	ID          uuid.UUID          `db:"id" json:"id"`
+	FlowID      uuid.UUID          `db:"flow_id" json:"flow_id"`
+	FlowVersion int64              `db:"flow_version" json:"flow_version"`
+	Purpose     string             `db:"purpose" json:"purpose"`
+	CodeDigest  []byte             `db:"code_digest" json:"code_digest"`
+	KeyID       string             `db:"key_id" json:"key_id"`
+	Attempts    int32              `db:"attempts" json:"attempts"`
+	MaxAttempts int32              `db:"max_attempts" json:"max_attempts"`
+	Version     int64              `db:"version" json:"version"`
+	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
+	RevokedAt   pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type AuthExchangeCode struct {
+	ID            uuid.UUID          `db:"id" json:"id"`
+	FlowID        uuid.UUID          `db:"flow_id" json:"flow_id"`
+	UserID        uuid.UUID          `db:"user_id" json:"user_id"`
+	CodeHash      string             `db:"code_hash" json:"code_hash"`
+	CodeChallenge string             `db:"code_challenge" json:"code_challenge"`
+	RedirectUri   string             `db:"redirect_uri" json:"redirect_uri"`
+	ExpiresAt     pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ConsumedAt    pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
+	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type AuthFlow struct {
+	ID          uuid.UUID          `db:"id" json:"id"`
+	TokenHash   string             `db:"token_hash" json:"token_hash"`
+	Identifier  *string            `db:"identifier" json:"identifier"`
+	UserID      *uuid.UUID         `db:"user_id" json:"user_id"`
+	State       string             `db:"state" json:"state"`
+	Method      *string            `db:"method" json:"method"`
+	Version     int64              `db:"version" json:"version"`
+	VerifiedAt  pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
+	CompletedAt pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	CancelledAt pgtype.Timestamptz `db:"cancelled_at" json:"cancelled_at"`
+	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
 type BillingAccount struct {
 	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
 	PaddleCustomerID *string            `db:"paddle_customer_id" json:"paddle_customer_id"`
@@ -598,11 +642,35 @@ type User struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	Email           string             `db:"email" json:"email"`
 	Name            *string            `db:"name" json:"name"`
-	IdentityIssuer  string             `db:"identity_issuer" json:"identity_issuer"`
-	IdentitySubject string             `db:"identity_subject" json:"identity_subject"`
+	EmailVerifiedAt pgtype.Timestamptz `db:"email_verified_at" json:"email_verified_at"`
+	IdentityIssuer  *string            `db:"identity_issuer" json:"identity_issuer"`
+	IdentitySubject *string            `db:"identity_subject" json:"identity_subject"`
 	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type UserCredential struct {
+	UserID            uuid.UUID          `db:"user_id" json:"user_id"`
+	PasswordHash      string             `db:"password_hash" json:"password_hash"`
+	PasswordChangedAt pgtype.Timestamptz `db:"password_changed_at" json:"password_changed_at"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type UserSession struct {
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	UserID               uuid.UUID          `db:"user_id" json:"user_id"`
+	TokenHash            string             `db:"token_hash" json:"token_hash"`
+	AuthenticationMethod string             `db:"authentication_method" json:"authentication_method"`
+	IpAddress            *netip.Addr        `db:"ip_address" json:"ip_address"`
+	UserAgent            *string            `db:"user_agent" json:"user_agent"`
+	AuthenticatedAt      pgtype.Timestamptz `db:"authenticated_at" json:"authenticated_at"`
+	LastSeenAt           pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
+	ExpiresAt            pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	RevokedAt            pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type WebhookDelivery struct {

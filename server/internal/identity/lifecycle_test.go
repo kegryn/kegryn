@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
@@ -93,7 +93,7 @@ func TestLifecycle(t *testing.T) {
 	const callback = origin + "/verify"
 	email := uuid.NewString() + "@Example.com"
 	const password = "a long test password"
-	keys, e := challenges.NewKeys(sessions.Token())
+	keys, e := challenges.NewKeys(session.Token())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -135,7 +135,7 @@ func TestLifecycle(t *testing.T) {
 		r.ServeHTTP(w, req)
 		return w
 	}
-	var flow, session *http.Cookie
+	var flow, sessionCookie *http.Cookie
 	var v int64
 	accept := func(w *httptest.ResponseRecorder, want string) authentication.Result {
 		t.Helper()
@@ -151,8 +151,8 @@ func TestLifecycle(t *testing.T) {
 			if cookie.MaxAge < 0 {
 				continue
 			}
-			if cookie.Name == sessions.Cookie {
-				session = cookie
+			if cookie.Name == session.Cookie {
+				sessionCookie = cookie
 			} else {
 				flow = cookie
 			}
@@ -201,10 +201,10 @@ func TestLifecycle(t *testing.T) {
 	}
 	race(cmd{Action: "verify", Code: mail.code}, "registration")
 	step(cmd{Action: "register", Name: "Test"}, "completed")
-	if session == nil || request("profile", cmd{}, session).Code != 200 {
+	if sessionCookie == nil || request("profile", cmd{}, sessionCookie).Code != 200 {
 		t.Fatal("no authenticated profile")
 	}
-	old := session
+	old := sessionCookie
 	start()
 	step(cmd{Action: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: password})
@@ -215,7 +215,7 @@ func TestLifecycle(t *testing.T) {
 	if request("profile", cmd{}, old).Code != 401 {
 		t.Fatal("old session survived recovery")
 	}
-	resetSession := session
+	resetSession := sessionCookie
 	start()
 	step(cmd{Action: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: "wrong"})
@@ -223,16 +223,16 @@ func TestLifecycle(t *testing.T) {
 	out := step(cmd{Action: "authenticate", Password: password, RedirectURI: callback}, "completed")
 	exchange := cmd{Action: "exchange", Code: out.Exchange, RedirectURI: callback}
 	wrong := *flow
-	wrong.Value = sessions.Token()
+	wrong.Value = session.Token()
 	if request("flow", exchange, &wrong).Code != 401 {
 		t.Fatal("wrong browser accepted")
 	}
 	race(exchange, "completed")
 	deny(exchange)
-	if request("sessions", cmd{}, session).Code != 200 {
+	if request("sessions", cmd{}, sessionCookie).Code != 200 {
 		t.Fatal("listing sessions")
 	}
-	if request("logout", cmd{}, session).Code != 200 || request("sessions", cmd{}, session).Code != 401 {
+	if request("logout", cmd{}, sessionCookie).Code != 200 || request("sessions", cmd{}, sessionCookie).Code != 401 {
 		t.Fatal("logout failed")
 	}
 	start()
@@ -251,14 +251,14 @@ func TestLifecycle(t *testing.T) {
 	if _, e = db.Exec(
 		ctx,
 		"UPDATE auth_flows SET created_at=now()-interval '1 hour', expires_at=now()-interval '1 second' WHERE token_hash=$1",
-		sessions.Digest(flow.Value),
+		session.Digest(flow.Value),
 	); e != nil {
 		t.Fatal(e)
 	}
 	deny(cmd{Action: "otp"})
-	if request("logout-all", cmd{}, session).Code != 200 ||
+	if request("logout-all", cmd{}, sessionCookie).Code != 200 ||
 		request("profile", cmd{}, resetSession).Code != 401 ||
-		request("profile", cmd{}, session).Code != 401 {
+		request("profile", cmd{}, sessionCookie).Code != 401 {
 		t.Fatal("global logout failed")
 	}
 	start()
@@ -267,7 +267,7 @@ func TestLifecycle(t *testing.T) {
 	if _, e = db.Exec(ctx, "UPDATE users SET disabled_at=now()"); e != nil {
 		t.Fatal(e)
 	}
-	if request("profile", cmd{}, session).Code != 401 {
+	if request("profile", cmd{}, sessionCookie).Code != 401 {
 		t.Fatal("disabled session accepted")
 	}
 	start()
@@ -285,7 +285,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	step(cmd{Action: "otp"}, "email_verification")
 	var revoked bool
-	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", sessions.Digest(flow.Value), original).
+	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", session.Digest(flow.Value), original).
 		Scan(&revoked); e != nil ||
 		!revoked {
 		t.Fatal("resend did not revoke old code", e)

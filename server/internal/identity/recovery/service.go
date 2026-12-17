@@ -5,7 +5,7 @@ import (
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/credentials"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 )
 
 // Reset uses the caller's transaction and locked user and flow.
@@ -16,5 +16,5 @@ func Reset(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, password strin
 	if err := credentials.Set(ctx, q, *f.UserID, password); err != nil {
 		return err
 	}
-	return sessions.RevokeAll(ctx, q, *f.UserID)
+	return session.RevokeAll(ctx, q, *f.UserID)
 }

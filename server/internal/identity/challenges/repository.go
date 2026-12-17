@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 )
 
 func compact(id uuid.UUID) string { return hex.EncodeToString(id[:]) }
@@ -29,7 +29,7 @@ func (k Keys) Create(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, p Pu
 			CodeDigest:  c.Digest[:],
 			KeyID:       k.active,
 			MaxAttempts: MaxAttempts,
-			ExpiresAt:   sessions.Timestamp(c.ExpiresAt),
+			ExpiresAt:   session.Timestamp(c.ExpiresAt),
 		},
 	)
 	return code, err

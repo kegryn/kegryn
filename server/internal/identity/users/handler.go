@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 )
 
 type Handler struct {
@@ -12,7 +12,7 @@ type Handler struct {
 }
 
 func (h *Handler) Profile(w http.ResponseWriter, r *http.Request) {
-	current, err := sessions.FromRequest(r)
+	current, err := session.FromRequest(r)
 	if err != nil {
 		w.WriteHeader(http.StatusUnauthorized)
 		return

@@ -7,7 +7,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -17,8 +17,8 @@ import (
 type Module struct {
 	Auth           *authentication.Handler
 	Profile        *users.Handler
-	Sessions       sessions.Service
-	SessionHandler *sessions.Handler
+	Sessions       session.Service
+	SessionHandler *session.Handler
 }
 
 func New(ctx context.Context, pool *pgxpool.Pool, c config.Config, store limiter.Store) (*Module, error) {
@@ -31,8 +31,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, c config.Config, store limiter
 		return nil, err
 	}
 
-	go cleanup(ctx, sqlc.New(pool))
-	return newModule(pool, c.FrontendURL, keys, mail, store), nil
+	module := newModule(pool, c.FrontendURL, keys, mail, store)
+	go module.Sessions.RunCleanup(ctx)
+	return module, nil
 }
 
 func newModule(
@@ -42,8 +43,8 @@ func newModule(
 	mail authentication.Mailer,
 	store limiter.Store,
 ) *Module {
-	repo := sessions.Repository{DB: pool}
-	sessionService := sessions.Service{Q: sqlc.New(pool), Repository: repo}
+	repo := session.Repository{DB: pool}
+	sessionService := session.Service{Q: sqlc.New(pool), Repository: repo}
 	return &Module{
 		Auth: &authentication.Handler{
 			Origin: origin,
@@ -57,6 +58,6 @@ func newModule(
 		},
 		Profile:        &users.Handler{Service: users.Service{Repository: repo}},
 		Sessions:       sessionService,
-		SessionHandler: &sessions.Handler{Service: sessionService},
+		SessionHandler: &session.Handler{Service: sessionService},
 	}
 }

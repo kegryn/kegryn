@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 )
 
 const flowCookie = "__Host-kegryn-flow"
@@ -37,7 +37,7 @@ func (h *Handler) Flow(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	token := sessions.Token()
+	token := session.Token()
 	if cmd.Action != "start" {
 		cookie, err := r.Cookie(flowCookie)
 		if err != nil || len(cookie.Value) != 64 {
@@ -53,7 +53,7 @@ func (h *Handler) Flow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || out.State == "rejected" {
-		slog.WarnContext(ctx, "identity request rejected", "flow", sessions.Digest(token)[:16])
+		slog.WarnContext(ctx, "identity request rejected", "flow", session.Digest(token)[:16])
 		if errors.Is(err, ErrLimited) {
 			w.WriteHeader(http.StatusTooManyRequests)
 		} else {
@@ -64,16 +64,16 @@ func (h *Handler) Flow(w http.ResponseWriter, r *http.Request) {
 	slog.InfoContext(ctx, "identity transition",
 		"action", cmd.Action,
 		"state", out.State,
-		"flow", sessions.Digest(token)[:16],
+		"flow", session.Digest(token)[:16],
 	)
 	if cmd.Action == "start" {
-		sessions.SetCookie(w, flowCookie, token, TTL)
+		session.SetCookie(w, flowCookie, token, TTL)
 	}
 	if out.Session != "" || out.State == StateCancelled {
-		sessions.SetCookie(w, flowCookie, "", -time.Second)
+		session.SetCookie(w, flowCookie, "", -time.Second)
 	}
 	if out.Session != "" {
-		sessions.SetCookie(w, sessions.Cookie, out.Session, sessions.Lifetime)
+		session.SetCookie(w, session.Cookie, out.Session, session.Lifetime)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)

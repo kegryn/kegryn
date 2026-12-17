@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 	"github.com/ulule/limiter/v3"
 )
 
@@ -18,12 +18,12 @@ func (s Service) checkBudget(ctx context.Context, q *sqlc.Queries, token string,
 	default:
 		return nil
 	}
-	flow, err := q.GetActiveAuthFlow(ctx, sqlc.GetActiveAuthFlowParams{TokenHash: sessions.Digest(token)})
+	flow, err := q.GetActiveAuthFlow(ctx, sqlc.GetActiveAuthFlowParams{TokenHash: session.Digest(token)})
 	if err != nil || flow.Identifier == nil || cmd.Version != flow.Version {
 		return ErrDenied
 	}
 	rate := limiter.Rate{Period: 10 * time.Minute, Limit: limit}
-	key := "identity:" + class + ":" + sessions.Digest(*flow.Identifier)
+	key := "identity:" + class + ":" + session.Digest(*flow.Identifier)
 	budget, err := limiter.New(s.Store, rate).Get(ctx, key)
 	if err != nil || budget.Reached {
 		return ErrLimited

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -32,7 +32,7 @@ func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.Cr
 		token, ok := bearerToken(r)
 		credentialType := authn.CredentialOrganizationToken
 		if !ok {
-			cookie, e := r.Cookie(sessions.Cookie)
+			cookie, e := r.Cookie(session.Cookie)
 			if e != nil || r.Header.Get("Authorization") != "" {
 				httputil.Error(w, apperror.NewUnauthorized(message))
 				return

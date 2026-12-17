@@ -5,11 +5,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/identity/session"
 )
 
 type Service struct {
-	Repository sessions.Repository
+	Repository session.Repository
 }
 
 func Register(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, value string) (sqlc.User, error) {
@@ -36,7 +36,7 @@ func rename(ctx context.Context, q *sqlc.Queries, id uuid.UUID, value string) (s
 
 func (s Service) Profile(
 	ctx context.Context,
-	current sessions.Current,
+	current session.Current,
 	input ProfileInput,
 ) (sqlc.User, error) {
 	var profile sqlc.User

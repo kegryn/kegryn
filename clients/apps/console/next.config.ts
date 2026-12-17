@@ -6,14 +6,6 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   serverExternalPackages: ["reloop-email"],
   transpilePackages: ["@kegryn/email", "@kegryn/ui", "@kegryn/utils"],
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;

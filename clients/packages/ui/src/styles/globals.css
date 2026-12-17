@@ -3,8 +3,8 @@
 
 @source "../components";
 @source "../hooks";
-@source "../../../apps/console";
-@source "../../../apps/web";
+@source "../../../../apps/console";
+@source "../../../../apps/web";
 
 @custom-variant dark (&:is(.dark *));
 

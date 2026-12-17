@@ -8,7 +8,7 @@ import (
 )
 
 type memoryRepository struct {
-	flows map[string]Flow
+	flows    map[string]Flow
 	conflict bool
 }
 

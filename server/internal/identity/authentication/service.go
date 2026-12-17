@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	flowTTL = 15 * time.Minute
+	flowTTL        = 15 * time.Minute
 	flowTokenBytes = 32
-	flowIDBytes = 16
+	flowIDBytes    = 16
 )
 
 type Service struct {
 	repo Repository
-	now func() time.Time
+	now  func() time.Time
 }
 
 func NewService(repo Repository) (*Service, error) {
@@ -39,9 +39,9 @@ func (s *Service) Start(ctx context.Context) (string, Flow, error) {
 	}
 	now := s.now().UTC()
 	flow := Flow{
-		ID: id,
-		State: StateIdentify,
-		Version: 1,
+		ID:        id,
+		State:     StateIdentify,
+		Version:   1,
 		CreatedAt: now,
 		ExpiresAt: now.Add(flowTTL),
 	}

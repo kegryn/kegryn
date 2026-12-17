@@ -42,13 +42,13 @@ func (s *Service) Issue(flowID string, flowVersion int64, purpose Purpose) (Chal
 	code := fmt.Sprintf("%06d", number.Int64())
 	now := s.now().UTC()
 	c := Challenge{
-		ID: hex.EncodeToString(id),
-		FlowID: flowID,
+		ID:          hex.EncodeToString(id),
+		FlowID:      flowID,
 		FlowVersion: flowVersion,
-		Purpose: purpose,
-		Version: 1,
-		CreatedAt: now,
-		ExpiresAt: now.Add(challengeTTL),
+		Purpose:     purpose,
+		Version:     1,
+		CreatedAt:   now,
+		ExpiresAt:   now.Add(challengeTTL),
 	}
 	c.Digest = s.digest(c, code)
 	return c, code, nil

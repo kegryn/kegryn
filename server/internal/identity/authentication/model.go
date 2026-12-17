@@ -8,11 +8,11 @@ import (
 type State string
 
 const (
-	StateIdentify State = "identify"
-	StateMethod State = "method"
-	StatePassword State = "password"
+	StateIdentify          State = "identify"
+	StateMethod            State = "method"
+	StatePassword          State = "password"
 	StateEmailVerification State = "email_verification"
-	StateCancelled State = "cancelled"
+	StateCancelled         State = "cancelled"
 )
 
 type Method string
@@ -23,24 +23,24 @@ const (
 )
 
 var (
-	ErrInvalidFlow = errors.New("invalid authentication flow")
-	ErrExpiredFlow = errors.New("authentication flow expired")
+	ErrInvalidFlow       = errors.New("invalid authentication flow")
+	ErrExpiredFlow       = errors.New("authentication flow expired")
 	ErrInvalidTransition = errors.New("invalid authentication transition")
 	ErrInvalidIdentifier = errors.New("invalid authentication identifier")
-	ErrInvalidMethod = errors.New("invalid authentication method")
-	ErrConflict = errors.New("authentication flow changed")
+	ErrInvalidMethod     = errors.New("invalid authentication method")
+	ErrConflict          = errors.New("authentication flow changed")
 )
 
 // Flow is an unauthenticated transaction, not an authenticated session.
 // Version fences concurrent transitions and challenges issued for earlier states.
 type Flow struct {
-	ID string
+	ID         string
 	Identifier string
-	State State
-	Method Method
-	Version int64
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	State      State
+	Method     Method
+	Version    int64
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
 }
 
 func (f Flow) active(now time.Time) error {

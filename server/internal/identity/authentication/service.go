@@ -14,22 +14,17 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/credentials"
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
-	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 )
 
-type Mailer interface {
-	Send(context.Context, string, string, string) (string, error)
-}
-
 type Service struct {
-	DB       *pgxpool.Pool
-	Keys     challenges.Keys
-	Redirect string
-	Mail     Mailer
-	Store    limiter.Store
+	DB        *pgxpool.Pool
+	Keys      challenges.Keys
+	Redirect  string
+	Publisher challenges.Publisher
+	Store     limiter.Store
 }
 
 func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result, error) {
@@ -61,11 +56,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		html, err := email.NewRenderer().VerificationCode(out.delivery)
-		if err != nil {
-			return Result{}, ErrDelivery
-		}
-		if _, err = s.Mail.Send(ctx, *out.Email, "Your Kegryn verification code", html); err != nil {
+		if err := s.Publisher.Deliver(ctx, *out.Email, out.delivery); err != nil {
 			return Result{}, ErrDelivery
 		}
 	}
@@ -73,7 +64,13 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 }
 
 func view(flow sqlc.AuthFlow, err error) (Result, error) {
-	return Result{State: flow.State, Version: flow.Version, Email: flow.Identifier}, err
+	return Result{
+		State:     flow.State,
+		Version:   flow.Version,
+		Email:     flow.Identifier,
+		Method:    flow.Method,
+		ExpiresAt: flow.ExpiresAt.Time,
+	}, err
 }
 
 func proof(token string) string {
@@ -86,7 +83,7 @@ func proof(token string) string {
 // rejected result with no error so its attempt survives commit.
 func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
 	var out Result
-	key := session.Digest(token)
+	key := sessions.Digest(token)
 	flow, err := q.LockActiveAuthFlow(ctx, sqlc.LockActiveAuthFlowParams{TokenHash: key})
 	if err != nil || flow.Version != cmd.Version {
 		return out, ErrDenied
@@ -250,13 +247,13 @@ func (s Service) complete(
 	}
 	out, _ := view(flow, nil)
 	if cmd.RedirectURI == "" {
-		out.Session, err = session.Issue(ctx, q, id, *flow.Method)
+		out.Session, err = sessions.Issue(ctx, q, id, *flow.Method)
 		return out, err
 	}
 	if cmd.RedirectURI != s.Redirect {
 		return Result{}, ErrDenied
 	}
-	out.Exchange = session.Token()
+	out.Exchange = sessions.Token()
 	expiry := time.Now().Add(time.Minute)
 	if expiry.After(flow.ExpiresAt.Time) {
 		expiry = flow.ExpiresAt.Time
@@ -265,10 +262,10 @@ func (s Service) complete(
 		ctx,
 		sqlc.CreateAuthExchangeCodeParams{
 			FlowID:        flow.ID,
-			CodeHash:      session.Digest(out.Exchange),
+			CodeHash:      sessions.Digest(out.Exchange),
 			CodeChallenge: proof(token),
 			RedirectUri:   s.Redirect,
-			ExpiresAt:     session.Timestamp(expiry),
+			ExpiresAt:     sessions.Timestamp(expiry),
 		},
 	)
 	return out, err
@@ -326,7 +323,7 @@ func (s Service) exchange(ctx context.Context, q *sqlc.Queries, token string, cm
 	if token == "" || cmd.RedirectURI != s.Redirect {
 		return Result{}, ErrDenied
 	}
-	hash := session.Digest(cmd.Code)
+	hash := sessions.Digest(cmd.Code)
 	owner, err := q.ExchangeOwner(ctx, sqlc.ExchangeOwnerParams{CodeHash: hash})
 	if err != nil || owner.Method == nil {
 		return Result{}, ErrDenied
@@ -348,7 +345,7 @@ func (s Service) exchange(ctx context.Context, q *sqlc.Queries, token string, cm
 	if err != nil {
 		return Result{}, err
 	}
-	sessionToken, err := session.Issue(ctx, q, owner.UserID, *owner.Method)
+	sessionToken, err := sessions.Issue(ctx, q, owner.UserID, *owner.Method)
 	return Result{State: "completed", Session: sessionToken}, err
 }
 

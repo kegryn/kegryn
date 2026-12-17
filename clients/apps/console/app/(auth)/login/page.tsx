@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const endpoints: Record<string, string> = {
   start: "flows",
   identify: "flows/identify",
-  password: "flows/password",
-  cancel: "flows/cancel",
-  authenticate: "password",
-  register: "register",
-  otp: "challenges",
+  password: "flows/method",
+  cancel: "flows/current",
+  authenticate: "flows/password",
+  register: "flows/register",
+  otp: "flows/method",
   verify: "challenges/verify",
   resend: "challenges/resend",
   recover: "recovery",
@@ -37,14 +37,48 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [resuming, setResuming] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function resume() {
+      try {
+        const response = await fetch("/api/v1/auth/flows/current", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (response.status === 204) return;
+        if (!response.ok) throw new Error("Flow unavailable");
+        const current: Flow = await response.json();
+        if (!controller.signal.aborted) setFlow(current);
+      } catch {
+        if (!controller.signal.aborted)
+          setError("Couldn’t resume sign-in. Please start again.");
+      } finally {
+        if (!controller.signal.aborted) setResuming(false);
+      }
+    }
+    void resume();
+    return () => controller.abort();
+  }, []);
+
   async function send(action: string, fields: Record<string, unknown> = {}) {
     setBusy(true);
     setError("");
     try {
       const res = await fetch(`/api/v1/auth/${endpoints[action]}`, {
-        method: "POST",
+        method: action === "cancel" ? "DELETE" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: flow?.version, ...fields }),
+        body: JSON.stringify({
+          version: flow?.version,
+          method:
+            action === "otp"
+              ? "email_otp"
+              : action === "password"
+                ? "password"
+                : undefined,
+          ...fields,
+        }),
       });
       if (!res.ok) {
         setError(
@@ -71,7 +105,13 @@ export default function LoginPage() {
       setBusy(false);
     }
   }
-  // Start on submission to avoid creating competing cookies during hydration.
+  if (resuming)
+    return (
+      <main className="m-auto" role="status">
+        Loading sign-in…
+      </main>
+    );
+
   const state = editing ? "identify" : (flow?.state ?? "identify");
   const button = (label: string, action: string) => (
     <button
@@ -207,9 +247,13 @@ export default function LoginPage() {
             </button>
           )}
           {(error || state === "cancelled") && (
-            <a href="/login" className="underline">
+            <button
+              type="button"
+              className="underline"
+              onClick={() => send("start")}
+            >
               Start again
-            </a>
+            </button>
           )}
         </fieldset>
       </form>

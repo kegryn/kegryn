@@ -1,4 +1,4 @@
-package session
+package sessions
 
 import (
 	"encoding/json"
@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )

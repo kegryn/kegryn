@@ -3,13 +3,13 @@ package identity
 import (
 	"context"
 
-	"github.com/kegryn/kegryn/server/internal/identity/credentials"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
-	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/credentials"
+	"github.com/kegryn/kegryn/server/internal/identity/recovery"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -17,11 +17,13 @@ import (
 )
 
 type Module struct {
+	Challenges     *challenges.Handler
+	Recovery       *recovery.Handler
 	Credentials    *credentials.Handler
 	Auth           *authentication.Handler
 	Profile        *users.Handler
-	Sessions       session.Service
-	SessionHandler *session.Handler
+	Sessions       sessions.Service
+	SessionHandler *sessions.Handler
 }
 
 func New(ctx context.Context, pool *pgxpool.Pool, c config.Config, store limiter.Store) (*Module, error) {
@@ -36,6 +38,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, c config.Config, store limiter
 
 	module := newModule(pool, c.FrontendURL, keys, mail, store)
 	go module.Sessions.RunCleanup(ctx)
+	go module.Auth.Service.RunCleanup(ctx)
+	go challenges.RunCleanup(ctx, sqlc.New(pool))
 	return module, nil
 }
 
@@ -43,25 +47,28 @@ func newModule(
 	pool *pgxpool.Pool,
 	origin string,
 	keys challenges.Keys,
-	mail authentication.Mailer,
+	mail challenges.Mailer,
 	store limiter.Store,
 ) *Module {
-	repo := session.Repository{DB: pool}
-	sessionService := session.Service{Q: sqlc.New(pool), Repository: repo}
-	return &Module{
-		Credentials: &credentials.Handler{Service: credentials.Service{Repository: repo, Store: store}},
-		Auth: &authentication.Handler{
-			Origin: origin,
-			Service: authentication.Service{
-				DB:       pool,
-				Keys:     keys,
-				Redirect: origin + "/verify",
-				Mail:     mail,
-				Store:    store,
-			},
+	repo := sessions.Repository{DB: pool}
+	sessionService := sessions.Service{Q: sqlc.New(pool), Repository: repo}
+	auth := &authentication.Handler{
+		Origin: origin,
+		Service: authentication.Service{
+			DB:        pool,
+			Keys:      keys,
+			Redirect:  origin + "/verify",
+			Publisher: challenges.Publisher{Mail: mail},
+			Store:     store,
 		},
+	}
+	return &Module{
+		Auth:           auth,
+		Challenges:     challenges.NewHandler(auth.Action),
+		Recovery:       recovery.NewHandler(auth.Action),
+		Credentials:    &credentials.Handler{Service: credentials.Service{Repository: repo, Store: store}},
 		Profile:        &users.Handler{Service: users.Service{Repository: repo}},
 		Sessions:       sessionService,
-		SessionHandler: &session.Handler{Service: sessionService},
+		SessionHandler: &sessions.Handler{Service: sessionService},
 	}
 }

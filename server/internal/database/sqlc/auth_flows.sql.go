@@ -179,6 +179,47 @@ func (q *Queries) GetActiveAuthFlow(ctx context.Context, arg GetActiveAuthFlowPa
 	return i, err
 }
 
+const getCurrentAuthFlow = `-- name: GetCurrentAuthFlow :one
+SELECT f.state, f.version, f.identifier, f.method, f.expires_at,
+       EXISTS (
+           SELECT 1 FROM auth_challenges c
+           WHERE c.flow_id = f.id AND c.flow_version = f.version
+             AND c.purpose = 'password_recovery'
+             AND c.revoked_at IS NULL AND c.consumed_at IS NULL
+       ) AS recovery
+FROM auth_flows f
+WHERE f.token_hash = $1
+  AND f.state NOT IN ('completed', 'cancelled')
+  AND f.expires_at > clock_timestamp()
+`
+
+type GetCurrentAuthFlowParams struct {
+	TokenHash string `db:"token_hash" json:"token_hash"`
+}
+
+type GetCurrentAuthFlowRow struct {
+	State      string             `db:"state" json:"state"`
+	Version    int64              `db:"version" json:"version"`
+	Identifier *string            `db:"identifier" json:"identifier"`
+	Method     *string            `db:"method" json:"method"`
+	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	Recovery   bool               `db:"recovery" json:"recovery"`
+}
+
+func (q *Queries) GetCurrentAuthFlow(ctx context.Context, arg GetCurrentAuthFlowParams) (GetCurrentAuthFlowRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentAuthFlow, arg.TokenHash)
+	var i GetCurrentAuthFlowRow
+	err := row.Scan(
+		&i.State,
+		&i.Version,
+		&i.Identifier,
+		&i.Method,
+		&i.ExpiresAt,
+		&i.Recovery,
+	)
+	return i, err
+}
+
 const identifyAuthFlow = `-- name: IdentifyAuthFlow :one
 UPDATE auth_flows
 SET identifier = $1,

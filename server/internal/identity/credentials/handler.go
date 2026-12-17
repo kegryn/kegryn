@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
 type Handler struct {
@@ -14,7 +14,7 @@ type Handler struct {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	current, err := session.FromRequest(r)
+	current, err := sessions.FromRequest(r)
 	if err != nil {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -29,7 +29,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SetPassword(w http.ResponseWriter, r *http.Request) {
-	current, err := session.FromRequest(r)
+	current, err := sessions.FromRequest(r)
 	if err != nil {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -52,12 +52,12 @@ func (h *Handler) SetPassword(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	case errors.Is(err, ErrConflict):
 		w.WriteHeader(http.StatusConflict)
-	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, session.ErrInvalidSession):
+	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, sessions.ErrInvalidSession):
 		w.WriteHeader(http.StatusForbidden)
 	case err != nil:
 		w.WriteHeader(http.StatusInternalServerError)
 	default:
-		session.SetCookie(w, session.Cookie, token, session.Lifetime)
+		sessions.SetCookie(w, sessions.Cookie, token, sessions.Lifetime)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

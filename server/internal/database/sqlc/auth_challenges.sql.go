@@ -73,6 +73,7 @@ func (q *Queries) CreateAuthChallenge(ctx context.Context, arg CreateAuthChallen
 const deleteExpiredAuthChallenges = `-- name: DeleteExpiredAuthChallenges :execrows
 DELETE FROM auth_challenges
 WHERE expires_at <= $1
+  AND (consumed_at IS NOT NULL OR revoked_at IS NOT NULL)
 `
 
 type DeleteExpiredAuthChallengesParams struct {

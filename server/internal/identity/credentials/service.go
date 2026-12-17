@@ -9,12 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/identity/session"
-	"github.com/ulule/limiter/v3"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/ulule/limiter/v3"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -89,11 +88,11 @@ func Set(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) er
 }
 
 type Service struct {
-	Repository session.Repository
+	Repository sessions.Repository
 	Store      limiter.Store
 }
 
-func (s Service) List(ctx context.Context, current session.Current) (Methods, error) {
+func (s Service) List(ctx context.Context, current sessions.Current) (Methods, error) {
 	methods := Methods{EmailOTP: true}
 	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
 		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: user.ID})
@@ -108,7 +107,7 @@ func (s Service) List(ctx context.Context, current session.Current) (Methods, er
 
 func (s Service) SetPassword(
 	ctx context.Context,
-	current session.Current,
+	current sessions.Current,
 	input PasswordInput,
 	create bool,
 ) (string, error) {
@@ -155,10 +154,10 @@ func (s Service) SetPassword(
 		if err := Set(ctx, q, user.ID, input.Password); err != nil {
 			return err
 		}
-		if err := session.RevokeAll(ctx, q, user.ID); err != nil {
+		if err := sessions.RevokeAll(ctx, q, user.ID); err != nil {
 			return err
 		}
-		token, err = session.Issue(ctx, q, user.ID, active.AuthenticationMethod)
+		token, err = sessions.Issue(ctx, q, user.ID, active.AuthenticationMethod)
 		if err != nil {
 			return err
 		}

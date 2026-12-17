@@ -55,7 +55,8 @@ WHERE flow_id = sqlc.arg(flow_id)
 
 -- name: DeleteExpiredAuthChallenges :execrows
 DELETE FROM auth_challenges
-WHERE expires_at <= sqlc.arg(cutoff);
+WHERE expires_at <= sqlc.arg(cutoff)
+  AND (consumed_at IS NOT NULL OR revoked_at IS NOT NULL);
 
 -- name: RecentlySent :one
 SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = sqlc.arg(flow_id)

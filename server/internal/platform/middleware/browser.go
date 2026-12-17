@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -32,7 +32,7 @@ func Browser(frontendURL string) func(http.Handler) http.Handler {
 			}
 
 			origin := r.Header.Get("Origin")
-			if _, err := r.Cookie(session.Cookie); err == nil && origin == "" {
+			if _, err := r.Cookie(sessions.Cookie); err == nil && origin == "" {
 				w.WriteHeader(403)
 				return
 			}

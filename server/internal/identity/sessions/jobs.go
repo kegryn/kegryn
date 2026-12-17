@@ -1,4 +1,4 @@
-package session
+package sessions
 
 import (
 	"context"
@@ -21,9 +21,8 @@ func (s Service) RunCleanup(ctx context.Context) {
 				ctx,
 				sqlc.DeleteExpiredUserSessionsParams{Cutoff: cutoff},
 			)
-			_, flowErr := s.Q.DeleteExpiredAuthFlows(ctx, sqlc.DeleteExpiredAuthFlowsParams{Cutoff: cutoff})
-			if sessionErr != nil || flowErr != nil {
-				slog.ErrorContext(ctx, "identity cleanup failed")
+			if sessionErr != nil {
+				slog.ErrorContext(ctx, "session cleanup failed")
 			}
 		}
 	}

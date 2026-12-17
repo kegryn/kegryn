@@ -97,3 +97,16 @@ RETURNING *;
 -- name: DeleteExpiredAuthFlows :execrows
 DELETE FROM auth_flows
 WHERE expires_at <= sqlc.arg(cutoff);
+
+-- name: GetCurrentAuthFlow :one
+SELECT f.state, f.version, f.identifier, f.method, f.expires_at,
+       EXISTS (
+           SELECT 1 FROM auth_challenges c
+           WHERE c.flow_id = f.id AND c.flow_version = f.version
+             AND c.purpose = 'password_recovery'
+             AND c.revoked_at IS NULL AND c.consumed_at IS NULL
+       ) AS recovery
+FROM auth_flows f
+WHERE f.token_hash = sqlc.arg(token_hash)
+  AND f.state NOT IN ('completed', 'cancelled')
+  AND f.expires_at > clock_timestamp();

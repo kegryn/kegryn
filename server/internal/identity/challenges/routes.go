@@ -1,13 +1,9 @@
 package challenges
 
-import (
-	"net/http"
+import "github.com/go-chi/chi/v5"
 
-	"github.com/go-chi/chi/v5"
-)
-
-func RegisterRoutes(router chi.Router, action func(string) http.HandlerFunc) {
-	router.Post("/challenges", action("otp"))
-	router.Post("/challenges/verify", action("verify"))
-	router.Post("/challenges/resend", action("resend"))
+func RegisterRoutes(router chi.Router, handler *Handler) {
+	router.Post("/challenges", handler.Create)
+	router.Post("/challenges/verify", handler.Verify)
+	router.Post("/challenges/resend", handler.Resend)
 }

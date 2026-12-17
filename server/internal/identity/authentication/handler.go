@@ -8,7 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
 const flowCookie = "__Host-kegryn-flow"
@@ -46,8 +47,14 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	cmd.Action = action
-	token := session.Token()
-	if cmd.Action != "start" {
+	if action == "method" && cmd.selectAction() != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	var token string
+	if cmd.Action == "start" {
+		token = sessions.Token()
+	} else {
 		cookie, err := r.Cookie(flowCookie)
 		if err != nil || len(cookie.Value) != 64 {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -62,7 +69,7 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	if err != nil || out.State == "rejected" {
-		slog.WarnContext(ctx, "identity request rejected", "flow", session.Digest(token)[:16])
+		slog.WarnContext(ctx, "identity request rejected", "flow", sessions.Digest(token)[:16])
 		if errors.Is(err, ErrLimited) {
 			w.WriteHeader(http.StatusTooManyRequests)
 		} else {
@@ -73,17 +80,37 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 	slog.InfoContext(ctx, "identity transition",
 		"action", cmd.Action,
 		"state", out.State,
-		"flow", session.Digest(token)[:16],
+		"flow", sessions.Digest(token)[:16],
 	)
 	if cmd.Action == "start" {
-		session.SetCookie(w, flowCookie, token, TTL)
+		sessions.SetCookie(w, flowCookie, token, TTL)
 	}
 	if out.Session != "" || out.State == StateCancelled {
-		session.SetCookie(w, flowCookie, "", -time.Second)
+		sessions.SetCookie(w, flowCookie, "", -time.Second)
 	}
 	if out.Session != "" {
-		session.SetCookie(w, session.Cookie, out.Session, session.Lifetime)
+		sessions.SetCookie(w, sessions.Cookie, out.Session, sessions.Lifetime)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
+}
+
+func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	cookie, err := r.Cookie(flowCookie)
+	if err != nil || len(cookie.Value) != 64 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	flow, err := h.Service.Current(r.Context(), cookie.Value)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(flow)
 }

@@ -1,4 +1,4 @@
-package session
+package sessions
 
 import "github.com/go-chi/chi/v5"
 

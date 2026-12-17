@@ -1,0 +1,99 @@
+-- name: CreateAuthFlow :one
+INSERT INTO auth_flows (id, token_hash, expires_at)
+VALUES (sqlc.arg(id), sqlc.arg(token_hash), sqlc.arg(expires_at))
+RETURNING *;
+
+-- name: GetActiveAuthFlow :one
+SELECT *
+FROM auth_flows
+WHERE token_hash = sqlc.arg(token_hash)
+  AND state NOT IN ('completed', 'cancelled')
+  AND expires_at > now();
+
+-- name: LockActiveAuthFlow :one
+SELECT *
+FROM auth_flows
+WHERE token_hash = sqlc.arg(token_hash)
+  AND state NOT IN ('completed', 'cancelled')
+  AND expires_at > now()
+FOR UPDATE;
+
+-- name: IdentifyAuthFlow :one
+UPDATE auth_flows
+SET identifier = sqlc.arg(identifier),
+    user_id = NULL,
+    state = 'method',
+    method = NULL,
+    verified_at = NULL,
+    version = version + 1
+WHERE token_hash = sqlc.arg(token_hash)
+  AND version = sqlc.arg(expected_version)
+  AND state IN ('identify', 'method', 'password', 'email_verification')
+  AND expires_at > now()
+RETURNING *;
+
+-- name: SelectAuthFlowMethod :one
+UPDATE auth_flows
+SET method = sqlc.arg(method),
+    state = CASE
+        WHEN sqlc.arg(method)::text = 'password' THEN 'password'
+        ELSE 'email_verification'
+    END,
+    user_id = NULL,
+    verified_at = NULL,
+    version = version + 1
+WHERE token_hash = sqlc.arg(token_hash)
+  AND version = sqlc.arg(expected_version)
+  AND identifier IS NOT NULL
+  AND state IN ('method', 'password', 'email_verification')
+  AND sqlc.arg(method)::text IN ('password', 'email_otp')
+  AND expires_at > now()
+RETURNING *;
+
+-- name: MarkAuthFlowVerified :one
+-- Call only in the transaction that validates the required authentication proof.
+UPDATE auth_flows
+SET user_id = sqlc.narg(user_id),
+    verified_at = now(),
+    state = sqlc.arg(next_state),
+    version = version + 1
+WHERE id = sqlc.arg(id)
+  AND version = sqlc.arg(expected_version)
+  AND state = sqlc.arg(expected_state)
+  AND state IN ('password', 'email_verification', 'recovery')
+  AND sqlc.arg(next_state)::text IN ('registration', 'recovery', 'password', 'email_verification')
+  AND expires_at > now()
+RETURNING *;
+
+-- name: CompleteVerifiedAuthFlow :one
+UPDATE auth_flows
+SET state = 'completed',
+    user_id = sqlc.arg(user_id),
+    completed_at = now(),
+    version = version + 1
+WHERE id = sqlc.arg(id)
+  AND version = sqlc.arg(expected_version)
+  AND state NOT IN ('completed', 'cancelled', 'recovery')
+  AND verified_at IS NOT NULL
+  AND (user_id IS NULL OR user_id = sqlc.arg(user_id))
+  AND expires_at > now()
+RETURNING *;
+
+-- name: CancelAuthFlow :one
+UPDATE auth_flows
+SET state = 'cancelled',
+    identifier = NULL,
+    user_id = NULL,
+    method = NULL,
+    verified_at = NULL,
+    cancelled_at = now(),
+    version = version + 1
+WHERE token_hash = sqlc.arg(token_hash)
+  AND version = sqlc.arg(expected_version)
+  AND state NOT IN ('completed', 'cancelled')
+  AND expires_at > now()
+RETURNING *;
+
+-- name: DeleteExpiredAuthFlows :execrows
+DELETE FROM auth_flows
+WHERE expires_at <= sqlc.arg(cutoff);

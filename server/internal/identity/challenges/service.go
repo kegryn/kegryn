@@ -1,0 +1,118 @@
+package challenges
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/big"
+	"time"
+)
+
+const challengeTTL = 5 * time.Minute
+
+type Service struct {
+	key []byte
+	now func() time.Time
+}
+
+// key must be a dedicated, randomly generated secret of at least 32 bytes.
+func NewService(key []byte) (*Service, error) {
+	if len(key) < 32 {
+		return nil, fmt.Errorf("challenge HMAC key must be at least 32 bytes")
+	}
+	return &Service{key: append([]byte(nil), key...), now: time.Now}, nil
+}
+
+// Issue creates challenge material. The returned code is for delivery only;
+// it must not be logged or persisted in plaintext.
+func (s *Service) Issue(flowID string, flowVersion int64, purpose Purpose) (Challenge, string, error) {
+	if !validFlowID(flowID) || flowVersion < 1 || !purpose.valid() {
+		return Challenge{}, "", ErrInvalidChallenge
+	}
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return Challenge{}, "", err
+	}
+	number, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		return Challenge{}, "", err
+	}
+	code := fmt.Sprintf("%06d", number.Int64())
+	now := s.now().UTC()
+	c := Challenge{
+		ID: hex.EncodeToString(id),
+		FlowID: flowID,
+		FlowVersion: flowVersion,
+		Purpose: purpose,
+		Version: 1,
+		CreatedAt: now,
+		ExpiresAt: now.Add(challengeTTL),
+	}
+	c.Digest = s.digest(c, code)
+	return c, code, nil
+}
+
+// Check computes a candidate update, not a durable verification. A caller
+// must atomically persist it with a version check, including failed attempts,
+// and confirm the flow version is current before accepting successful proof.
+// This primitive must not be exposed directly as an authentication endpoint.
+func (s *Service) Check(c Challenge, flowID string, flowVersion int64, purpose Purpose, code string) (Challenge, error) {
+	if c.ID == "" || c.Version < 1 || !validFlowID(flowID) ||
+		!purpose.valid() || c.FlowID != flowID ||
+		c.FlowVersion != flowVersion || c.Purpose != purpose ||
+		c.Attempts < 0 {
+		return c, ErrInvalidChallenge
+	}
+	now := s.now().UTC()
+	if c.ConsumedAt != nil {
+		return c, ErrConsumed
+	}
+	if !now.Before(c.ExpiresAt) {
+		return c, ErrExpired
+	}
+	if c.Attempts >= MaxAttempts {
+		return c, ErrAttemptsExhausted
+	}
+	c.Attempts++
+	c.Version++
+	if !validCode(code) {
+		return c, ErrInvalidCode
+	}
+	expected := s.digest(c, code)
+	if !hmac.Equal(c.Digest[:], expected[:]) {
+		return c, ErrInvalidCode
+	}
+	c.ConsumedAt = &now
+	return c, nil
+}
+
+func (s *Service) digest(c Challenge, code string) [32]byte {
+	mac := hmac.New(sha256.New, s.key)
+	fmt.Fprintf(mac, "kegryn:auth-challenge:v1\x00%s\x00%s\x00%d\x00%s\x00%s",
+		c.ID, c.FlowID, c.FlowVersion, c.Purpose, code)
+	var digest [32]byte
+	copy(digest[:], mac.Sum(nil))
+	return digest
+}
+
+func validFlowID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	raw, err := hex.DecodeString(id)
+	return err == nil && hex.EncodeToString(raw) == id
+}
+
+func validCode(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for i := range len(code) {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
+}

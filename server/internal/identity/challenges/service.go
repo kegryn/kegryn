@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 )
 
@@ -58,7 +59,13 @@ func (s *Service) Issue(flowID string, flowVersion int64, purpose Purpose) (Chal
 // must atomically persist it with a version check, including failed attempts,
 // and confirm the flow version is current before accepting successful proof.
 // This primitive must not be exposed directly as an authentication endpoint.
-func (s *Service) Check(c Challenge, flowID string, flowVersion int64, purpose Purpose, code string) (Challenge, error) {
+func (s *Service) Check(
+	c Challenge,
+	flowID string,
+	flowVersion int64,
+	purpose Purpose,
+	code string,
+) (Challenge, error) {
 	if c.ID == "" || c.Version < 1 || !validFlowID(flowID) ||
 		!purpose.valid() || c.FlowID != flowID ||
 		c.FlowVersion != flowVersion || c.Purpose != purpose ||
@@ -97,22 +104,29 @@ func (s *Service) digest(c Challenge, code string) [32]byte {
 	return digest
 }
 
-func validFlowID(id string) bool {
-	if len(id) != 32 {
-		return false
-	}
-	raw, err := hex.DecodeString(id)
-	return err == nil && hex.EncodeToString(raw) == id
+// The first key signs new challenges. Older keys remain verification-only.
+type Keys struct {
+	active   string
+	services map[string]*Service
 }
 
-func validCode(code string) bool {
-	if len(code) != 6 {
-		return false
-	}
-	for i := range len(code) {
-		if code[i] < '0' || code[i] > '9' {
-			return false
+func NewKeys(config string) (Keys, error) {
+	k := Keys{services: map[string]*Service{}}
+	for _, raw := range strings.Split(config, ",") {
+		b, err := hex.DecodeString(strings.TrimSpace(raw))
+		if err != nil {
+			return Keys{}, ErrInvalidChallenge
 		}
+		s, err := NewService(b)
+		if err != nil {
+			return Keys{}, err
+		}
+		sum := sha256.Sum256(b)
+		id := hex.EncodeToString(sum[:16])
+		if k.active == "" {
+			k.active = id
+		}
+		k.services[id] = s
 	}
-	return true
+	return k, nil
 }

@@ -9,18 +9,71 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/credentials"
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
+	"github.com/ulule/limiter/v3"
 )
 
-const TTL = 15 * time.Minute
+type Mailer interface {
+	Send(context.Context, string, string, string) (string, error)
+}
 
-func view(f sqlc.AuthFlow, e error) (Result, error) {
-	return Result{State: f.State, Version: f.Version, Email: f.Identifier}, e
+type Service struct {
+	DB       *pgxpool.Pool
+	Keys     challenges.Keys
+	Redirect string
+	Mail     Mailer
+	Store    limiter.Store
+}
+
+func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result, error) {
+	var out Result
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		var err error
+		switch cmd.Action {
+		case "start":
+			out, err = startFlow(ctx, q, token)
+			if err == nil && cmd.Email != "" {
+				out, err = s.advance(ctx, q, token, Command{
+					Action:  "identify",
+					Version: out.Version,
+					Email:   cmd.Email,
+				})
+			}
+		case "exchange":
+			out, err = s.exchange(ctx, q, token, cmd)
+		default:
+			if err = s.checkBudget(ctx, q, token, cmd); err != nil {
+				return err
+			}
+			out, err = s.advance(ctx, q, token, cmd)
+		}
+		return err
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	if out.delivery != "" {
+		html, err := email.NewRenderer().VerificationCode(out.delivery)
+		if err != nil {
+			return Result{}, ErrDelivery
+		}
+		if _, err = s.Mail.Send(ctx, *out.Email, "Your Kegryn verification code", html); err != nil {
+			return Result{}, ErrDelivery
+		}
+	}
+	return out, nil
+}
+
+func view(flow sqlc.AuthFlow, err error) (Result, error) {
+	return Result{State: flow.State, Version: flow.Version, Email: flow.Identifier}, err
 }
 
 func proof(token string) string {
@@ -28,90 +81,81 @@ func proof(token string) string {
 	return base64.RawURLEncoding.EncodeToString(d[:])
 }
 
-func (s Service) Start(ctx context.Context, q *sqlc.Queries, token string) (Result, error) {
-	return view(q.CreateAuthFlow(ctx, sqlc.CreateAuthFlowParams{ID: uuid.New(), TokenHash: sessions.Digest(token), ExpiresAt: sessions.Timestamp(time.Now().Add(TTL))}))
-}
-
 // Lock order: flow, user, challenge or credential, exchange, sessions.
 // All operations here use the same transaction. An invalid OTP returns a
 // rejected result with no error so its attempt survives commit.
-func (s Service) Advance(ctx context.Context, q *sqlc.Queries, token string, c Command) (Result, error) {
+func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
 	var out Result
 	key := sessions.Digest(token)
-	f, e := q.LockActiveAuthFlow(ctx, sqlc.LockActiveAuthFlowParams{TokenHash: key})
-	if e != nil || f.Version != c.Version {
+	flow, err := q.LockActiveAuthFlow(ctx, sqlc.LockActiveAuthFlowParams{TokenHash: key})
+	if err != nil || flow.Version != cmd.Version {
 		return out, ErrDenied
 	}
-	if c.Action == "identify" || c.Action == "cancel" || c.Action == "password" || c.Action == "otp" || c.Action == "recover" {
-		if _, e = q.RevokeAuthFlowChallenges(ctx, sqlc.RevokeAuthFlowChallengesParams{FlowID: f.ID}); e != nil {
-			return out, e
+
+	switch cmd.Action {
+	case "identify", "cancel", "password", "otp", "recover":
+		_, err = q.RevokeAuthFlowChallenges(ctx, sqlc.RevokeAuthFlowChallengesParams{FlowID: flow.ID})
+		if err != nil {
+			return out, err
 		}
 	}
-	switch c.Action {
+
+	switch cmd.Action {
 	case "identify":
-		email, e := users.Normalize(c.Email)
-		if e != nil {
-			return out, e
+		email, err := users.Normalize(cmd.Email)
+		if err != nil {
+			return out, err
 		}
-		return view(q.IdentifyAuthFlow(ctx, sqlc.IdentifyAuthFlowParams{Identifier: &email, TokenHash: key, ExpectedVersion: f.Version}))
+		return view(q.IdentifyAuthFlow(ctx, sqlc.IdentifyAuthFlowParams{
+			Identifier:      &email,
+			TokenHash:       key,
+			ExpectedVersion: flow.Version,
+		}))
 	case "cancel":
-		return view(q.CancelAuthFlow(ctx, sqlc.CancelAuthFlowParams{TokenHash: key, ExpectedVersion: f.Version}))
+		return view(q.CancelAuthFlow(ctx, sqlc.CancelAuthFlowParams{
+			TokenHash:       key,
+			ExpectedVersion: flow.Version,
+		}))
 	case "password", "otp", "recover":
-		return s.selectMethod(ctx, q, f, c.Action)
+		return s.selectMethod(ctx, q, flow, cmd.Action)
 	}
-	if f.Identifier == nil {
+
+	if flow.Identifier == nil {
 		return out, ErrDenied
 	}
-	us := users.Service{Q: q}
-	var u sqlc.User
-	if c.Action == "register" {
-		u, e = us.Register(ctx, f, c.Name)
-		if e != nil {
-			return out, e
-		}
-		if c.Password != "" {
-			if e = credentials.Set(ctx, q, u.ID, c.Password); e != nil {
-				return out, e
-			}
-		}
-	} else {
-		u, e = us.ByEmail(ctx, *f.Identifier)
-		if e == nil {
-			u, e = q.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: u.ID})
-		}
-		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-			return out, e
-		}
-		if f.UserID != nil && *f.UserID != u.ID {
-			return out, ErrDenied
-		}
+	user, err := resolveUser(ctx, q, flow, cmd)
+	if err != nil {
+		return out, err
 	}
+
 	var next string
 	var id *uuid.UUID
-	if u.ID != uuid.Nil {
-		id = &u.ID
+	if user.ID != uuid.Nil {
+		id = &user.ID
 	}
-	switch c.Action {
+	switch cmd.Action {
 	case "register":
+		return s.complete(ctx, q, token, flow, user.ID, cmd)
 	case "reset":
-		if e = recovery.Reset(ctx, q, f, c.Password); e != nil {
-			return out, e
+		if err = recovery.Reset(ctx, q, flow, cmd.Password); err != nil {
+			return out, err
 		}
 	case "authenticate":
-		if f.State != "password" {
+		if flow.State != StatePassword {
 			return out, ErrDenied
 		}
-		if e = credentials.Authenticate(ctx, q, u.ID, c.Password); e != nil || !u.EmailVerifiedAt.Valid {
+		err = credentials.Authenticate(ctx, q, user.ID, cmd.Password)
+		if err != nil || !user.EmailVerifiedAt.Valid {
 			return out, ErrDenied
 		}
-		next = "password"
+		next = StatePassword
 	case "verify":
-		if f.State != "email_verification" {
+		if flow.State != StateEmailVerification {
 			return out, ErrDenied
 		}
-		purpose, valid, e := s.Keys.Verify(ctx, q, f, c.Code)
-		if e != nil {
-			return out, e
+		purpose, valid, err := s.Keys.Verify(ctx, q, flow, cmd.Code)
+		if err != nil {
+			return out, err
 		}
 		if !valid {
 			return Result{State: "rejected"}, nil
@@ -121,17 +165,20 @@ func (s Service) Advance(ctx context.Context, q *sqlc.Queries, token string, c C
 			if id != nil {
 				return out, ErrDenied
 			}
-			next = "registration"
+			next = StateRegistration
 		case challenges.PurposeEmailLogin, challenges.PurposePasswordRecovery:
 			if id == nil {
 				return Result{State: "rejected"}, nil
 			}
-			if _, e = q.MarkIdentityUserEmailVerified(ctx, sqlc.MarkIdentityUserEmailVerifiedParams{ID: *id, Email: *f.Identifier}); e != nil {
-				return out, e
+			if _, err = q.MarkIdentityUserEmailVerified(
+				ctx,
+				sqlc.MarkIdentityUserEmailVerifiedParams{ID: *id, Email: *flow.Identifier},
+			); err != nil {
+				return out, err
 			}
-			next = "email_verification"
+			next = StateEmailVerification
 			if purpose == challenges.PurposePasswordRecovery {
-				next = "recovery"
+				next = StateRecovery
 			}
 		default:
 			return out, ErrDenied
@@ -140,83 +187,174 @@ func (s Service) Advance(ctx context.Context, q *sqlc.Queries, token string, c C
 		return out, ErrDenied
 	}
 	if next != "" {
-		f, e = q.MarkAuthFlowVerified(ctx, sqlc.MarkAuthFlowVerifiedParams{ID: f.ID, ExpectedVersion: f.Version, ExpectedState: f.State, UserID: id, NextState: next})
-		if e != nil || next == "registration" || next == "recovery" {
-			return view(f, e)
+		flow, err = q.MarkAuthFlowVerified(
+			ctx,
+			sqlc.MarkAuthFlowVerifiedParams{
+				ID:              flow.ID,
+				ExpectedVersion: flow.Version,
+				ExpectedState:   flow.State,
+				UserID:          id,
+				NextState:       next,
+			},
+		)
+		if err != nil || next == StateRegistration || next == StateRecovery {
+			return view(flow, err)
 		}
 	}
-	f, e = q.CompleteVerifiedAuthFlow(ctx, sqlc.CompleteVerifiedAuthFlowParams{ID: f.ID, ExpectedVersion: f.Version, UserID: id})
-	if e != nil {
-		return out, e
+	if id == nil {
+		return Result{}, ErrDenied
 	}
-	if e = q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: *id, Action: "identity." + c.Action}); e != nil {
-		return out, e
+	return s.complete(ctx, q, token, flow, *id, cmd)
+}
+
+func (s Service) complete(
+	ctx context.Context,
+	q *sqlc.Queries,
+	token string,
+	flow sqlc.AuthFlow,
+	id uuid.UUID,
+	cmd Command,
+) (Result, error) {
+	if id == uuid.Nil || flow.Method == nil {
+		return Result{}, ErrDenied
 	}
-	out, _ = view(f, nil)
-	if c.RedirectURI == "" {
-		out.Session, e = (sessions.Service{Q: q}).Issue(ctx, *id, *f.Method)
-		return out, e
+	flow, err := q.CompleteVerifiedAuthFlow(ctx, sqlc.CompleteVerifiedAuthFlowParams{
+		ID:              flow.ID,
+		ExpectedVersion: flow.Version,
+		UserID:          &id,
+	})
+	if err != nil {
+		return Result{}, err
 	}
-	if c.RedirectURI != s.Redirect {
+	if err = q.AuditIdentity(
+		ctx,
+		sqlc.AuditIdentityParams{UserID: id, Action: "identity." + cmd.Action},
+	); err != nil {
+		return Result{}, err
+	}
+	out, _ := view(flow, nil)
+	if cmd.RedirectURI == "" {
+		out.Session, err = sessions.Issue(ctx, q, id, *flow.Method)
+		return out, err
+	}
+	if cmd.RedirectURI != s.Redirect {
 		return Result{}, ErrDenied
 	}
 	out.Exchange = sessions.Token()
 	expiry := time.Now().Add(time.Minute)
-	if expiry.After(f.ExpiresAt.Time) {
-		expiry = f.ExpiresAt.Time
+	if expiry.After(flow.ExpiresAt.Time) {
+		expiry = flow.ExpiresAt.Time
 	}
-	_, e = q.CreateAuthExchangeCode(ctx, sqlc.CreateAuthExchangeCodeParams{FlowID: f.ID, CodeHash: sessions.Digest(out.Exchange), CodeChallenge: proof(token), RedirectUri: s.Redirect, ExpiresAt: sessions.Timestamp(expiry)})
-	return out, e
+	_, err = q.CreateAuthExchangeCode(
+		ctx,
+		sqlc.CreateAuthExchangeCodeParams{
+			FlowID:        flow.ID,
+			CodeHash:      sessions.Digest(out.Exchange),
+			CodeChallenge: proof(token),
+			RedirectUri:   s.Redirect,
+			ExpiresAt:     sessions.Timestamp(expiry),
+		},
+	)
+	return out, err
 }
 
-func (s Service) selectMethod(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, action string) (Result, error) {
+func (s Service) selectMethod(
+	ctx context.Context,
+	q *sqlc.Queries,
+	flow sqlc.AuthFlow,
+	action string,
+) (Result, error) {
 	method := "email_otp"
 	if action == "password" {
 		method = "password"
 	}
-	f, e := q.SelectAuthFlowMethod(ctx, sqlc.SelectAuthFlowMethodParams{TokenHash: f.TokenHash, ExpectedVersion: f.Version, Method: &method})
-	if e != nil || method == "password" {
-		return view(f, e)
+	flow, err := q.SelectAuthFlowMethod(
+		ctx,
+		sqlc.SelectAuthFlowMethodParams{
+			TokenHash:       flow.TokenHash,
+			ExpectedVersion: flow.Version,
+			Method:          &method,
+		},
+	)
+	if err != nil || method == "password" {
+		return view(flow, err)
 	}
-	recent, e := q.RecentlySent(ctx, sqlc.RecentlySentParams{FlowID: f.ID})
-	if e != nil {
-		return Result{}, e
+	recent, err := q.RecentlySent(ctx, sqlc.RecentlySentParams{FlowID: flow.ID})
+	if err != nil {
+		return Result{}, err
 	}
 	if recent {
 		return Result{}, ErrLimited
 	}
-	_, e = (users.Service{Q: q}).ByEmail(ctx, *f.Identifier)
+	_, err = (users.Repository{Q: q}).ByEmail(ctx, *flow.Identifier)
 	purpose := challenges.PurposeEmailLogin
-	if errors.Is(e, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		purpose = challenges.PurposeEmailVerification
-	} else if e != nil {
-		return Result{}, e
+	} else if err != nil {
+		return Result{}, err
 	}
 	if action == "recover" {
 		purpose = challenges.PurposePasswordRecovery
 	}
-	out, _ := view(f, nil)
+	out, _ := view(flow, nil)
 	out.Recovery = action == "recover"
-	out.delivery, e = s.Keys.Create(ctx, q, f, purpose)
-	return out, e
+	out.delivery, err = s.Keys.Create(ctx, q, flow, purpose)
+	return out, err
 }
 
-func (s Service) Exchange(ctx context.Context, q *sqlc.Queries, token string, c Command) (Result, error) {
-	if token == "" || c.RedirectURI != s.Redirect {
+func (s Service) exchange(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
+	if token == "" || cmd.RedirectURI != s.Redirect {
 		return Result{}, ErrDenied
 	}
-	hash := sessions.Digest(c.Code)
-	owner, e := q.ExchangeOwner(ctx, sqlc.ExchangeOwnerParams{CodeHash: hash})
-	if e != nil || owner.Method == nil {
+	hash := sessions.Digest(cmd.Code)
+	owner, err := q.ExchangeOwner(ctx, sqlc.ExchangeOwnerParams{CodeHash: hash})
+	if err != nil || owner.Method == nil {
 		return Result{}, ErrDenied
 	}
-	if _, e = q.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: owner.UserID}); e != nil {
-		return Result{}, e
+	if _, err = q.LockActiveIdentityUser(
+		ctx,
+		sqlc.LockActiveIdentityUserParams{ID: owner.UserID},
+	); err != nil {
+		return Result{}, err
 	}
-	_, e = q.ConsumeAuthExchangeCode(ctx, sqlc.ConsumeAuthExchangeCodeParams{CodeHash: hash, CodeChallenge: proof(token), RedirectUri: s.Redirect})
-	if e != nil {
-		return Result{}, e
+	_, err = q.ConsumeAuthExchangeCode(
+		ctx,
+		sqlc.ConsumeAuthExchangeCodeParams{
+			CodeHash:      hash,
+			CodeChallenge: proof(token),
+			RedirectUri:   s.Redirect,
+		},
+	)
+	if err != nil {
+		return Result{}, err
 	}
-	session, e := (sessions.Service{Q: q}).Issue(ctx, owner.UserID, *owner.Method)
-	return Result{State: "completed", Session: session}, e
+	session, err := sessions.Issue(ctx, q, owner.UserID, *owner.Method)
+	return Result{State: "completed", Session: session}, err
+}
+
+func resolveUser(ctx context.Context, q *sqlc.Queries, flow sqlc.AuthFlow, cmd Command) (sqlc.User, error) {
+	if cmd.Action == "register" {
+		user, err := users.Register(ctx, q, flow, cmd.Name)
+		if err != nil {
+			return sqlc.User{}, err
+		}
+		if cmd.Password != "" {
+			err = credentials.Set(ctx, q, user.ID, cmd.Password)
+		}
+		return user, err
+	}
+
+	repo := users.Repository{Q: q}
+	user, err := repo.ByEmail(ctx, *flow.Identifier)
+	if err == nil {
+		user, err = q.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: user.ID})
+	}
+	// Missing accounts still take the dummy password verification path.
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.User{}, err
+	}
+	if flow.UserID != nil && *flow.UserID != user.ID {
+		return sqlc.User{}, ErrDenied
+	}
+	return user, nil
 }

@@ -37,12 +37,3 @@ type Challenge struct {
 	ExpiresAt   time.Time
 	ConsumedAt  *time.Time
 }
-
-func (p Purpose) valid() bool {
-	switch p {
-	case PurposeEmailLogin, PurposeEmailVerification, PurposePasswordRecovery:
-		return true
-	default:
-		return false
-	}
-}

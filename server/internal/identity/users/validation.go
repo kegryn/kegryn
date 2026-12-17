@@ -1,7 +1,6 @@
 package users
 
 import (
-	"errors"
 	"net/mail"
 	"strings"
 )
@@ -9,12 +8,23 @@ import (
 func Normalize(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if len(value) == 0 || len(value) > 254 {
-		return "", errors.New("invalid email")
+		return "", ErrInvalidEmail
 	}
 	address, err := mail.ParseAddress(value)
 	if err != nil || address.Name != "" || address.Address != value {
-		return "", errors.New("invalid email")
+		return "", ErrInvalidEmail
 	}
 	// Match the existing PostgreSQL CITEXT account lookup semantics.
 	return strings.ToLower(value), nil
+}
+
+func name(value string) (*string, error) {
+	value = strings.TrimSpace(value)
+	if len(value) > 128 || strings.ContainsAny(value, "\r\n\x00") {
+		return nil, ErrInvalidName
+	}
+	if value == "" {
+		return nil, nil
+	}
+	return &value, nil
 }

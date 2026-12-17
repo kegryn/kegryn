@@ -2,17 +2,36 @@ package authentication
 
 import (
 	"errors"
-
-	"github.com/kegryn/kegryn/server/internal/identity/challenges"
+	"time"
 )
 
-var ErrDenied = errors.New("authentication rejected")
-var ErrLimited = errors.New("authentication rate exceeded")
+const TTL = 15 * time.Minute
+
+const (
+	StateIdentify          = "identify"
+	StateMethod            = "method"
+	StatePassword          = "password"
+	StateEmailVerification = "email_verification"
+	StateRegistration      = "registration"
+	StateRecovery          = "recovery"
+	StateCompleted         = "completed"
+	StateCancelled         = "cancelled"
+)
+
+var (
+	ErrDelivery = errors.New("verification delivery failed")
+	ErrDenied   = errors.New("authentication rejected")
+	ErrLimited  = errors.New("authentication rate exceeded")
+)
 
 type Command struct {
-	Action                                   string
-	Version                                  int64
-	Email, Password, Code, Name, RedirectURI string
+	Action      string
+	Version     int64
+	Email       string
+	Password    string
+	Code        string
+	Name        string
+	RedirectURI string
 }
 
 type Result struct {
@@ -23,9 +42,4 @@ type Result struct {
 	Recovery bool    `json:"recovery,omitempty"`
 	Session  string  `json:"-"`
 	delivery string
-}
-
-type Service struct {
-	Keys     challenges.Keys
-	Redirect string
 }

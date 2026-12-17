@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
@@ -111,11 +110,15 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	mail := new(inbox)
-	m := Module{Auth: authentication.Handler{DB: db, Origin: origin, Mail: mail, Store: store, Service: authentication.Service{Keys: keys, Redirect: callback}}, Sessions: sessions.Service{Q: sqlc.New(db)}}
+	m := newModule(db, origin, keys, mail, store)
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
-		m.Register(r, middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions, nil)).RequireUser)
+		RegisterRoutes(
+			r,
+			m,
+			middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions, nil)).RequireUser,
+		)
 	})
 	request := func(path string, c authentication.Command, cookie *http.Cookie) *httptest.ResponseRecorder {
 		b, _ := json.Marshal(c)
@@ -191,7 +194,9 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "otp"}, "email_verification")
 	deny(cmd{Action: "verify", Code: "invalid"})
 	var attempts int
-	if e = db.QueryRow(ctx, "SELECT attempts FROM auth_challenges").Scan(&attempts); e != nil || attempts != 1 {
+	if e = db.QueryRow(ctx, "SELECT attempts FROM auth_challenges").
+		Scan(&attempts); e != nil ||
+		attempts != 1 {
 		t.Fatal("failed attempt not recorded", e)
 	}
 	race(cmd{Action: "verify", Code: mail.code}, "registration")
@@ -243,11 +248,17 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "cancel"}, "cancelled")
 	deny(cmd{Action: "password"})
 	start()
-	if _, e = db.Exec(ctx, "UPDATE auth_flows SET created_at=now()-interval '1 hour', expires_at=now()-interval '1 second' WHERE token_hash=$1", sessions.Digest(flow.Value)); e != nil {
+	if _, e = db.Exec(
+		ctx,
+		"UPDATE auth_flows SET created_at=now()-interval '1 hour', expires_at=now()-interval '1 second' WHERE token_hash=$1",
+		sessions.Digest(flow.Value),
+	); e != nil {
 		t.Fatal(e)
 	}
 	deny(cmd{Action: "otp"})
-	if request("logout-all", cmd{}, session).Code != 200 || request("profile", cmd{}, resetSession).Code != 401 || request("profile", cmd{}, session).Code != 401 {
+	if request("logout-all", cmd{}, session).Code != 200 ||
+		request("profile", cmd{}, resetSession).Code != 401 ||
+		request("profile", cmd{}, session).Code != 401 {
 		t.Fatal("global logout failed")
 	}
 	start()
@@ -274,7 +285,9 @@ func TestLifecycle(t *testing.T) {
 	}
 	step(cmd{Action: "otp"}, "email_verification")
 	var revoked bool
-	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", sessions.Digest(flow.Value), original).Scan(&revoked); e != nil || !revoked {
+	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", sessions.Digest(flow.Value), original).
+		Scan(&revoked); e != nil ||
+		!revoked {
 		t.Fatal("resend did not revoke old code", e)
 	}
 	for range 5 {

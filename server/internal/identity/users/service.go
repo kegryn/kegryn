@@ -2,53 +2,55 @@ package users
 
 import (
 	"context"
-	"errors"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
-type Service struct{ Q *sqlc.Queries }
+type Service struct {
+	Repository sessions.Repository
+}
 
-func (s Service) ByEmail(ctx context.Context, email string) (sqlc.User, error) {
-	address, err := Normalize(email)
+func Register(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, value string) (sqlc.User, error) {
+	if f.State != "registration" || !f.VerifiedAt.Valid || f.Identifier == nil || f.UserID != nil {
+		return sqlc.User{}, ErrVerificationRequired
+	}
+	n, err := name(value)
 	if err != nil {
 		return sqlc.User{}, err
 	}
-	return s.Q.GetActiveIdentityUserByEmail(ctx, sqlc.GetActiveIdentityUserByEmailParams{Email: address})
+	return q.CreateVerifiedIdentityUser(
+		ctx,
+		sqlc.CreateVerifiedIdentityUserParams{Email: *f.Identifier, Name: n},
+	)
 }
 
-func (s Service) ByID(ctx context.Context, id uuid.UUID) (sqlc.User, error) {
-	return s.Q.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: id})
+func rename(ctx context.Context, q *sqlc.Queries, id uuid.UUID, value string) (sqlc.User, error) {
+	n, err := name(value)
+	if err != nil {
+		return sqlc.User{}, err
+	}
+	return q.UpdateIdentityUserName(ctx, sqlc.UpdateIdentityUserNameParams{ID: id, Name: n})
 }
 
-func name(value string) (*string, error) {
-	value = strings.TrimSpace(value)
-	if len(value) > 128 || strings.ContainsAny(value, "\r\n\x00") {
-		return nil, errors.New("invalid name")
-	}
-	if value == "" {
-		return nil, nil
-	}
-	return &value, nil
-}
-
-func (s Service) Register(ctx context.Context, f sqlc.AuthFlow, value string) (sqlc.User, error) {
-	if f.State != "registration" || !f.VerifiedAt.Valid || f.Identifier == nil || f.UserID != nil {
-		return sqlc.User{}, errors.New("verification required")
-	}
-	n, e := name(value)
-	if e != nil {
-		return sqlc.User{}, e
-	}
-	return s.Q.CreateVerifiedIdentityUser(ctx, sqlc.CreateVerifiedIdentityUserParams{Email: *f.Identifier, Name: n})
-}
-
-func (s Service) Rename(ctx context.Context, id uuid.UUID, value string) (sqlc.User, error) {
-	n, e := name(value)
-	if e != nil {
-		return sqlc.User{}, e
-	}
-	return s.Q.UpdateIdentityUserName(ctx, sqlc.UpdateIdentityUserNameParams{ID: id, Name: n})
+func (s Service) Profile(
+	ctx context.Context,
+	current sessions.Current,
+	input ProfileInput,
+) (sqlc.User, error) {
+	var profile sqlc.User
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+		profile = user
+		if input.Name == nil {
+			return nil
+		}
+		var err error
+		profile, err = rename(ctx, q, user.ID, *input.Name)
+		if err != nil {
+			return err
+		}
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: user.ID, Action: "identity.profile"})
+	})
+	return profile, err
 }

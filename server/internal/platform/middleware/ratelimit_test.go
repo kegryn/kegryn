@@ -16,7 +16,7 @@ func TestAuthClientBudget(t *testing.T) {
 	}
 	h := m.HandleAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	request := func(peer, forwarded string) int {
-		r := httptest.NewRequest("POST", "/v1/auth/flow", nil)
+		r := httptest.NewRequest("POST", "/v1/auth/flows", nil)
 		r.RemoteAddr = peer + ":1234"
 		r.Header.Set("X-Forwarded-For", forwarded)
 		w := httptest.NewRecorder()

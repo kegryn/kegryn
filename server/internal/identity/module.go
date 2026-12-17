@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 
+	"github.com/kegryn/kegryn/server/internal/identity/credentials"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
@@ -15,6 +17,7 @@ import (
 )
 
 type Module struct {
+	Credentials    *credentials.Handler
 	Auth           *authentication.Handler
 	Profile        *users.Handler
 	Sessions       session.Service
@@ -46,6 +49,7 @@ func newModule(
 	repo := session.Repository{DB: pool}
 	sessionService := session.Service{Q: sqlc.New(pool), Repository: repo}
 	return &Module{
+		Credentials: &credentials.Handler{Service: credentials.Service{Repository: repo, Store: store}},
 		Auth: &authentication.Handler{
 			Origin: origin,
 			Service: authentication.Service{

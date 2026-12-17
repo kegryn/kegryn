@@ -92,8 +92,24 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 		return out, ErrDenied
 	}
 
+	var previousPurpose challenges.Purpose
+	// Resend inherits the purpose of the previous challenge under the flow lock.
+	if cmd.Action == "resend" {
+		if flow.State != StateEmailVerification {
+			return out, ErrDenied
+		}
+		purpose, err := q.GetResendPurpose(ctx, sqlc.GetResendPurposeParams{
+			FlowID:      flow.ID,
+			FlowVersion: flow.Version,
+		})
+		if err != nil {
+			return out, ErrDenied
+		}
+		previousPurpose = challenges.Purpose(purpose)
+	}
+
 	switch cmd.Action {
-	case "identify", "cancel", "password", "otp", "recover":
+	case "identify", "cancel", "password", "otp", "recover", "resend":
 		_, err = q.RevokeAuthFlowChallenges(ctx, sqlc.RevokeAuthFlowChallengesParams{FlowID: flow.ID})
 		if err != nil {
 			return out, err
@@ -116,8 +132,8 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 			TokenHash:       key,
 			ExpectedVersion: flow.Version,
 		}))
-	case "password", "otp", "recover":
-		return s.selectMethod(ctx, q, flow, cmd.Action)
+	case "password", "otp", "recover", "resend":
+		return s.selectMethod(ctx, q, flow, cmd.Action, previousPurpose)
 	}
 
 	if flow.Identifier == nil {
@@ -263,6 +279,7 @@ func (s Service) selectMethod(
 	q *sqlc.Queries,
 	flow sqlc.AuthFlow,
 	action string,
+	purpose challenges.Purpose,
 ) (Result, error) {
 	method := "email_otp"
 	if action == "password" {
@@ -286,18 +303,21 @@ func (s Service) selectMethod(
 	if recent {
 		return Result{}, ErrLimited
 	}
-	_, err = (users.Repository{Q: q}).ByEmail(ctx, *flow.Identifier)
-	purpose := challenges.PurposeEmailLogin
-	if errors.Is(err, pgx.ErrNoRows) {
-		purpose = challenges.PurposeEmailVerification
-	} else if err != nil {
-		return Result{}, err
-	}
-	if action == "recover" {
+	switch action {
+	case "otp":
+		_, err = (users.Repository{Q: q}).ByEmail(ctx, *flow.Identifier)
+		if errors.Is(err, pgx.ErrNoRows) {
+			purpose = challenges.PurposeEmailVerification
+		} else if err != nil {
+			return Result{}, err
+		} else {
+			purpose = challenges.PurposeEmailLogin
+		}
+	case "recover":
 		purpose = challenges.PurposePasswordRecovery
 	}
 	out, _ := view(flow, nil)
-	out.Recovery = action == "recover"
+	out.Recovery = purpose == challenges.PurposePasswordRecovery
 	out.delivery, err = s.Keys.Create(ctx, q, flow, purpose)
 	return out, err
 }

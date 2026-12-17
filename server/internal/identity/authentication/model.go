@@ -25,7 +25,7 @@ var (
 )
 
 type Command struct {
-	Action      string
+	Action      string `json:"-"`
 	Version     int64
 	Email       string
 	Password    string

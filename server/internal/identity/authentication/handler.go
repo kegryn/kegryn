@@ -3,6 +3,7 @@ package authentication
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -19,7 +20,8 @@ type Handler struct {
 
 func (h *Handler) RequireOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != h.Origin || h.Origin == "" {
+		origin := r.Header.Get("Origin")
+		if h.Origin == "" || (origin != h.Origin && (r.Method != http.MethodGet || origin != "")) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -27,16 +29,23 @@ func (h *Handler) RequireOrigin(next http.Handler) http.Handler {
 	})
 }
 
-func (h *Handler) Flow(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Action(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		h.flow(w, r, action)
+	}
+}
+
+func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
 	var cmd Command
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&cmd) != nil {
+	if decoder.Decode(&cmd) != nil || decoder.Decode(new(any)) != io.EOF {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	cmd.Action = action
 	token := session.Token()
 	if cmd.Action != "start" {
 		cookie, err := r.Cookie(flowCookie)

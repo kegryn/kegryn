@@ -98,3 +98,16 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 		)
 	})
 }
+
+func (s Service) Current(ctx context.Context, current Current) (sqlc.GetCurrentSessionRow, error) {
+	var row sqlc.GetCurrentSessionRow
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+		var err error
+		row, err = q.GetCurrentSession(ctx, sqlc.GetCurrentSessionParams{
+			ID:     current.SessionID,
+			UserID: user.ID,
+		})
+		return err
+	})
+	return row, err
+}

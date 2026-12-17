@@ -55,3 +55,12 @@ WHERE user_id = sqlc.arg(user_id)
 -- name: DeleteExpiredUserSessions :execrows
 DELETE FROM user_sessions
 WHERE expires_at <= sqlc.arg(cutoff);
+
+-- name: GetCurrentSession :one
+SELECT id, user_id, authentication_method, ip_address, user_agent,
+       authenticated_at, last_seen_at, expires_at, created_at
+FROM user_sessions
+WHERE id = sqlc.arg(id)
+  AND user_id = sqlc.arg(user_id)
+  AND revoked_at IS NULL
+  AND expires_at > clock_timestamp();

@@ -7,6 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"time"
+
+	"github.com/kegryn/kegryn/server/internal/identity/session"
+	"github.com/ulule/limiter/v3"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -82,4 +86,86 @@ func Set(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) er
 		return err
 	}
 	return save(ctx, q, id, h)
+}
+
+type Service struct {
+	Repository session.Repository
+	Store      limiter.Store
+}
+
+func (s Service) List(ctx context.Context, current session.Current) (Methods, error) {
+	methods := Methods{EmailOTP: true}
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: user.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		methods.Password = err == nil
+		return err
+	})
+	return methods, err
+}
+
+func (s Service) SetPassword(
+	ctx context.Context,
+	current session.Current,
+	input PasswordInput,
+	create bool,
+) (string, error) {
+	if err := validatePassword(input.Password); err != nil {
+		return "", err
+	}
+	rate := limiter.Rate{Period: 10 * time.Minute, Limit: 10}
+	budget, err := limiter.New(s.Store, rate).
+		Get(ctx, "identity:password-change:"+current.UserID.String())
+	if err != nil || budget.Reached {
+		return "", ErrLimited
+	}
+
+	var token string
+	err = s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+		active, err := q.GetCurrentSession(ctx, sqlc.GetCurrentSessionParams{
+			ID:     current.SessionID,
+			UserID: user.ID,
+		})
+		if err != nil {
+			return err
+		}
+
+		credential, err := q.LockUserCredential(ctx, sqlc.LockUserCredentialParams{UserID: user.ID})
+		missing := errors.Is(err, pgx.ErrNoRows)
+		if err != nil && !missing {
+			return err
+		}
+		if create != missing {
+			return ErrConflict
+		}
+
+		action := "identity.password.changed"
+		if create {
+			action = "identity.password.created"
+			if active.AuthenticationMethod != "email_otp" ||
+				time.Since(active.AuthenticatedAt.Time) > 10*time.Minute {
+				return ErrInvalidCredentials
+			}
+		} else if !verify(credential.PasswordHash, input.CurrentPassword) {
+			return ErrInvalidCredentials
+		}
+
+		if err := Set(ctx, q, user.ID, input.Password); err != nil {
+			return err
+		}
+		if err := session.RevokeAll(ctx, q, user.ID); err != nil {
+			return err
+		}
+		token, err = session.Issue(ctx, q, user.ID, active.AuthenticationMethod)
+		if err != nil {
+			return err
+		}
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: user.ID, Action: action})
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }

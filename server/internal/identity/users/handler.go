@@ -2,6 +2,7 @@ package users
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/kegryn/kegryn/server/internal/identity/session"
@@ -18,9 +19,13 @@ func (h *Handler) Profile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input ProfileInput
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input) != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
+	if r.Method == http.MethodPatch {
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Name == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 	}
 	user, err := h.Service.Profile(r.Context(), current, input)
 	if err != nil {

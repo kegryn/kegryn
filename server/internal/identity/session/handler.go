@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
@@ -53,14 +55,28 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(rows)
 }
 
-func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
-	var input RevokeInput
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input) != nil ||
-		input.ID == uuid.Nil {
+func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
+	current, err := FromRequest(r)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	row, err := h.Service.Current(r.Context(), current)
+	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	h.revoke(w, r, input.ID, "revoke")
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(row)
+}
+
+func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil || id == uuid.Nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	h.revoke(w, r, id, "revoke")
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +103,5 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request, target uuid.UUI
 	if action == "logout-all" || target == current.SessionID {
 		SetCookie(w, Cookie, "", -time.Second)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(nil)
+	w.WriteHeader(http.StatusNoContent)
 }

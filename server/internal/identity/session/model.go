@@ -17,7 +17,3 @@ type Current struct {
 	SessionID uuid.UUID
 	Token     string `json:"-"`
 }
-
-type RevokeInput struct {
-	ID uuid.UUID `json:"id"`
-}

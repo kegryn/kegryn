@@ -60,3 +60,11 @@ WHERE expires_at <= sqlc.arg(cutoff);
 -- name: RecentlySent :one
 SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = sqlc.arg(flow_id)
  AND created_at > clock_timestamp() - interval '45 seconds') AS recent;
+
+-- name: GetResendPurpose :one
+SELECT purpose
+FROM auth_challenges
+WHERE flow_id = sqlc.arg(flow_id)
+  AND flow_version = sqlc.arg(flow_version)
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL;

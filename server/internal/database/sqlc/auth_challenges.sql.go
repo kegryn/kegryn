@@ -87,6 +87,27 @@ func (q *Queries) DeleteExpiredAuthChallenges(ctx context.Context, arg DeleteExp
 	return result.RowsAffected(), nil
 }
 
+const getResendPurpose = `-- name: GetResendPurpose :one
+SELECT purpose
+FROM auth_challenges
+WHERE flow_id = $1
+  AND flow_version = $2
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL
+`
+
+type GetResendPurposeParams struct {
+	FlowID      uuid.UUID `db:"flow_id" json:"flow_id"`
+	FlowVersion int64     `db:"flow_version" json:"flow_version"`
+}
+
+func (q *Queries) GetResendPurpose(ctx context.Context, arg GetResendPurposeParams) (string, error) {
+	row := q.db.QueryRow(ctx, getResendPurpose, arg.FlowID, arg.FlowVersion)
+	var purpose string
+	err := row.Scan(&purpose)
+	return purpose, err
+}
+
 const lockActiveAuthChallenge = `-- name: LockActiveAuthChallenge :one
 SELECT id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, created_at
 FROM auth_challenges

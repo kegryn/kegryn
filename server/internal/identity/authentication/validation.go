@@ -12,7 +12,7 @@ import (
 func (s Service) checkBudget(ctx context.Context, q *sqlc.Queries, token string, cmd Command) error {
 	class, limit := cmd.Action, int64(10)
 	switch class {
-	case "otp", "recover":
+	case "otp", "recover", "resend":
 		class, limit = "send", 5
 	case "authenticate", "verify":
 	default:

@@ -9,13 +9,12 @@ export default function VerifyPage() {
     started.current = true;
     const code = location.hash.slice(1);
     history.replaceState(null, "", "/verify");
-    fetch("/api/v1/auth/flow", {
+    fetch("/api/v1/auth/exchange", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "exchange",
         code,
-        redirectURI: location.origin + "/verify",
+        redirectURI: `${location.origin}/verify`,
       }),
     })
       .then(async (res) => {

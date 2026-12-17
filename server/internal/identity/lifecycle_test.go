@@ -120,13 +120,15 @@ func TestLifecycle(t *testing.T) {
 			middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions, nil)).RequireUser,
 		)
 	})
-	request := func(path string, c authentication.Command, cookie *http.Cookie) *httptest.ResponseRecorder {
-		b, _ := json.Marshal(c)
-		if path != "flow" {
-			b = []byte("{}")
+	call := func(method, path string, body any, cookie *http.Cookie) *httptest.ResponseRecorder {
+		var b []byte
+		if body != nil {
+			b, _ = json.Marshal(body)
 		}
-		req := httptest.NewRequest("POST", "/v1/auth/"+path, bytes.NewReader(b))
-		req.Header.Set("Origin", origin)
+		req := httptest.NewRequest(method, "/v1/"+path, bytes.NewReader(b))
+		if method != "GET" {
+			req.Header.Set("Origin", origin)
+		}
 		req.Header.Set("Content-Type", "application/json")
 		if cookie != nil {
 			req.AddCookie(cookie)
@@ -134,6 +136,23 @@ func TestLifecycle(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 		return w
+	}
+	paths := map[string]string{
+		"start":        "auth/flows",
+		"identify":     "auth/flows/identify",
+		"password":     "auth/flows/password",
+		"cancel":       "auth/flows/cancel",
+		"authenticate": "auth/password",
+		"register":     "auth/register",
+		"exchange":     "auth/exchange",
+		"otp":          "auth/challenges",
+		"verify":       "auth/challenges/verify",
+		"resend":       "auth/challenges/resend",
+		"recover":      "auth/recovery",
+		"reset":        "auth/recovery/reset",
+	}
+	request := func(c authentication.Command, cookie *http.Cookie) *httptest.ResponseRecorder {
+		return call("POST", paths[c.Action], c, cookie)
 	}
 	var flow, sessionCookie *http.Cookie
 	var v int64
@@ -163,12 +182,12 @@ func TestLifecycle(t *testing.T) {
 	step := func(c cmd, want string) authentication.Result {
 		t.Helper()
 		c.Version = v
-		return accept(request("flow", c, flow), want)
+		return accept(request(c, flow), want)
 	}
 	deny := func(c cmd) {
 		t.Helper()
 		c.Version = v
-		if w := request("flow", c, flow); w.Code < 400 {
+		if w := request(c, flow); w.Code < 400 {
 			t.Fatalf("accepted %s", c.Action)
 		}
 	}
@@ -178,7 +197,7 @@ func TestLifecycle(t *testing.T) {
 		c.Version = v
 		ch := make(chan *httptest.ResponseRecorder, 2)
 		for range 2 {
-			go func() { ch <- request("flow", c, flow) }()
+			go func() { ch <- request(c, flow) }()
 		}
 		a, b := <-ch, <-ch
 		if b.Code == 200 {
@@ -201,18 +220,70 @@ func TestLifecycle(t *testing.T) {
 	}
 	race(cmd{Action: "verify", Code: mail.code}, "registration")
 	step(cmd{Action: "register", Name: "Test"}, "completed")
-	if sessionCookie == nil || request("profile", cmd{}, sessionCookie).Code != 200 {
+	if sessionCookie == nil || call("GET", "users/me", nil, sessionCookie).Code != 200 {
 		t.Fatal("no authenticated profile")
+	}
+	for _, originHeader := range []string{"", "https://foreign.example"} {
+		req := httptest.NewRequest("DELETE", "/v1/auth/sessions", nil)
+		req.AddCookie(sessionCookie)
+		req.Header.Set("Origin", originHeader)
+		response := httptest.NewRecorder()
+		r.ServeHTTP(response, req)
+		if response.Code != 403 {
+			t.Fatal("unexpected origin accepted")
+		}
+	}
+	const passwordPath = "users/credentials/password"
+	methods := call("GET", "users/credentials", nil, sessionCookie)
+	if methods.Code != 200 || !strings.Contains(methods.Body.String(), `"password":false`) {
+		t.Fatal("passwordless credential status")
+	}
+	create := call(
+		"POST",
+		passwordPath,
+		map[string]string{"password": "initial test password"},
+		sessionCookie,
+	)
+	if create.Code != 204 || call("GET", "users/me", nil, sessionCookie).Code != 401 {
+		t.Fatal("password creation or session rotation failed", create.Code)
+	}
+	sessionCookie = create.Result().Cookies()[0]
+	change := call(
+		"PUT",
+		passwordPath,
+		map[string]string{
+			"current_password": "initial test password",
+			"password":         "second test password",
+		},
+		sessionCookie,
+	)
+	if change.Code != 204 || call("GET", "users/me", nil, sessionCookie).Code != 401 {
+		t.Fatal("password update or session rotation failed", change.Code)
+	}
+	sessionCookie = change.Result().Cookies()[0]
+	methods = call("GET", "users/credentials", nil, sessionCookie)
+	if methods.Code != 200 || !strings.Contains(methods.Body.String(), `"password":true`) ||
+		strings.Contains(methods.Body.String(), "hash") {
+		t.Fatal("unsafe credential status")
 	}
 	old := sessionCookie
 	start()
 	step(cmd{Action: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: password})
 	step(cmd{Action: "recover"}, "email_verification")
+	if _, err := db.Exec(
+		ctx,
+		"UPDATE auth_challenges SET created_at=now()-interval '1 minute'",
+	); err != nil {
+		t.Fatal(err)
+	}
+	if !step(cmd{Action: "resend"}, "email_verification").Recovery {
+		t.Fatal("lost recovery purpose")
+	}
 	deny(cmd{Action: "reset", Password: password})
 	step(cmd{Action: "verify", Code: mail.code}, "recovery")
 	step(cmd{Action: "reset", Password: password}, "completed")
-	if request("profile", cmd{}, old).Code != 401 {
+	if call("GET", "users/me", nil, old).Code != 401 {
 		t.Fatal("old session survived recovery")
 	}
 	resetSession := sessionCookie
@@ -224,15 +295,16 @@ func TestLifecycle(t *testing.T) {
 	exchange := cmd{Action: "exchange", Code: out.Exchange, RedirectURI: callback}
 	wrong := *flow
 	wrong.Value = session.Token()
-	if request("flow", exchange, &wrong).Code != 401 {
+	if request(exchange, &wrong).Code != 401 {
 		t.Fatal("wrong browser accepted")
 	}
 	race(exchange, "completed")
 	deny(exchange)
-	if request("sessions", cmd{}, sessionCookie).Code != 200 {
+	if call("GET", "auth/sessions", nil, sessionCookie).Code != 200 {
 		t.Fatal("listing sessions")
 	}
-	if request("logout", cmd{}, sessionCookie).Code != 200 || request("sessions", cmd{}, sessionCookie).Code != 401 {
+	if call("DELETE", "auth/sessions/current", nil, sessionCookie).Code != 204 ||
+		call("GET", "auth/sessions", nil, sessionCookie).Code != 401 {
 		t.Fatal("logout failed")
 	}
 	start()
@@ -242,7 +314,7 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "otp"}, "email_verification")
 	stale := v
 	step(cmd{Action: "identify", Email: "other@example.com"}, "method")
-	if request("flow", cmd{Action: "verify", Version: stale, Code: mail.code}, flow).Code != 401 {
+	if request(cmd{Action: "verify", Version: stale, Code: mail.code}, flow).Code != 401 {
 		t.Fatal("stale proof accepted")
 	}
 	step(cmd{Action: "cancel"}, "cancelled")
@@ -256,18 +328,22 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal(e)
 	}
 	deny(cmd{Action: "otp"})
-	if request("logout-all", cmd{}, sessionCookie).Code != 200 ||
-		request("profile", cmd{}, resetSession).Code != 401 ||
-		request("profile", cmd{}, sessionCookie).Code != 401 {
+	if call("DELETE", "auth/sessions", nil, sessionCookie).Code != 204 ||
+		call("GET", "users/me", nil, resetSession).Code != 401 ||
+		call("GET", "users/me", nil, sessionCookie).Code != 401 {
 		t.Fatal("global logout failed")
 	}
+	start()
+	step(cmd{Action: "password"}, "password")
+	step(cmd{Action: "authenticate", Password: password}, "completed")
+	checkManagement(t, call, sessionCookie)
 	start()
 	step(cmd{Action: "password"}, "password")
 	step(cmd{Action: "authenticate", Password: password}, "completed")
 	if _, e = db.Exec(ctx, "UPDATE users SET disabled_at=now()"); e != nil {
 		t.Fatal(e)
 	}
-	if request("profile", cmd{}, sessionCookie).Code != 401 {
+	if call("GET", "users/me", nil, sessionCookie).Code != 401 {
 		t.Fatal("disabled session accepted")
 	}
 	start()
@@ -277,13 +353,13 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "start", Email: "resend" + email}, "method")
 	step(cmd{Action: "otp"}, "email_verification")
 	original := v
-	if request("flow", cmd{Action: "otp", Version: v}, flow).Code != 429 {
+	if request(cmd{Action: "resend", Version: v}, flow).Code != 429 {
 		t.Fatal("cooldown not enforced")
 	}
 	if _, e = db.Exec(ctx, "UPDATE auth_challenges SET created_at=now()-interval '1 minute'"); e != nil {
 		t.Fatal(e)
 	}
-	step(cmd{Action: "otp"}, "email_verification")
+	step(cmd{Action: "resend"}, "email_verification")
 	var revoked bool
 	if e = db.QueryRow(ctx, "SELECT c.revoked_at IS NOT NULL FROM auth_challenges c JOIN auth_flows f ON f.id=c.flow_id WHERE f.token_hash=$1 AND c.flow_version=$2", session.Digest(flow.Value), original).
 		Scan(&revoked); e != nil ||
@@ -306,7 +382,52 @@ func TestLifecycle(t *testing.T) {
 		step(cmd{Action: "recover"}, "email_verification")
 	}
 	step(cmd{Action: "start", Email: "budget" + email}, "method")
-	if request("flow", cmd{Action: "otp", Version: v}, flow).Code != 429 {
+	if request(cmd{Action: "otp", Version: v}, flow).Code != 429 {
 		t.Fatal("delivery limit bypassed")
+	}
+}
+
+func checkManagement(
+	t *testing.T,
+	call func(string, string, any, *http.Cookie) *httptest.ResponseRecorder,
+	existing *http.Cookie,
+) {
+	t.Helper()
+	const path = "users/credentials/password"
+	profile := call("PATCH", "users/me", map[string]string{"name": "Updated"}, existing)
+	if profile.Code != 200 || !strings.Contains(profile.Body.String(), "Updated") {
+		t.Fatal("profile update failed")
+	}
+	if call("PATCH", "users/me", map[string]string{"email": "other@example.com"}, existing).Code != 400 {
+		t.Fatal("accepted email overwrite")
+	}
+	if call("GET", "users/credentials", nil, nil).Code != 401 {
+		t.Fatal("anonymous credential access")
+	}
+	if call(
+		"POST",
+		path,
+		map[string]string{"password": "another example password"},
+		existing,
+	).Code != 409 {
+		t.Fatal("password overwrite")
+	}
+	if call(
+		"PUT",
+		path,
+		map[string]string{"current_password": "bad", "password": "another example password"},
+		existing,
+	).Code != 403 {
+		t.Fatal("wrong password accepted")
+	}
+	row := call("GET", "auth/sessions/current", nil, existing)
+	var current struct{ ID string }
+	if row.Code != 200 || json.Unmarshal(row.Body.Bytes(), &current) != nil || current.ID == "" ||
+		strings.Contains(row.Body.String(), "token_hash") {
+		t.Fatal("unsafe current session response")
+	}
+	if call("DELETE", "auth/sessions/"+current.ID, nil, existing).Code != 204 ||
+		call("GET", "users/me", nil, existing).Code != 401 {
+		t.Fatal("individual revocation failed")
 	}
 }

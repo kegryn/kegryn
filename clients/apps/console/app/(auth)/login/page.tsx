@@ -2,11 +2,24 @@
 
 import { useState } from "react";
 
+const endpoints: Record<string, string> = {
+  start: "flows",
+  identify: "flows/identify",
+  password: "flows/password",
+  cancel: "flows/cancel",
+  authenticate: "password",
+  register: "register",
+  otp: "challenges",
+  verify: "challenges/verify",
+  resend: "challenges/resend",
+  recover: "recovery",
+  reset: "recovery/reset",
+};
+
 type Flow = {
   state: string;
   version: number;
   email?: string;
-  recovery?: boolean;
   exchange?: string;
 };
 const titles: Record<string, string> = {
@@ -28,10 +41,10 @@ export default function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/v1/auth/flow", {
+      const res = await fetch(`/api/v1/auth/${endpoints[action]}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, version: flow?.version, ...fields }),
+        body: JSON.stringify({ version: flow?.version, ...fields }),
       });
       if (!res.ok) {
         setError(
@@ -46,7 +59,7 @@ export default function LoginPage() {
       const next: Flow = await res.json();
       if (next.state === "completed") {
         window.location.replace(
-          next.exchange ? "/verify#" + encodeURIComponent(next.exchange) : "/",
+          next.exchange ? `/verify#${encodeURIComponent(next.exchange)}` : "/",
         );
         return;
       }
@@ -183,7 +196,7 @@ export default function LoginPage() {
           {state === "password" && button("Forgot password?", "recover")}
           {state === "email_verification" && (
             <>
-              {button("Resend code", flow?.recovery ? "recover" : "otp")}
+              {button("Resend code", "resend")}
               {button("Use password", "password")}
             </>
           )}

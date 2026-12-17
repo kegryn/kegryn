@@ -16,8 +16,8 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 
 func (r *Repository) ResolveBFFIdentity(ctx context.Context, issuer, subject, email string, name *string) (sqlc.User, error) {
 	return r.queries.ResolveBFFIdentityUser(ctx, sqlc.ResolveBFFIdentityUserParams{
-		IdentityIssuer:  issuer,
-		IdentitySubject: subject,
+		IdentityIssuer:  &issuer,
+		IdentitySubject: &subject,
 		Email:           email,
 		Name:            name,
 	})

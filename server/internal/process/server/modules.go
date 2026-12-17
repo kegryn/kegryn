@@ -173,7 +173,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit store: %w", err)
 	}
-	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(rateLimitStore)
+	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(rateLimitStore, trustedProxies...)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)

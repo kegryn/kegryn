@@ -2,8 +2,8 @@ package middleware
 
 import (
 	"fmt"
-	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -20,15 +20,16 @@ import (
 // budgets. It is applied after authentication and organization resolution so
 // callers cannot choose or spoof either rate-limit identity.
 type RateLimitMiddleware struct {
-	store limiter.Store
+	trustedProxies []netip.Prefix
+	store          limiter.Store
 }
 
-func NewRateLimitMiddleware(store limiter.Store) (*RateLimitMiddleware, error) {
+func NewRateLimitMiddleware(store limiter.Store, trustedProxies ...netip.Prefix) (*RateLimitMiddleware, error) {
 	if store == nil {
 		return nil, fmt.Errorf("rate limit store is required")
 	}
 
-	return &RateLimitMiddleware{store: store}, nil
+	return &RateLimitMiddleware{store: store, trustedProxies: trustedProxies}, nil
 }
 
 // Handle separates ordinary reads and writes into independent budgets.
@@ -124,18 +125,19 @@ func writeRateLimitHeaders(w http.ResponseWriter, limit limiter.Context) {
 }
 
 // HandleAuth limits public authentication endpoints before a principal exists.
-// Use the socket peer; deployments behind a proxy should enforce per-client limits there too.
+// Only configured proxies may supply client addresses.
 func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/v1/auth/") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		address, err := clientAddress(r, m.trustedProxies)
 		if err != nil {
-			host = r.RemoteAddr
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
-		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+host)
+		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+address.String())
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
 			return

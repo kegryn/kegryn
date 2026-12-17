@@ -20,8 +20,10 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/ulule/limiter/v3"
 	"github.com/ulule/limiter/v3/drivers/store/memory"
 )
 
@@ -90,14 +92,26 @@ func TestLifecycle(t *testing.T) {
 	ctx := t.Context()
 	const origin = "https://console.test"
 	const callback = origin + "/verify"
-	const email = "Test@Example.com"
+	email := uuid.NewString() + "@Example.com"
 	const password = "a long test password"
 	keys, e := challenges.NewKeys(sessions.Token())
 	if e != nil {
 		t.Fatal(e)
 	}
+	var store limiter.Store = memory.NewStore()
+	if addr := os.Getenv("IDENTITY_TEST_VALKEY_ADDRESS"); addr != "" {
+		client, err := valkey.NewClient(valkey.Config{Address: addr})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(client.Close)
+		store, err = client.NewRateLimitStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	mail := new(inbox)
-	m := Module{Auth: authentication.Handler{DB: db, Origin: origin, Mail: mail, Store: memory.NewStore(), Service: authentication.Service{Keys: keys, Redirect: callback}}, Sessions: sessions.Service{Q: sqlc.New(db)}}
+	m := Module{Auth: authentication.Handler{DB: db, Origin: origin, Mail: mail, Store: store, Service: authentication.Service{Keys: keys, Redirect: callback}}, Sessions: sessions.Service{Q: sqlc.New(db)}}
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
@@ -249,7 +263,7 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: password})
 
-	step(cmd{Action: "start", Email: "resend@example.com"}, "method")
+	step(cmd{Action: "start", Email: "resend" + email}, "method")
 	step(cmd{Action: "otp"}, "email_verification")
 	original := v
 	if request("flow", cmd{Action: "otp", Version: v}, flow).Code != 429 {
@@ -269,4 +283,17 @@ func TestLifecycle(t *testing.T) {
 	deny(cmd{Action: "verify", Code: mail.code})
 	step(cmd{Action: "password"}, "password")
 	deny(cmd{Action: "verify", Code: mail.code})
+	// A fresh cookie must not reset the per-identifier delivery budget.
+	for range 3 {
+		step(cmd{Action: "start", Email: "budget" + email}, "method")
+		step(cmd{Action: "otp"}, "email_verification")
+	}
+	for range 2 {
+		step(cmd{Action: "start", Email: strings.ToUpper("budget" + email)}, "method")
+		step(cmd{Action: "recover"}, "email_verification")
+	}
+	step(cmd{Action: "start", Email: "budget" + email}, "method")
+	if request("flow", cmd{Action: "otp", Version: v}, flow).Code != 429 {
+		t.Fatal("delivery limit bypassed")
+	}
 }

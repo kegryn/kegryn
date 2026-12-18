@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -38,7 +39,15 @@ func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
 				span.SetStatus(codes.Error, "")
 				write = log.Error
 			}
-			write(ctx, "http request", "method", method, "route", route, "status", status, "duration_ms", time.Since(start).Milliseconds())
+			message := "http request"
+			// Include rejections before route matching (CORS, browser and peer limits).
+			// Do not persist attacker-controlled paths or force DB writes before rate limiting.
+			if status >= 400 && (strings.HasPrefix(r.URL.Path, "/v1/auth/") ||
+				strings.HasPrefix(r.URL.Path, "/v1/users/")) {
+				message = "identity.authentication.failed"
+			}
+			write(ctx, message, "method", method, "route", route,
+				"status", status, "duration_ms", time.Since(start).Milliseconds())
 		})
 	}
 }

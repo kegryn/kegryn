@@ -5,19 +5,13 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 )
 
 var ErrInvalidCredential = errors.New("invalid credential")
 
-type BFFAssertionVerifier interface {
-	Verify(token string) (bffidentity.Claims, error)
+type SessionResolver interface {
+	Resolve(context.Context, string) (uuid.UUID, uuid.UUID, error)
 }
-
-type BFFIdentityUserResolver interface {
-	ResolveBFFIdentity(ctx context.Context, issuer, subject, email, name string) (uuid.UUID, error)
-}
-
 type OrganizationTokenResolver interface {
 	ResolveOrganizationToken(ctx context.Context, key string) (OrganizationToken, error)
 }
@@ -29,31 +23,21 @@ type OrganizationToken struct {
 }
 
 type Resolver struct {
-	assertions         BFFAssertionVerifier
-	users              BFFIdentityUserResolver
+	sessions           SessionResolver
 	organizationTokens OrganizationTokenResolver
 }
 
-func NewResolver(
-	assertions BFFAssertionVerifier,
-	users BFFIdentityUserResolver,
-	organizationTokens OrganizationTokenResolver,
-) *Resolver {
-	return &Resolver{
-		assertions:         assertions,
-		users:              users,
-		organizationTokens: organizationTokens,
-	}
+func NewResolver(s SessionResolver, t OrganizationTokenResolver) *Resolver {
+	return &Resolver{sessions: s, organizationTokens: t}
 }
-
 func (r *Resolver) Resolve(ctx context.Context, credentialType CredentialType, token string) (Principal, error) {
 	if token == "" {
 		return Principal{}, ErrInvalidCredential
 	}
 
 	switch credentialType {
-	case CredentialBFFAssertion:
-		return r.resolveBFFAssertion(ctx, token)
+	case CredentialSession:
+		return r.resolveSession(ctx, token)
 	case CredentialOrganizationToken:
 		return r.resolveOrganizationToken(ctx, token)
 	default:
@@ -61,31 +45,20 @@ func (r *Resolver) Resolve(ctx context.Context, credentialType CredentialType, t
 	}
 }
 
-func (r *Resolver) resolveBFFAssertion(ctx context.Context, token string) (Principal, error) {
-	if r.assertions == nil || r.users == nil {
+func (r *Resolver) resolveSession(ctx context.Context, token string) (Principal, error) {
+	if r.sessions == nil {
 		return Principal{}, ErrInvalidCredential
 	}
-
-	claims, err := r.assertions.Verify(token)
+	userID, credentialID, err := r.sessions.Resolve(ctx, token)
 	if err != nil {
+		return Principal{}, err
+	}
+	if userID == uuid.Nil || credentialID == uuid.Nil {
 		return Principal{}, ErrInvalidCredential
 	}
-
-	userID, err := r.users.ResolveBFFIdentity(
-		ctx,
-		claims.Issuer,
-		claims.Subject,
-		claims.Email,
-		claims.Name,
-	)
-	if err != nil || userID == uuid.Nil {
-		return Principal{}, ErrInvalidCredential
-	}
-
-	credentialID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("kegryn:bff-session:"+claims.SessionID))
 	return Principal{
 		Subject:    Subject{ID: userID, Type: SubjectUser},
-		Credential: Credential{ID: credentialID, Type: CredentialBFFAssertion},
+		Credential: Credential{ID: credentialID, Type: CredentialSession},
 	}, nil
 }
 

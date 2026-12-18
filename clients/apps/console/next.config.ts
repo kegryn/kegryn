@@ -1,11 +1,18 @@
-import "./env";
 import type { NextConfig } from "next";
+import { env } from "./env";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["reloop-email"],
-  transpilePackages: ["@kegryn/email", "@kegryn/ui", "@kegryn/utils"],
+  async rewrites() {
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: new URL("/v1/:path*", env.BACKEND_URL).href,
+      },
+    ];
+  },
+  transpilePackages: ["@kegryn/ui", "@kegryn/utils"],
 };
 
 export default nextConfig;

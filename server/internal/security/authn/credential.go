@@ -5,7 +5,7 @@ import "github.com/google/uuid"
 type CredentialType string
 
 const (
-	CredentialBFFAssertion      CredentialType = "bff_identity_assertion"
+	CredentialSession           CredentialType = "session"
 	CredentialOrganizationToken CredentialType = "organization_token"
 )
 

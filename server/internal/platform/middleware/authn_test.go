@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
-	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 )
 
 type testOrganizationTokens struct{}
@@ -17,33 +16,26 @@ func (testOrganizationTokens) ResolveOrganizationToken(context.Context, string) 
 	return authn.OrganizationToken{ID: uuid.New(), OrganizationID: uuid.New()}, nil
 }
 
-type testBFFAssertions struct{}
+type testSessions struct{}
 
-func (testBFFAssertions) Verify(token string) (bffidentity.Claims, error) {
-	if token != "hybrid.valid" {
-		return bffidentity.Claims{}, bffidentity.ErrInvalidAssertion
+func (testSessions) Resolve(_ context.Context, t string) (uuid.UUID, uuid.UUID, error) {
+	if t != "session.valid" {
+		return uuid.Nil, uuid.Nil, authn.ErrInvalidCredential
 	}
-	return bffidentity.Claims{Subject: "user", SessionID: "session"}, nil
+	return uuid.New(), uuid.New(), nil
 }
-
-type testBFFUsers struct{}
-
-func (testBFFUsers) ResolveBFFIdentity(context.Context, string, string, string, string) (uuid.UUID, error) {
-	return uuid.New(), nil
-}
-
 func TestAuthnMiddlewareCredentialBoundaries(t *testing.T) {
-	m := NewAuthnMiddleware(authn.NewResolver(testBFFAssertions{}, testBFFUsers{}, testOrganizationTokens{}))
+	m := NewAuthnMiddleware(authn.NewResolver(testSessions{}, testOrganizationTokens{}))
 	tests := []struct {
 		name     string
 		token    string
 		userOnly bool
 		want     authn.CredentialType
 	}{
-		{name: "authenticated user", token: "hybrid.valid", userOnly: true, want: authn.CredentialBFFAssertion},
+		{name: "authenticated user", token: "session.valid", userOnly: true, want: authn.CredentialSession},
 		{name: "organization credential", token: "organization-token", want: authn.CredentialOrganizationToken},
 		{name: "user route rejects organization credentials", token: "organization-token", userOnly: true},
-		{name: "invalid BFF assertion cannot fall back", token: "hybrid.invalid"},
+		{name: "invalid session cannot fall back", token: "session.invalid"},
 		{name: "missing bearer token"},
 	}
 	for _, tc := range tests {
@@ -60,7 +52,9 @@ func TestAuthnMiddlewareCredentialBoundaries(t *testing.T) {
 				require = m.RequireUser
 			}
 			request := httptest.NewRequest(http.MethodGet, "/", nil)
-			if tc.token != "" {
+			if tc.token == "session.valid" || tc.token == "session.invalid" {
+				request.AddCookie(&http.Cookie{Name: "__Host-kegryn", Value: tc.token})
+			} else if tc.token != "" {
 				request.Header.Set("Authorization", "Bearer "+tc.token)
 			}
 			response := httptest.NewRecorder()

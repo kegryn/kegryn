@@ -7,7 +7,7 @@ The API and worker need a reachable HTTPS endpoint with a valid certificate.
 Grant put, get and delete access under
 `[object_prefix/]organizations/{organization_id}/recordings/`.
 
-Use the paths below under `/v1` for Go or `/api/v1` for the Console BFF.
+Use the paths below under `/v1` for Go or `/api/v1` for the Console.
 Browser requests need `X-Organization-ID`. Writes require an admin, an owner
 or an organization token with `storage:write`.
 

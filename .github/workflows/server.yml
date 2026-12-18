@@ -12,6 +12,10 @@ jobs:
   server:
     name: Go module
     services:
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports:
+          - 6379:6379
       postgres:
         image: postgres:17
         env:
@@ -41,7 +45,6 @@ jobs:
           for source in clients/packages/email/emails/*.tsx; do
             test -f "$source"
             name="$(basename "$source" .tsx)"
-            if [ "$name" = magic-link ]; then continue; fi
             test -s "clients/packages/email/out/$name.html"
             count=$((count + 1))
           done
@@ -65,11 +68,14 @@ jobs:
       - run: go test ./...
         env:
           BILLING_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
+          IDENTITY_TEST_VALKEY_ADDRESS: localhost:6379
+          IDENTITY_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
         working-directory: server
 
   compose:
     env:
       RELOOP_KEY: ci-placeholder
+      AUTH_HMAC_KEYS: ci-placeholder
     name: Compose configuration and Go image
     runs-on: ubuntu-latest
     steps:

@@ -26,7 +26,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
-	"github.com/kegryn/kegryn/server/internal/security/bffidentity"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
@@ -122,7 +121,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	queries := sqlc.New(postgresClient.Pool())
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
 	policy := billingModule.Entitlements
-	identityModule := identity.New(queries)
+
 	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
 	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
@@ -169,34 +168,25 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, err
 	}
 	telephonyModule.Calls.Service.SetEgressPolicy(sipPolicy)
-	identityVerifier, err := bffidentity.NewVerifier(
-		cfg.FrontendURL,
-		cfg.BFFIdentityPublicKeys,
-		cfg.BFFIdentityMLDSAPublicKeys,
-	)
-	if err != nil {
-		closeDependencies()
-		return nil, fmt.Errorf("initialize BFF identity verifier: %w", err)
-	}
-	resolver := authn.NewResolver(
-		identityVerifier,
-		identityModule.Users,
-		tenancyModule.Credentials.Service,
-	)
-	authMiddleware := middleware.NewAuthnMiddleware(resolver)
-	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
-
 	rateLimitStore, err := valkeyClient.NewRateLimitStore()
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit store: %w", err)
 	}
-	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(rateLimitStore)
+	rateLimitMiddleware, err := middleware.NewRateLimitMiddleware(rateLimitStore, trustedProxies...)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
+	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize identity: %w", err)
+	}
+	resolver := authn.NewResolver(identityModule.Sessions.Service, tenancyModule.Credentials.Service)
+	authMiddleware := middleware.NewAuthnMiddleware(resolver)
+	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 	return &modules{
 		billing:              billingModule,
 		workers:              workers,

@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
+	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
@@ -66,6 +67,8 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 
 	router.Route("/v1", func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
+		r.Use(modules.rateLimit.HandleAuth)
+		identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
 		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(

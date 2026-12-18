@@ -1,4 +1,5 @@
 import { compile } from "./compiler";
+import VerificationCode from "./emails/verification-code";
 import {
   AccountDeletion,
   OrganizationInvitation,
@@ -10,6 +11,7 @@ import {
 
 // Only worker emails need Go field bindings.
 export const templates = {
+  "verification-code": compile(VerificationCode, { code: "Code" }),
   "account-deletion": compile(AccountDeletion, {
     name: "Name",
     deletedAt: "DeletedAt",

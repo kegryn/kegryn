@@ -3,37 +3,13 @@
   "ui": "tui",
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        ".env*"
-      ],
-      "outputs": [
-        ".next/**",
-        "!.next/cache/**"
-      ],
-      "env": [
-        "BACKEND_URL",
-        "BETTER_AUTH_SECRET",
-        "BETTER_AUTH_URL",
-        "BFF_IDENTITY_KEY_ID",
-        "BFF_IDENTITY_ML_DSA_PRIVATE_KEY",
-        "BFF_IDENTITY_PRIVATE_KEY",
-        "DATABASE_URL",
-        "GITHUB_CLIENT_ID",
-        "GITHUB_CLIENT_SECRET",
-        "GOOGLE_CLIENT_ID",
-        "GOOGLE_CLIENT_SECRET",
-        "RELOOP_FROM",
-        "RELOOP_KEY"
-      ]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".next/**", "!.next/cache/**"],
+      "env": ["BACKEND_URL"]
     },
     "lint": {
-      "dependsOn": [
-        "^lint"
-      ]
+      "dependsOn": ["^lint"]
     },
     "format": {
       "cache": false
@@ -43,12 +19,8 @@
       "persistent": true
     },
     "@kegryn/email#build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "out/**"
-      ]
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
     }
   }
 }

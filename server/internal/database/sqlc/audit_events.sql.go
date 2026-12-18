@@ -12,6 +12,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const auditAuthenticationFailure = `-- name: AuditAuthenticationFailure :exec
+INSERT INTO audit_events (actor_type, action, target_type, target_id, metadata)
+VALUES (
+    'anonymous', 'identity.authentication.failed', 'authentication_attempt',
+    $1::uuid,
+    jsonb_build_object(
+        'method', $2::text,
+        'route', $3::text,
+        'status', $4::integer
+    )
+)
+`
+
+type AuditAuthenticationFailureParams struct {
+	AttemptID uuid.UUID `db:"attempt_id" json:"attempt_id"`
+	Method    string    `db:"method" json:"method"`
+	Route     string    `db:"route" json:"route"`
+	Status    int32     `db:"status" json:"status"`
+}
+
+func (q *Queries) AuditAuthenticationFailure(ctx context.Context, arg AuditAuthenticationFailureParams) error {
+	_, err := q.db.Exec(ctx, auditAuthenticationFailure,
+		arg.AttemptID,
+		arg.Method,
+		arg.Route,
+		arg.Status,
+	)
+	return err
+}
+
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
 INSERT INTO audit_events (
     organization_id,
@@ -33,13 +63,13 @@ INSERT INTO audit_events (
 `
 
 type InsertAuditEventParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ActorType      string    `db:"actor_type" json:"actor_type"`
-	ActorID        uuid.UUID `db:"actor_id" json:"actor_id"`
-	Action         string    `db:"action" json:"action"`
-	TargetType     string    `db:"target_type" json:"target_type"`
-	TargetID       uuid.UUID `db:"target_id" json:"target_id"`
-	Metadata       []byte    `db:"metadata" json:"metadata"`
+	OrganizationID *uuid.UUID `db:"organization_id" json:"organization_id"`
+	ActorType      string     `db:"actor_type" json:"actor_type"`
+	ActorID        *uuid.UUID `db:"actor_id" json:"actor_id"`
+	Action         string     `db:"action" json:"action"`
+	TargetType     string     `db:"target_type" json:"target_type"`
+	TargetID       uuid.UUID  `db:"target_id" json:"target_id"`
+	Metadata       []byte     `db:"metadata" json:"metadata"`
 }
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
@@ -81,7 +111,7 @@ OFFSET $9::integer
 `
 
 type ListAuditEventsByOrganizationIDParams struct {
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	OrganizationID *uuid.UUID         `db:"organization_id" json:"organization_id"`
 	Action         *string            `db:"action" json:"action"`
 	ActorType      *string            `db:"actor_type" json:"actor_type"`
 	ActorID        *uuid.UUID         `db:"actor_id" json:"actor_id"`

@@ -22,12 +22,13 @@ func (c Config) ValidateForServer() error {
 		return err
 	}
 	return requireSettings(map[string]string{
-		"DATABASE_URL":                    c.DatabaseURL,
-		"VALKEY_ADDRESS":                  c.ValkeyAddress,
-		"TURN_AUTH_SECRET":                c.TURNAuthSecret,
-		"ENCRYPTION_KEY":                  c.EncryptionKey,
-		"BFF_IDENTITY_PUBLIC_KEYS":        c.BFFIdentityPublicKeys,
-		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS": c.BFFIdentityMLDSAPublicKeys,
+		"DATABASE_URL":     c.DatabaseURL,
+		"VALKEY_ADDRESS":   c.ValkeyAddress,
+		"TURN_AUTH_SECRET": c.TURNAuthSecret,
+		"ENCRYPTION_KEY":   c.EncryptionKey,
+		"AUTH_HMAC_KEYS":   c.AuthHMACKeys,
+		"RELOOP_KEY":       c.ReloopKey,
+		"RELOOP_FROM":      c.ReloopFrom,
 	})
 }
 
@@ -51,8 +52,7 @@ func requireSettings(values map[string]string) error {
 		"RELOOP_KEY",
 		"RELOOP_FROM",
 		"TURN_AUTH_SECRET",
-		"BFF_IDENTITY_PUBLIC_KEYS",
-		"BFF_IDENTITY_ML_DSA_PUBLIC_KEYS",
+		"AUTH_HMAC_KEYS",
 	} {
 		if value, ok := values[key]; ok && strings.TrimSpace(value) == "" {
 			return fmt.Errorf("%s is required", key)

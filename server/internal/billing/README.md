@@ -21,7 +21,10 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
-| `PUT /v1/billing/auto-recharge` | Replace recharge settings using the wallet example below |
+| `GET /v1/billing/limits` | Read spending and call duration limits |
+| `PATCH /v1/billing/limits` | Change individual limits |
+| `GET /v1/billing/auto-recharge` | Read automatic recharge settings |
+| `PUT /v1/billing/auto-recharge` | Replace automatic recharge settings |
 
 Usage and ledger accept `limit` (1–100, default 50), `offset` (default 0),
 and optional RFC3339 `from` (inclusive) and `to` (exclusive). Each page is
@@ -213,26 +216,36 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-The optional settings `daily_limit_micros`, `usage_limit_micros` (monthly)
-and `max_call_seconds` default to zero. In `PUT /v1/billing/auto-recharge`,
-omit a setting to preserve it or send zero to clear it. An explicit duration
-can range from 1 to 86,400 seconds. Plan concurrency and ongoing credit
-authorization still apply.
+Use `PATCH /v1/billing/limits` to change at least one limit. Omitted limits
+remain unchanged. Each defaults to zero, which clears the limit. Explicit
+call durations range from 1 to 86,400 seconds. This example caps metered use
+at $15 per day and $100 per month and limits each call to 30 minutes.
 
-This example requests a $20 recharge when free credit falls to $5, limits
-automatic purchases to $60, and caps metered use at $15 per day and $100
-per month. It leaves the call duration setting unchanged.
+```json
+{
+  "daily_limit_micros": 15000000,
+  "monthly_limit_micros": 100000000,
+  "max_call_seconds": 1800
+}
+```
+
+Use `PUT /v1/billing/auto-recharge` to replace the recharge settings.
+This example requests a $20 recharge when free credit falls to $5 and
+limits automatic purchases to $60 per month. Spending and duration limits
+remain unchanged.
 
 ```json
 {
   "auto_recharge": true,
   "threshold_micros": 5000000,
   "recharge_micros": 20000000,
-  "recharge_limit_micros": 60000000,
-  "daily_limit_micros": 15000000,
-  "usage_limit_micros": 100000000
+  "recharge_limit_micros": 60000000
 }
 ```
+
+Each GET returns its corresponding fields under `data`. Successful writes
+return 204. The legacy organization wallet retains `usage_limit_micros`
+for monthly usage. The limits endpoint uses `monthly_limit_micros`.
 
 The daily limit resets at midnight UTC. Monthly usage and recharge budgets
 reset at the UTC calendar month boundary. Usage includes

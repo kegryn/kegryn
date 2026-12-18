@@ -60,15 +60,12 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND paid_price_id = sqlc.arg(previous_price)::text
   AND last_grant_end = sqlc.arg(period_end)::timestamptz;
 
--- name: ConfigureBillingWallet :exec
+-- name: ConfigureBillingRecharge :exec
 UPDATE billing_credit_balances
 SET
     threshold_micros = sqlc.arg(threshold_micros),
     recharge_micros = sqlc.arg(recharge_micros),
     recharge_limit_micros = sqlc.arg(recharge_limit_micros),
-    max_call_seconds = COALESCE(sqlc.narg(max_call_seconds)::integer, max_call_seconds),
-    daily_limit_micros = COALESCE(sqlc.narg(daily_limit_micros)::bigint, daily_limit_micros),
-    usage_limit_micros = COALESCE(sqlc.narg(usage_limit_micros)::bigint, usage_limit_micros),
     recharge_subscription_id = sqlc.narg(recharge_subscription_id),
     checked_at = NULL
 WHERE organization_id = sqlc.arg(organization_id);
@@ -108,3 +105,11 @@ UPDATE billing_credit_balances
 SET recharge_subscription_id = NULL
 WHERE organization_id = sqlc.arg(organization_id)
   AND recharge_subscription_id = sqlc.arg(subscription_id)::text;
+
+-- name: UpdateBillingLimits :exec
+UPDATE billing_credit_balances
+SET
+    daily_limit_micros = COALESCE(sqlc.narg(daily_limit_micros)::bigint, daily_limit_micros),
+    usage_limit_micros = COALESCE(sqlc.narg(monthly_limit_micros)::bigint, usage_limit_micros),
+    max_call_seconds = COALESCE(sqlc.narg(max_call_seconds)::integer, max_call_seconds)
+WHERE organization_id = sqlc.arg(organization_id);

@@ -68,39 +68,30 @@ func (q *Queries) ChangeFundedPrice(ctx context.Context, arg ChangeFundedPricePa
 	return result.RowsAffected(), nil
 }
 
-const configureBillingWallet = `-- name: ConfigureBillingWallet :exec
+const configureBillingRecharge = `-- name: ConfigureBillingRecharge :exec
 UPDATE billing_credit_balances
 SET
     threshold_micros = $1,
     recharge_micros = $2,
     recharge_limit_micros = $3,
-    max_call_seconds = COALESCE($4::integer, max_call_seconds),
-    daily_limit_micros = COALESCE($5::bigint, daily_limit_micros),
-    usage_limit_micros = COALESCE($6::bigint, usage_limit_micros),
-    recharge_subscription_id = $7,
+    recharge_subscription_id = $4,
     checked_at = NULL
-WHERE organization_id = $8
+WHERE organization_id = $5
 `
 
-type ConfigureBillingWalletParams struct {
+type ConfigureBillingRechargeParams struct {
 	ThresholdMicros        int64     `db:"threshold_micros" json:"threshold_micros"`
 	RechargeMicros         int64     `db:"recharge_micros" json:"recharge_micros"`
 	RechargeLimitMicros    int64     `db:"recharge_limit_micros" json:"recharge_limit_micros"`
-	MaxCallSeconds         *int32    `db:"max_call_seconds" json:"max_call_seconds"`
-	DailyLimitMicros       *int64    `db:"daily_limit_micros" json:"daily_limit_micros"`
-	UsageLimitMicros       *int64    `db:"usage_limit_micros" json:"usage_limit_micros"`
 	RechargeSubscriptionID *string   `db:"recharge_subscription_id" json:"recharge_subscription_id"`
 	OrganizationID         uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) ConfigureBillingWallet(ctx context.Context, arg ConfigureBillingWalletParams) error {
-	_, err := q.db.Exec(ctx, configureBillingWallet,
+func (q *Queries) ConfigureBillingRecharge(ctx context.Context, arg ConfigureBillingRechargeParams) error {
+	_, err := q.db.Exec(ctx, configureBillingRecharge,
 		arg.ThresholdMicros,
 		arg.RechargeMicros,
 		arg.RechargeLimitMicros,
-		arg.MaxCallSeconds,
-		arg.DailyLimitMicros,
-		arg.UsageLimitMicros,
 		arg.RechargeSubscriptionID,
 		arg.OrganizationID,
 	)
@@ -451,4 +442,30 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateBillingLimits = `-- name: UpdateBillingLimits :exec
+UPDATE billing_credit_balances
+SET
+    daily_limit_micros = COALESCE($1::bigint, daily_limit_micros),
+    usage_limit_micros = COALESCE($2::bigint, usage_limit_micros),
+    max_call_seconds = COALESCE($3::integer, max_call_seconds)
+WHERE organization_id = $4
+`
+
+type UpdateBillingLimitsParams struct {
+	DailyLimitMicros   *int64    `db:"daily_limit_micros" json:"daily_limit_micros"`
+	MonthlyLimitMicros *int64    `db:"monthly_limit_micros" json:"monthly_limit_micros"`
+	MaxCallSeconds     *int32    `db:"max_call_seconds" json:"max_call_seconds"`
+	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) UpdateBillingLimits(ctx context.Context, arg UpdateBillingLimitsParams) error {
+	_, err := q.db.Exec(ctx, updateBillingLimits,
+		arg.DailyLimitMicros,
+		arg.MonthlyLimitMicros,
+		arg.MaxCallSeconds,
+		arg.OrganizationID,
+	)
+	return err
 }

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
@@ -354,7 +356,7 @@ func TestOptionalCallDuration(t *testing.T) {
 	update := func(body string, status int, seconds int32) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		svc.Update(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)), a.org)
+		svc.UpdateLegacy(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)), a.org)
 		if w.Code != status {
 			t.Fatalf("status %d for %s", w.Code, body)
 		}
@@ -369,4 +371,45 @@ func TestOptionalCallDuration(t *testing.T) {
 	update("{}", 204, 7200)
 	update(`{"max_call_seconds":-1}`, 400, 7200)
 	update(`{"max_call_seconds":0}`, 204, 0)
+}
+
+func TestIndependentBillingSettings(t *testing.T) {
+	a := setup(t, hold)
+	svc := automation.NewService(a.db, nil, &plans.Catalog{}, nil)
+	router := chi.NewRouter()
+	router.Route("/v1/organizations/{organization_id}/billing", func(r chi.Router) {
+		automation.RegisterRoutes(r, svc)
+		automation.RegisterLegacyRoutes(r, svc)
+	})
+	request := func(method, path, body string, status int) []byte {
+		t.Helper()
+		w := httptest.NewRecorder()
+		url := "/v1/organizations/" + a.org.String() + "/billing/" + path
+		router.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+		if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %s returned %d %s", method, path, w.Code, w.Body)
+		}
+		return w.Body.Bytes()
+	}
+	check := func(path, want string) {
+		t.Helper()
+		var result struct{ Data map[string]any }
+		var expected map[string]any
+		if json.Unmarshal(request("GET", path, "", 200), &result) != nil || json.Unmarshal([]byte(want), &expected) != nil || !reflect.DeepEqual(result.Data, expected) {
+			t.Fatalf("%s returned %v, want %s", path, result.Data, want)
+		}
+	}
+	const limits = `{"daily_limit_micros":123,"monthly_limit_micros":456,"max_call_seconds":1800}`
+	const recharge = `{"auto_recharge":false,"threshold_micros":10000,"recharge_micros":20000000,"recharge_limit_micros":60000000}`
+	check("limits", `{"daily_limit_micros":0,"monthly_limit_micros":0,"max_call_seconds":0}`)
+	request("PATCH", "limits", limits, 204)
+	request("PUT", "auto-recharge", recharge, 204)
+	check("limits", limits)
+	request("PATCH", "limits", `{"daily_limit_micros":0}`, 204)
+	for _, bad := range []string{recharge, `{}`, `null`, `{"monthly_limit_micros":-1}`, `{"max_call_seconds":86401}`, `{"usage_limit_micros":1}`} {
+		request("PATCH", "limits", bad, 400)
+	}
+	request("PUT", "auto-recharge", limits, 400)
+	check("auto-recharge", recharge)
+	check("limits", `{"daily_limit_micros":0,"monthly_limit_micros":456,"max_call_seconds":1800}`)
 }

@@ -24,21 +24,38 @@ func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, fund
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 
-func (s *Service) Configure(ctx context.Context, org uuid.UUID, r wallet.Settings) error {
-	return s.configure(ctx, org, r, &r.UsageLimit, &r.DailyLimit, &r.MaxCallSeconds)
+func (s *Service) settings(ctx context.Context, org uuid.UUID) (sqlc.BillingCreditBalance, error) {
+	b, err := sqlc.New(s.db).GetBillingCreditBalance(ctx, sqlc.GetBillingCreditBalanceParams{OrganizationID: org})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.BillingCreditBalance{ThresholdMicros: 5_000_000}, nil
+	}
+	return b, err
 }
 
-func (s *Service) configure(
-	ctx context.Context,
-	org uuid.UUID,
-	r wallet.Settings,
-	usageLimit, dailyLimit *int64,
-	maxSeconds *int32,
-) error {
-	if (maxSeconds != nil && (*maxSeconds < 0 || *maxSeconds > 86400)) ||
-		(dailyLimit != nil && *dailyLimit < 0) ||
+func (s *Service) updateLimits(ctx context.Context, org uuid.UUID, patch LimitsPatch) error {
+	if !patch.valid() || patch == (LimitsPatch{}) {
+		return ErrSettings
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := accounts.Ensure(ctx, tx, org); err != nil {
+			return err
+		}
+		return saveLimits(ctx, sqlc.New(tx), org, patch)
+	})
+}
+
+func saveLimits(ctx context.Context, q *sqlc.Queries, org uuid.UUID, patch LimitsPatch) error {
+	return q.UpdateBillingLimits(ctx, sqlc.UpdateBillingLimitsParams{
+		OrganizationID:     org,
+		DailyLimitMicros:   patch.Daily,
+		MonthlyLimitMicros: patch.Monthly,
+		MaxCallSeconds:     patch.Duration,
+	})
+}
+
+func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings, legacy LimitsPatch) error {
+	if !legacy.valid() ||
 		r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
-		(usageLimit != nil && *usageLimit < 0) ||
 		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
@@ -59,15 +76,16 @@ func (s *Service) configure(
 			}
 			subscription = &sub.PaddleSubscriptionID
 		}
-		return q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{
+		err = q.ConfigureBillingRecharge(ctx, sqlc.ConfigureBillingRechargeParams{
 			OrganizationID:         org,
 			ThresholdMicros:        r.Threshold,
 			RechargeMicros:         r.Amount,
 			RechargeSubscriptionID: subscription,
 			RechargeLimitMicros:    r.RechargeLimit,
-			UsageLimitMicros:       usageLimit,
-			DailyLimitMicros:       dailyLimit,
-			MaxCallSeconds:         maxSeconds,
 		})
+		if err != nil || legacy == (LimitsPatch{}) {
+			return err
+		}
+		return saveLimits(ctx, q, org, legacy)
 	})
 }

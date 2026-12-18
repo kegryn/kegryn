@@ -2,10 +2,7 @@ package authentication
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,9 +17,9 @@ import (
 )
 
 type Service struct {
-	DB        *pgxpool.Pool
-	Keys      challenges.Keys
-	Redirect  string
+	DB   *pgxpool.Pool
+	Keys challenges.Keys
+
 	Publisher challenges.Publisher
 	Store     limiter.Store
 }
@@ -42,17 +39,12 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 					Email:   cmd.Email,
 				})
 			}
-		case "exchange":
-			out, err = s.exchange(ctx, q, token, cmd)
 		default:
 			out, err = s.advance(ctx, q, token, cmd)
 		}
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		if cmd.Action == "exchange" {
-			return Result{}, ErrDenied
-		}
 		return Result{}, s.flowFailure(ctx, token, ErrConflict)
 	}
 	if err != nil {
@@ -76,12 +68,7 @@ func view(flow sqlc.AuthFlow, err error) (Result, error) {
 	}, err
 }
 
-func proof(token string) string {
-	d := sha256.Sum256([]byte(token))
-	return base64.RawURLEncoding.EncodeToString(d[:])
-}
-
-// Lock order: flow, user, challenge or credential, exchange, sessions.
+// Lock order: flow, user, challenge or credential, sessions.
 // All operations here use the same transaction. An invalid OTP returns a
 // rejected result with no error so its attempt survives commit.
 func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
@@ -157,7 +144,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 	}
 	switch cmd.Action {
 	case "register":
-		return s.complete(ctx, q, token, flow, user.ID, cmd)
+		return complete(ctx, q, flow, user.ID, cmd)
 	case "reset":
 		if err = recovery.Reset(ctx, q, flow, cmd.Password); err != nil {
 			return out, err
@@ -232,13 +219,12 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 	if id == nil {
 		return Result{}, ErrDenied
 	}
-	return s.complete(ctx, q, token, flow, *id, cmd)
+	return complete(ctx, q, flow, *id, cmd)
 }
 
-func (s Service) complete(
+func complete(
 	ctx context.Context,
 	q *sqlc.Queries,
-	token string,
 	flow sqlc.AuthFlow,
 	id uuid.UUID,
 	cmd Command,
@@ -261,28 +247,7 @@ func (s Service) complete(
 		return Result{}, err
 	}
 	out, _ := view(flow, nil)
-	if cmd.RedirectURI == "" {
-		out.Session, err = sessions.Issue(ctx, q, id, *flow.Method)
-		return out, err
-	}
-	if cmd.RedirectURI != s.Redirect {
-		return Result{}, ErrForbidden
-	}
-	out.Exchange = sessions.Token()
-	expiry := time.Now().Add(time.Minute)
-	if expiry.After(flow.ExpiresAt.Time) {
-		expiry = flow.ExpiresAt.Time
-	}
-	_, err = q.CreateAuthExchangeCode(
-		ctx,
-		sqlc.CreateAuthExchangeCodeParams{
-			FlowID:        flow.ID,
-			CodeHash:      sessions.Digest(out.Exchange),
-			CodeChallenge: proof(token),
-			RedirectUri:   s.Redirect,
-			ExpiresAt:     sessions.Timestamp(expiry),
-		},
-	)
+	out.Session, err = sessions.Issue(ctx, q, id, *flow.Method)
 	return out, err
 }
 
@@ -332,42 +297,6 @@ func (s Service) selectMethod(
 	out.Recovery = purpose == challenges.PurposePasswordRecovery
 	out.delivery, err = s.Keys.Create(ctx, q, flow, purpose)
 	return out, err
-}
-
-func (s Service) exchange(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
-	if cmd.RedirectURI != s.Redirect {
-		return Result{}, ErrForbidden
-	}
-	if token == "" {
-		return Result{}, ErrDenied
-	}
-	hash := sessions.Digest(cmd.Code)
-	owner, err := q.ExchangeOwner(ctx, sqlc.ExchangeOwnerParams{CodeHash: hash})
-	if err != nil {
-		return Result{}, err
-	}
-	if owner.Method == nil {
-		return Result{}, ErrDenied
-	}
-	if _, err = q.LockActiveIdentityUser(
-		ctx,
-		sqlc.LockActiveIdentityUserParams{ID: owner.UserID},
-	); err != nil {
-		return Result{}, err
-	}
-	_, err = q.ConsumeAuthExchangeCode(
-		ctx,
-		sqlc.ConsumeAuthExchangeCodeParams{
-			CodeHash:      hash,
-			CodeChallenge: proof(token),
-			RedirectUri:   s.Redirect,
-		},
-	)
-	if err != nil {
-		return Result{}, err
-	}
-	sessionToken, err := sessions.Issue(ctx, q, owner.UserID, *owner.Method)
-	return Result{State: "completed", Session: sessionToken}, err
 }
 
 func resolveUser(ctx context.Context, q *sqlc.Queries, flow sqlc.AuthFlow, cmd Command) (sqlc.User, error) {

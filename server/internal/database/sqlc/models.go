@@ -70,18 +70,6 @@ type AuthChallenge struct {
 	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
-type AuthExchangeCode struct {
-	ID            uuid.UUID          `db:"id" json:"id"`
-	FlowID        uuid.UUID          `db:"flow_id" json:"flow_id"`
-	UserID        uuid.UUID          `db:"user_id" json:"user_id"`
-	CodeHash      string             `db:"code_hash" json:"code_hash"`
-	CodeChallenge string             `db:"code_challenge" json:"code_challenge"`
-	RedirectUri   string             `db:"redirect_uri" json:"redirect_uri"`
-	ExpiresAt     pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt    pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
 type AuthFlow struct {
 	ID          uuid.UUID          `db:"id" json:"id"`
 	TokenHash   string             `db:"token_hash" json:"token_hash"`

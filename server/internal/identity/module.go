@@ -57,7 +57,6 @@ func newModule(
 		Service: authentication.Service{
 			DB:        pool,
 			Keys:      keys,
-			Redirect:  origin + "/verify",
 			Publisher: challenges.Publisher{Mail: mail},
 			Store:     store,
 		},

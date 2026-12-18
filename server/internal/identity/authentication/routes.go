@@ -10,5 +10,4 @@ func RegisterRoutes(router chi.Router, handler *Handler) {
 	router.Post("/flows/password", handler.Action("authenticate"))
 	router.Post("/flows/register", handler.Action("register"))
 	router.Delete("/flows/current", handler.Action("cancel"))
-	router.Post("/exchange", handler.Action("exchange"))
 }

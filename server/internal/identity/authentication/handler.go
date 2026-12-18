@@ -49,7 +49,7 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if action != "start" && action != "exchange" && cmd.Version < 1 {
+	if action != "start" && cmd.Version < 1 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -125,8 +125,6 @@ func failureStatus(err error) int {
 	switch {
 	case errors.Is(err, ErrDenied), errors.Is(err, credentials.ErrInvalidCredentials):
 		return http.StatusUnauthorized
-	case errors.Is(err, ErrForbidden):
-		return http.StatusForbidden
 	case errors.Is(err, ErrConflict),
 		errors.Is(err, users.ErrVerificationRequired),
 		errors.Is(err, users.ErrAlreadyRegistered),

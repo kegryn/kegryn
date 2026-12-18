@@ -64,9 +64,6 @@ func (s Service) Resolve(ctx context.Context, token string) (uuid.UUID, uuid.UUI
 }
 
 func RevokeAll(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
-	if err := q.RevokePendingExchanges(ctx, sqlc.RevokePendingExchangesParams{UserID: id}); err != nil {
-		return err
-	}
 	_, err := q.RevokeAllUserSessions(ctx, sqlc.RevokeAllUserSessionsParams{UserID: id})
 	return err
 }

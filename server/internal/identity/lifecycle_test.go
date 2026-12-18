@@ -90,7 +90,6 @@ func TestLifecycle(t *testing.T) {
 	db := fresh(t)
 	ctx := t.Context()
 	const origin = "https://console.test"
-	const callback = origin + "/verify"
 	email := uuid.NewString() + "@Example.com"
 	const password = "a long test password"
 	keys, e := challenges.NewKeys(sessions.Token())
@@ -144,7 +143,6 @@ func TestLifecycle(t *testing.T) {
 		"cancel":       "auth/flows/current",
 		"authenticate": "auth/flows/password",
 		"register":     "auth/flows/register",
-		"exchange":     "auth/exchange",
 		"otp":          "auth/challenges",
 		"verify":       "auth/challenges/verify",
 		"resend":       "auth/challenges/resend",
@@ -207,15 +205,12 @@ func TestLifecycle(t *testing.T) {
 			a, b = b, a
 		}
 		wantFailure := http.StatusConflict
-		if c.Action == "exchange" {
-			wantFailure = http.StatusUnauthorized
-		}
 		if b.Code != wantFailure {
 			t.Fatalf("duplicate %s returned %d", c.Action, b.Code)
 		}
 		return accept(a, want)
 	}
-	for _, removed := range []string{"auth/flows/cancel", "auth/password", "auth/register"} {
+	for _, removed := range []string{"auth/exchange", "auth/flows/cancel", "auth/password", "auth/register"} {
 		response := call("POST", removed, cmd{}, nil)
 		if response.Code != http.StatusNotFound {
 			t.Fatalf("superseded endpoint %s returned %d", removed, response.Code)
@@ -337,16 +332,11 @@ func TestLifecycle(t *testing.T) {
 	start()
 	step(cmd{Action: "method", Method: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: "wrong"}, 401)
-	deny(cmd{Action: "authenticate", Password: password, RedirectURI: origin + ".evil/verify"}, 403)
-	out := step(cmd{Action: "authenticate", Password: password, RedirectURI: callback}, "completed")
-	exchange := cmd{Action: "exchange", Code: out.Exchange, RedirectURI: callback}
-	wrong := *flow
-	wrong.Value = sessions.Token()
-	if request(exchange, &wrong).Code != 401 {
-		t.Fatal("wrong browser accepted")
+	race(cmd{Action: "authenticate", Password: password}, "completed")
+	if sessionCookie.Value == resetSession.Value {
+		t.Fatal("password sign-in did not issue a fresh session")
 	}
-	race(exchange, "completed")
-	deny(exchange, 401)
+	assertNoFlow()
 	if call("GET", "auth/sessions", nil, sessionCookie).Code != 200 {
 		t.Fatal("listing sessions")
 	}

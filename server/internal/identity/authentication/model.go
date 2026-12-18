@@ -21,7 +21,6 @@ const (
 var (
 	ErrExpired       = errors.New("authentication flow expired")
 	ErrConflict      = errors.New("authentication transition conflict")
-	ErrForbidden     = errors.New("operation forbidden")
 	ErrInvalidMethod = errors.New("invalid authentication method")
 	ErrDelivery      = errors.New("verification delivery failed")
 	ErrDenied        = errors.New("authentication rejected")
@@ -29,14 +28,13 @@ var (
 )
 
 type Command struct {
-	Action      string `json:"-"`
-	Method      string `json:"method,omitempty"`
-	Version     int64
-	Email       string
-	Password    string
-	Code        string
-	Name        string
-	RedirectURI string
+	Action   string `json:"-"`
+	Method   string `json:"method,omitempty"`
+	Version  int64
+	Email    string
+	Password string
+	Code     string
+	Name     string
 }
 
 type Result struct {
@@ -45,7 +43,6 @@ type Result struct {
 	State     string    `json:"state"`
 	Version   int64     `json:"version"`
 	Email     *string   `json:"email,omitempty"`
-	Exchange  string    `json:"exchange,omitempty"`
 	Recovery  bool      `json:"recovery,omitempty"`
 	Session   string    `json:"-"`
 	delivery  string

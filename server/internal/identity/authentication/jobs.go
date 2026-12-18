@@ -19,12 +19,8 @@ func (s Service) RunCleanup(ctx context.Context) {
 			return
 		case now := <-ticker.C:
 			cutoff := sessions.Timestamp(now)
-			_, codeErr := q.DeleteExpiredAuthExchangeCodes(
-				ctx,
-				sqlc.DeleteExpiredAuthExchangeCodesParams{Cutoff: cutoff},
-			)
 			_, flowErr := q.DeleteExpiredAuthFlows(ctx, sqlc.DeleteExpiredAuthFlowsParams{Cutoff: cutoff})
-			if codeErr != nil || flowErr != nil {
+			if flowErr != nil {
 				slog.ErrorContext(ctx, "authentication cleanup failed")
 			}
 		}

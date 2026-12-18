@@ -72,7 +72,7 @@ AND EXISTS (
 AND target.role <> 'owner'
 RETURNING target.*;
 
--- name: DisableOrganizationMember :exec
+-- name: DisableOrganizationMember :execrows
 UPDATE organization_members AS target
 SET
     status = 'disabled',

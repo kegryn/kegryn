@@ -132,7 +132,7 @@ func (s *Reader) Read(ctx context.Context, org uuid.UUID) (Snapshot, error) {
 				DailyLimit:     b.DailyLimitMicros,
 			},
 			Prepaid:     b.PrepaidMicros,
-			DailySpent:  dailySpent(b, state.ObservedAt.Time),
+			DailySpent:  DailySpent(b, state.ObservedAt.Time),
 			Spent:       Spent(b, state.ObservedAt.Time),
 			Low:         b.LowBalance,
 			Mismatch:    b.LedgerMismatch,

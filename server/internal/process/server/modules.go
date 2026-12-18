@@ -18,6 +18,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
@@ -53,6 +54,9 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	if !email.ValidURL(cfg.FrontendURL) {
+		return nil, fmt.Errorf("invalid FRONTEND_URL for transactional email")
+	}
 	billingCatalog, err := plans.NewCatalog(cfg.BillingCatalog)
 	if err != nil {
 		return nil, fmt.Errorf("initialize billing catalog: %w", err)
@@ -119,12 +123,16 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
+	mailQueue := email.NewService(credentialCipher)
+	notices := alerts.New(mailQueue, cfg.FrontendURL)
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
+	billingModule.Automation.Alerts = notices
+	billingModule.Webhooks.Service.Alerts = notices
 	policy := billingModule.Entitlements
 
 	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
-	tenancyModule.ConfigureEmail(postgresClient.Pool(), email.NewService(credentialCipher), invitationURL)
+	tenancyModule.ConfigureEmail(postgresClient.Pool(), mailQueue, invitationURL, notices)
 	trustedProxies, err := cfg.TrustedProxyPrefixes()
 	if err != nil {
 		closeDependencies()
@@ -179,7 +187,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore)
+	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, notices)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize identity: %w", err)

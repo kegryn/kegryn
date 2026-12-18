@@ -11,9 +11,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 )
 
 type Service struct {
+	Alerts  *alerts.Service
 	db      *pgxpool.Pool
 	client  recharger
 	product string

@@ -2,8 +2,10 @@ package billing_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
@@ -21,7 +22,10 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
 const hold = 30 * plans.RuntimeSecondMicros
@@ -443,5 +447,54 @@ func TestBillingJobsStartAndStop(t *testing.T) {
 				t.Fatal("job did not scan immediately and stop on cancellation")
 			}
 		})
+	}
+}
+
+func TestOwnerEmailAlerts(t *testing.T) {
+	a := setup(t, 1_000_000)
+	ctx := t.Context()
+	a.exec(t, `WITH recipients AS (
+ INSERT INTO users(email,email_verified_at)
+ VALUES ('owner@example.com',now()),('member@example.com',now())
+ RETURNING id,email)
+ INSERT INTO organization_members(organization_id,user_id,role)
+ SELECT $1,id,split_part(email::text,'@',1) FROM recipients`, a.org)
+	a.exec(t, `UPDATE billing_wallets SET daily_limit_micros=1000000,daily_spent_micros=800000`)
+	cipher, err := encryption.New(strings.Repeat("A", 43))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices := alerts.New(email.NewService(cipher), "https://console.example.com")
+	module := billing.New(a.db, nil, &plans.Catalog{})
+	module.Automation.Alerts = notices
+	module.Webhooks.Service.Alerts = notices
+	scan := func() {
+		a.exec(t, "UPDATE billing_wallets SET checked_at=NULL")
+		mustSucceed(t, compete(t, 4, func(ctx context.Context, _ int) error { return module.Automation.Run(ctx) }))
+	}
+	scan()
+	scan()
+	a.exec(t, "UPDATE billing_wallets SET daily_spent_micros=daily_limit_micros")
+	scan()
+	a.exec(t, `INSERT INTO billing_topups(transaction_id,organization_id,request_id,amount_micros,product_id,price_id)
+ VALUES('txn_credit',$1,gen_random_uuid(),10000000,'pro_credit','pri_credit')`, a.org)
+	var e webhooks.Event
+	err = json.Unmarshal([]byte(`{"event_id":"evt_one","event_type":"transaction.completed","data":{
+ "id":"txn_credit","customer_id":"ctm_test","status":"completed","currency_code":"USD",
+ "items":[{"quantity":10,"price":{"id":"pri_credit","product_id":"pro_credit"}}],
+ "details":{"totals":{"subtotal":"1000","total":"1000","discount":"0","credit":"0"}}}}`), &e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"evt_one", "evt_one", "evt_two"} {
+		e.ID = id
+		if err := module.Webhooks.Service.Process(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got string
+	err = a.db.QueryRow(ctx, `SELECT string_agg(recipient||':'||template,',' ORDER BY template) FROM email_deliveries`).Scan(&got)
+	if err != nil || got != "owner@example.com:credits-added,owner@example.com:low-balance,owner@example.com:spending-limit,owner@example.com:spending-warning" {
+		t.Fatalf("unexpected deliveries %q (%v)", got, err)
 	}
 }

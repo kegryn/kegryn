@@ -79,7 +79,7 @@ func (q *Queries) CountBillingSeats(ctx context.Context, arg CountBillingSeatsPa
 	return count, err
 }
 
-const disableOrganizationMember = `-- name: DisableOrganizationMember :exec
+const disableOrganizationMember = `-- name: DisableOrganizationMember :execrows
 UPDATE organization_members AS target
 SET
     status = 'disabled',
@@ -104,9 +104,12 @@ type DisableOrganizationMemberParams struct {
 	ActorUserID    uuid.UUID `db:"actor_user_id" json:"actor_user_id"`
 }
 
-func (q *Queries) DisableOrganizationMember(ctx context.Context, arg DisableOrganizationMemberParams) error {
-	_, err := q.db.Exec(ctx, disableOrganizationMember, arg.OrganizationID, arg.UserID, arg.ActorUserID)
-	return err
+func (q *Queries) DisableOrganizationMember(ctx context.Context, arg DisableOrganizationMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableOrganizationMember, arg.OrganizationID, arg.UserID, arg.ActorUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const enableOrganizationMember = `-- name: EnableOrganizationMember :exec

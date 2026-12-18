@@ -10,9 +10,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 )
 
 type Service struct {
+	Alerts  *alerts.Service
 	client  *paddle.Client
 	db      *pgxpool.Pool
 	catalog *plans.Catalog
@@ -44,11 +46,11 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 			return adjust(ctx, tx, e)
 		}
 		if e.Data.Origin == "subscription_charge" && strings.HasPrefix(e.Type, "transaction.") {
-			return recharge(ctx, tx, e)
+			return s.recharge(ctx, tx, e)
 		}
 		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
-			return creditTopUp(ctx, tx, e.Data)
+			return s.creditTopUp(ctx, tx, e.Data)
 		}
-		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data)
+		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data, s.Alerts)
 	})
 }

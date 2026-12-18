@@ -114,7 +114,7 @@ WHERE i.id = sqlc.arg(invitation_id)
   AND i.status = 'accepted'
   AND i.expires_at > NOW()
   AND u.email = i.email
-  AND u.email_verified = TRUE
+  AND u.email_verified_at IS NOT NULL
   AND u.disabled_at IS NULL
   AND o.status = 'active'
   AND o.deleted_at IS NULL

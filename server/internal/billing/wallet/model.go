@@ -23,6 +23,7 @@ type MonthlyGrant struct {
 }
 
 type Balance struct {
+	HeldMicros    int64
 	Budget        *int64
 	Now, Expires  time.Time
 	MonthlyMicros int64

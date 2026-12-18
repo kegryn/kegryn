@@ -12,6 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -42,6 +43,9 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	if !email.ValidURL(cfg.FrontendURL) {
+		return nil, fmt.Errorf("invalid FRONTEND_URL for transactional email")
+	}
 	client, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
 	if err != nil {
 		return nil, fmt.Errorf("initialize Reloop: %w", err)
@@ -150,6 +154,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	webhookRepository := webhooks.NewRepository(queries)
+	webhookRepository.ConfigureAlerts(postgresClient.Pool(), alerts.New(email.NewService(cipher), cfg.FrontendURL))
 	webhookService := webhooks.NewService(webhookRepository, postgresClient.Pool())
 	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
 		webhookRepository,

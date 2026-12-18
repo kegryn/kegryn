@@ -28,7 +28,15 @@ func NewService(cipher *encryption.Cipher) *Service {
 
 // QueueTx must use the same transaction as the business mutation.
 func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUID, error) {
-	if s == nil || s.cipher == nil || tx == nil {
+	if tx == nil {
+		return uuid.Nil, fmt.Errorf("missing email transaction")
+	}
+	return s.QueueWithQueries(ctx, sqlc.New(tx), req)
+}
+
+// QueueWithQueries shares the caller's transaction with the encrypted delivery.
+func (s *Service) QueueWithQueries(ctx context.Context, q *sqlc.Queries, req Request) (uuid.UUID, error) {
+	if s == nil || s.cipher == nil || q == nil {
 		return uuid.Nil, fmt.Errorf("email delivery is not configured")
 	}
 
@@ -63,7 +71,7 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, err
 	}
 
-	err = sqlc.New(tx).CreateEmailDelivery(ctx, sqlc.CreateEmailDeliveryParams{
+	err = q.CreateEmailDelivery(ctx, sqlc.CreateEmailDeliveryParams{
 		ID:              id,
 		Recipient:       req.To,
 		Template:        req.Template,

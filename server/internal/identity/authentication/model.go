@@ -30,6 +30,7 @@ var (
 )
 
 type Command struct {
+	device   string
 	Action   string `json:"-"`
 	Method   string `json:"method,omitempty"`
 	Version  int64

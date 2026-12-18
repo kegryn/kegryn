@@ -164,3 +164,16 @@ func (s *Service) CheckTraceExport(ctx context.Context, org uuid.UUID) error {
 	}
 	return nil
 }
+
+// GraceEnd shares the same eligibility checks as runtime admission.
+func GraceEnd(ctx context.Context, q *sqlc.Queries, org uuid.UUID, now time.Time) (time.Time, error) {
+	state, err := load(ctx, q, org, now)
+	if err != nil || state.Contract != nil || !state.paid(now) || now.Before(*state.PaidUntil) {
+		return time.Time{}, err
+	}
+	end := state.PaidUntil.Add(renewalGrace)
+	if state.StopAt != nil && state.StopAt.Before(end) {
+		end = *state.StopAt
+	}
+	return end, nil
+}

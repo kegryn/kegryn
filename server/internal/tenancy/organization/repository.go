@@ -4,15 +4,21 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
+	pool    *pgxpool.Pool
+	Alerts  *alerts.Service
 	queries *sqlc.Queries
 }
 
-func NewRepository(queries *sqlc.Queries) *Repository {
-	return &Repository{queries: queries}
+func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
+	return &Repository{pool: pool, queries: queries}
 }
 
 func (r *Repository) Create(ctx context.Context, name string) (sqlc.Organization, error) {
@@ -51,7 +57,16 @@ func (r *Repository) Update(ctx context.Context, arg sqlc.UpdateOrganizationPara
 }
 
 func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.queries.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		q := r.queries.WithTx(tx)
+		if _, err := q.LockAlertOrganization(ctx, sqlc.LockAlertOrganizationParams{ID: id}); err != nil {
+			return err
+		}
+		if err := r.Alerts.Organization(ctx, q, id, nil, email.TemplateOrganizationDeleted, email.Data{}); err != nil {
+			return err
+		}
+		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})
+	})
 }
 
 func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {

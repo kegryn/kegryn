@@ -13,10 +13,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 // Only the server's checkout binding selects the organization and credit amount.
-func creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
+func (s *Service) creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
 	q := sqlc.New(tx)
 	t, err := q.LockBillingTopup(ctx, sqlc.LockBillingTopupParams{TransactionID: d.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -35,10 +36,13 @@ func creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
 	if err = credit(ctx, tx, t.OrganizationID, t.AmountMicros, d); err != nil {
 		return err
 	}
-	return q.CompleteBillingTopup(ctx, sqlc.CompleteBillingTopupParams{TransactionID: d.ID})
+	if err := q.CompleteBillingTopup(ctx, sqlc.CompleteBillingTopupParams{TransactionID: d.ID}); err != nil {
+		return err
+	}
+	return s.Alerts.Billing(ctx, q, t.OrganizationID, email.TemplateCreditsAdded, email.Data{AmountMicros: &t.AmountMicros, Source: "Top-up"}, "")
 }
 
-func recharge(ctx context.Context, tx pgx.Tx, e Event) error {
+func (s *Service) recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 	d := e.Data
 	if len(d.Items) != 1 || d.Items[0].Price.CustomData.RechargeID == "" {
 		return nil
@@ -61,12 +65,15 @@ func recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 		return nil
 	}
 	if e.Type != "transaction.completed" {
-		return automation.Fail(ctx, q, r, "failed", &d.ID)
+		return automation.Fail(ctx, q, r, "failed", &d.ID, s.Alerts)
 	}
 	if err = credit(ctx, tx, r.OrganizationID, r.AmountMicros, d); err != nil {
 		return err
 	}
-	return q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"})
+	if err := q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"}); err != nil {
+		return err
+	}
+	return s.Alerts.Billing(ctx, q, r.OrganizationID, email.TemplateCreditsAdded, email.Data{AmountMicros: &r.AmountMicros, Source: "Automatic recharge"}, "")
 }
 
 func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subscriptions.Data) error {

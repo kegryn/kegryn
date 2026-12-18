@@ -128,6 +128,7 @@ services:
             PADDLE_API_KEY: ${PADDLE_API_KEY:?PADDLE_API_KEY is required}
             PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:?PADDLE_WEBHOOK_SECRET is required}
             RELOOP_KEY: ${RELOOP_KEY:?RELOOP_KEY is required}
+            FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
             RELOOP_FROM: ${RELOOP_FROM:?RELOOP_FROM is required}
             RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime:8090}
             OPENSIPS_MI_URL: http://opensips:8888/mi

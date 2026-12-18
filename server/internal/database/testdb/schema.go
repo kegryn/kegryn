@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -37,16 +38,61 @@ func Open(t *testing.T, dsn, dir string) *pgxpool.Pool {
 			t.Error(err)
 		}
 	})
-	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-	must(err)
-	if len(files) == 0 {
-		t.Fatal("no migrations found")
-	}
-	for _, path := range files {
-		data, err := os.ReadFile(path)
-		must(err)
-		_, err = db.Exec(ctx, string(data))
-		must(err)
-	}
+	migrate(t, db, dir)
 	return db
+}
+
+// Fresh creates a disposable database for packages that need independent extensions.
+func Fresh(t *testing.T, dir string) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("IDENTITY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set IDENTITY_TEST_DATABASE_URL")
+	}
+	ctx := context.Background()
+	admin, e := pgx.Connect(ctx, dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	name := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if _, e = admin.Exec(ctx, "CREATE DATABASE "+name); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() {
+		_, err := admin.Exec(ctx, "DROP DATABASE "+name)
+		if err != nil {
+			t.Error(err)
+		}
+		admin.Close(ctx)
+	})
+	cfg, e := pgxpool.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg.ConnConfig.Database = name
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(db.Close)
+	migrate(t, db, dir)
+	return db
+}
+
+func migrate(t *testing.T, db *pgxpool.Pool, dir string) {
+	t.Helper()
+	ctx := context.Background()
+	files, e := filepath.Glob(filepath.Join(dir, "*.sql"))
+	if e != nil || len(files) == 0 {
+		t.Fatal("missing migrations")
+	}
+	for _, f := range files {
+		b, e := os.ReadFile(f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(b)); e != nil {
+			t.Fatalf("%s: %v", f, e)
+		}
+	}
 }

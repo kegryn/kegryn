@@ -14,17 +14,21 @@ import (
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
+type sender interface {
+	Send(context.Context, string, string, string, string) (string, error)
+}
+
 type DeliveryJob struct {
 	repository *Repository
 	cipher     *encryption.Cipher
 	renderer   *Renderer
-	client     *reloop.Client
+	client     sender
 }
 
 func NewDeliveryJob(
 	repository *Repository,
 	cipher *encryption.Cipher,
-	client *reloop.Client,
+	client sender,
 ) *DeliveryJob {
 	return &DeliveryJob{
 		repository: repository,

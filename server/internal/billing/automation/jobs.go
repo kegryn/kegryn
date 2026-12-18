@@ -11,6 +11,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 func (s *Service) RunReconciliation(ctx context.Context, report func(error)) {
@@ -38,7 +40,7 @@ func (s *Service) Run(ctx context.Context) error {
 			return err
 		}
 		for _, r := range stale {
-			if err = Fail(ctx, q, r, "uncertain", nil); err != nil {
+			if err = Fail(ctx, q, r, "uncertain", nil, s.Alerts); err != nil {
 				return err
 			}
 		}
@@ -67,7 +69,13 @@ func (s *Service) Run(ctx context.Context) error {
 		if attempt.AmountMicros == 0 {
 			continue
 		}
-		err = s.client.Recharge(ctx, attempt.SubscriptionID, attempt.ProductID, attempt.ID.String(), attempt.AmountMicros/10000)
+		err = s.client.Recharge(
+			ctx,
+			attempt.SubscriptionID,
+			attempt.ProductID,
+			attempt.ID.String(),
+			attempt.AmountMicros/10000,
+		)
 		if err != nil {
 			status := "uncertain"
 			var api *paddleerr.Error
@@ -80,7 +88,7 @@ func (s *Service) Run(ctx context.Context) error {
 				if e != nil || current.Status != "pending" {
 					return e
 				}
-				return Fail(ctx, q, current, status, nil)
+				return Fail(ctx, q, current, status, nil, s.Alerts)
 			})
 			failures = append(failures, errors.Join(err, saveErr))
 		}
@@ -118,6 +126,11 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 			return none, err
 		}
 	}
+	if !blocked && s.Alerts != nil {
+		if err := s.walletAlerts(ctx, q, b, funds, low); err != nil {
+			return none, err
+		}
+	}
 	if err = q.ObserveBillingWallet(ctx, sqlc.ObserveBillingWalletParams{
 		OrganizationID: org, LowBalance: low, LedgerMismatch: mismatch, Audited: audit,
 	}); err != nil {
@@ -127,18 +140,31 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 		funds.Budget != nil && *funds.Budget <= available {
 		return none, nil
 	}
-	attempt, err := q.BeginBillingRecharge(ctx, sqlc.BeginBillingRechargeParams{OrganizationID: org, ProductID: s.product})
+	attempt, err := q.BeginBillingRecharge(
+		ctx,
+		sqlc.BeginBillingRechargeParams{OrganizationID: org, ProductID: s.product},
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, nil
 	}
 	return attempt, err
 }
 
-func Fail(ctx context.Context, q *sqlc.Queries, r sqlc.BillingRecharge, status string, transaction *string) error {
+func Fail(
+	ctx context.Context,
+	q *sqlc.Queries,
+	r sqlc.BillingRecharge,
+	status string,
+	transaction *string,
+	notices *alerts.Service,
+) error {
 	if r.Status == status || r.Status == "completed" {
 		return nil
 	}
-	if err := q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction}); err != nil {
+	if err := q.SetBillingRechargeStatus(
+		ctx,
+		sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction},
+	); err != nil {
 		return err
 	}
 	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{
@@ -147,5 +173,12 @@ func Fail(ctx context.Context, q *sqlc.Queries, r sqlc.BillingRecharge, status s
 	}); err != nil {
 		return err
 	}
-	return Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros)
+	if err := Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros); err != nil {
+		return err
+	}
+	template := email.TemplateRechargeSuspended
+	if status == "failed" {
+		template = email.TemplateRechargeFailed
+	}
+	return notices.Billing(ctx, q, r.OrganizationID, template, email.Data{AmountMicros: &r.AmountMicros}, "")
 }

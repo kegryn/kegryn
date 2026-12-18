@@ -45,12 +45,13 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 		}
 		remaining := b.UsageLimitMicros - Spent(b, v.Now)
 		if b.DailyLimitMicros > 0 {
-			daily := b.DailyLimitMicros - dailySpent(b, v.Now)
+			daily := b.DailyLimitMicros - DailySpent(b, v.Now)
 			if b.UsageLimitMicros == 0 || daily < remaining {
 				remaining = daily
 			}
 		}
 		remaining = max(remaining, 0) - held
+		v.HeldMicros = held
 		v.Budget = &remaining
 	}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
@@ -60,7 +61,7 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	return v, nil
 }
 
-func dailySpent(b sqlc.BillingWallet, now time.Time) int64 {
+func DailySpent(b sqlc.BillingWallet, now time.Time) int64 {
 	if b.UsageDay.Time.Equal(now.UTC().Truncate(24 * time.Hour)) {
 		return b.DailySpentMicros
 	}

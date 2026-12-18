@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -17,69 +16,25 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/database/testdb"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
+	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	mailqueue "github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/ulule/limiter/v3"
 	"github.com/ulule/limiter/v3/drivers/store/memory"
 )
 
-// Requires a disposable cluster with CREATEDB privileges.
-func fresh(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	dsn := os.Getenv("IDENTITY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set IDENTITY_TEST_DATABASE_URL")
-	}
-	ctx := context.Background()
-	admin, e := pgx.Connect(ctx, dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	name := "identity_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if _, e = admin.Exec(ctx, "CREATE DATABASE "+name); e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() {
-		_, err := admin.Exec(ctx, "DROP DATABASE "+name)
-		if err != nil {
-			t.Error(err)
-		}
-		admin.Close(ctx)
-	})
-	cfg, e := pgxpool.ParseConfig(dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	cfg.ConnConfig.Database = name
-	db, e := pgxpool.NewWithConfig(ctx, cfg)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(db.Close)
-	files, e := filepath.Glob("../../migrations/*.sql")
-	if e != nil || len(files) == 0 {
-		t.Fatal("missing migrations")
-	}
-	for _, f := range files {
-		b, e := os.ReadFile(f)
-		if e != nil {
-			t.Fatal(e)
-		}
-		if _, e = db.Exec(ctx, string(b)); e != nil {
-			t.Fatalf("%s: %v", f, e)
-		}
-	}
-	return db
-}
+func fresh(t *testing.T) *pgxpool.Pool { return testdb.Fresh(t, "../../migrations") }
 
 type inbox struct {
 	subject            string
@@ -128,6 +83,13 @@ func TestLifecycle(t *testing.T) {
 	}
 	mail := new(inbox)
 	m := newModule(db, origin, keys, mail, store)
+	cipher, err := encryption.New(strings.Repeat("A", 43))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices := alerts.New(mailqueue.NewService(cipher), origin)
+	m.Auth.Service.Alerts = notices
+	m.Credentials.Service.Alerts = notices
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
@@ -357,6 +319,13 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "method", Method: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: "wrong"}, 401)
 	race(cmd{Action: "authenticate", Password: password}, "completed")
+	for _, template := range []string{"welcome", "password-created", "password-changed", "password-reset", "new-sign-in"} {
+		var count int
+		err := db.QueryRow(ctx, `SELECT count(*) FROM email_deliveries WHERE recipient=lower($1) AND template=$2 AND encrypted_data IS NOT NULL AND status='pending'`, email, template).Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatalf("%s deliveries = %d, err = %v", template, count, err)
+		}
+	}
 	if sessionCookie.Value == resetSession.Value {
 		t.Fatal("password sign-in did not issue a fresh session")
 	}

@@ -190,9 +190,11 @@ WITH failed AS (
         END,
         updated_at = now()
     WHERE webhook_endpoints.id = (SELECT endpoint_id FROM failed)
-    RETURNING webhook_endpoints.id
+    RETURNING webhook_endpoints.id, organization_id, consecutive_failures, disabled_reason, disabled_at
 )
-SELECT * FROM failed;
+SELECT f.endpoint_id, e.organization_id, e.disabled_at, e.consecutive_failures, e.disabled_reason
+FROM failed f
+JOIN update_endpoint e ON e.id = f.endpoint_id;
 
 -- name: ReleaseWebhookDeliveryClaim :execrows
 UPDATE webhook_deliveries

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/kegryn/kegryn/server/internal/observability"
@@ -81,20 +82,28 @@ func Run(ctx context.Context) error {
 		go func() { controlErr <- control.Serve(listener) }()
 	}
 
-	billingCtx, stopBilling := context.WithCancel(ctx)
-	trafficDone := make(chan struct{})
-	go func() {
-		defer close(trafficDone)
-		modules.telephony.Calls.Service.EnforceTraffic(billingCtx, func(err error) {
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	defer func() {
+		stopJobs()
+		jobs.Wait()
+	}()
+
+	jobs.Go(func() {
+		modules.telephony.Calls.Service.EnforceTraffic(jobsCtx, func(err error) {
 			logger.Warn(ctx, "traffic enforcement failed", "error", err)
 		})
-	}()
-	billingDone := make(chan struct{})
-	go func() {
-		defer close(billingDone)
-		modules.billing.Serve(billingCtx, func(err error) { logger.Warn(ctx, "billing reconciliation failed", "error", err) })
-	}()
-	defer func() { stopBilling(); <-billingDone; <-trafficDone }()
+	})
+	jobs.Go(func() {
+		modules.billing.Automation.RunReconciliation(jobsCtx, func(err error) {
+			logger.Warn(ctx, "billing reconciliation failed", "error", err)
+		})
+	})
+	jobs.Go(func() {
+		modules.billing.Webhooks.Service.RunRecovery(jobsCtx, func(err error) {
+			logger.Warn(ctx, "Paddle event recovery failed", "error", err)
+		})
+	})
 
 	serverErr := make(chan error, 1)
 	go func() {

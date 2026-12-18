@@ -21,7 +21,7 @@ func TestSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(client, NewService(nil, nil))
+	h := NewHandler(NewService(nil, nil, client))
 	for _, tc := range []struct {
 		secret string
 		age    int64

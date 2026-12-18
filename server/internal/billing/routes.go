@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
@@ -16,19 +17,21 @@ import (
 )
 
 func RegisterRoutes(
-	root, api chi.Router,
-	m *Module,
+	root chi.Router,
+	router chi.Router,
+	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	webhooks.RegisterRoutes(root, m.webhooks)
-	api.With(userAccess("billing")).Route("/billing", func(r chi.Router) {
-		overview.RegisterRoutes(r, m.overview)
-		plans.RegisterRoutes(r)
-		entitlements.RegisterRoutes(r, m.Entitlements)
-		wallet.RegisterRoutes(r, m.Wallet)
-		usage.RegisterRoutes(r, m.usageHandler)
-		subscriptions.RegisterRoutes(r, m.subscriptions)
-		checkout.RegisterRoutes(r, m.checkout)
-		automation.RegisterRoutes(r, m.Automation)
-	})
+	webhooks.RegisterRoutes(root, module.Webhooks)
+
+	router = router.With(userAccess("billing"))
+
+	overview.RegisterRoutes(router, module.Overview)
+	plans.RegisterRoutes(router)
+	entitlements.RegisterRoutes(router, module.Entitlements)
+	wallet.RegisterRoutes(router, module.Wallet)
+	usage.RegisterRoutes(router, module.UsageHandler)
+	subscriptions.RegisterRoutes(router, module.Subscriptions)
+	checkout.RegisterRoutes(router, module.Checkout)
+	automation.RegisterRoutes(router, module.Automation)
 }

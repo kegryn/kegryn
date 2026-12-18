@@ -17,35 +17,31 @@ import (
 
 type Module struct {
 	Wallet        *wallet.Reader
-	overview      overview.Handler
-	usageHandler  *usage.Handler
+	Overview      overview.Handler
+	UsageHandler  *usage.Handler
 	Automation    *automation.Service
-	Recovery      *webhooks.Service
-	client        *paddle.Client
-	subscriptions *subscriptions.Handler
+	Subscriptions *subscriptions.Handler
 	Entitlements  *entitlements.Service
 	Usage         *usage.Service
-	checkout      *checkout.Handler
-	webhooks      *webhooks.Handler
+	Checkout      *checkout.Handler
+	Webhooks      *webhooks.Handler
 }
 
 func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Module {
 	local := entitlements.NewService(db)
 	funds := wallet.NewService(local)
-	recovery := webhooks.NewService(db, catalog)
+	events := webhooks.NewService(db, catalog, client)
 	reader := wallet.NewReader(db, funds)
 	subs := subscriptions.NewService(db, client, catalog)
 	return &Module{
 		Wallet:        reader,
-		overview:      overview.Handler{Entitlements: local, Subscriptions: subs, Wallet: reader},
-		usageHandler:  usage.NewHandler(sqlc.New(db)),
+		Overview:      overview.Handler{Entitlements: local, Subscriptions: subs, Wallet: reader},
+		UsageHandler:  usage.NewHandler(sqlc.New(db)),
 		Automation:    automation.NewService(db, client, catalog, funds),
-		Recovery:      recovery,
-		client:        client,
-		subscriptions: subscriptions.NewHandler(subs),
+		Subscriptions: subscriptions.NewHandler(subs),
 		Entitlements:  local,
 		Usage:         usage.NewService(funds),
-		checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
-		webhooks:      webhooks.NewHandler(client, recovery),
+		Checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
+		Webhooks:      webhooks.NewHandler(events),
 	}
 }

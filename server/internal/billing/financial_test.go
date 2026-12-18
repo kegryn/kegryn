@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
@@ -305,7 +306,7 @@ func TestProviderReversalDuringCall(t *testing.T) {
 			}
 			a.check(t, credit-hold, 0, hold, 0)
 			// Only simulate an externally imposed adjustment. No customer refund path.
-			service := webhooks.NewService(a.db, nil)
+			service := webhooks.NewService(a.db, nil, nil)
 			event := webhooks.Event{ID: "evt_test", Type: "adjustment.created"}
 			d := &event.Data
 			d.ID, d.Customer, d.Transaction = "adj_test", "ctm_test", "txn_test"
@@ -406,4 +407,41 @@ func TestConcurrentRecharge(t *testing.T) {
 		t.Fatalf("dispatches %v for claim %s", recorder.attempts, id)
 	}
 	a.check(t, hold, 0, 0, 0)
+}
+
+func TestBillingJobsStartAndStop(t *testing.T) {
+	// A closed pool makes the first scan fail without contacting Paddle.
+	db, err := pgxpool.New(t.Context(), "postgres://localhost/postgres")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	module := billing.New(db, nil, &plans.Catalog{})
+	for name, run := range map[string]func(context.Context, func(error)){
+		"wallet":   module.Automation.RunReconciliation,
+		"webhooks": module.Webhooks.Service.RunRecovery,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				run(ctx, func(err error) {
+					if err == nil {
+						t.Error("expected scan error")
+					}
+					cancel()
+				})
+			}()
+			select {
+			case <-done:
+				if ctx.Err() == nil {
+					t.Fatal("job exited before reporting its first scan")
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("job did not scan immediately and stop on cancellation")
+			}
+		})
+	}
 }

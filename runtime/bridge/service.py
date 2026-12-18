@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import random
 import signal
 import sys
 from contextlib import AsyncExitStack, suppress
@@ -28,7 +29,7 @@ from ..runtime import Runtime
 from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
-from .client import ControlPlaneClient
+from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
 TLS_DIR = Path("/run/kegryn/runtime-tls")
@@ -63,6 +64,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._source = source
         self._relay = relay
         self._control = control
+        self._connected = False
+        self._monitor: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self._sessions: dict[str, Admission] = {}
         self._draining = False
@@ -84,17 +87,61 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         except TimeoutError:
             LOGGER.warning("runtime drain deadline reached")
 
+    def _status(self) -> runtime_pb2.GetRuntimeStatusResponse:
+        return runtime_pb2.GetRuntimeStatusResponse(
+            instance_id=self.instance_id,
+            draining=self._draining,
+            runtime_configured=bool(self._runtime and self._runtime.started and self._composer),
+            media_bridge_configured=bool(self._source and self._relay and self._control),
+            control_plane_connected=self._connected,
+            protocol_version=PROTOCOL_VERSION,
+        )
+
+    def _ready(self) -> bool:
+        status = self._status()
+        return (
+            status.runtime_configured
+            and status.media_bridge_configured
+            and status.control_plane_connected
+            and not status.draining
+        )
+
     async def update_health(self) -> None:
         if self._health:
-            ready = (
-                self._runtime
-                and self._runtime.started
-                and self._composer is not None
-                and not self._draining
-            )
             state = health_pb2.HealthCheckResponse
             for name in (SERVICE_NAME, ""):
-                await self._health.set(name, state.SERVING if ready else state.NOT_SERVING)
+                await self._health.set(name, state.SERVING if self._ready() else state.NOT_SERVING)
+
+    async def _monitor_control(self) -> None:
+        assert self._control
+        delay = 0.25
+        try:
+            while True:
+                try:
+                    async with asyncio.timeout(6):
+                        await self._control.check()
+                except (grpc.aio.AioRpcError, BridgeError, TimeoutError) as error:
+                    if self._connected or delay == 0.25:
+                        reason = (
+                            error.code().name
+                            if isinstance(error, grpc.aio.AioRpcError)
+                            else type(error).__name__
+                        )
+                        LOGGER.warning("Control plane unavailable (%s)", reason)
+                    self._connected = False
+                    await self.update_health()
+                    await asyncio.sleep(random.uniform(delay / 2, delay))
+                    delay = min(delay * 2, 5.0)
+                else:
+                    if not self._connected:
+                        LOGGER.info("Control plane verified")
+                    self._connected = True
+                    await self.update_health()
+                    delay = 0.25
+                    await asyncio.sleep(3)
+        finally:
+            self._connected = False
+            await self.update_health()
 
     async def _watch(self, sid: str, instance: str, admission: Admission) -> None:
         assert self._control and admission.leg
@@ -134,6 +181,10 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await self.update_health()
 
     async def close(self) -> None:
+        if self._monitor:
+            self._monitor.cancel()
+            await asyncio.gather(self._monitor, return_exceptions=True)
+            self._monitor = None
         async with self._lock:
             for sid, admission in list(self._sessions.items()):
                 await self._stop(sid, admission)
@@ -231,6 +282,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 )
             if self._draining:
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "worker draining")
+            if not self._ready():
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "control plane unavailable")
             if self._composer is None or not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             sid = request.session_id
@@ -294,14 +347,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         context: grpc.aio.ServicerContext,
     ) -> runtime_pb2.GetRuntimeStatusResponse:
         del request, context
-        return runtime_pb2.GetRuntimeStatusResponse(
-            instance_id=self.instance_id,
-            draining=self._draining,
-            runtime_configured=bool(
-                self._runtime and self._runtime.started and self._composer is not None
-            ),
-            media_bridge_configured=bool(self._source and self._relay and self._control),
-        )
+        return self._status()
 
 
 async def create_server(
@@ -319,6 +365,9 @@ async def create_server(
             RuntimeInterceptor(metrics or (runtime.metrics if runtime else MetricRegistry()))
         ],
         options=(
+            # Periodically re-handshake so long-lived clients pick up renewed certificates.
+            ("grpc.max_connection_age_ms", 3_600_000),
+            ("grpc.max_connection_age_grace_ms", 15_000),
             ("grpc.max_receive_message_length", 1024 * 1024),
             ("grpc.max_send_message_length", 1024 * 1024),
         ),
@@ -328,10 +377,10 @@ async def create_server(
     health_servicer = health.aio.HealthServicer()
     servicer._health = health_servicer
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
-    await health_servicer.set(SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING)
-    await health_servicer.set("", health_pb2.HealthCheckResponse.NOT_SERVING)
-
+    await servicer.update_health()
     port = server.add_secure_port(address, credentials)
+    if servicer._control:
+        servicer._monitor = asyncio.create_task(servicer._monitor_control(), name="control-health")
     return server, port
 
 
@@ -447,8 +496,10 @@ def probe() -> None:
         credentials,
         options=(("grpc.enable_http_proxy", 0),),
     ) as channel:
-        stub = runtime_pb2_grpc.RuntimeServiceStub(channel)
-        stub.GetRuntimeStatus(runtime_pb2.GetRuntimeStatusRequest(), timeout=2)
+        health_stub = health_pb2_grpc.HealthStub(channel)
+        response = health_stub.Check(health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2)
+        if response.status != health_pb2.HealthCheckResponse.SERVING:
+            raise SystemExit("runtime is not ready")
 
 
 if __name__ == "__main__":

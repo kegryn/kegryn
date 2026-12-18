@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 )
 
@@ -23,6 +24,8 @@ func TestCandidates(t *testing.T) {
 		InstanceID:            id.String(),
 		RuntimeConfigured:     true,
 		MediaBridgeConfigured: true,
+		ControlPlaneConnected: true,
+		ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
 	}
 	for _, test := range []struct {
 		name   string
@@ -32,6 +35,9 @@ func TestCandidates(t *testing.T) {
 		{"ready", func(*integration.Status) {}, 1},
 		{"missing runtime", func(s *integration.Status) { s.RuntimeConfigured = false }, 0},
 		{"missing media", func(s *integration.Status) { s.MediaBridgeConfigured = false }, 0},
+		{"control disconnected", func(s *integration.Status) { s.ControlPlaneConnected = false }, 0},
+		{"missing protocol", func(s *integration.Status) { s.ProtocolVersion = 0 }, 0},
+		{"unknown protocol", func(s *integration.Status) { s.ProtocolVersion = 99 }, 0},
 		{"draining", func(s *integration.Status) { s.Draining = true }, 0},
 		{"invalid boot", func(s *integration.Status) { s.InstanceID = "invalid" }, 0},
 	} {
@@ -68,6 +74,8 @@ func TestConcurrentRotation(t *testing.T) {
 	for i := range workers {
 		workers[i] = &probe{Status: integration.Status{
 			InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true,
+			ControlPlaneConnected: true,
+			ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
 		}}
 	}
 	service := NewService(workers)

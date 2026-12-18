@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-python@v7
         with:
@@ -30,6 +32,13 @@ jobs:
       - run: uv run --locked --project runtime ruff format --check runtime
       - run: uv run --locked --project runtime python -m pytest -vv -ra runtime/tests
       - uses: bufbuild/buf-setup-action@v1
+      - name: Verify runtime protobuf compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git archive "$BASE_SHA" proto | tar -x -C "$RUNNER_TEMP"
+          buf breaking proto --against "$RUNNER_TEMP/proto"
       - run: buf generate proto --template proto/buf.gen.yaml
       - uses: actions/setup-go@v7
         with:

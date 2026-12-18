@@ -13,9 +13,24 @@ import (
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
+
+// Only status probes can be replayed. Preserve ambiguous start/stop outcomes.
+const statusRetryPolicy = `{
+    "methodConfig": [{
+        "name": [{"service": "kegryn.runtime.RuntimeService", "method": "GetRuntimeStatus"}],
+        "retryPolicy": {
+            "maxAttempts": 2,
+            "initialBackoff": "0.1s",
+            "maxBackoff": "0.2s",
+            "backoffMultiplier": 2,
+            "retryableStatusCodes": ["UNAVAILABLE"]
+        }
+    }]
+}`
 
 // Client communicates with the private Python runtime control plane.
 type Client struct {
@@ -39,6 +54,17 @@ func New(cfg Config) (*Client, error) {
 	}
 	conn, err := grpc.NewClient(cfg.Address,
 		grpc.WithNoProxy(),
+		grpc.WithConnectParams(grpc.ConnectParams{
+			Backoff: backoff.Config{
+				BaseDelay:  250 * time.Millisecond,
+				Multiplier: 1.6,
+				Jitter:     0.2,
+				MaxDelay:   5 * time.Second,
+			},
+			MinConnectTimeout: 2 * time.Second,
+		}),
+		grpc.WithDisableServiceConfig(),
+		grpc.WithDefaultServiceConfig(statusRetryPolicy),
 		grpc.WithChainUnaryInterceptor(observability.UnaryClient),
 		grpc.WithTransportCredentials(&transport),
 	)
@@ -165,6 +191,22 @@ func NewMediaController(cfg Config) (*grpc.ClientConn, error) {
 	}
 	return grpc.NewClient(cfg.Address,
 		grpc.WithNoProxy(),
+		grpc.WithConnectParams(grpc.ConnectParams{
+			Backoff: backoff.Config{
+				BaseDelay:  250 * time.Millisecond,
+				Multiplier: 1.6,
+				Jitter:     0.2,
+				MaxDelay:   5 * time.Second,
+			},
+			MinConnectTimeout: 2 * time.Second,
+		}),
+		// Only status probes can be replayed. Preserve ambiguous start/stop outcomes.
+		grpc.WithDisableServiceConfig(),
+		grpc.WithDefaultServiceConfig(`{"methodConfig":[{
+ "name":[{"service":"kegryn.runtime.RuntimeService","method":"GetRuntimeStatus"}],
+ "retryPolicy":{"maxAttempts":2,"initialBackoff":"0.1s","maxBackoff":"0.2s",
+ "backoffMultiplier":2,"retryableStatusCodes":["UNAVAILABLE"]}
+ }]}`),
 		grpc.WithChainUnaryInterceptor(observability.UnaryClient),
 		grpc.WithTransportCredentials(&transport),
 	)

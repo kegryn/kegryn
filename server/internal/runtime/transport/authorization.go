@@ -30,6 +30,21 @@ type authorizationServer struct {
 var denied = status.Error(codes.PermissionDenied, "operation denied")
 var unavailable = status.Error(codes.Unavailable, "control plane unavailable")
 
+// CheckControlPlane is authenticated with the same workload identity as lease renewals.
+func (s *authorizationServer) CheckControlPlane(
+	ctx context.Context,
+	req *pb.CheckControlPlaneRequest,
+) (*pb.CheckControlPlaneResponse, error) {
+	const version = pb.ProtocolVersion_PROTOCOL_VERSION_V1
+	if req.GetProtocolVersion() != version {
+		return nil, status.Error(codes.FailedPrecondition, "unsupported runtime protocol")
+	}
+	if err := s.db.Ping(ctx); err != nil {
+		return nil, unavailable
+	}
+	return &pb.CheckControlPlaneResponse{ProtocolVersion: version}, nil
+}
+
 func (s *authorizationServer) AuthorizeTool(
 	ctx context.Context,
 	r *pb.AuthorizeToolRequest,

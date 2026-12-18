@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import logging
 from collections.abc import Mapping
 from datetime import UTC
 from pathlib import Path
@@ -14,6 +16,9 @@ from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from ..pipeline.contracts import ToolAuthorization
 from ..telemetry.rpc import control_call
+
+LOGGER = logging.getLogger(__name__)
+PROTOCOL_VERSION = runtime_pb2.PROTOCOL_VERSION_V1
 
 
 def canonical(arguments: Mapping[str, object]) -> bytes:
@@ -38,28 +43,73 @@ class ControlPlaneClient:
         server_ca: str,
         timeout: float = 2.0,
     ) -> None:
-        credentials = grpc.ssl_channel_credentials(
-            root_certificates=Path(server_ca).read_bytes(),
-            private_key=Path(client_key).read_bytes(),
-            certificate_chain=Path(client_certificate).read_bytes(),
-        )
-        self._channel = grpc.aio.secure_channel(
-            target,
-            credentials,
-            options=(
-                ("grpc.enable_http_proxy", 0),
-                ("grpc.ssl_target_name_override", "server"),
-                ("grpc.keepalive_time_ms", 30_000),
-                ("grpc.keepalive_timeout_ms", 10_000),
-                ("grpc.keepalive_permit_without_calls", 1),
-                ("grpc.max_receive_message_length", 1024 * 1024),
-                ("grpc.max_send_message_length", 1024 * 1024),
-            ),
-        )
+        self._target = target
+        self._ca = Path(server_ca)
+        self._cert = Path(client_certificate)
+        self._key = Path(client_key)
+        self._material = self._read_material()
+        self._channel = self._connect(self._material)
         self._stub = runtime_pb2_grpc.ControlPlaneServiceStub(self._channel)
         self._timeout = timeout
         self._closed = False
         self.instance_id = str(uuid4())
+
+    def _read_material(self) -> tuple[bytes, bytes, bytes]:
+        cert = self._cert.read_bytes()
+        key = cert if self._cert == self._key else self._key.read_bytes()
+        return self._ca.read_bytes(), key, cert
+
+    def _connect(self, material: tuple[bytes, bytes, bytes]) -> grpc.aio.Channel:
+        return grpc.aio.secure_channel(
+            self._target,
+            grpc.ssl_channel_credentials(*material),
+            options=(
+                ("grpc.enable_http_proxy", 0),
+                ("grpc.ssl_target_name_override", "server"),
+                ("grpc.use_local_subchannel_pool", 1),
+                ("grpc.enable_retries", 0),
+                ("grpc.initial_reconnect_backoff_ms", 250),
+                ("grpc.min_reconnect_backoff_ms", 500),
+                ("grpc.max_reconnect_backoff_ms", 5000),
+                ("grpc.max_receive_message_length", 1024 * 1024),
+                ("grpc.max_send_message_length", 1024 * 1024),
+            ),
+        )
+
+    async def _probe(self, stub: runtime_pb2_grpc.ControlPlaneServiceStub) -> None:
+        response = await control_call(
+            "CheckControlPlane",
+            stub.CheckControlPlane,
+            runtime_pb2.CheckControlPlaneRequest(protocol_version=PROTOCOL_VERSION),
+            deadline_seconds=self._timeout,
+        )
+        if response.protocol_version != PROTOCOL_VERSION:
+            raise BridgeError("incompatible control-plane protocol")
+
+    async def check(self) -> None:
+        """Probe the current channel or validate a replacement before swapping it."""
+        try:
+            material = await asyncio.to_thread(self._read_material)
+        except OSError:
+            LOGGER.warning("Cannot read renewed control-plane credentials")
+            material = self._material
+        if material != self._material:
+            candidate = self._connect(material)
+            stub = runtime_pb2_grpc.ControlPlaneServiceStub(candidate)
+            try:
+                await self._probe(stub)
+            except (grpc.aio.AioRpcError, BridgeError):
+                LOGGER.warning("Replacement control-plane channel failed verification")
+            else:
+                old = self._channel
+                self._channel, self._stub, self._material = candidate, stub, material
+                # New calls use the replacement. Existing calls retain their original deadline.
+                await old.close(grace=self._timeout)
+                return
+            finally:
+                if candidate is not self._channel:
+                    await candidate.close()
+        await self._probe(self._stub)
 
     async def authorize_tool(
         self,

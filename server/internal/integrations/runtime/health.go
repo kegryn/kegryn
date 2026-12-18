@@ -16,12 +16,16 @@ type Status struct {
 	InstanceID            string
 	RuntimeConfigured     bool
 	MediaBridgeConfigured bool
+	ControlPlaneConnected bool
+	ProtocolVersion       runtimepb.ProtocolVersion
 }
 
 // Ready reports whether the worker can accept new sessions.
 func (s Status) Ready() bool {
 	id, err := uuid.Parse(s.InstanceID)
-	return err == nil && id != uuid.Nil && s.RuntimeConfigured && s.MediaBridgeConfigured && !s.Draining
+	return err == nil && id != uuid.Nil && !s.Draining &&
+		s.ProtocolVersion == runtimepb.ProtocolVersion_PROTOCOL_VERSION_V1 &&
+		s.RuntimeConfigured && s.MediaBridgeConfigured && s.ControlPlaneConnected
 }
 
 // GetStatus reports capabilities even when the runtime is not ready.
@@ -41,6 +45,8 @@ func (c *Client) GetStatus(ctx context.Context) (Status, error) {
 		InstanceID:            response.GetInstanceId(),
 		RuntimeConfigured:     response.GetRuntimeConfigured(),
 		MediaBridgeConfigured: response.GetMediaBridgeConfigured(),
+		ControlPlaneConnected: response.GetControlPlaneConnected(),
+		ProtocolVersion:       response.GetProtocolVersion(),
 	}, nil
 }
 

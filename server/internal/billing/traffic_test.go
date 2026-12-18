@@ -6,13 +6,16 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
+	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
@@ -284,4 +287,86 @@ func TestOutboundDispatchAndEmergencyStop(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no emergency hangup")
 	}
+}
+
+func TestOpenEndedTrafficRenewal(t *testing.T) {
+	a := setup(t, hold)
+	ctx := t.Context()
+	q := sqlc.New(a.db)
+	out := a.outbound(t)
+	a.exec(t, "UPDATE calls SET created_at = now() - interval '2 hours' WHERE id=$1", out.ID)
+	a.exec(t, `INSERT INTO billing_traffic_policies(scope, setup_micros, second_micros, daily_micros)
+		VALUES ('provider:outbound', 5, 1, 125)`)
+	if seconds, err := q.CommitOutboundTraffic(ctx, out); err != nil || seconds != 0 {
+		t.Fatalf("open-ended admission: %d %v", seconds, err)
+	}
+	live := func(want bool) {
+		t.Helper()
+		ok, err := q.TrafficLive(ctx, sqlc.TrafficLiveParams{OrganizationID: a.org, CallID: out.ID})
+		if err != nil || ok != want {
+			t.Fatalf("live=%v want=%v: %v", ok, want, err)
+		}
+	}
+	live(true)
+	for range 2 {
+		a.exec(t, "UPDATE billing_traffic_commitments SET funded_until=now()+interval '10 seconds'")
+		for _, err := range compete(t, 6, func(ctx context.Context, _ int) error { return q.RenewTraffic(ctx) }) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		var committed int
+		if err := a.db.QueryRow(ctx, "SELECT committed_micros FROM billing_traffic_commitments").Scan(&committed); err != nil || committed != 125 {
+			t.Fatalf("renewal total %d: %v", committed, err)
+		}
+		live(true)
+	}
+	a.exec(t, "UPDATE billing_traffic_commitments SET funded_until=now()-interval '1 second'")
+	live(false)
+}
+
+func TestCustomerFundedModel(t *testing.T) {
+	a := setup(t, 5*hold)
+	ctx := t.Context()
+	call := a.pending(t)
+	key := uuid.New()
+	a.exec(t, `INSERT INTO provider_credentials(id,organization_id,provider,name,ciphertext)
+		VALUES ($1,$2,'voice','customer','fixture')`, key, a.org)
+	a.exec(t, `UPDATE runtime_sessions SET model_configuration=jsonb_build_object(
+		'stt',jsonb_build_object('provider','voice','credential_id',$1::uuid))`, key)
+	a.exec(t, "UPDATE billing_traffic_policies SET daily_micros=5 WHERE scope='global'")
+	a.exec(t, `INSERT INTO billing_traffic_policies(scope,setup_micros,second_micros)
+		VALUES ('provider:runtime',5,0)`)
+	repo := sessions.NewRepository(a.db, sqlc.New(a.db))
+	if err := repo.Admit(ctx, call, entitlements.NewService(a.db)); err != nil {
+		t.Fatal(err)
+	}
+	var provider string
+	if err := a.db.QueryRow(ctx, "SELECT string_agg(provider,',') FROM billing_traffic_commitments").Scan(&provider); err != nil || provider != "provider:runtime" {
+		t.Fatalf("unexpected charges %q: %v", provider, err)
+	}
+	a.check(t, 4*hold, 0, hold, 0)
+}
+
+func TestOptionalCallDuration(t *testing.T) {
+	a := setup(t, hold)
+	svc := automation.NewService(a.db, nil, &plans.Catalog{}, nil)
+	update := func(body string, status int, seconds int32) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		svc.Update(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)), a.org)
+		if w.Code != status {
+			t.Fatalf("status %d for %s", w.Code, body)
+		}
+		out := a.outbound(t)
+		got, err := sqlc.New(a.db).CommitOutboundTraffic(t.Context(), out)
+		if err != nil || got != seconds {
+			t.Fatalf("duration %d want %d: %v", got, seconds, err)
+		}
+	}
+	update("{}", 204, 0)
+	update(`{"max_call_seconds":7200}`, 204, 7200)
+	update("{}", 204, 7200)
+	update(`{"max_call_seconds":-1}`, 400, 7200)
+	update(`{"max_call_seconds":0}`, 204, 0)
 }

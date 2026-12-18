@@ -17,6 +17,9 @@ func (s *Service) EnforceTraffic(ctx context.Context, report func(error)) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if err := s.repo.queries.RenewTraffic(ctx); err != nil && ctx.Err() == nil {
+				report(err)
+			}
 			if err := s.stopBlocked(ctx); err != nil && ctx.Err() == nil {
 				report(err)
 			}

@@ -30,3 +30,21 @@ WHERE direction = 'outbound' AND ended_at IS NULL AND sip_call_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM billing_traffic_commitments WHERE call_id = calls.id AND stage = 'outbound')
   AND NOT traffic_live(organization_id, id)
 ORDER BY created_at;
+
+-- name: RenewTraffic :exec
+WITH due AS MATERIALIZED (
+    SELECT b.* FROM billing_traffic_commitments b
+    WHERE funded_until < deadline
+      AND funded_until <= statement_timestamp() + interval '15 seconds'
+      AND traffic_live(organization_id, call_id)
+    ORDER BY funded_until
+    FOR UPDATE SKIP LOCKED
+)
+SELECT renew_traffic(ROW(due.*)::billing_traffic_commitments) FROM due;
+
+-- name: CustomerFundsModel :one
+SELECT EXISTS (
+    SELECT 1 FROM provider_credentials
+    WHERE id = sqlc.arg(id) AND organization_id = sqlc.arg(organization_id)
+      AND provider = sqlc.arg(provider) AND revoked_at IS NULL
+) AS customer_funded;

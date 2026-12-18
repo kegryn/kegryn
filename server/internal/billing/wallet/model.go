@@ -37,12 +37,13 @@ type Usage struct {
 var ErrFunds = errors.New("insufficient available credit")
 
 type Settings struct {
-	AutoRecharge  bool  `json:"auto_recharge"`
-	Threshold     int64 `json:"threshold_micros"`
-	Amount        int64 `json:"recharge_micros"`
-	RechargeLimit int64 `json:"recharge_limit_micros"`
-	DailyLimit    int64 `json:"daily_limit_micros"`
-	UsageLimit    int64 `json:"usage_limit_micros"`
+	AutoRecharge   bool  `json:"auto_recharge"`
+	Threshold      int64 `json:"threshold_micros"`
+	Amount         int64 `json:"recharge_micros"`
+	RechargeLimit  int64 `json:"recharge_limit_micros"`
+	MaxCallSeconds int32 `json:"max_call_seconds"`
+	DailyLimit     int64 `json:"daily_limit_micros"`
+	UsageLimit     int64 `json:"usage_limit_micros"`
 }
 
 type Snapshot struct {

@@ -213,9 +213,15 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-Omit either `daily_limit_micros` or `usage_limit_micros` from
-`PUT /v1/billing/auto-recharge` to preserve that cap. This example requests a $20 recharge when free credit falls
-to $5, limits automatic purchases to $60, and caps metered use at $15 per day and $100 per month.
+The optional settings `daily_limit_micros`, `usage_limit_micros` (monthly)
+and `max_call_seconds` default to zero. In `PUT /v1/billing/auto-recharge`,
+omit a setting to preserve it or send zero to clear it. An explicit duration
+can range from 1 to 86,400 seconds. Plan concurrency and ongoing credit
+authorization still apply.
+
+This example requests a $20 recharge when free credit falls to $5, limits
+automatic purchases to $60, and caps metered use at $15 per day and $100
+per month. It leaves the call duration setting unchanged.
 
 ```json
 {
@@ -314,7 +320,7 @@ The private inbound SIP address includes a database-issued admission ID.
 OpenSIPS needs permission to run the admission functions and access the
 underlying tables. Restrict policy writes to operators.
 
-The global duration ceiling defaults to 3,600 seconds. The shortest applicable
+Calls have no default billing deadline. The shortest configured
 global, organization or provider ceiling wins. TURN credentials last at most
 600 seconds. Operators can set organization ceilings in PostgreSQL.
 
@@ -329,7 +335,10 @@ limits start disabled. Configure rates before enabling limits. Use scopes
 `provider:inbound`, `provider:outbound`, `provider:turn`, `provider:runtime`
 and `provider:model:<lowercase provider>`. Each model stage counts separately.
 Use conservative USD microdollar bounds for setup and each authorized second.
-Include carrier minimums, retries, tokens and bandwidth in those bounds.
+Only include Kegryn expenses. For BYOC, quote media relay and network
+costs and exclude customer carrier charges. A matching active organization
+credential excludes the corresponding model stage. Models without a stored
+credential ID use the operator rate. Runtime compute still counts.
 For example, the following illustrative values allow $5 daily for TURN.
 
 ```sql
@@ -341,7 +350,13 @@ VALUES ('provider:turn', 100, 5, 5000000);
 Set daily_micros and monthly_micros on any scope. NULL removes a limit and
 zero denies new commitments. Under an applicable limit, missing rates deny
 admission. Earlier unpriced operations cannot be counted retroactively.
-Monitor billing_traffic_totals for each UTC period. Commitments cover the
+For calls with a deadline, reserve the whole duration. For open-ended calls,
+reserve setup once and renew per-second costs in 60-second intervals.
+The server starts trying to extend coverage 15 seconds before it expires.
+An expired reservation blocks continued use. Keep the enforcement job running
+on the server. TURN credentials retain their independent security lifetime.
+
+Monitor `billing_traffic_totals` for each UTC period. Commitments cover the
 entire authorized interval in each period touched, even for failed dispatch
 or early hangup. They never debit the customer wallet. Actual invoices can
 exceed estimates if rates or utilization exceed the configured bounds.

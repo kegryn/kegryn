@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -57,25 +58,45 @@ func TrafficDenied(err error) bool {
 // Subsequent renewals check suspension and the original deadline without charging again.
 func commitRuntime(ctx context.Context, q *sqlc.Queries, s sqlc.RuntimeSession) error {
 	type model struct {
-		Provider string `json:"provider"`
+		Provider     string `json:"provider"`
+		CredentialID string `json:"credential_id"`
 	}
 	var models struct{ STT, LLM, TTS model }
 	if err := json.Unmarshal(s.ModelConfiguration, &models); err != nil {
 		return err
 	}
-	stages := []struct{ stage, name string }{
-		{"runtime", "runtime"},
-		{"stt", models.STT.Provider},
-		{"llm", models.LLM.Provider},
-		{"tts", models.TTS.Provider},
+	stages := []struct {
+		stage string
+		ref   model
+	}{
+		{"runtime", model{Provider: "runtime"}},
+		{"stt", models.STT},
+		{"llm", models.LLM},
+		{"tts", models.TTS},
 	}
 	for _, item := range stages {
-		if item.name == "" {
+		if item.ref.Provider == "" {
 			continue
 		}
-		provider := item.name
+		provider := item.ref.Provider
 		if item.stage != "runtime" {
-			provider = "model:" + strings.ToLower(strings.TrimSpace(item.name))
+			if item.ref.CredentialID != "" {
+				id, err := uuid.Parse(item.ref.CredentialID)
+				if err != nil {
+					return err
+				}
+				customerFunded, err := q.CustomerFundsModel(ctx, sqlc.CustomerFundsModelParams{
+					ID: id, OrganizationID: s.OrganizationID, Provider: provider,
+				})
+				if err != nil {
+					return err
+				}
+				if !customerFunded {
+					return wallet.ErrFunds
+				}
+				continue
+			}
+			provider = "model:" + strings.ToLower(strings.TrimSpace(item.ref.Provider))
 		}
 		_, err := q.CommitRuntimeTraffic(ctx, sqlc.CommitRuntimeTrafficParams{
 			ID:             s.CallID,

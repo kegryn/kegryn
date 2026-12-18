@@ -66,6 +66,7 @@ SET
     threshold_micros = sqlc.arg(threshold_micros),
     recharge_micros = sqlc.arg(recharge_micros),
     recharge_limit_micros = sqlc.arg(recharge_limit_micros),
+    max_call_seconds = COALESCE(sqlc.narg(max_call_seconds)::integer, max_call_seconds),
     daily_limit_micros = COALESCE(sqlc.narg(daily_limit_micros)::bigint, daily_limit_micros),
     usage_limit_micros = COALESCE(sqlc.narg(usage_limit_micros)::bigint, usage_limit_micros),
     recharge_subscription_id = sqlc.narg(recharge_subscription_id),

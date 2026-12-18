@@ -123,12 +123,13 @@ func (s *Reader) Read(ctx context.Context, org uuid.UUID) (Snapshot, error) {
 		}
 		result = Snapshot{
 			Settings: Settings{
-				AutoRecharge:  b.RechargeSubscriptionID != nil,
-				Threshold:     b.ThresholdMicros,
-				Amount:        b.RechargeMicros,
-				RechargeLimit: b.RechargeLimitMicros,
-				UsageLimit:    b.UsageLimitMicros,
-				DailyLimit:    b.DailyLimitMicros,
+				AutoRecharge:   b.RechargeSubscriptionID != nil,
+				Threshold:      b.ThresholdMicros,
+				Amount:         b.RechargeMicros,
+				RechargeLimit:  b.RechargeLimitMicros,
+				UsageLimit:     b.UsageLimitMicros,
+				MaxCallSeconds: b.MaxCallSeconds,
+				DailyLimit:     b.DailyLimitMicros,
 			},
 			Prepaid:     b.PrepaidMicros,
 			DailySpent:  dailySpent(b, state.ObservedAt.Time),

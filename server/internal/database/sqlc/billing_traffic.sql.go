@@ -106,6 +106,27 @@ func (q *Queries) CommitTurnTraffic(ctx context.Context, arg CommitTurnTrafficPa
 	return duration, err
 }
 
+const customerFundsModel = `-- name: CustomerFundsModel :one
+SELECT EXISTS (
+    SELECT 1 FROM provider_credentials
+    WHERE id = $1 AND organization_id = $2
+      AND provider = $3 AND revoked_at IS NULL
+) AS customer_funded
+`
+
+type CustomerFundsModelParams struct {
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	Provider       string    `db:"provider" json:"provider"`
+}
+
+func (q *Queries) CustomerFundsModel(ctx context.Context, arg CustomerFundsModelParams) (bool, error) {
+	row := q.db.QueryRow(ctx, customerFundsModel, arg.ID, arg.OrganizationID, arg.Provider)
+	var customer_funded bool
+	err := row.Scan(&customer_funded)
+	return customer_funded, err
+}
+
 const inboundTrafficAllowed = `-- name: InboundTrafficAllowed :one
 SELECT EXISTS (
     SELECT 1 FROM billing_traffic_commitments
@@ -125,6 +146,23 @@ func (q *Queries) InboundTrafficAllowed(ctx context.Context, arg InboundTrafficA
 	var allowed bool
 	err := row.Scan(&allowed)
 	return allowed, err
+}
+
+const renewTraffic = `-- name: RenewTraffic :exec
+WITH due AS MATERIALIZED (
+    SELECT b.operation_id, b.stage, b.organization_id, b.call_id, b.provider, b.committed_micros, b.deadline, b.funded_until, b.created_at FROM billing_traffic_commitments b
+    WHERE funded_until < deadline
+      AND funded_until <= statement_timestamp() + interval '15 seconds'
+      AND traffic_live(organization_id, call_id)
+    ORDER BY funded_until
+    FOR UPDATE SKIP LOCKED
+)
+SELECT renew_traffic(ROW(due.*)::billing_traffic_commitments) FROM due
+`
+
+func (q *Queries) RenewTraffic(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, renewTraffic)
+	return err
 }
 
 const trafficLive = `-- name: TrafficLive :one

@@ -14,8 +14,9 @@ func (s *Service) Update(w http.ResponseWriter, r *http.Request, org uuid.UUID) 
 	// Omission preserves the independent spending cap. Explicit zero removes it.
 	var req *struct {
 		wallet.Settings
-		Daily *int64 `json:"daily_limit_micros"`
-		Limit *int64 `json:"usage_limit_micros"`
+		Duration *int32 `json:"max_call_seconds"`
+		Daily    *int64 `json:"daily_limit_micros"`
+		Limit    *int64 `json:"usage_limit_micros"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
@@ -23,7 +24,7 @@ func (s *Service) Update(w http.ResponseWriter, r *http.Request, org uuid.UUID) 
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	err := s.configure(r.Context(), org, req.Settings, req.Limit, req.Daily)
+	err := s.configure(r.Context(), org, req.Settings, req.Limit, req.Daily, req.Duration)
 	switch {
 	case errors.Is(err, ErrSettings):
 		w.WriteHeader(http.StatusBadRequest)

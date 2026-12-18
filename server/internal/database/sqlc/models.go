@@ -137,6 +137,7 @@ type BillingCreditBalance struct {
 	RechargeMicros         int64              `db:"recharge_micros" json:"recharge_micros"`
 	RechargeLimitMicros    int64              `db:"recharge_limit_micros" json:"recharge_limit_micros"`
 	RechargeSubscriptionID *string            `db:"recharge_subscription_id" json:"recharge_subscription_id"`
+	MaxCallSeconds         int32              `db:"max_call_seconds" json:"max_call_seconds"`
 	DailyLimitMicros       int64              `db:"daily_limit_micros" json:"daily_limit_micros"`
 	DailySpentMicros       int64              `db:"daily_spent_micros" json:"daily_spent_micros"`
 	UsageDay               pgtype.Date        `db:"usage_day" json:"usage_day"`
@@ -251,6 +252,7 @@ type BillingTrafficCommitment struct {
 	Provider        string             `db:"provider" json:"provider"`
 	CommittedMicros int64              `db:"committed_micros" json:"committed_micros"`
 	Deadline        pgtype.Timestamptz `db:"deadline" json:"deadline"`
+	FundedUntil     pgtype.Timestamptz `db:"funded_until" json:"funded_until"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 

@@ -13,14 +13,6 @@ const nextConfig: NextConfig = {
     ];
   },
   transpilePackages: ["@kegryn/ui", "@kegryn/utils"],
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;

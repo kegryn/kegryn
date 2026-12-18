@@ -4,31 +4,50 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
 type Service struct {
-	repo *Repository
+	Repository sessions.Repository
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
-}
-
-func (s *Service) ResolveBFFIdentity(ctx context.Context, issuer, subject, email, name string) (uuid.UUID, error) {
-	if issuer == "" || subject == "" || email == "" {
-		return uuid.Nil, apperror.NewUnauthorized("identity could not be resolved")
+func Register(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, value string) (sqlc.User, error) {
+	if f.State != "registration" || !f.VerifiedAt.Valid || f.Identifier == nil || f.UserID != nil {
+		return sqlc.User{}, ErrVerificationRequired
 	}
-
-	var profileName *string
-	if name != "" {
-		profileName = &name
-	}
-
-	user, err := s.repo.ResolveBFFIdentity(ctx, issuer, subject, email, profileName)
+	n, err := name(value)
 	if err != nil {
-		return uuid.Nil, apperror.NewUnauthorized("identity could not be resolved")
+		return sqlc.User{}, err
 	}
+	return (Repository{Q: q}).createVerified(ctx, *f.Identifier, n)
+}
 
-	return user.ID, nil
+func rename(ctx context.Context, q *sqlc.Queries, id uuid.UUID, value string) (sqlc.User, error) {
+	n, err := name(value)
+	if err != nil {
+		return sqlc.User{}, err
+	}
+	return q.UpdateIdentityUserName(ctx, sqlc.UpdateIdentityUserNameParams{ID: id, Name: n})
+}
+
+func (s Service) Profile(
+	ctx context.Context,
+	current sessions.Current,
+	input ProfileInput,
+) (sqlc.User, error) {
+	var profile sqlc.User
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+		profile = account.User
+		if input.Name == nil {
+			return nil
+		}
+		var err error
+		profile, err = rename(ctx, q, account.User.ID, *input.Name)
+		if err != nil {
+			return err
+		}
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity.profile"})
+	})
+	return profile, err
 }

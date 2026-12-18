@@ -20,8 +20,7 @@ Paddle and Reloop are provider integrations and should remain separate packages
 when their API contracts and webhook verification are implemented. They must not
 be represented by generic placeholder clients.
 
-Better Auth manages browser sessions in the Next.js Console. Go verifies the
-BFF identity assertion and resolves organization permissions.
+The Go identity module manages browser sessions and uses Reloop for verification codes.
 
 ## Call direction
 

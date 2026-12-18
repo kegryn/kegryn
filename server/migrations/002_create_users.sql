@@ -2,9 +2,7 @@ CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email CITEXT NOT NULL UNIQUE,
     name TEXT,
-    identity_issuer TEXT NOT NULL,
-    identity_subject TEXT NOT NULL,
-    UNIQUE (identity_issuer, identity_subject),
+    email_verified_at TIMESTAMPTZ,
     disabled_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()

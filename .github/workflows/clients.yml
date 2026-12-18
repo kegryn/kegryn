@@ -27,20 +27,5 @@ jobs:
       - name: Build clients
         working-directory: clients
         env:
-          BETTER_AUTH_URL: https://console.example.test
-          DATABASE_URL: postgresql://localhost:5432/kegryn_ci
-          RELOOP_KEY: ci-placeholder
-          RELOOP_FROM: ci@example.test
           BACKEND_URL: https://api.example.test
-          BFF_IDENTITY_KEY_ID: ci-build
-        run: |
-          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
-          BFF_IDENTITY_PRIVATE_KEY="$(openssl genpkey -algorithm ED25519)"
-          BFF_IDENTITY_ML_DSA_PRIVATE_KEY="$(node <<'JS'
-          const { generateKeyPairSync } = require("node:crypto");
-          const { privateKey } = generateKeyPairSync("ml-dsa-65");
-          process.stdout.write(privateKey.export({ type: "pkcs8", format: "pem" }));
-          JS
-          )"
-          export BETTER_AUTH_SECRET BFF_IDENTITY_PRIVATE_KEY BFF_IDENTITY_ML_DSA_PRIVATE_KEY
-          bun run build
+        run: bun run build

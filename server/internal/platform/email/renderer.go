@@ -80,3 +80,7 @@ func renderHTML(source fs.FS, name string, values any) (string, error) {
 
 	return body.String(), nil
 }
+
+func (r *Renderer) VerificationCode(code string) (string, error) {
+	return renderHTML(r.templates, "verification-code", struct{ Code string }{code})
+}

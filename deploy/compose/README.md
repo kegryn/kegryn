@@ -17,7 +17,7 @@ test -s "$secret" || openssl rand -hex 32 > "$secret"
 chmod 444 "$secret"
 ```
 
-1. Replace the password, encryption key and both BFF public key placeholders
+1. Replace the password, encryption key and AUTH_HMAC_KEYS (use openssl rand -hex 32)
    in `.env`. Set `FRONTEND_URL` to your Console origin.
 2. Set `SILERO_VAD_FILE` and `RUNTIME_PROVIDERS_FILE` to the absolute paths
    of the [voice files](voice.md#runtime-files).

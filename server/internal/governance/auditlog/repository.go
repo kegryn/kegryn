@@ -27,9 +27,9 @@ func Insert(ctx context.Context, tx pgx.Tx, event Event) error {
 		return fmt.Errorf("audit transaction is required")
 	}
 	return sqlc.New(tx).InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		OrganizationID: event.OrganizationID,
+		OrganizationID: &event.OrganizationID,
 		ActorType:      event.ActorType,
-		ActorID:        event.ActorID,
+		ActorID:        &event.ActorID,
 		Action:         event.Action,
 		TargetType:     event.TargetType,
 		TargetID:       event.TargetID,
@@ -39,7 +39,7 @@ func Insert(ctx context.Context, tx pgx.Tx, event Event) error {
 
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]Event, error) {
 	rows, err := r.queries.ListAuditEventsByOrganizationID(ctx, sqlc.ListAuditEventsByOrganizationIDParams{
-		OrganizationID: organizationID,
+		OrganizationID: &organizationID,
 		LimitCount:     req.Limit,
 		OffsetCount:    req.Offset,
 		Action:         req.Action,
@@ -58,9 +58,9 @@ func (r *Repository) List(ctx context.Context, organizationID uuid.UUID, req Lis
 	for _, row := range rows {
 		items = append(items, Event{
 			ID:             row.ID,
-			OrganizationID: row.OrganizationID,
+			OrganizationID: organizationID,
 			ActorType:      row.ActorType,
-			ActorID:        row.ActorID,
+			ActorID:        *row.ActorID,
 			Action:         row.Action,
 			TargetType:     row.TargetType,
 			TargetID:       row.TargetID,

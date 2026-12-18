@@ -6,6 +6,7 @@ import (
 	"net"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/observability"
@@ -84,6 +85,18 @@ func (s *Service) Create(
 			err = fmt.Errorf("trunk endpoint resolved to no addresses")
 		}
 		return sqlc.Call{}, apperror.NewBadRequest(fmt.Sprintf("resolve SIP trunk endpoint: %v", err))
+	}
+
+	_, err = s.repo.queries.CommitOutboundTraffic(ctx, sqlc.CommitOutboundTrafficParams{
+		OrganizationID: organizationID, ID: call.ID,
+	})
+	if err != nil {
+		reason := "traffic_admission_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
+		if admission.TrafficDenied(err) {
+			return sqlc.Call{}, apperror.NewForbidden("traffic limit reached")
+		}
+		return sqlc.Call{}, apperror.NewServiceUnavailable("authorize outbound traffic", err)
 	}
 
 	_, err = s.opensips.Originate(ctx, opensipsintegration.OriginateRequest{

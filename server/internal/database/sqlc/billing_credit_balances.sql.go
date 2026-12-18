@@ -74,16 +74,18 @@ SET
     threshold_micros = $1,
     recharge_micros = $2,
     recharge_limit_micros = $3,
-    usage_limit_micros = COALESCE($4::bigint, usage_limit_micros),
-    recharge_subscription_id = $5,
+    daily_limit_micros = COALESCE($4::bigint, daily_limit_micros),
+    usage_limit_micros = COALESCE($5::bigint, usage_limit_micros),
+    recharge_subscription_id = $6,
     checked_at = NULL
-WHERE organization_id = $6
+WHERE organization_id = $7
 `
 
 type ConfigureBillingWalletParams struct {
 	ThresholdMicros        int64     `db:"threshold_micros" json:"threshold_micros"`
 	RechargeMicros         int64     `db:"recharge_micros" json:"recharge_micros"`
 	RechargeLimitMicros    int64     `db:"recharge_limit_micros" json:"recharge_limit_micros"`
+	DailyLimitMicros       *int64    `db:"daily_limit_micros" json:"daily_limit_micros"`
 	UsageLimitMicros       *int64    `db:"usage_limit_micros" json:"usage_limit_micros"`
 	RechargeSubscriptionID *string   `db:"recharge_subscription_id" json:"recharge_subscription_id"`
 	OrganizationID         uuid.UUID `db:"organization_id" json:"organization_id"`
@@ -94,6 +96,7 @@ func (q *Queries) ConfigureBillingWallet(ctx context.Context, arg ConfigureBilli
 		arg.ThresholdMicros,
 		arg.RechargeMicros,
 		arg.RechargeLimitMicros,
+		arg.DailyLimitMicros,
 		arg.UsageLimitMicros,
 		arg.RechargeSubscriptionID,
 		arg.OrganizationID,
@@ -105,7 +108,7 @@ const createBillingCreditBalance = `-- name: CreateBillingCreditBalance :one
 INSERT INTO billing_credit_balances (organization_id)
 VALUES ($1)
 ON CONFLICT (organization_id) DO NOTHING
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, daily_limit_micros, daily_spent_micros, usage_day, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 `
 
 type CreateBillingCreditBalanceParams struct {
@@ -129,6 +132,9 @@ func (q *Queries) CreateBillingCreditBalance(ctx context.Context, arg CreateBill
 		&i.RechargeMicros,
 		&i.RechargeLimitMicros,
 		&i.RechargeSubscriptionID,
+		&i.DailyLimitMicros,
+		&i.DailySpentMicros,
+		&i.UsageDay,
 		&i.UsageLimitMicros,
 		&i.UsageMonth,
 		&i.SpentMicros,
@@ -178,7 +184,7 @@ func (q *Queries) DisableBillingRecharge(ctx context.Context, arg DisableBilling
 }
 
 const getBillingCreditBalance = `-- name: GetBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, daily_limit_micros, daily_spent_micros, usage_day, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 `
@@ -204,6 +210,9 @@ func (q *Queries) GetBillingCreditBalance(ctx context.Context, arg GetBillingCre
 		&i.RechargeMicros,
 		&i.RechargeLimitMicros,
 		&i.RechargeSubscriptionID,
+		&i.DailyLimitMicros,
+		&i.DailySpentMicros,
+		&i.UsageDay,
 		&i.UsageLimitMicros,
 		&i.UsageMonth,
 		&i.SpentMicros,
@@ -248,7 +257,7 @@ func (q *Queries) GrantBillingCredits(ctx context.Context, arg GrantBillingCredi
 }
 
 const lockBillingCreditBalance = `-- name: LockBillingCreditBalance :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, daily_limit_micros, daily_spent_micros, usage_day, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 FROM billing_credit_balances
 WHERE organization_id = $1
 FOR UPDATE
@@ -275,6 +284,9 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 		&i.RechargeMicros,
 		&i.RechargeLimitMicros,
 		&i.RechargeSubscriptionID,
+		&i.DailyLimitMicros,
+		&i.DailySpentMicros,
+		&i.UsageDay,
 		&i.UsageLimitMicros,
 		&i.UsageMonth,
 		&i.SpentMicros,
@@ -288,7 +300,7 @@ func (q *Queries) LockBillingCreditBalance(ctx context.Context, arg LockBillingC
 }
 
 const nextBillingWallet = `-- name: NextBillingWallet :one
-SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+SELECT organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, daily_limit_micros, daily_spent_micros, usage_day, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 FROM billing_credit_balances
 WHERE checked_at IS NULL OR checked_at < statement_timestamp() - INTERVAL '30 seconds'
 ORDER BY checked_at NULLS FIRST, organization_id
@@ -313,6 +325,9 @@ func (q *Queries) NextBillingWallet(ctx context.Context) (BillingCreditBalance, 
 		&i.RechargeMicros,
 		&i.RechargeLimitMicros,
 		&i.RechargeSubscriptionID,
+		&i.DailyLimitMicros,
+		&i.DailySpentMicros,
+		&i.UsageDay,
 		&i.UsageLimitMicros,
 		&i.UsageMonth,
 		&i.SpentMicros,
@@ -355,6 +370,10 @@ func (q *Queries) ObserveBillingWallet(ctx context.Context, arg ObserveBillingWa
 const trackBillingSpend = `-- name: TrackBillingSpend :exec
 UPDATE billing_credit_balances
 SET
+    daily_spent_micros = $1::bigint + CASE
+        WHEN usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN daily_spent_micros ELSE 0 END,
+    usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date,
     spent_micros = $1::bigint + CASE
         WHEN usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
         THEN spent_micros ELSE 0 END,
@@ -379,7 +398,7 @@ SET
     monthly_micros = $2,
     monthly_expires_at = $3
 WHERE organization_id = $4
-RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
+RETURNING organization_id, prepaid_micros, monthly_micros, monthly_expires_at, last_grant_end, paid_subscription_id, paid_price_id, prepaid_debt, monthly_debt, threshold_micros, recharge_micros, recharge_limit_micros, recharge_subscription_id, daily_limit_micros, daily_spent_micros, usage_day, usage_limit_micros, usage_month, spent_micros, low_balance, ledger_mismatch, checked_at, audited_at, updated_at
 `
 
 type UpdateBillingCreditBalanceParams struct {
@@ -411,6 +430,9 @@ func (q *Queries) UpdateBillingCreditBalance(ctx context.Context, arg UpdateBill
 		&i.RechargeMicros,
 		&i.RechargeLimitMicros,
 		&i.RechargeSubscriptionID,
+		&i.DailyLimitMicros,
+		&i.DailySpentMicros,
+		&i.UsageDay,
 		&i.UsageLimitMicros,
 		&i.UsageMonth,
 		&i.SpentMicros,

@@ -25,6 +25,7 @@ VALUES (sqlc.arg(id), sqlc.arg(organization_id), sqlc.arg(trunk_id)::uuid,
 UPDATE calls c
 SET state='active', answered_at=statement_timestamp()
 WHERE c.id=sqlc.arg(id) AND c.sip_call_id=sqlc.arg(sip_call_id)::text
+  AND traffic_live(c.organization_id,c.id)
   AND c.direction='inbound' AND c.state='ringing' AND c.ended_at IS NULL
   AND EXISTS (SELECT 1 FROM runtime_sessions s WHERE s.id=c.id AND s.call_id=c.id AND s.state='active');
 
@@ -51,6 +52,7 @@ WHERE c.direction='inbound' AND c.ended_at IS NULL
 -- name: VoiceCallLive :execrows
 UPDATE calls c SET updated_at=statement_timestamp()
 WHERE c.id=sqlc.arg(id) AND c.sip_call_id=sqlc.arg(sip_call_id)::text
+  AND traffic_live(c.organization_id,c.id)
   AND c.direction='inbound' AND c.state='active' AND c.ended_at IS NULL
   AND c.updated_at > statement_timestamp() - interval '20 seconds'
   AND EXISTS (SELECT 1 FROM runtime_sessions s WHERE s.call_id=c.id AND s.id=c.id

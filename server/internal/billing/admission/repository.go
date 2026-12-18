@@ -2,9 +2,14 @@ package admission
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
@@ -40,4 +45,51 @@ func reserve(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, charged int6
 		ExpiresAt:       pgtype.Timestamptz{Time: end, Valid: true},
 		GrantEnd:        pgtype.Timestamptz{Time: b.Expires, Valid: m > 0},
 	})
+}
+
+// TrafficDenied distinguishes a policy refusal from a database outage.
+func TrafficDenied(err error) bool {
+	var dbErr *pgconn.PgError
+	return errors.As(err, &dbErr) && dbErr.Code == "K0001"
+}
+
+// Commit the worker and all configured model costs with the initial wallet hold.
+// Subsequent renewals check suspension and the original deadline without charging again.
+func commitRuntime(ctx context.Context, q *sqlc.Queries, s sqlc.RuntimeSession) error {
+	type model struct {
+		Provider string `json:"provider"`
+	}
+	var models struct{ STT, LLM, TTS model }
+	if err := json.Unmarshal(s.ModelConfiguration, &models); err != nil {
+		return err
+	}
+	stages := []struct{ stage, name string }{
+		{"runtime", "runtime"},
+		{"stt", models.STT.Provider},
+		{"llm", models.LLM.Provider},
+		{"tts", models.TTS.Provider},
+	}
+	for _, item := range stages {
+		if item.name == "" {
+			continue
+		}
+		provider := item.name
+		if item.stage != "runtime" {
+			provider = "model:" + strings.ToLower(strings.TrimSpace(item.name))
+		}
+		_, err := q.CommitRuntimeTraffic(ctx, sqlc.CommitRuntimeTrafficParams{
+			ID:             s.CallID,
+			OrganizationID: s.OrganizationID,
+			OperationID:    s.ID,
+			Stage:          item.stage + ":" + strconv.FormatInt(s.Generation, 10),
+			Provider:       provider,
+		})
+		if TrafficDenied(err) || errors.Is(err, pgx.ErrNoRows) {
+			return wallet.ErrFunds
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

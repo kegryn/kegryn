@@ -137,6 +137,9 @@ type BillingCreditBalance struct {
 	RechargeMicros         int64              `db:"recharge_micros" json:"recharge_micros"`
 	RechargeLimitMicros    int64              `db:"recharge_limit_micros" json:"recharge_limit_micros"`
 	RechargeSubscriptionID *string            `db:"recharge_subscription_id" json:"recharge_subscription_id"`
+	DailyLimitMicros       int64              `db:"daily_limit_micros" json:"daily_limit_micros"`
+	DailySpentMicros       int64              `db:"daily_spent_micros" json:"daily_spent_micros"`
+	UsageDay               pgtype.Date        `db:"usage_day" json:"usage_day"`
 	UsageLimitMicros       int64              `db:"usage_limit_micros" json:"usage_limit_micros"`
 	UsageMonth             pgtype.Date        `db:"usage_month" json:"usage_month"`
 	SpentMicros            int64              `db:"spent_micros" json:"spent_micros"`
@@ -238,6 +241,34 @@ type BillingTopup struct {
 	CreditedAt     pgtype.Timestamptz `db:"credited_at" json:"credited_at"`
 	VerifyAfter    pgtype.Timestamptz `db:"verify_after" json:"verify_after"`
 	CanceledAt     pgtype.Timestamptz `db:"canceled_at" json:"canceled_at"`
+}
+
+type BillingTrafficCommitment struct {
+	OperationID     uuid.UUID          `db:"operation_id" json:"operation_id"`
+	Stage           string             `db:"stage" json:"stage"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID          *uuid.UUID         `db:"call_id" json:"call_id"`
+	Provider        string             `db:"provider" json:"provider"`
+	CommittedMicros int64              `db:"committed_micros" json:"committed_micros"`
+	Deadline        pgtype.Timestamptz `db:"deadline" json:"deadline"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type BillingTrafficPolicy struct {
+	Scope         string `db:"scope" json:"scope"`
+	Suspended     bool   `db:"suspended" json:"suspended"`
+	MaxSeconds    *int32 `db:"max_seconds" json:"max_seconds"`
+	DailyMicros   *int64 `db:"daily_micros" json:"daily_micros"`
+	MonthlyMicros *int64 `db:"monthly_micros" json:"monthly_micros"`
+	SetupMicros   *int64 `db:"setup_micros" json:"setup_micros"`
+	SecondMicros  *int64 `db:"second_micros" json:"second_micros"`
+}
+
+type BillingTrafficTotal struct {
+	Scope           string      `db:"scope" json:"scope"`
+	Period          string      `db:"period" json:"period"`
+	StartsOn        pgtype.Date `db:"starts_on" json:"starts_on"`
+	CommittedMicros int64       `db:"committed_micros" json:"committed_micros"`
 }
 
 type BillingUsageRecord struct {

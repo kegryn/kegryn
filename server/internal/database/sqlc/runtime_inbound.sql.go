@@ -15,6 +15,7 @@ const confirmVoiceCall = `-- name: ConfirmVoiceCall :execrows
 UPDATE calls c
 SET state='active', answered_at=statement_timestamp()
 WHERE c.id=$1 AND c.sip_call_id=$2::text
+  AND traffic_live(c.organization_id,c.id)
   AND c.direction='inbound' AND c.state='ringing' AND c.ended_at IS NULL
   AND EXISTS (SELECT 1 FROM runtime_sessions s WHERE s.id=c.id AND s.call_id=c.id AND s.state='active')
 `
@@ -194,6 +195,7 @@ func (q *Queries) RouteVoiceCall(ctx context.Context, arg RouteVoiceCallParams) 
 const voiceCallLive = `-- name: VoiceCallLive :execrows
 UPDATE calls c SET updated_at=statement_timestamp()
 WHERE c.id=$1 AND c.sip_call_id=$2::text
+  AND traffic_live(c.organization_id,c.id)
   AND c.direction='inbound' AND c.state='active' AND c.ended_at IS NULL
   AND c.updated_at > statement_timestamp() - interval '20 seconds'
   AND EXISTS (SELECT 1 FROM runtime_sessions s WHERE s.call_id=c.id AND s.id=c.id

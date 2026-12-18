@@ -82,12 +82,19 @@ func Run(ctx context.Context) error {
 	}
 
 	billingCtx, stopBilling := context.WithCancel(ctx)
+	trafficDone := make(chan struct{})
+	go func() {
+		defer close(trafficDone)
+		modules.telephony.Calls.Service.EnforceTraffic(billingCtx, func(err error) {
+			logger.Warn(ctx, "traffic enforcement failed", "error", err)
+		})
+	}()
 	billingDone := make(chan struct{})
 	go func() {
 		defer close(billingDone)
 		modules.billing.Serve(billingCtx, func(err error) { logger.Warn(ctx, "billing reconciliation failed", "error", err) })
 	}()
-	defer func() { stopBilling(); <-billingDone }()
+	defer func() { stopBilling(); <-billingDone; <-trafficDone }()
 
 	serverErr := make(chan error, 1)
 	go func() {

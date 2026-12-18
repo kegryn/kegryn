@@ -213,9 +213,9 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-Omit `usage_limit_micros` from `PUT /v1/billing/auto-recharge` to preserve
-the current spending cap. This example requests a $20 recharge when free credit falls
-to $5, limits automatic purchases to $60, and caps metered use at $100.
+Omit either `daily_limit_micros` or `usage_limit_micros` from
+`PUT /v1/billing/auto-recharge` to preserve that cap. This example requests a $20 recharge when free credit falls
+to $5, limits automatic purchases to $60, and caps metered use at $15 per day and $100 per month.
 
 ```json
 {
@@ -223,11 +223,13 @@ to $5, limits automatic purchases to $60, and caps metered use at $100.
   "threshold_micros": 5000000,
   "recharge_micros": 20000000,
   "recharge_limit_micros": 60000000,
+  "daily_limit_micros": 15000000,
   "usage_limit_micros": 100000000
 }
 ```
 
-Both budgets reset at the UTC calendar month boundary. Usage includes
+The daily limit resets at midnight UTC. Monthly usage and recharge budgets
+reset at the UTC calendar month boundary. Usage includes
 monthly grants and prepaid funds consumed by runtime and tokens. Active
 reservations also count against available budget. Zero disables the usage
 cap. Lowering it preserves already reserved work and blocks new commitments
@@ -304,3 +306,56 @@ Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database and run
 Financial integration tests apply the migrations in isolated schemas and skip
 when the variable is unset. Recharge requests use a local recorder and
 provider adjustments use synthetic events. No live payments are made.
+
+## Infrastructure protection
+
+Deploy the database baseline, OpenSIPS configuration and server together.
+The private inbound SIP address includes a database-issued admission ID.
+OpenSIPS needs permission to run the admission functions and access the
+underlying tables. Restrict policy writes to operators.
+
+The global duration ceiling defaults to 3,600 seconds. The shortest applicable
+global, organization or provider ceiling wins. TURN credentials last at most
+600 seconds. Operators can set organization ceilings in PostgreSQL.
+
+```sql
+INSERT INTO billing_traffic_policies (scope, max_seconds)
+VALUES ('org:<organization-uuid>', 900)
+ON CONFLICT (scope) DO UPDATE SET max_seconds = EXCLUDED.max_seconds;
+```
+
+Replace the placeholder with the canonical UUID. Infrastructure spending
+limits start disabled. Configure rates before enabling limits. Use scopes
+`provider:inbound`, `provider:outbound`, `provider:turn`, `provider:runtime`
+and `provider:model:<lowercase provider>`. Each model stage counts separately.
+Use conservative USD microdollar bounds for setup and each authorized second.
+Include carrier minimums, retries, tokens and bandwidth in those bounds.
+For example, the following illustrative values allow $5 daily for TURN.
+
+```sql
+INSERT INTO billing_traffic_policies
+    (scope, setup_micros, second_micros, daily_micros)
+VALUES ('provider:turn', 100, 5, 5000000);
+```
+
+Set daily_micros and monthly_micros on any scope. NULL removes a limit and
+zero denies new commitments. Under an applicable limit, missing rates deny
+admission. Earlier unpriced operations cannot be counted retroactively.
+Monitor billing_traffic_totals for each UTC period. Commitments cover the
+entire authorized interval in each period touched, even for failed dispatch
+or early hangup. They never debit the customer wallet. Actual invoices can
+exceed estimates if rates or utilization exceed the configured bounds.
+
+For an emergency stop, run the following and set suspended back to false
+only after investigating. Use an existing organization or provider scope
+instead of global for a targeted stop.
+
+```sql
+UPDATE billing_traffic_policies SET suspended = true WHERE scope = 'global';
+```
+
+New admissions check the policy before media allocation, outbound dispatch,
+TURN credential issuance and worker startup. Active workers check on renewal.
+The server polls outbound calls every second and requests dialog termination.
+Already issued TURN credentials and allocations cannot be revoked by this
+switch. Keep provider quotas and network-level emergency controls in place.

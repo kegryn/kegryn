@@ -66,6 +66,7 @@ SET
     threshold_micros = sqlc.arg(threshold_micros),
     recharge_micros = sqlc.arg(recharge_micros),
     recharge_limit_micros = sqlc.arg(recharge_limit_micros),
+    daily_limit_micros = COALESCE(sqlc.narg(daily_limit_micros)::bigint, daily_limit_micros),
     usage_limit_micros = COALESCE(sqlc.narg(usage_limit_micros)::bigint, usage_limit_micros),
     recharge_subscription_id = sqlc.narg(recharge_subscription_id),
     checked_at = NULL
@@ -74,6 +75,10 @@ WHERE organization_id = sqlc.arg(organization_id);
 -- name: TrackBillingSpend :exec
 UPDATE billing_credit_balances
 SET
+    daily_spent_micros = sqlc.arg(cost)::bigint + CASE
+        WHEN usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN daily_spent_micros ELSE 0 END,
+    usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date,
     spent_micros = sqlc.arg(cost)::bigint + CASE
         WHEN usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
         THEN spent_micros ELSE 0 END,

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_auth_challenges_purpose CHECK (
-        purpose IN ('email_login', 'email_verification', 'password_recovery')
+        purpose IN ('email_login', 'email_verification', 'password_recovery', 'email_change')
     ),
     CONSTRAINT chk_auth_challenges_attempts CHECK (
         max_attempts > 0 AND attempts >= 0 AND attempts <= max_attempts

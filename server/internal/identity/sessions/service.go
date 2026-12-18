@@ -107,3 +107,7 @@ func (s Service) Current(ctx context.Context, current Current) (sqlc.ResolveUser
 	})
 	return row, err
 }
+
+func Recent(session sqlc.ResolveUserSessionRow) bool {
+	return session.AuthenticatedAt.Valid && time.Since(session.AuthenticatedAt.Time) <= 10*time.Minute
+}

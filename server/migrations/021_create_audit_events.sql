@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS audit_events (
     CONSTRAINT chk_audit_actor_type CHECK (
         (actor_type IN ('user', 'organization_token')
             AND organization_id IS NOT NULL AND actor_id IS NOT NULL)
+        OR (actor_type IN ('user', 'system') AND organization_id IS NULL
+            AND target_type = 'user' AND action LIKE 'identity.%'
+            AND ((actor_type = 'user' AND actor_id IS NOT NULL AND actor_id = target_id) OR (actor_type = 'system' AND actor_id IS NULL)))
         OR (actor_type = 'anonymous' AND organization_id IS NULL AND actor_id IS NULL
             AND target_type = 'authentication_attempt' AND action = 'identity.authentication.failed')
     ),

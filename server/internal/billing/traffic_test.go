@@ -63,7 +63,7 @@ func (a account) outbound(t *testing.T) sqlc.CommitOutboundTrafficParams {
 func TestInfrastructureBudgetRace(t *testing.T) {
 	a := setup(t, hold)
 	second := uuid.New()
-	a.exec(t, "INSERT INTO organizations(id,name) VALUES ($1,'Second')", second)
+	a.exec(t, "INSERT INTO organizations(id, name, email) VALUES ($1, 'Second', 'billing@example.com')", second)
 	a.exec(t, `
         UPDATE traffic_policies SET daily_micros=40, monthly_micros=30 WHERE scope='global'
     `)

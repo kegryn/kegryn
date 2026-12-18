@@ -137,7 +137,6 @@ func queueRechargeFailureEmail(
 	}
 	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
 		OrganizationID: r.OrganizationID,
-		OwnerOnly:      true,
 	})
 	if err != nil {
 		return err

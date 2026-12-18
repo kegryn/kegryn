@@ -5,8 +5,10 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
 type Repository struct{ Q *sqlc.Queries }
@@ -33,4 +35,12 @@ func (repo Repository) createVerified(ctx context.Context, email string, name *s
 		return sqlc.User{}, ErrAlreadyRegistered
 	}
 	return user, err
+}
+
+func lockChange(ctx context.Context, q *sqlc.Queries, current sessions.Current) (sqlc.AuthFlow, error) {
+	flow, err := q.LockEmailChange(ctx, sqlc.LockEmailChangeParams{UserID: &current.UserID, ChangeSessionID: &current.SessionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return flow, ErrChange
+	}
+	return flow, err
 }

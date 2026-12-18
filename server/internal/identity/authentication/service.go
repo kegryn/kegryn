@@ -3,6 +3,7 @@ package authentication
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,26 +58,22 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		sendCtx, stop := context.WithDeadline(ctx, out.ExpiresAt)
-		sendErr := challenges.Deliver(sendCtx, s.Mail, *out.Email, out.purpose, out.delivery)
-		stop()
+		err = challenges.Deliver(ctx, sqlc.New(s.DB), s.Mail, challenges.Delivery{
+			TokenHash: sessions.Digest(token),
+			Version:   out.Version,
+			ExpiresAt: out.ExpiresAt,
+			Recipient: *out.Email,
+			Purpose:   out.purpose,
+		}, out.delivery)
 		out.delivery = ""
-		// Finish recording the outcome even if the browser disconnected mid-send.
-		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		updated, err := sqlc.New(s.DB).RecordChallengeDelivery(finish, sqlc.RecordChallengeDeliveryParams{
-			TokenHash:   sessions.Digest(token),
-			FlowVersion: out.Version,
-			Accepted:    sendErr == nil,
-		})
+		if errors.Is(err, challenges.ErrSuperseded) {
+			return Result{}, s.flowFailure(ctx, token, ErrConflict)
+		}
+		if errors.Is(err, challenges.ErrDelivery) {
+			return out, ErrDelivery
+		}
 		if err != nil {
 			return Result{}, err
-		}
-		if updated == 0 {
-			return Result{}, s.flowFailure(finish, token, ErrConflict)
-		}
-		if sendErr != nil {
-			return out, ErrDelivery
 		}
 	}
 	return out, nil
@@ -344,6 +341,13 @@ func resolveUser(ctx context.Context, q *sqlc.Queries, flow sqlc.AuthFlow, cmd C
 	// Missing accounts still take the dummy password verification path.
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return sqlc.User{}, err
+	}
+	// Recheck the address after the user lock. Proofs issued before an account
+	// change must never authorize a replacement identity at the same address.
+	if user.ID != uuid.Nil && (!strings.EqualFold(user.Email, *flow.Identifier) ||
+		flow.CreatedAt.Time.Before(user.CreatedAt.Time) ||
+		(user.AuthValidAfter.Valid && !flow.CreatedAt.Time.After(user.AuthValidAfter.Time))) {
+		return sqlc.User{}, ErrDenied
 	}
 	if flow.UserID != nil && *flow.UserID != user.ID {
 		return sqlc.User{}, ErrDenied

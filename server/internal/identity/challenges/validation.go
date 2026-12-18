@@ -24,7 +24,7 @@ func validCode(code string) bool {
 
 func (p Purpose) valid() bool {
 	switch p {
-	case PurposeEmailLogin, PurposeEmailVerification, PurposePasswordRecovery:
+	case PurposeEmailLogin, PurposeEmailChange, PurposeEmailVerification, PurposePasswordRecovery:
 		return true
 	default:
 		return false

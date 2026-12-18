@@ -218,7 +218,6 @@ func (s *Service) queueDisablementEmail(
 	// Endpoint URLs can contain secrets. Only send the opaque ID.
 	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
 		OrganizationID: row.OrganizationID,
-		OwnerOnly:      true,
 	})
 	if err != nil {
 		return err

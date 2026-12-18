@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS auth_flows (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     token_hash TEXT NOT NULL UNIQUE,
     identifier CITEXT,
+    change_session_id UUID,
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     state TEXT NOT NULL DEFAULT 'identify',
     method TEXT,
@@ -29,6 +30,9 @@ CREATE TABLE IF NOT EXISTS auth_flows (
         (state = 'cancelled') = (cancelled_at IS NOT NULL)
     )
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_flows_email_change
+    ON auth_flows (user_id) WHERE change_session_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_auth_flows_expires_at
     ON auth_flows (expires_at);

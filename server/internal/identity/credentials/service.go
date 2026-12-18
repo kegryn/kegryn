@@ -139,7 +139,7 @@ func (s Service) SetPassword(
 		if create {
 			action = "identity.password.created"
 			if active.AuthenticationMethod != "email_otp" ||
-				time.Since(active.AuthenticatedAt.Time) > 10*time.Minute {
+				!sessions.Recent(active) {
 				return ErrRecentProofRequired
 			}
 		} else if !verify(existing, input.CurrentPassword) {

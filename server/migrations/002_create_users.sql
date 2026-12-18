@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS users (
     name TEXT,
     email_verified_at TIMESTAMPTZ,
     disabled_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    auth_valid_after TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

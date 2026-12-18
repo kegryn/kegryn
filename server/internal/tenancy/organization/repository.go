@@ -17,21 +17,15 @@ func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
 	return &Repository{pool: pool, queries: queries}
 }
 
-func (r *Repository) Create(ctx context.Context, name string) (sqlc.Organization, error) {
-	row, err := r.queries.CreateOrganization(
-		ctx,
-		sqlc.CreateOrganizationParams{Name: name},
-	)
-	if err != nil {
-		return sqlc.Organization{}, err
-	}
-
-	return sqlc.Organization(row), nil
-}
-
-func (r *Repository) CreateWithOwner(ctx context.Context, name string, userID uuid.UUID) (sqlc.Organization, error) {
+func (r *Repository) CreateWithOwner(
+	ctx context.Context,
+	name string,
+	address *string,
+	userID uuid.UUID,
+) (sqlc.Organization, error) {
 	row, err := r.queries.CreateOrganizationWithOwner(ctx, sqlc.CreateOrganizationWithOwnerParams{
 		Name:   name,
+		Email:  address,
 		UserID: userID,
 	})
 	if err != nil {
@@ -49,10 +43,6 @@ func (r *Repository) GetMember(
 	arg sqlc.GetOrganizationMemberParams,
 ) (sqlc.OrganizationMember, error) {
 	return r.queries.GetOrganizationMember(ctx, arg)
-}
-
-func (r *Repository) Update(ctx context.Context, arg sqlc.UpdateOrganizationParams) (sqlc.Organization, error) {
-	return r.queries.UpdateOrganization(ctx, arg)
 }
 
 func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {

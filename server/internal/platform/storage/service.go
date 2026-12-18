@@ -194,7 +194,6 @@ func (s *Service) updateStorageAlert(ctx context.Context, row sqlc.StorageIntegr
 		}
 		recipients, err := q.ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
 			OrganizationID: row.OrganizationID,
-			OwnerOnly:      true,
 		})
 		if err != nil {
 			return err

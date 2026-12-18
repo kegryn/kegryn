@@ -143,14 +143,12 @@ SELECT EXISTS (
 );
 
 -- name: ListEmailRecipients :many
-SELECT u.email,
+SELECT COALESCE(u.email, o.email)::citext AS email,
        COALESCE(NULLIF(trim(regexp_replace(o.name, '[[:space:]]+', ' ', 'g')), ''), 'Your organization')::text AS organization
 FROM organizations o
-JOIN organization_members m ON m.organization_id = o.id
-JOIN users u ON u.id = m.user_id
+LEFT JOIN organization_members m ON m.organization_id = o.id
+    AND m.user_id = sqlc.narg(user_id)::uuid AND m.status = 'active'
+LEFT JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
 WHERE o.id = sqlc.arg(organization_id)
   AND o.status = 'active' AND o.deleted_at IS NULL
-  AND m.status = 'active'
-  AND (NOT sqlc.arg(owner_only)::boolean OR m.role = 'owner')
-  AND (sqlc.narg(user_id)::uuid IS NULL OR m.user_id = sqlc.narg(user_id))
-  AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL;
+  AND (sqlc.narg(user_id)::uuid IS NULL OR u.id IS NOT NULL);

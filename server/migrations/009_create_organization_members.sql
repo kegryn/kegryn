@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS organization_members (
     CONSTRAINT chk_organization_members_status CHECK (status IN ('active', 'disabled'))
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS organization_single_owner
+    ON organization_members (organization_id) WHERE role = 'owner';
+
 -- Indexes for efficient querying of organization memberships
 CREATE INDEX IF NOT EXISTS idx_organization_members_user_id
     ON organization_members (user_id);

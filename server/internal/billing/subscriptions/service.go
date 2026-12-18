@@ -311,7 +311,6 @@ func queuePaymentFailureEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID, ema
 	}
 	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
 		OrganizationID: org,
-		OwnerOnly:      true,
 	})
 	if err != nil {
 		return err

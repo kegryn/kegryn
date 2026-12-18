@@ -1,15 +1,11 @@
--- name: CreateOrganization :one
-INSERT INTO organizations (name)
-VALUES (sqlc.arg(name))
-RETURNING *;
-
 -- name: CreateOrganizationWithOwner :one
 WITH new_organization AS (
-    INSERT INTO organizations (name)
-    SELECT sqlc.arg(name)
+    INSERT INTO organizations (name, email)
+    SELECT sqlc.arg(name), COALESCE(sqlc.narg(email)::citext, u.email)
     FROM users AS u
     WHERE u.id = sqlc.arg(user_id)
-      AND u.disabled_at IS NULL
+      AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+    FOR UPDATE OF u
     RETURNING *
 ), owner_membership AS (
     INSERT INTO organization_members (
@@ -40,6 +36,7 @@ LIMIT 1;
 -- name: UpdateOrganization :one
 UPDATE organizations
 SET
+    email = COALESCE(sqlc.narg(email)::citext, email),
     name = COALESCE(sqlc.narg(name), name),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
@@ -77,7 +74,25 @@ FROM organizations
 WHERE id = sqlc.arg(organization_id)
 FOR NO KEY UPDATE;
 
--- name: LockOrganizationForDeletion :one
-SELECT id FROM organizations
+-- name: LockOrganization :one
+SELECT * FROM organizations
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 FOR UPDATE;
+
+-- name: LockTransferUsers :many
+SELECT id, email, name FROM users
+WHERE id IN (sqlc.arg(actor_id), sqlc.arg(recipient_id))
+  AND disabled_at IS NULL AND email_verified_at IS NOT NULL
+ORDER BY id FOR UPDATE;
+
+-- name: SetOwnershipRole :execrows
+UPDATE organization_members
+SET role = sqlc.arg(new_role)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND user_id = sqlc.arg(user_id) AND status = 'active'
+  AND role = sqlc.arg(expected_role);
+
+-- name: AuditOrganizationChange :exec
+INSERT INTO audit_events (organization_id, actor_type, actor_id, action, target_type, target_id)
+VALUES (sqlc.arg(organization_id), 'user', sqlc.arg(actor_id), sqlc.arg(action),
+        sqlc.arg(target_type), sqlc.arg(target_id));

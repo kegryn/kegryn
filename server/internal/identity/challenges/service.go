@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
@@ -136,11 +137,38 @@ func NewKeys(config string) (Keys, error) {
 }
 
 // Deliver sends the code synchronously after commit. Never put plaintext codes in the outbox.
-func Deliver(ctx context.Context, mail *reloop.Client, recipient string, purpose Purpose, code string) error {
+func Deliver(ctx context.Context, q *sqlc.Queries, mail *reloop.Client, d Delivery, code string) error {
+	send, stop := context.WithDeadline(ctx, d.ExpiresAt)
+	err := sendCode(send, mail, d.Recipient, d.Purpose, code)
+	stop()
+
+	// Record provider acceptance even when the browser disconnected during the send.
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	updated, recordErr := q.RecordChallengeDelivery(finish, sqlc.RecordChallengeDeliveryParams{
+		TokenHash:   d.TokenHash,
+		FlowVersion: d.Version,
+		Accepted:    err == nil,
+	})
+	if recordErr != nil {
+		return recordErr
+	}
+	if updated == 0 {
+		return ErrSuperseded
+	}
+	if err != nil {
+		return ErrDelivery
+	}
+	return nil
+}
+
+func sendCode(ctx context.Context, mail *reloop.Client, recipient string, purpose Purpose, code string) error {
 	var name, subject string
 	switch purpose {
 	case PurposeEmailLogin:
 		name, subject = email.TemplateLoginCode, "Your Kegryn sign-in code"
+	case PurposeEmailChange:
+		name, subject = email.TemplateVerifyEmail, "Verify your new Kegryn email address"
 	case PurposeEmailVerification:
 		name, subject = email.TemplateVerifyEmail, "Verify your email address"
 	case PurposePasswordRecovery:

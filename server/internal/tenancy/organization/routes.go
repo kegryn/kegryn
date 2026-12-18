@@ -19,6 +19,7 @@ func RegisterRoutes(
 		r.Get("/", handler.List)
 		r.With(organizationAccess).Get("/{organization_id}", handler.Get)
 		r.With(organizationAccess).Patch("/{organization_id}", handler.Update)
+		r.With(organizationAccess).Post("/{organization_id}/transfer", handler.Transfer)
 		r.With(organizationAccess).Delete("/{organization_id}", handler.Delete)
 	})
 }

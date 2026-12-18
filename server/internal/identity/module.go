@@ -53,6 +53,13 @@ func newModule(
 ) *Module {
 	repo := sessions.Repository{DB: pool}
 	sessionService := sessions.Service{Q: sqlc.New(pool), Repository: repo}
+	profileService := users.Service{
+		Repository: repo,
+		Keys:       keys,
+		Mail:       mail,
+		Emails:     emails,
+		Store:      store,
+	}
 	credentialService := credentials.Service{Repository: repo, Store: store, Emails: emails}
 
 	auth := &authentication.Handler{
@@ -68,7 +75,7 @@ func newModule(
 	return &Module{
 		Auth:        auth,
 		Credentials: &credentials.Handler{Service: credentialService},
-		Profile:     &users.Handler{Service: users.Service{Repository: repo}},
+		Profile:     &users.Handler{Service: profileService},
 		Sessions:    &sessions.Handler{Service: sessionService},
 	}
 }

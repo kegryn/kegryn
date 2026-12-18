@@ -23,11 +23,16 @@ func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlemen
 func (r *Repository) Add(ctx context.Context, arg sqlc.AddOrganizationMemberParams) (sqlc.OrganizationMember, error) {
 	var member sqlc.OrganizationMember
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// Keep membership creation serialized with account deletion.
+		q := r.queries.WithTx(tx)
+		if _, err := q.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: arg.UserID}); err != nil {
+			return err
+		}
 		if err := r.policy.CheckSeat(ctx, tx, arg.OrganizationID); err != nil {
 			return err
 		}
 		var err error
-		member, err = r.queries.WithTx(tx).AddOrganizationMember(ctx, arg)
+		member, err = q.AddOrganizationMember(ctx, arg)
 		return err
 	})
 	return member, err

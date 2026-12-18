@@ -44,7 +44,7 @@ func setup(t *testing.T, credit int64) account {
 		t.Skip("set BILLING_TEST_DATABASE_URL for PostgreSQL billing tests")
 	}
 	a := account{testdb.Open(t, dsn, "../../migrations"), uuid.New(), uuid.New()}
-	a.exec(t, `INSERT INTO organizations(id, name) VALUES ($1, 'Test')`, a.org)
+	a.exec(t, `INSERT INTO organizations(id, name, email) VALUES ($1, 'Test', 'billing@example.com')`, a.org)
 	a.exec(t, `
 	    INSERT INTO billing_accounts(organization_id, paddle_customer_id) VALUES ($1, 'ctm_test')
 	`, a.org)

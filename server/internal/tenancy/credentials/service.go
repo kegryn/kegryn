@@ -194,7 +194,6 @@ func (s *Service) queueTokenEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID,
 	}
 	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
 		OrganizationID: org,
-		OwnerOnly:      true,
 	})
 	if err != nil {
 		return err

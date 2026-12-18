@@ -222,7 +222,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return apperror.NewNotFound("invitation is invalid or expired")
 	}
 
-	user, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
+	user, err := queries.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: userID})
 	if err != nil || user.DisabledAt.Valid || !user.EmailVerifiedAt.Valid ||
 		!strings.EqualFold(user.Email, invitation.Email) {
 		return apperror.NewForbidden("invited account email required")
@@ -249,7 +249,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 
 	recipients, err := queries.ListEmailRecipients(
 		ctx,
-		sqlc.ListEmailRecipientsParams{OrganizationID: invitation.OrganizationID, UserID: &invitation.InvitedBy},
+		sqlc.ListEmailRecipientsParams{OrganizationID: invitation.OrganizationID},
 	)
 	if err != nil {
 		return err
@@ -263,7 +263,7 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 			Data: email.Data{
 				Organization: recipient.Organization,
 				DetectedAt:   &now,
-				Name:         user.Email,
+				Name:         "A new member",
 				ConsoleURL:   s.emails.ConsoleURL(),
 			},
 		}); err != nil {

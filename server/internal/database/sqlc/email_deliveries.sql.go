@@ -291,23 +291,20 @@ func (q *Queries) IsEmailDeliveryReady(ctx context.Context, arg IsEmailDeliveryR
 }
 
 const listEmailRecipients = `-- name: ListEmailRecipients :many
-SELECT u.email,
+SELECT COALESCE(u.email, o.email)::citext AS email,
        COALESCE(NULLIF(trim(regexp_replace(o.name, '[[:space:]]+', ' ', 'g')), ''), 'Your organization')::text AS organization
 FROM organizations o
-JOIN organization_members m ON m.organization_id = o.id
-JOIN users u ON u.id = m.user_id
-WHERE o.id = $1
+LEFT JOIN organization_members m ON m.organization_id = o.id
+    AND m.user_id = $1::uuid AND m.status = 'active'
+LEFT JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+WHERE o.id = $2
   AND o.status = 'active' AND o.deleted_at IS NULL
-  AND m.status = 'active'
-  AND (NOT $2::boolean OR m.role = 'owner')
-  AND ($3::uuid IS NULL OR m.user_id = $3)
-  AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+  AND ($1::uuid IS NULL OR u.id IS NOT NULL)
 `
 
 type ListEmailRecipientsParams struct {
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-	OwnerOnly      bool       `db:"owner_only" json:"owner_only"`
 	UserID         *uuid.UUID `db:"user_id" json:"user_id"`
+	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
 }
 
 type ListEmailRecipientsRow struct {
@@ -316,7 +313,7 @@ type ListEmailRecipientsRow struct {
 }
 
 func (q *Queries) ListEmailRecipients(ctx context.Context, arg ListEmailRecipientsParams) ([]ListEmailRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, listEmailRecipients, arg.OrganizationID, arg.OwnerOnly, arg.UserID)
+	rows, err := q.db.Query(ctx, listEmailRecipients, arg.UserID, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}

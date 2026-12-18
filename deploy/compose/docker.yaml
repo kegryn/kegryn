@@ -149,6 +149,7 @@ services:
             runtime-pki:
                 condition: service_healthy
         environment:
+            RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-32}
             RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
             RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-HQ}
             RUNTIME_VAD_CONCURRENCY: ${RUNTIME_VAD_CONCURRENCY:-4}

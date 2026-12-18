@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
@@ -45,6 +46,7 @@ class Admission:
     port: int
     leg: MediaLeg | None
     monitor: asyncio.Task[None] | None = None
+    closing: asyncio.Task[None] | None = None
 
 
 class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
@@ -55,6 +57,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         source: AudioInput | None = None,
         relay: str = "",
         control: ControlPlaneClient | None = None,
+        *,
+        max_sessions: int = 32,
     ) -> None:
         self._runtime = runtime
         self.instance_id = control.instance_id if control is not None else str(uuid4())
@@ -66,12 +70,25 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._control = control
         self._connected = False
         self._monitor: asyncio.Task[None] | None = None
-        self._lock = asyncio.Lock()
+        if not 1 <= max_sessions <= 0xFFFFFFFF:
+            raise ValueError("RUNTIME_MAX_SESSIONS must be a positive uint32")
+        self._max_sessions = max_sessions
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self._pending: set[str] = set()
+        self._stopped: dict[str, int] = {}
         self._sessions: dict[str, Admission] = {}
         self._draining = False
         self._idle = asyncio.Event()
         self._idle.set()
         self._health: health.aio.HealthServicer | None = None
+
+    def _session_lock(self, sid: str) -> asyncio.Lock:
+        # Holders and waiters keep the lock alive until the last operation finishes.
+        return self._locks.setdefault(sid, asyncio.Lock())
+
+    def _check_idle(self) -> None:
+        if not self._pending and not self._sessions:
+            self._idle.set()
 
     async def drain(self, seconds: float) -> None:
         """Reject new assignments while keeping stop and lease RPCs available."""
@@ -79,10 +96,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         await self.update_health()
         try:
             async with asyncio.timeout(seconds):
-                # Wait for any start already past the drain check.
-                async with self._lock:
-                    if self._idle.is_set():
-                        return
                 await self._idle.wait()
         except TimeoutError:
             LOGGER.warning("runtime drain deadline reached")
@@ -97,6 +110,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             media_bridge_configured=bool(self._source and self._relay and self._control),
             control_plane_connected=self._connected,
             protocol_version=PROTOCOL_VERSION,
+            active_sessions=len(self._sessions),
+            pending_sessions=len(self._pending),
+            max_sessions=self._max_sessions,
         )
 
     def _ready(self) -> bool:
@@ -163,33 +179,44 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                     grpc.StatusCode.RESOURCE_EXHAUSTED,
                 ):
                     break
-        async with self._lock:
+        async with self._session_lock(sid):
             await self._stop(sid, admission)
 
     async def _stop(self, sid: str, admission: Admission) -> None:
-        assert self._runtime
-        if admission.monitor and admission.monitor is not asyncio.current_task():
-            admission.monitor.cancel()
-            await asyncio.gather(admission.monitor, return_exceptions=True)
-        if admission.leg:
-            await admission.leg.close()
-            await self._runtime.close_session(sid)
-            admission.leg = None
-            admission.monitor = None
-            if not any(item.leg for item in self._sessions.values()):
-                self._idle.set()
-            # Retain a retry window without retaining every historical call.
-            asyncio.get_running_loop().call_later(300, self._sessions.pop, sid, None)
-            await self.update_health()
+        if admission.closing is None:
+            if admission.monitor and admission.monitor is not asyncio.current_task():
+                admission.monitor.cancel()
+            admission.closing = asyncio.create_task(self._release(sid, admission))
+        # A lost StopSession response must not cancel cleanup or free the slot early.
+        await asyncio.shield(admission.closing)
+
+    async def _release(self, sid: str, admission: Admission) -> None:
+        assert self._runtime and admission.leg
+        try:
+            try:
+                await admission.leg.close()
+            finally:
+                await self._runtime.close_session(sid)
+        finally:
+            del self._sessions[sid]
+            self._check_idle()
+            # Fence delayed starts and acknowledge repeated stops without retaining media.
+            self._stopped[sid] = admission.generation
+            asyncio.get_running_loop().call_later(300, self._stopped.pop, sid, None)
 
     async def close(self) -> None:
+        self._draining = True
         if self._monitor:
             self._monitor.cancel()
             await asyncio.gather(self._monitor, return_exceptions=True)
             self._monitor = None
-        async with self._lock:
-            for sid, admission in list(self._sessions.items()):
-                await self._stop(sid, admission)
+
+        async def finish(sid: str) -> None:
+            async with self._session_lock(sid):
+                if admission := self._sessions.get(sid):
+                    await self._stop(sid, admission)
+
+        await asyncio.gather(*(finish(sid) for sid in self._pending | self._sessions.keys()))
 
     async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
         names = context.auth_context().get("x509_common_name", ())
@@ -265,15 +292,18 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
         if self._runtime is None or not self._runtime.started:
             await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
-        async with self._lock:
+        sid = request.session_id
+        async with self._session_lock(sid):
             if not self._source or not self._relay or not self._control:
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "media unavailable")
             if request.instance_id != self.instance_id or not 1024 <= request.relay_port <= 65535:
                 await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid media assignment")
             digest = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
-            previous = self._sessions.get(request.session_id)
+            if sid in self._stopped:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
+            previous = self._sessions.get(sid)
             if previous:
-                if previous.digest != digest or not previous.leg:
+                if previous.digest != digest or previous.closing or not previous.leg:
                     await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
                 return runtime_pb2.StartSessionResponse(
                     generation=request.generation,
@@ -286,47 +316,55 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "worker control disconnected")
             if not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
-            sid = request.session_id
-            async with AsyncExitStack() as rollback:
-                leg = MediaLeg(sid, self._source, self._runtime.metrics)
-                port = await leg.open(self._relay, request.relay_port)
-                rollback.push_async_callback(leg.close)
-                # A saved agent can change while another call is still using it.
+            # A single event loop owns both registries. No await between check and reservation.
+            if len(self._pending) + len(self._sessions) >= self._max_sessions:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker at capacity")
+            self._pending.add(sid)
+            self._idle.clear()
+            try:
+                return await self._start(request, context, digest)
+            finally:
+                self._pending.discard(sid)
+                self._check_idle()
+
+    async def _start(self, request, context, digest: bytes):
+        sid = request.session_id
+        async with AsyncExitStack() as rollback:
+            leg = MediaLeg(sid, self._source, self._runtime.metrics)
+            port = await leg.open(self._relay, request.relay_port)
+            rollback.push_async_callback(leg.close)
+            # A saved agent can change while another call is still using it.
+            try:
+                agent, pipeline = await self._composer.compose(
+                    request.organization_id, request.agent_id, request.agent
+                )
                 try:
-                    agent, pipeline = await self._composer.compose(
-                        request.organization_id, request.agent_id, request.agent
+                    session = await self._runtime.create_session(
+                        sid, request.agent_id, composed=(agent, pipeline)
                     )
-                    try:
-                        session = await self._runtime.create_session(
-                            sid, request.agent_id, composed=(agent, pipeline)
-                        )
-                    except BaseException:
-                        await pipeline.close()
-                        raise
-                except Exception:
-                    await context.abort(
-                        grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed"
-                    )
-                rollback.push_async_callback(self._runtime.close_session, sid)
-                session.context.metadata.update(
-                    organization_id=request.organization_id,
-                    call_id=request.call_id,
-                    session_generation=request.generation,
-                )
-                await self._runtime.set_audio_output(
-                    sid, leg.output, flush=leg.flush, finish=leg.finish
-                )
-                admission = Admission(request.generation, digest, port, leg)
-                self._idle.clear()
-                self._sessions[sid] = admission
-                admission.monitor = asyncio.create_task(
-                    self._watch(sid, request.instance_id, admission)
-                )
-                rollback.pop_all()
-            await self.update_health()
-            return runtime_pb2.StartSessionResponse(
-                generation=request.generation, local_port=port, media_host=leg.local_host
+                except BaseException:
+                    await pipeline.close()
+                    raise
+            except Exception:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "agent composition failed")
+            rollback.push_async_callback(self._runtime.close_session, sid)
+            session.context.metadata.update(
+                organization_id=request.organization_id,
+                call_id=request.call_id,
+                session_generation=request.generation,
             )
+            await self._runtime.set_audio_output(
+                sid, leg.output, flush=leg.flush, finish=leg.finish
+            )
+            admission = Admission(request.generation, digest, port, leg)
+            self._sessions[sid] = admission
+            admission.monitor = asyncio.create_task(
+                self._watch(sid, request.instance_id, admission)
+            )
+            rollback.pop_all()
+        return runtime_pb2.StartSessionResponse(
+            generation=request.generation, local_port=port, media_host=leg.local_host
+        )
 
     async def StopSession(self, request, context):
         await self._require_control_client(context)
@@ -334,7 +372,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
         if self._runtime is None:
             await context.abort(grpc.StatusCode.UNAVAILABLE, "runtime not configured")
-        async with self._lock:
+        async with self._session_lock(request.session_id):
+            if self._stopped.get(request.session_id) == request.generation:
+                return runtime_pb2.StopSessionResponse(generation=request.generation)
             previous = self._sessions.get(request.session_id)
             if previous is None or previous.generation != request.generation:
                 await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "unknown or stale session")
@@ -438,7 +478,12 @@ async def serve() -> None:
             runtime, composer, source = build(control, stack, metrics)
             await stack.enter_async_context(runtime)
             service = RuntimeService(
-                runtime, composer, source, os.environ["RTPENGINE_MEDIA_HOST"], control
+                runtime,
+                composer,
+                source,
+                os.environ["RTPENGINE_MEDIA_HOST"],
+                control,
+                max_sessions=int(os.environ.get("RUNTIME_MAX_SESSIONS", "32")),
             )
             stack.push_async_callback(service.close)
         else:

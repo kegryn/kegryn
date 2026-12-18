@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
@@ -24,6 +25,7 @@ func TestCandidates(t *testing.T) {
 		InstanceID:            id.String(),
 		RuntimeConfigured:     true,
 		MediaBridgeConfigured: true,
+		MaxSessions:           128,
 		ControlPlaneConnected: true,
 		ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
 	}
@@ -32,6 +34,8 @@ func TestCandidates(t *testing.T) {
 		change func(*integration.Status)
 		want   int
 	}{
+		{"unknown capacity", func(s *integration.Status) { s.MaxSessions = 0 }, 0},
+		{"full", func(s *integration.Status) { s.ActiveSessions = 127; s.PendingSessions = 1 }, 0},
 		{"ready", func(*integration.Status) {}, 1},
 		{"missing runtime", func(s *integration.Status) { s.RuntimeConfigured = false }, 0},
 		{"missing media", func(s *integration.Status) { s.MediaBridgeConfigured = false }, 0},
@@ -45,6 +49,7 @@ func TestCandidates(t *testing.T) {
 			p := &probe{Status: ready}
 			test.change(&p.Status)
 			service := NewService([]*probe{p, p})
+			service.refresh(t.Context())
 			count := 0
 			for range service.Candidates(t.Context(), nil) {
 				count++
@@ -74,30 +79,78 @@ func TestConcurrentRotation(t *testing.T) {
 	for i := range workers {
 		workers[i] = &probe{Status: integration.Status{
 			InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true,
+			MaxSessions:           128,
 			ControlPlaneConnected: true,
 			ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
 		}}
 	}
 	service := NewService(workers)
+	service.refresh(t.Context())
 	var wg sync.WaitGroup
+	release := make(chan struct{})
 	results := make(chan uuid.UUID, 100)
 	for range cap(results) {
 		wg.Go(func() {
 			for _, id := range service.Candidates(t.Context(), nil) {
 				results <- id
-				break
+				<-release
+				return
 			}
+			results <- uuid.Nil
 		})
 	}
-	wg.Wait()
-	close(results)
+
 	counts := map[uuid.UUID]int{}
-	for id := range results {
-		counts[id]++
+	for range cap(results) {
+		counts[<-results]++
 	}
+	close(release)
+	wg.Wait()
 	for _, w := range workers {
 		if got := counts[uuid.MustParse(w.InstanceID)]; got != 25 {
 			t.Fatalf("worker got %d selections", got)
 		}
 	}
+}
+
+func TestProjectedCapacity(t *testing.T) {
+	a := &probe{Status: integration.Status{InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true, ControlPlaneConnected: true, ProtocolVersion: pb.ProtocolVersion_PROTOCOL_VERSION_V1, MaxSessions: 2, ActiveSessions: 1}}
+	b := &probe{Status: a.Status}
+	b.InstanceID = uuid.NewString()
+	b.MaxSessions = 8
+	b.ActiveSessions = 4
+	s := NewService([]*probe{a, b})
+	s.refresh(t.Context())
+	first, id := s.reserve(nil)
+	if first != b {
+		t.Fatal("expected lower projected utilization")
+	}
+	s.release(id)
+	b.Draining = true
+	s.refresh(t.Context())
+	only, id := s.reserve(nil)
+	if only != a || !s.Ready() {
+		t.Fatal("expected last available slot")
+	}
+	if other, _ := s.reserve(nil); other != nil {
+		t.Fatal("reserved beyond capacity")
+	}
+	s.release(id)
+	s.workers[0].checked = time.Now().Add(-statusTTL)
+	if s.Ready() {
+		t.Fatal("stale health accepted")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(ctx) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for !s.Ready() {
+		if time.Now().After(deadline) {
+			t.Fatal("monitor did not refresh")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
 }

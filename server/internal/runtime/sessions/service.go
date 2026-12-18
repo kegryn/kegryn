@@ -126,8 +126,10 @@ func (s *Service) Start(
 		// Only the bridge's explicit pre-admission refusal permits reassignment.
 		// Transport limits and lost replies can leave a live worker behind.
 		st := status.Convert(err)
-		if session.State == "pending" && st.Code() == codes.Unavailable &&
-			(st.Message() == "worker draining" || st.Message() == "worker control disconnected") {
+		refused := st.Code() == codes.Unavailable &&
+			(st.Message() == "worker draining" || st.Message() == "worker control disconnected")
+		full := st.Code() == codes.ResourceExhausted && st.Message() == "worker at capacity"
+		if session.State == "pending" && (refused || full) {
 			if err := s.repository.release(ctx, session); err != nil {
 				return nil, err
 			}

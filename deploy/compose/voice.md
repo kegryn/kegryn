@@ -70,6 +70,7 @@ or zero for sessions that never activated.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `RUNTIME_MAX_SESSIONS` | `32` | Per Python worker, including pending starts and sessions still closing. Tune with load tests for your hardware. |
 | `RUNTIME_ENDPOINTS` | `runtime:8090` | Comma-separated worker addresses |
 | `RUNTIME_INPUT_RATE` | 8000 | Use 16000 for providers requiring 16 kHz PCM |
 | `RUNTIME_SOXR_QUALITY` | HQ | Input resampling quality from QQ to VHQ |

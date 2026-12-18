@@ -13,6 +13,7 @@ import (
 )
 
 type Module struct {
+	Placement *placement.Service
 	Agents    *agents.Service
 	Providers *providers.Service
 	Sessions  *sessions.Controller
@@ -32,10 +33,12 @@ func New(
 		registries[i] = worker
 	}
 	credentials := providers.NewService(providers.NewRepository(db, q), cipher, registries...)
+	fleet := placement.NewService(workers)
 	return &Module{
+		Placement: fleet,
 		Agents:    agents.NewService(repo, credentials),
 		Tools:     tools.NewService(tools.NewRepository(db, q), policy),
 		Providers: credentials,
-		Sessions:  sessions.NewController(db, q, placement.NewService(workers), credentials, policy),
+		Sessions:  sessions.NewController(db, q, fleet, credentials, policy),
 	}
 }

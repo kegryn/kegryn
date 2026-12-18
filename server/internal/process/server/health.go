@@ -27,24 +27,9 @@ func registerHealthRoutes(router chi.Router, modules *modules) {
 			http.Error(w, "Valkey unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if len(modules.workers) > 0 {
-			ready := make(chan bool, len(modules.workers))
-			for _, worker := range modules.workers {
-				go func() {
-					ready <- worker.HealthCheck(ctx) == nil
-				}()
-			}
-			available := false
-			for range modules.workers {
-				if <-ready {
-					available = true
-					break
-				}
-			}
-			if !available {
-				http.Error(w, "Python runtime unavailable", http.StatusServiceUnavailable)
-				return
-			}
+		if len(modules.workers) > 0 && !modules.runtime.Placement.Ready() {
+			http.Error(w, "Python runtime unavailable", http.StatusServiceUnavailable)
+			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)

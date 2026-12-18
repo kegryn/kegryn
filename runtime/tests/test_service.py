@@ -124,3 +124,128 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
         runtime.close_session.assert_awaited_once_with("existing")
 
     asyncio.run(scenario())
+
+
+def test_concurrent_admission_and_drain(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    class Rejected(Exception):
+        pass
+
+    async def abort(code, message):
+        raise Rejected(code, message)
+
+    async def scenario():
+        context = SimpleNamespace(
+            auth_context=lambda: {"x509_common_name": (b"Kegryn Go runtime client",)},
+            abort=abort,
+        )
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def compose(org, agent, config):
+            if agent == "slow":
+                entered.set()
+                await release.wait()
+            return object(), AsyncMock()
+
+        runtime = SimpleNamespace(
+            started=True,
+            metrics=object(),
+            create_session=AsyncMock(
+                return_value=SimpleNamespace(context=SimpleNamespace(metadata={}))
+            ),
+            set_audio_output=AsyncMock(),
+            close_session=AsyncMock(),
+        )
+        composer = SimpleNamespace(providers={}, compose=AsyncMock(side_effect=compose))
+        worker = RuntimeService(
+            runtime,
+            composer,
+            object(),
+            "relay",
+            SimpleNamespace(instance_id="boot"),
+            max_sessions=2,
+        )
+        worker._connected = True
+        leg = Mock(local_host="127.0.0.1", open=AsyncMock(return_value=5555), close=AsyncMock())
+        monkeypatch.setattr(service, "MediaLeg", Mock(return_value=leg))
+
+        def start(sid):
+            return worker.StartSession(
+                runtime_pb2.StartSessionRequest(
+                    session_id=sid,
+                    instance_id="boot",
+                    organization_id="org",
+                    agent_id=sid,
+                    call_id=sid,
+                    generation=1,
+                    relay_port=2000,
+                    agent=runtime_pb2.AgentConfiguration(),
+                ),
+                context,
+            )
+
+        def stop(sid):
+            return worker.StopSession(
+                runtime_pb2.StopSessionRequest(session_id=sid, generation=1), context
+            )
+
+        cancelled = asyncio.create_task(start("slow"))
+        await entered.wait()
+        cancelled.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        leg.close.assert_awaited_once()
+        assert worker._status().pending_sessions == 0
+        entered.clear()
+        slow = asyncio.create_task(start("slow"))
+        await entered.wait()
+        duplicate = asyncio.create_task(start("slow"))
+        results = await asyncio.gather(*(start(str(i)) for i in range(20)), return_exceptions=True)
+        assert sum(isinstance(r, runtime_pb2.StartSessionResponse) for r in results) == 1
+        assert (
+            sum(
+                isinstance(r, Rejected) and r.args[0] == grpc.StatusCode.RESOURCE_EXHAUSTED
+                for r in results
+            )
+            == 19
+        )
+        assert worker._status().pending_sessions == worker._status().active_sessions == 1
+        winner = next(
+            i for i, r in enumerate(results) if isinstance(r, runtime_pb2.StartSessionResponse)
+        )
+        closing = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def close_media():
+            closing.set()
+            await cleaned.wait()
+
+        leg.close.side_effect = close_media
+        stopping = asyncio.create_task(stop(str(winner)))
+        await closing.wait()
+        stopping.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await stopping
+        with pytest.raises(Rejected, match="worker at capacity"):
+            await start("early")
+        cleaned.set()
+        await stop(str(winner))
+        draining = asyncio.create_task(worker.drain(3))
+        await asyncio.sleep(0)
+        assert not draining.done()
+        with pytest.raises(Rejected, match="worker draining"):
+            await start("late")
+        release.set()
+        assert await slow == await duplicate
+        assert composer.compose.await_count == 3
+        assert not draining.done()
+        await stop("slow")
+        await stop("slow")
+        await draining
+        assert worker._status().active_sessions == worker._status().pending_sessions == 0
+        assert runtime.close_session.await_count == 2
+
+    asyncio.run(asyncio.wait_for(scenario(), 2))

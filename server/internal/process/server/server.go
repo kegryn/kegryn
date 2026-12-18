@@ -89,6 +89,9 @@ func Run(ctx context.Context) error {
 		jobs.Wait()
 	}()
 
+	if len(modules.workers) > 0 {
+		jobs.Go(func() { modules.runtime.Placement.Run(jobsCtx) })
+	}
 	jobs.Go(func() {
 		modules.telephony.Calls.Service.EnforceTraffic(jobsCtx, func(err error) {
 			logger.Warn(ctx, "traffic enforcement failed", "error", err)

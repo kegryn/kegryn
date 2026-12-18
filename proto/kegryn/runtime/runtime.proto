@@ -116,6 +116,11 @@ message GetRuntimeStatusResponse {
   bool media_bridge_configured = 2;
   bool control_plane_connected = 6;
   ProtocolVersion protocol_version = 7;
+
+  // Pending starts hold slots until they activate or finish rollback.
+  uint32 active_sessions = 8;
+  uint32 pending_sessions = 9;
+  uint32 max_sessions = 10;
 }
 
 message StartSessionRequest {

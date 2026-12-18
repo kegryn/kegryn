@@ -11,17 +11,16 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
 type Service struct {
 	db      *pgxpool.Pool
-	client  *paddle.Client
+	client  recharger
 	product string
 	funds   *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog, funds *wallet.Service) *Service {
+func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, funds *wallet.Service) *Service {
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 

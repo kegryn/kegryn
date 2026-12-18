@@ -105,7 +105,8 @@ or cache the URL. Customers can update their payment method there.
 
 ## Refunds and disputes
 
-Initiate refunds and handle disputes in Paddle. Approved adjustments reverse
+Kegryn purchases are non-refundable. Reconcile mandatory provider reversals
+and disputes reported by Paddle. Approved adjustments reverse
 the corresponding proportion of the original grant, capped at that grant.
 Pending or rejected refunds do not debit funds. A full reversal removes the
 affected paid access. A reversed upgrade leaves the base Starter allocation.
@@ -298,4 +299,8 @@ task cannot mint or charge twice. Paddle is outside both runtime paths.
 
 ## Testing
 
-Run `go test -count=1 ./internal/billing/...` from the server directory.
+Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database and run
+`go test -race -count=1 ./internal/billing/...` from the server directory.
+Financial integration tests apply the migrations in isolated schemas and skip
+when the variable is unset. Recharge requests use a local recorder and
+provider adjustments use synthetic events. No live payments are made.

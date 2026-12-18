@@ -212,6 +212,23 @@ func (q *Queries) LockBillingCapacity(ctx context.Context, arg LockBillingCapaci
 	return id, err
 }
 
+const lockOrganizationForDeletion = `-- name: LockOrganizationForDeletion :one
+SELECT id FROM organizations
+WHERE id = $1 AND deleted_at IS NULL
+FOR UPDATE
+`
+
+type LockOrganizationForDeletionParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) LockOrganizationForDeletion(ctx context.Context, arg LockOrganizationForDeletionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationForDeletion, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organizations
 SET

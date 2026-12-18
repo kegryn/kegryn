@@ -3,32 +3,32 @@ package members
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
-	repo serviceRepository
+	emails *email.Service
+	repo   *Repository
 }
 
-type serviceRepository interface {
-	Add(context.Context, sqlc.AddOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	Get(context.Context, sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	ListByOrganizationID(context.Context, uuid.UUID) ([]sqlc.OrganizationMember, error)
-	UpdateRole(context.Context, sqlc.UpdateMemberRoleParams) (sqlc.OrganizationMember, error)
-	Disable(context.Context, sqlc.DisableOrganizationMemberParams) error
+func NewService(repo *Repository, emails *email.Service) *Service {
+	return &Service{repo: repo, emails: emails}
 }
 
-func NewService(repo serviceRepository) *Service {
-	return &Service{repo: repo}
-}
-
-func (s *Service) Add(ctx context.Context, requesterID, organizationID uuid.UUID, req CreateRequest) (sqlc.OrganizationMember, error) {
+func (s *Service) Add(
+	ctx context.Context,
+	requesterID, organizationID uuid.UUID,
+	req CreateRequest,
+) (sqlc.OrganizationMember, error) {
 	if err := s.requireAdmin(ctx, requesterID, organizationID); err != nil {
 		return sqlc.OrganizationMember{}, err
 	}
@@ -66,8 +66,11 @@ func (s *Service) Add(ctx context.Context, requesterID, organizationID uuid.UUID
 	return member, nil
 }
 
-func (s *Service) Get(ctx context.Context, requesterID, organizationID, memberID uuid.UUID) (sqlc.OrganizationMember, error) {
-	if err := s.requireMember(ctx, requesterID, organizationID); err != nil {
+func (s *Service) Get(
+	ctx context.Context,
+	requesterID, organizationID, memberID uuid.UUID,
+) (sqlc.OrganizationMember, error) {
+	if _, err := s.requireMember(ctx, requesterID, organizationID); err != nil {
 		return sqlc.OrganizationMember{}, err
 	}
 	if err := validateUserID(memberID, "user_id"); err != nil {
@@ -83,14 +86,18 @@ func (s *Service) Get(ctx context.Context, requesterID, organizationID, memberID
 }
 
 func (s *Service) List(ctx context.Context, requesterID, organizationID uuid.UUID) ([]sqlc.OrganizationMember, error) {
-	if err := s.requireMember(ctx, requesterID, organizationID); err != nil {
+	if _, err := s.requireMember(ctx, requesterID, organizationID); err != nil {
 		return nil, err
 	}
 
 	return s.repo.ListByOrganizationID(ctx, organizationID)
 }
 
-func (s *Service) Update(ctx context.Context, requesterID, organizationID, memberID uuid.UUID, req UpdateRequest) (sqlc.OrganizationMember, error) {
+func (s *Service) Update(
+	ctx context.Context,
+	requesterID, organizationID, memberID uuid.UUID,
+	req UpdateRequest,
+) (sqlc.OrganizationMember, error) {
 	if err := s.requireAdmin(ctx, requesterID, organizationID); err != nil {
 		return sqlc.OrganizationMember{}, err
 	}
@@ -106,25 +113,27 @@ func (s *Service) Update(ctx context.Context, requesterID, organizationID, membe
 		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner must be transferred explicitly")
 	}
 
-	current, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID})
-	if err != nil {
-		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization member not found")
-	}
-	if current.Role == roleOwner {
-		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner cannot be demoted")
-	}
-
-	member, err := s.repo.UpdateRole(ctx, sqlc.UpdateMemberRoleParams{
-		OrganizationID: organizationID,
-		UserID:         memberID,
-		Role:           role,
-		ActorUserID:    requesterID,
+	var member sqlc.OrganizationMember
+	err = pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
+		previous, err := s.repo.lockRole(ctx, tx, organizationID, memberID)
+		if err != nil {
+			return err
+		}
+		if previous == roleOwner {
+			return apperror.NewConflict("organization owner cannot be demoted")
+		}
+		member, err = sqlc.New(tx).UpdateMemberRole(ctx, sqlc.UpdateMemberRoleParams{
+			OrganizationID: organizationID, UserID: memberID, Role: role, ActorUserID: requesterID,
+		})
+		if err != nil || previous == member.Role {
+			return err
+		}
+		return s.queueMembershipEmail(ctx, tx, organizationID, memberID, member.Role)
 	})
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization member not found")
 	}
-
-	return member, nil
+	return member, err
 }
 
 func (s *Service) Delete(ctx context.Context, requesterID, organizationID, memberID uuid.UUID) error {
@@ -135,47 +144,56 @@ func (s *Service) Delete(ctx context.Context, requesterID, organizationID, membe
 		return err
 	}
 
-	member, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID})
-	if err != nil {
+	err := pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
+		role, err := s.repo.lockRole(ctx, tx, organizationID, memberID)
+		if err != nil {
+			return err
+		}
+		if role == roleOwner {
+			return apperror.NewConflict("organization owner cannot be removed")
+		}
+		// Resolve the recipient while the membership is still active.
+		if err := s.queueMembershipEmail(ctx, tx, organizationID, memberID, ""); err != nil {
+			return err
+		}
+		n, err := sqlc.New(tx).DisableOrganizationMember(ctx, sqlc.DisableOrganizationMemberParams{
+			OrganizationID: organizationID, UserID: memberID, ActorUserID: requesterID,
+		})
+		if err == nil && n == 0 {
+			return pgx.ErrNoRows
+		}
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return apperror.NewNotFound("organization member not found")
 	}
-	if member.Role == roleOwner {
-		return apperror.NewConflict("organization owner cannot be removed")
-	}
-
-	return s.repo.Disable(ctx, sqlc.DisableOrganizationMemberParams{
-		OrganizationID: organizationID,
-		UserID:         memberID,
-		ActorUserID:    requesterID,
-	})
+	return err
 }
 
-func (s *Service) requireMember(ctx context.Context, requesterID, organizationID uuid.UUID) error {
+func (s *Service) requireMember(
+	ctx context.Context, requesterID, organizationID uuid.UUID,
+) (sqlc.OrganizationMember, error) {
 	if err := validateUserID(requesterID, "requester_id"); err != nil {
-		return apperror.NewUnauthorized("authentication required")
+		return sqlc.OrganizationMember{}, apperror.NewUnauthorized("authentication required")
 	}
 	if err := validateOrganizationID(organizationID); err != nil {
-		return err
+		return sqlc.OrganizationMember{}, err
 	}
 
-	if _, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: requesterID}); err != nil {
-		return apperror.NewNotFound("organization not found")
+	member, err := s.repo.Get(
+		ctx,
+		sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: requesterID},
+	)
+	if err != nil {
+		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization not found")
 	}
-
-	return nil
+	return member, nil
 }
 
 func (s *Service) requireAdmin(ctx context.Context, requesterID, organizationID uuid.UUID) error {
-	if err := validateUserID(requesterID, "requester_id"); err != nil {
-		return apperror.NewUnauthorized("authentication required")
-	}
-	if err := validateOrganizationID(organizationID); err != nil {
-		return err
-	}
-
-	member, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: requesterID})
+	member, err := s.requireMember(ctx, requesterID, organizationID)
 	if err != nil {
-		return apperror.NewNotFound("organization not found")
+		return err
 	}
 	if member.Role != roleOwner && member.Role != roleAdmin {
 		return apperror.NewForbidden("organization owner or admin role required")
@@ -205,4 +223,38 @@ func toResponses(members []sqlc.OrganizationMember) []Response {
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func (s *Service) queueMembershipEmail(ctx context.Context, tx pgx.Tx, org, user uuid.UUID, role string) error {
+	if s.emails == nil {
+		return nil
+	}
+	subject, template := "Your organization access ended", email.TemplateMemberRemoved
+	if role != "" {
+		subject, template = "Your organization role changed", email.TemplateRoleChanged
+	}
+	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
+		OrganizationID: org,
+		UserID:         &user,
+	})
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, recipient := range recipients {
+		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
+			To:       recipient.Email,
+			Subject:  subject,
+			Template: template,
+			Data: email.Data{
+				Organization: recipient.Organization,
+				DetectedAt:   &now,
+				Role:         role,
+				ConsoleURL:   s.emails.ConsoleURL(),
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

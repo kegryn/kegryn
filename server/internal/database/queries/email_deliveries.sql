@@ -149,14 +149,3 @@ WHERE o.id = sqlc.arg(organization_id)
   AND (NOT sqlc.arg(owner_only)::boolean OR m.role = 'owner')
   AND (sqlc.narg(user_id)::uuid IS NULL OR m.user_id = sqlc.narg(user_id))
   AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL;
-
--- name: LockMemberForRoleChange :one
-SELECT role FROM organization_members
-WHERE organization_id = sqlc.arg(organization_id)
-  AND user_id = sqlc.arg(user_id) AND status = 'active'
-FOR UPDATE;
-
--- name: LockOrganizationForDeletion :one
-SELECT id FROM organizations
-WHERE id = sqlc.arg(id) AND deleted_at IS NULL
-FOR UPDATE;

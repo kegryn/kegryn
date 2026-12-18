@@ -8,24 +8,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
-	pool    *pgxpool.Pool
-	emails  *email.Service
 	queries *sqlc.Queries
 }
 
 func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
-}
-
-func (r *Repository) ConfigureEmails(pool *pgxpool.Pool, emails *email.Service) {
-	r.pool = pool
-	r.emails = emails
 }
 
 func (r *Repository) WithTx(tx pgx.Tx) *Repository {
@@ -195,13 +186,13 @@ func (r *Repository) ScheduleDeliveryRetry(
 	return err
 }
 
-func (r *Repository) MarkDeliveryFailed(
-	c context.Context,
+func (r *Repository) markDeliveryFailed(
+	ctx context.Context,
 	workerID string,
 	id uuid.UUID,
 	attempt DeliveryAttempt,
 	autoDisableAfter int32,
-) error {
+) (sqlc.MarkWebhookDeliveryFailedRow, error) {
 	message := attemptError(attempt)
 	params := sqlc.MarkWebhookDeliveryFailedParams{
 		ResponseStatus:   attempt.StatusCode,
@@ -211,18 +202,7 @@ func (r *Repository) MarkDeliveryFailed(
 		WorkerID:         &workerID,
 		AutoDisableAfter: autoDisableAfter,
 	}
-	if r.emails == nil {
-		_, err := r.queries.MarkWebhookDeliveryFailed(c, params)
-		return err
-	}
-	return pgx.BeginFunc(c, r.pool, func(tx pgx.Tx) error {
-		q := r.queries.WithTx(tx)
-		row, err := q.MarkWebhookDeliveryFailed(c, params)
-		if err != nil {
-			return err
-		}
-		return r.publishDisablement(c, tx, row, autoDisableAfter)
-	})
+	return r.queries.MarkWebhookDeliveryFailed(ctx, params)
 }
 
 func optionalSubscribedEvents(events *[]string) []string {

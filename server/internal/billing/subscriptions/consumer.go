@@ -32,7 +32,7 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 		if err != nil || n == 0 {
 			return err
 		}
-		return publishPaymentFailure(ctx, tx, org, emails)
+		return queuePaymentFailureEmail(ctx, tx, org, emails)
 	}
 	if kind == "transaction.completed" && d.Origin == "subscription_update" {
 		return upgrade(ctx, tx, c, d)

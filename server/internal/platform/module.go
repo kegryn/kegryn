@@ -84,7 +84,7 @@ func New(
 	retentionService := retention.NewService(retentionRepository, policy)
 
 	webhooksRepository := webhooks.NewRepository(queries)
-	webhooksService := webhooks.NewService(webhooksRepository)
+	webhooksService := webhooks.NewService(webhooksRepository, db, nil)
 
 	storageService := storage.NewService(storage.NewRepository(db), cipher, policy)
 

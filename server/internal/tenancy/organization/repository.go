@@ -4,15 +4,12 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
 	pool    *pgxpool.Pool
-	Emails  *email.Service
 	queries *sqlc.Queries
 }
 
@@ -56,19 +53,6 @@ func (r *Repository) GetMember(
 
 func (r *Repository) Update(ctx context.Context, arg sqlc.UpdateOrganizationParams) (sqlc.Organization, error) {
 	return r.queries.UpdateOrganization(ctx, arg)
-}
-
-func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		q := r.queries.WithTx(tx)
-		if _, err := q.LockOrganizationForDeletion(ctx, sqlc.LockOrganizationForDeletionParams{ID: id}); err != nil {
-			return err
-		}
-		if err := r.publishDeletion(ctx, tx, id); err != nil {
-			return err
-		}
-		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})
-	})
 }
 
 func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {

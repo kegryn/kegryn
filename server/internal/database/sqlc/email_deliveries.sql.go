@@ -326,39 +326,3 @@ func (q *Queries) ListEmailRecipients(ctx context.Context, arg ListEmailRecipien
 	}
 	return items, nil
 }
-
-const lockMemberForRoleChange = `-- name: LockMemberForRoleChange :one
-SELECT role FROM organization_members
-WHERE organization_id = $1
-  AND user_id = $2 AND status = 'active'
-FOR UPDATE
-`
-
-type LockMemberForRoleChangeParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	UserID         uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-func (q *Queries) LockMemberForRoleChange(ctx context.Context, arg LockMemberForRoleChangeParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockMemberForRoleChange, arg.OrganizationID, arg.UserID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
-}
-
-const lockOrganizationForDeletion = `-- name: LockOrganizationForDeletion :one
-SELECT id FROM organizations
-WHERE id = $1 AND deleted_at IS NULL
-FOR UPDATE
-`
-
-type LockOrganizationForDeletionParams struct {
-	ID uuid.UUID `db:"id" json:"id"`
-}
-
-func (q *Queries) LockOrganizationForDeletion(ctx context.Context, arg LockOrganizationForDeletionParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockOrganizationForDeletion, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}

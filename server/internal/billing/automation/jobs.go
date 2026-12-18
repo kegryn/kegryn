@@ -11,7 +11,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 func (s *Service) RunReconciliation(ctx context.Context, report func(error)) {
@@ -142,34 +141,4 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 		return none, nil
 	}
 	return attempt, err
-}
-
-func Fail(
-	ctx context.Context,
-	tx pgx.Tx,
-	r sqlc.BillingRecharge,
-	status string,
-	transaction *string,
-	emails *email.Service,
-) error {
-	if r.Status == status || r.Status == "completed" {
-		return nil
-	}
-	q := sqlc.New(tx)
-	if err := q.SetBillingRechargeStatus(
-		ctx,
-		sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction},
-	); err != nil {
-		return err
-	}
-	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{
-		OrganizationID: r.OrganizationID,
-		SubscriptionID: r.SubscriptionID,
-	}); err != nil {
-		return err
-	}
-	if err := Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros); err != nil {
-		return err
-	}
-	return publishRechargeFailure(ctx, tx, r, status, emails)
 }

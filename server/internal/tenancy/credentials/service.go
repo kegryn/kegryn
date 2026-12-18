@@ -6,20 +6,26 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
 
 var ErrInvalidInput = errors.New("invalid credential input")
 
 type Service struct {
+	emails     *email.Service
 	repository *Repository
 }
 
-func NewService(repository *Repository) *Service { return &Service{repository: repository} }
+func NewService(repository *Repository, emails *email.Service) *Service {
+	return &Service{repository: repository, emails: emails}
+}
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredential, error) {
 	if err := ValidateCreate(input); err != nil {
@@ -29,7 +35,15 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredent
 	if err != nil {
 		return CreatedCredential{}, err
 	}
-	row, err := s.repository.Create(ctx, input, hash, prefix)
+	var row sqlc.OrganizationToken
+	err = pgx.BeginFunc(ctx, s.repository.pool, func(tx pgx.Tx) error {
+		var err error
+		row, err = s.repository.create(ctx, tx, input, hash, prefix)
+		if err != nil {
+			return err
+		}
+		return s.queueTokenEmail(ctx, tx, input.OrganizationID, "An organization API token was created.")
+	})
 	if err != nil {
 		return CreatedCredential{}, err
 	}
@@ -106,7 +120,18 @@ func (s *Service) Disable(ctx context.Context, organizationID, id, actorID uuid.
 	if organizationID == uuid.Nil || id == uuid.Nil || actorID == uuid.Nil {
 		return fmt.Errorf("%w: organization, credential, and actor ids are required", ErrInvalidInput)
 	}
-	return s.repository.Disable(ctx, organizationID, id, actorID)
+	return pgx.BeginFunc(ctx, s.repository.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		n, err := q.DisableOrganizationToken(ctx, sqlc.DisableOrganizationTokenParams{
+			ID:             id,
+			OrganizationID: organizationID,
+			ActorUserID:    actorID,
+		})
+		if err != nil || n == 0 {
+			return err
+		}
+		return s.queueTokenEmail(ctx, tx, organizationID, "An organization API token was disabled.")
+	})
 }
 
 func (s *Service) Touch(ctx context.Context, id uuid.UUID, ip netip.Addr) error {
@@ -161,4 +186,34 @@ func (s *Service) ResolveOrganizationToken(ctx context.Context, token string) (a
 		OrganizationID: credential.OrganizationID,
 		Scopes:         credential.Scopes,
 	}, nil
+}
+
+func (s *Service) queueTokenEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID, event string) error {
+	if s.emails == nil {
+		return nil
+	}
+	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
+		OrganizationID: org,
+		OwnerOnly:      true,
+	})
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, recipient := range recipients {
+		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
+			To:       recipient.Email,
+			Subject:  "Review your Kegryn security activity",
+			Template: email.TemplateSecurityAlert,
+			Data: email.Data{
+				Organization: recipient.Organization,
+				DetectedAt:   &now,
+				Event:        event,
+				SecurityURL:  s.emails.ConsoleURL(),
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

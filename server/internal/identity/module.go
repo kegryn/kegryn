@@ -36,9 +36,7 @@ func New(
 		return nil, err
 	}
 
-	module := newModule(pool, c.FrontendURL, keys, mail, store)
-	module.Auth.Service.Emails = emails
-	module.Credentials.Service.Emails = emails
+	module := newModule(pool, c.FrontendURL, keys, mail, store, emails)
 	go module.Sessions.Service.RunCleanup(ctx)
 	go module.Auth.Service.RunCleanup(ctx)
 	go challenges.RunCleanup(ctx, sqlc.New(pool))
@@ -51,18 +49,20 @@ func newModule(
 	keys challenges.Keys,
 	mail *reloop.Client,
 	store limiter.Store,
+	emails *email.Service,
 ) *Module {
 	repo := sessions.Repository{DB: pool}
 	sessionService := sessions.Service{Q: sqlc.New(pool), Repository: repo}
-	credentialService := credentials.Service{Repository: repo, Store: store}
+	credentialService := credentials.Service{Repository: repo, Store: store, Emails: emails}
 
 	auth := &authentication.Handler{
 		Origin: origin,
 		Service: authentication.Service{
-			DB:        pool,
-			Keys:      keys,
-			Publisher: challenges.Publisher{Mail: mail},
-			Store:     store,
+			DB:     pool,
+			Keys:   keys,
+			Mail:   mail,
+			Emails: emails,
+			Store:  store,
 		},
 	}
 	return &Module{

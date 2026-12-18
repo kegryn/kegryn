@@ -4,7 +4,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/tenancy/credentials"
 	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
@@ -13,7 +12,6 @@ import (
 )
 
 type Module struct {
-	policy        *entitlements.Service
 	Invitations   *invitations.Handler
 	Organizations OrganizationModule
 	Members       MembersModule
@@ -38,18 +36,26 @@ type CredentialsModule struct {
 	Handler    *credentials.Handler
 }
 
-func New(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Service) *Module {
+func New(
+	pool *pgxpool.Pool,
+	queries *sqlc.Queries,
+	policy *entitlements.Service,
+	emails *email.Service,
+	acceptURL string,
+) *Module {
 	organizations := organization.NewRepository(pool, queries)
-	organizationService := organization.NewService(organizations)
+	organizationService := organization.NewService(organizations, emails)
 
 	membersRepository := members.NewRepository(pool, queries, policy)
-	membersService := members.NewService(membersRepository)
+	membersService := members.NewService(membersRepository, emails)
 
 	credentialsRepository := credentials.NewRepository(pool, queries)
-	credentialsService := credentials.NewService(credentialsRepository)
+	credentialsService := credentials.NewService(credentialsRepository, emails)
 
 	return &Module{
-		policy: policy,
+		Invitations: invitations.NewHandler(
+			invitations.NewService(invitations.NewRepository(pool), emails, acceptURL, policy),
+		),
 		Organizations: OrganizationModule{
 			Repository: organizations,
 			Service:    organizationService,
@@ -66,14 +72,4 @@ func New(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Service
 			Handler:    credentials.NewHandler(credentialsService),
 		},
 	}
-}
-
-func (m *Module) ConfigureEmail(pool *pgxpool.Pool, emails *email.Service, acceptURL string) {
-	m.Credentials.Repository.Emails = emails
-	m.Members.Repository.Emails = emails
-	m.Organizations.Repository.Emails = emails
-	repo := invitations.NewRepository(pool)
-	service := invitations.NewService(repo, emails, acceptURL, m.policy)
-
-	m.Invitations = invitations.NewHandler(service)
 }

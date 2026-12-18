@@ -14,17 +14,17 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 )
 
 type Service struct {
-	Emails *email.Service
 	DB     *pgxpool.Pool
 	Keys   challenges.Keys
-
-	Publisher challenges.Publisher
-	Store     limiter.Store
+	Mail   *reloop.Client
+	Emails *email.Service
+	Store  limiter.Store
 }
 
 func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result, error) {
@@ -45,7 +45,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		default:
 			out, err = s.advance(ctx, q, token, cmd)
 			if err == nil && out.Session != "" && out.Email != nil {
-				return s.publishCompletion(ctx, tx, *out.Email, cmd)
+				return s.queueCompletionEmail(ctx, tx, *out.Email, cmd)
 			}
 		}
 		return err
@@ -57,7 +57,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		sendErr := s.Publisher.Deliver(ctx, *out.Email, out.purpose, out.delivery)
+		sendErr := challenges.Deliver(ctx, s.Mail, *out.Email, out.purpose, out.delivery)
 		out.delivery = ""
 		// Finish recording the outcome even if the browser disconnected mid-send.
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -347,4 +347,34 @@ func resolveUser(ctx context.Context, q *sqlc.Queries, flow sqlc.AuthFlow, cmd C
 		return sqlc.User{}, ErrDenied
 	}
 	return user, nil
+}
+
+func (s Service) queueCompletionEmail(ctx context.Context, tx pgx.Tx, to string, cmd Command) error {
+	if s.Emails == nil {
+		return nil
+	}
+	now := time.Now().UTC()
+	req := email.Request{
+		To: to,
+		Data: email.Data{
+			DetectedAt: &now,
+			ConsoleURL: s.Emails.ConsoleURL(),
+		},
+	}
+	switch cmd.Action {
+	case "reset":
+		req.Subject = "Your Kegryn password was reset"
+		req.Template = email.TemplatePasswordReset
+	case "verify", "authenticate":
+		req.Subject = "New sign-in to Kegryn"
+		req.Template = email.TemplateNewSignIn
+		req.Data.Device = cmd.device
+		if req.Data.Device == "" {
+			req.Data.Device = "Unknown device"
+		}
+	default:
+		return nil
+	}
+	_, err := s.Emails.QueueTx(ctx, tx, req)
+	return err
 }

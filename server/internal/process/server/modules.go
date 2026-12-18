@@ -133,9 +133,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	billingModule.Webhooks.Service.Emails = mailQueue
 	policy := billingModule.Entitlements
 
-	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
-	invitationURL := cfg.FrontendURL + "/invitations/accept"
-	tenancyModule.ConfigureEmail(postgresClient.Pool(), mailQueue, invitationURL)
+	tenancyModule := tenancy.New(
+		postgresClient.Pool(),
+		queries,
+		policy,
+		mailQueue,
+		cfg.FrontendURL+"/invitations/accept",
+	)
 	trustedProxies, err := cfg.TrustedProxyPrefixes()
 	if err != nil {
 		closeDependencies()

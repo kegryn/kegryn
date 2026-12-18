@@ -258,6 +258,31 @@ func (q *Queries) ListOrganizationMembershipsByUserID(ctx context.Context, arg L
 	return items, nil
 }
 
+const lockActiveOrganizationMember = `-- name: LockActiveOrganizationMember :one
+SELECT m.role
+FROM organization_members m
+JOIN users u ON u.id = m.user_id
+JOIN organizations o ON o.id = m.organization_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND u.disabled_at IS NULL
+  AND o.status = 'active' AND o.deleted_at IS NULL
+FOR UPDATE OF m
+`
+
+type LockActiveOrganizationMemberParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) LockActiveOrganizationMember(ctx context.Context, arg LockActiveOrganizationMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockActiveOrganizationMember, arg.OrganizationID, arg.UserID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const removeOrganizationMember = `-- name: RemoveOrganizationMember :exec
 DELETE FROM organization_members AS target
 WHERE target.organization_id = $1

@@ -8,11 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
-	Emails  *email.Service
 	pool    *pgxpool.Pool
 	policy  *entitlements.Service
 	queries *sqlc.Queries
@@ -49,36 +47,8 @@ func (r *Repository) ListByOrganizationID(
 	)
 }
 
-func (r *Repository) UpdateRole(ctx context.Context, arg sqlc.UpdateMemberRoleParams) (sqlc.OrganizationMember, error) {
-	var member sqlc.OrganizationMember
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		q := r.queries.WithTx(tx)
-		previous, err := q.LockMemberForRoleChange(
-			ctx,
-			sqlc.LockMemberForRoleChangeParams{OrganizationID: arg.OrganizationID, UserID: arg.UserID},
-		)
-		if err != nil {
-			return err
-		}
-		member, err = q.UpdateMemberRole(ctx, arg)
-		if err != nil || previous == member.Role {
-			return err
-		}
-		return r.publishMembership(ctx, tx, arg.OrganizationID, arg.UserID, member.Role)
-	})
-	return member, err
-}
-
-func (r *Repository) Disable(ctx context.Context, arg sqlc.DisableOrganizationMemberParams) error {
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		q := r.queries.WithTx(tx)
-		if err := r.publishMembership(ctx, tx, arg.OrganizationID, arg.UserID, ""); err != nil {
-			return err
-		}
-		n, err := q.DisableOrganizationMember(ctx, arg)
-		if err == nil && n == 0 {
-			return pgx.ErrNoRows
-		}
-		return err
+func (r *Repository) lockRole(ctx context.Context, tx pgx.Tx, org, user uuid.UUID) (string, error) {
+	return r.queries.WithTx(tx).LockActiveOrganizationMember(ctx, sqlc.LockActiveOrganizationMemberParams{
+		OrganizationID: org, UserID: user,
 	})
 }

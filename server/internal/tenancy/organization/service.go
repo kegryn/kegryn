@@ -2,10 +2,13 @@ package organization
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
@@ -15,20 +18,12 @@ const (
 )
 
 type Service struct {
-	repo serviceRepository
+	emails *email.Service
+	repo   *Repository
 }
 
-type serviceRepository interface {
-	CreateWithOwner(context.Context, string, uuid.UUID) (sqlc.Organization, error)
-	GetByID(context.Context, uuid.UUID) (sqlc.Organization, error)
-	GetMember(context.Context, sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error)
-	Update(context.Context, sqlc.UpdateOrganizationParams) (sqlc.Organization, error)
-	Delete(context.Context, uuid.UUID) error
-	ListByUserID(context.Context, uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error)
-}
-
-func NewService(repo serviceRepository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, emails *email.Service) *Service {
+	return &Service{repo: repo, emails: emails}
 }
 
 func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateRequest) (Response, error) {
@@ -94,10 +89,23 @@ func (s *Service) Delete(ctx context.Context, userID, orgID uuid.UUID) error {
 		return err
 	}
 
-	return s.repo.Delete(ctx, orgID)
+	return pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockOrganizationForDeletion(ctx, sqlc.LockOrganizationForDeletionParams{ID: orgID}); err != nil {
+			return err
+		}
+		if err := s.queueDeletionEmail(ctx, tx, orgID); err != nil {
+			return err
+		}
+		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: orgID})
+	})
 }
 
-func (s *Service) requireRole(ctx context.Context, userID, orgID uuid.UUID, roles ...string) (sqlc.OrganizationMember, error) {
+func (s *Service) requireRole(
+	ctx context.Context,
+	userID, orgID uuid.UUID,
+	roles ...string,
+) (sqlc.OrganizationMember, error) {
 	if userID == uuid.Nil {
 		return sqlc.OrganizationMember{}, apperror.NewUnauthorized("authentication required")
 	}
@@ -150,7 +158,10 @@ func (s *Service) requireMember(ctx context.Context, userID, orgID uuid.UUID) er
 		return err
 	}
 
-	if _, err := s.repo.GetMember(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: orgID, UserID: userID}); err != nil {
+	if _, err := s.repo.GetMember(
+		ctx,
+		sqlc.GetOrganizationMemberParams{OrganizationID: orgID, UserID: userID},
+	); err != nil {
 		return apperror.NewNotFound("organization not found")
 	}
 
@@ -166,4 +177,31 @@ func toResponse(org sqlc.Organization, role string) Response {
 		CreatedAt: pgconv.TimestamptzToTime(org.CreatedAt),
 		UpdatedAt: pgconv.TimestamptzToTime(org.UpdatedAt),
 	}
+}
+
+func (s *Service) queueDeletionEmail(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if s.emails == nil {
+		return nil
+	}
+	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
+		OrganizationID: id,
+	})
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, recipient := range recipients {
+		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
+			To:       recipient.Email,
+			Subject:  "Your organization was deleted",
+			Template: email.TemplateOrganizationDeleted,
+			Data: email.Data{
+				Organization: recipient.Organization,
+				DetectedAt:   &now,
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

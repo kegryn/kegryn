@@ -76,3 +76,8 @@ SELECT id
 FROM organizations
 WHERE id = sqlc.arg(organization_id)
 FOR NO KEY UPDATE;
+
+-- name: LockOrganizationForDeletion :one
+SELECT id FROM organizations
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL
+FOR UPDATE;

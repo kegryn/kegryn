@@ -153,10 +153,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	webhookRepository := webhooks.NewRepository(queries)
-	webhookRepository.ConfigureEmails(postgresClient.Pool(), email.NewService(cipher, cfg.FrontendURL))
-	webhookService := webhooks.NewService(webhookRepository, postgresClient.Pool())
-	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
+	webhookService := webhooks.NewService(
 		webhookRepository,
+		postgresClient.Pool(),
+		email.NewService(cipher, cfg.FrontendURL),
+	)
+	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
+		webhookService,
 		webhooks.NewHTTPSender(),
 		webhooks.DefaultDeliveryJobConfig("worker-webhooks"),
 	)

@@ -163,10 +163,31 @@ func (s Service) SetPassword(
 		if err := q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action}); err != nil {
 			return err
 		}
-		return s.publishPasswordChange(ctx, tx, account.User.Email, create)
+		return s.queuePasswordEmail(ctx, tx, account.User.Email, create)
 	})
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+func (s Service) queuePasswordEmail(ctx context.Context, tx pgx.Tx, to string, create bool) error {
+	if s.Emails == nil {
+		return nil
+	}
+	subject, template := "Your Kegryn password changed", email.TemplatePasswordChanged
+	if create {
+		subject, template = "A password was added to your account", email.TemplatePasswordCreated
+	}
+	now := time.Now().UTC()
+	_, err := s.Emails.QueueTx(ctx, tx, email.Request{
+		To:       to,
+		Subject:  subject,
+		Template: template,
+		Data: email.Data{
+			DetectedAt: &now,
+			ConsoleURL: s.Emails.ConsoleURL(),
+		},
+	})
+	return err
 }

@@ -103,14 +103,12 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	mail := new(inbox)
-	m := newModule(db, origin, keys, mail.client(t), store)
 	cipher, err := encryption.New(strings.Repeat("A", 43))
 	if err != nil {
 		t.Fatal(err)
 	}
 	emails := mailqueue.NewService(cipher, origin)
-	m.Auth.Service.Emails = emails
-	m.Credentials.Service.Emails = emails
+	m := newModule(db, origin, keys, mail.client(t), store, emails)
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
@@ -615,7 +613,7 @@ func TestSupersededRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail := new(inbox)
-	service := newModule(db, "https://console.test", keys, mail.client(t), memory.NewStore()).Auth.Service
+	service := newModule(db, "https://console.test", keys, mail.client(t), memory.NewStore(), nil).Auth.Service
 	type cmd = authentication.Command
 	execute := func(token string, c cmd) authentication.Result {
 		t.Helper()
@@ -664,7 +662,7 @@ func TestLiveReloopOTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newModule(fresh(t), "https://console.test", keys, client, memory.NewStore()).Auth.Service
+	service := newModule(fresh(t), "https://console.test", keys, client, memory.NewStore(), nil).Auth.Service
 	token := sessions.Token()
 	flow, err := service.Execute(t.Context(), token, authentication.Command{Action: "start", Email: recipient})
 	if err != nil {

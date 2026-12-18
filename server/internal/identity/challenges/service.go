@@ -1,6 +1,7 @@
 package challenges
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,6 +10,9 @@ import (
 	"math/big"
 	"strings"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 const challengeTTL = 5 * time.Minute
@@ -129,4 +133,25 @@ func NewKeys(config string) (Keys, error) {
 		k.services[id] = s
 	}
 	return k, nil
+}
+
+// Deliver sends the code synchronously after commit. Never put plaintext codes in the outbox.
+func Deliver(ctx context.Context, mail *reloop.Client, recipient string, purpose Purpose, code string) error {
+	var name, subject string
+	switch purpose {
+	case PurposeEmailLogin:
+		name, subject = email.TemplateLoginCode, "Your Kegryn sign-in code"
+	case PurposeEmailVerification:
+		name, subject = email.TemplateVerifyEmail, "Verify your email address"
+	case PurposePasswordRecovery:
+		name, subject = email.TemplateRecoveryCode, "Your Kegryn password reset code"
+	default:
+		return ErrInvalidChallenge
+	}
+	html, err := email.NewRenderer().VerificationCode(name, code)
+	if err != nil {
+		return err
+	}
+	_, err = mail.Send(ctx, recipient, subject, html)
+	return err
 }

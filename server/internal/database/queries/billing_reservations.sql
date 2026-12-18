@@ -2,6 +2,8 @@
 INSERT INTO billing_reservations (
     organization_id,
     call_id,
+    session_id,
+    generation,
     monthly_micros,
     prepaid_micros,
     expires_at,
@@ -12,6 +14,8 @@ INSERT INTO billing_reservations (
 VALUES (
     sqlc.arg(organization_id),
     sqlc.arg(call_id),
+    sqlc.arg(session_id),
+    sqlc.arg(generation),
     sqlc.arg(monthly_micros),
     sqlc.arg(prepaid_micros),
     sqlc.arg(expires_at),
@@ -24,6 +28,8 @@ VALUES (
 DELETE FROM billing_reservations
 WHERE organization_id = sqlc.arg(organization_id)
   AND call_id = sqlc.arg(call_id)
+  AND session_id = sqlc.arg(session_id)
+  AND generation = sqlc.arg(generation)
 RETURNING *;
 
 -- name: GetBillingClock :one

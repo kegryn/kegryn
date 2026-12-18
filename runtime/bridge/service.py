@@ -165,22 +165,43 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         assert self._control and admission.leg
         leg = admission.leg
         loop = asyncio.get_running_loop()
+        # Leave five seconds of margin on the 30-second database lease.
+        # Measure from dispatch so a delayed reply cannot extend local authority.
         deadline = loop.time() + 25
-        while True:
-            await asyncio.sleep(1)
-            if leg.task.done() or loop.time() - leg.last_packet > 30 or loop.time() >= deadline:
-                break
-            try:
-                await self._control.renew(sid, instance, admission.generation)
-                deadline = loop.time() + 25
-            except grpc.aio.AioRpcError as error:
-                if error.code() in (
-                    grpc.StatusCode.FAILED_PRECONDITION,
-                    grpc.StatusCode.RESOURCE_EXHAUSTED,
-                ):
+        delay = 0.1
+        try:
+            while loop.time() < deadline:
+                if leg.task.done() or loop.time() - leg.last_packet > 30:
                     break
-        async with self._session_lock(sid):
-            await self._stop(sid, admission)
+                sent = loop.time()
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        await self._control.renew(sid, instance, admission.generation)
+                except TimeoutError:
+                    break
+                except grpc.aio.AioRpcError as error:
+                    if error.code() not in (
+                        grpc.StatusCode.ABORTED,
+                        grpc.StatusCode.UNAVAILABLE,
+                        grpc.StatusCode.DEADLINE_EXCEEDED,
+                    ):
+                        break
+                    await asyncio.sleep(min(delay, max(0, deadline - loop.time())))
+                    delay = min(2.0, delay * 2)
+                    continue
+                if loop.time() >= deadline:
+                    break
+                deadline = sent + 25
+                leg.confirm_lease(deadline)
+                delay = 0.1
+                # Spread renewals across workers while still noticing failed media.
+                next_renewal = sent + random.uniform(4, 5)
+                await asyncio.wait({leg.task}, timeout=max(0, next_renewal - loop.time()))
+        finally:
+            leg.confirm_lease(0)
+            if not admission.closing:
+                async with self._session_lock(sid):
+                    await self._stop(sid, admission)
 
     async def _stop(self, sid: str, admission: Admission) -> None:
         if admission.closing is None:

@@ -150,6 +150,9 @@ func (s *authorizationServer) RenewSession(
 			Generation: int64(r.Generation),
 		},
 	)
+	if errors.Is(err, sessions.ErrActivating) {
+		return nil, status.Error(codes.Aborted, "activation pending")
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, status.Error(codes.FailedPrecondition, "session fenced")
 	}

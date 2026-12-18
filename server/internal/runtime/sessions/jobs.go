@@ -24,17 +24,17 @@ func NewRecoveryJob(db Database, q *sqlc.Queries) *RecoveryJob {
 func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	for {
+	for ctx.Err() == nil {
+		cycle, cancel := context.WithTimeout(ctx, 4*time.Second)
+		err := j.Run(cycle, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 100})
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			report(err)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			cycle, cancel := context.WithTimeout(ctx, 4*time.Second)
-			err := j.Run(cycle, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 100})
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				report(err)
-			}
 		}
 	}
 }

@@ -1,6 +1,8 @@
 CREATE TABLE IF NOT EXISTS billing_reservations (
     organization_id UUID NOT NULL REFERENCES billing_accounts(organization_id),
     call_id UUID NOT NULL,
+    session_id UUID NOT NULL REFERENCES runtime_sessions(id),
+    generation BIGINT NOT NULL CHECK (generation > 0),
     monthly_micros BIGINT NOT NULL CHECK (monthly_micros >= 0),
     prepaid_micros BIGINT NOT NULL CHECK (prepaid_micros >= 0),
     expires_at TIMESTAMPTZ NOT NULL,

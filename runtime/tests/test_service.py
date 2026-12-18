@@ -165,11 +165,13 @@ def test_concurrent_admission_and_drain(monkeypatch):
             composer,
             object(),
             "relay",
-            SimpleNamespace(instance_id="boot"),
+            SimpleNamespace(instance_id="boot", renew=AsyncMock()),
             max_sessions=2,
         )
         worker._connected = True
         leg = Mock(local_host="127.0.0.1", open=AsyncMock(return_value=5555), close=AsyncMock())
+        leg.last_packet = asyncio.get_running_loop().time()
+        leg.task = asyncio.Future()
         monkeypatch.setattr(service, "MediaLeg", Mock(return_value=leg))
 
         def start(sid):
@@ -249,3 +251,54 @@ def test_concurrent_admission_and_drain(monkeypatch):
         assert runtime.close_session.await_count == 2
 
     asyncio.run(asyncio.wait_for(scenario(), 2))
+
+
+def test_media_waits_for_committed_activation_and_stops_on_fence():
+    from unittest.mock import AsyncMock, Mock
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        runtime = Mock(close_session=AsyncMock())
+        control = Mock(instance_id="boot")
+        worker = RuntimeService(runtime, control=control)
+        leg = Mock(task=loop.create_future(), last_packet=loop.time(), close=AsyncMock())
+        admission = service.Admission(7, b"", 5000, leg)
+        worker._sessions["call"] = admission
+
+        def rejection(code):
+            return grpc.aio.AioRpcError(code, grpc.aio.Metadata(), grpc.aio.Metadata())
+
+        confirmed = asyncio.Event()
+
+        def confirm(deadline):
+            if deadline:
+                assert control.renew.await_count == 3
+                assert loop.time() < deadline <= loop.time() + 25
+                confirmed.set()
+
+        leg.confirm_lease.side_effect = confirm
+        control.renew = AsyncMock(
+            side_effect=[
+                rejection(grpc.StatusCode.ABORTED),
+                rejection(grpc.StatusCode.UNAVAILABLE),
+                None,
+            ]
+        )
+        admission.monitor = asyncio.create_task(worker._watch("call", "boot", admission))
+        await asyncio.wait_for(confirmed.wait(), 2)
+        leg.task.set_result(None)
+        await admission.monitor
+        leg.confirm_lease.assert_called_with(0)
+        runtime.close_session.assert_awaited_once_with("call")
+
+        leg.task = loop.create_future()
+        leg.confirm_lease.reset_mock()
+        control.renew = AsyncMock(side_effect=rejection(grpc.StatusCode.FAILED_PRECONDITION))
+        expired = service.Admission(8, b"", 5001, leg)
+        worker._sessions["expired"] = expired
+        await worker._watch("expired", "boot", expired)
+        leg.confirm_lease.assert_called_once_with(0)
+        control.renew.assert_awaited_once_with("expired", "boot", 8)
+        assert not worker._sessions
+
+    asyncio.run(scenario())

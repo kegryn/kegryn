@@ -80,6 +80,11 @@ def test_udp_roundtrip():
                 await runtime.set_audio_output(
                     "call", leg.output, flush=leg.flush, finish=leg.finish
                 )
+                leg.datagram_received(
+                    RTPPacket(0, 0, 99, 0, bytes(160)).encode(), relay.getsockname()
+                )
+                assert leg.remote_ssrc is None
+                leg.confirm_lease(loop.time() + 25)
                 for seq in (0, 2, 1):
                     packet = RTPPacket(seq, 160 * seq, 42, 0, bytes([255 if seq else 0]) * 160)
                     await loop.sock_sendto(relay, packet.encode(), ("127.0.0.1", port))

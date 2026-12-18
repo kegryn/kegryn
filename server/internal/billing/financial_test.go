@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
@@ -27,7 +28,13 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
+	"github.com/kegryn/kegryn/server/internal/runtime/placement"
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 const hold = 30 * plans.RuntimeSecondMicros
@@ -197,7 +204,7 @@ func (a account) session(t *testing.T, id uuid.UUID) sqlc.RuntimeSession {
 func (a account) settle(t *testing.T, row sqlc.RuntimeSession) {
 	t.Helper()
 	mustSucceed(t, compete(t, 8, func(ctx context.Context, _ int) error {
-		return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error { return admission.Transition(ctx, tx, row) })
+		return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error { return admission.Transition(ctx, tx, row, row.Generation) })
 	}))
 }
 
@@ -213,7 +220,7 @@ func TestConcurrentReservations(t *testing.T) {
 	}
 	results := compete(t, len(rows), func(ctx context.Context, i int) error {
 		return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-			return admission.Transition(ctx, tx, rows[i])
+			return admission.Transition(ctx, tx, rows[i], rows[i].Generation)
 		})
 	})
 	winner := -1
@@ -266,7 +273,7 @@ func TestWorkerCrashRecovery(t *testing.T) {
 	row.State = "starting"
 	ctx := t.Context()
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		return admission.Transition(ctx, tx, row)
+		return admission.Transition(ctx, tx, row, row.Generation)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -461,4 +468,131 @@ func TestBillingJobsStartAndStop(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Simulate a worker that admitted the first request but lost its response.
+type lostReply struct {
+	stops    int
+	first    *pb.StartSessionRequest
+	attempts int
+}
+
+func (w *lostReply) StartSession(_ context.Context, req *pb.StartSessionRequest) (*pb.StartSessionResponse, error) {
+	w.attempts++
+	if w.first == nil {
+		w.first = proto.Clone(req).(*pb.StartSessionRequest)
+		return nil, status.Error(codes.Unavailable, "reply lost")
+	}
+	if !proto.Equal(w.first, req) {
+		return nil, errors.New("assignment changed on replay")
+	}
+	return &pb.StartSessionResponse{LocalPort: 8000, Generation: req.Generation}, nil
+}
+
+func (w *lostReply) Endpoint() string { return "localhost:8090" }
+
+func (w *lostReply) GetStatus(context.Context) (integration.Status, error) {
+	return integration.Status{InstanceID: w.first.InstanceId}, nil
+}
+
+func (w *lostReply) StopSession(_ context.Context, req *pb.StopSessionRequest) (*pb.StopSessionResponse, error) {
+	if req.SessionId != w.first.SessionId || req.Generation != w.first.Generation {
+		return nil, errors.New("wrong stop assignment")
+	}
+	w.stops++
+	if w.stops == 1 {
+		return nil, status.Error(codes.DeadlineExceeded, "stop reply lost")
+	}
+	return &pb.StopSessionResponse{Generation: req.Generation}, nil
+}
+
+func TestLostAdmissionReply(t *testing.T) {
+	a := setup(t, 3*hold)
+	call := a.pending(t)
+	a.exec(t, `UPDATE runtime_sessions SET model_configuration='{
+        "stt": {"provider":"test","model":"stt","credential_ref":"key"},
+        "llm": {"provider":"test","model":"llm","credential_ref":"key"},
+        "tts": {"provider":"test","model":"tts","credential_ref":"key"}
+    }'`)
+	repo := sessions.NewRepository(a.db, sqlc.New(a.db))
+	worker := &lostReply{}
+	service := sessions.NewService(repo, worker, &providers.Service{}, entitlements.NewService(a.db))
+	ctx := t.Context()
+	_, err := service.Start(ctx, call.OrganizationID, call.ID, call.RuntimeInstanceID, 1, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.MustParse(call.ID)
+	active := a.session(t, id)
+	if worker.attempts != 2 || active.State != "active" || active.Generation != 1 {
+		t.Fatal("activation replay failed")
+	}
+	if err := repo.Transition(ctx, call, "starting", "active"); err != nil {
+		t.Fatal(err)
+	}
+	if !active.StartedAt.Time.Equal(a.session(t, id).StartedAt.Time) {
+		t.Fatal("activation reset the billing clock")
+	}
+	stale := active
+	stale.State = "completed"
+	stale.EndedAt = active.StartedAt
+	stale.Generation++
+	a.settle(t, stale)
+	stale.Generation = 1
+	stale.ID = uuid.New()
+	a.settle(t, stale)
+	a.check(t, 2*hold, 0, hold, 0)
+	if err := repo.Transition(ctx, call, "active", "stopping"); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := a.session(t, id).UpdatedAt.Time
+	fleet := placement.NewService([]*lostReply{worker})
+	controller := sessions.NewController(a.db, sqlc.New(a.db), fleet, nil, nil)
+	for range 2 {
+		if err := controller.Stop(ctx, call.OrganizationID, call.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if worker.stops != 2 {
+		t.Fatal("stop acknowledgement replay was not idempotent")
+	}
+	row := a.session(t, id)
+	if !row.EndedAt.Time.Equal(cutoff) {
+		t.Fatal("billed worker teardown")
+	}
+	cost := int64((cutoff.Sub(active.StartedAt.Time)+time.Second-1)/time.Second) * plans.RuntimeSecondMicros
+	a.check(t, 3*hold-cost, 0, 0, cost)
+}
+
+func TestActivationLeaseFence(t *testing.T) {
+	a := setup(t, hold)
+	call := a.pending(t)
+	repo := sessions.NewRepository(a.db, sqlc.New(a.db))
+	ctx := t.Context()
+	if err := repo.Admit(ctx, call, entitlements.NewService(a.db)); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.MustParse(call.ID)
+	before := a.session(t, id)
+	lease := sqlc.RenewRuntimeSessionParams{SessionID: id, Generation: 1, InstanceID: a.worker}
+	if err := sessions.Renew(ctx, a.db, lease); !errors.Is(err, sessions.ErrActivating) {
+		t.Fatalf("early lease: %v", err)
+	}
+	if !before.UpdatedAt.Time.Equal(a.session(t, id).UpdatedAt.Time) {
+		t.Fatal("early renewal extended admission")
+	}
+	lease.Generation++
+	if err := sessions.Renew(ctx, a.db, lease); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("wrong generation: %v", err)
+	}
+	a.exec(t, "UPDATE runtime_instances SET status='disabled'")
+	if err := repo.Transition(ctx, call, "starting", "active"); !errors.Is(err, sessions.ErrConflict) {
+		t.Fatalf("disabled worker: %v", err)
+	}
+	a.exec(t, "UPDATE calls SET state='failed',ended_at=now()")
+	job := sessions.NewRecoveryJob(a.db, sqlc.New(a.db))
+	if err := job.Run(ctx, sqlc.ListRuntimeRecoveryCandidatesParams{BatchSize: 10}); err != nil {
+		t.Fatal(err)
+	}
+	a.check(t, hold, 0, 0, 0)
 }

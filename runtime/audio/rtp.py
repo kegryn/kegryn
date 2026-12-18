@@ -121,9 +121,15 @@ class MediaLeg(asyncio.DatagramProtocol):
         self.transport: asyncio.DatagramTransport
         self.task: asyncio.Task[None]
         self.last_packet = 0.0
+        self._lease_until = 0.0
+
         self._resampler: StreamingResampler | None = None
         self._pending = b""
         self._writer: asyncio.Task[object] | None = None
+
+    def confirm_lease(self, deadline: float) -> None:
+        """Allow playout only after the control plane confirms activation."""
+        self._lease_until = deadline
 
     async def open(self, relay: str, port: int) -> int:
         loop = asyncio.get_running_loop()
@@ -136,6 +142,8 @@ class MediaLeg(asyncio.DatagramProtocol):
         return int(self.transport.get_extra_info("sockname")[1])
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+        if asyncio.get_running_loop().time() >= self._lease_until:
+            return
         try:
             packet = RTPPacket.parse(data)
         except ValueError:
@@ -162,6 +170,8 @@ class MediaLeg(asyncio.DatagramProtocol):
         while True:
             deadline = max(deadline + 0.020, loop.time())
             await asyncio.sleep(deadline - loop.time())
+            if loop.time() >= self._lease_until:
+                continue
             packet = self.buffer.pop()
             if self.buffer.started:
                 if packet is None:

@@ -66,19 +66,6 @@ func Run(ctx context.Context) error {
 			defer cancel()
 			transport.Shutdown(shutdownCtx, control)
 		}()
-		recoveryCtx, stopRecovery := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			job := sessions.NewRecoveryJob(modules.postgres.Pool(), modules.queries)
-			job.Serve(recoveryCtx, func(err error) {
-				logger.Warn(ctx, "runtime recovery failed", "error", err)
-			})
-		}()
-		defer func() {
-			stopRecovery()
-			<-done
-		}()
 		go func() { controlErr <- control.Serve(listener) }()
 	}
 
@@ -89,6 +76,13 @@ func Run(ctx context.Context) error {
 		jobs.Wait()
 	}()
 
+	// Reconcile expired holds even if the server restarts without workers.
+	jobs.Go(func() {
+		job := sessions.NewRecoveryJob(modules.postgres.Pool(), modules.queries)
+		job.Serve(jobsCtx, func(err error) {
+			logger.Warn(ctx, "runtime recovery failed", "error", err)
+		})
+	})
 	if len(modules.workers) > 0 {
 		jobs.Go(func() { modules.runtime.Placement.Run(jobsCtx) })
 	}

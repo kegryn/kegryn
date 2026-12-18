@@ -57,7 +57,19 @@ offers and dialog events to Go over mTLS on `server:8091`. RTPengine exchanges
 20 ms mono 8 kHz PCMU audio directly with Python.
 
 ACK activates the call and BYE ends it. Signaling heartbeats expire after
-20 seconds and runtime leases after 30 seconds. To stop media immediately,
+20 seconds and runtime leases after 30 seconds. The worker waits for its
+first confirmed active lease before processing RTP. It renews every 4–5
+seconds and cuts off media 25 seconds after dispatching the last confirmed
+renewal. A lost start or stop reply allows one retry on the same assignment
+within the caller's deadline.
+
+Recovery scans run on server startup and every five seconds. After a worker
+crash, the server fences the expired assignment and settles through the last
+confirmed heartbeat. A stop request sets the billing cutoff even when the
+reply is lost. Sessions that never activated release their entire hold.
+Live media cannot migrate between workers.
+
+To stop media immediately,
 read `generation` from `GET /sessions/{id}` and send it in the JSON body of
 `POST /sessions/{id}/stop`.
 

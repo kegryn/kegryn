@@ -106,7 +106,7 @@ func (s *Service) Start(
 	if !live {
 		return nil, entitlements.ErrDenied
 	}
-	response, err := s.client.StartSession(ctx, &runtimepb.StartSessionRequest{
+	request := &runtimepb.StartSessionRequest{
 		SessionId:      session.ID,
 		InstanceId:     instanceID,
 		RelayPort:      relayPort,
@@ -121,7 +121,8 @@ func (s *Service) Start(
 			Llm:             ref(models.LLM),
 			Tts:             ref(models.TTS),
 		},
-	})
+	}
+	response, err := s.client.StartSession(ctx, request)
 	if err != nil {
 		// Only the bridge's explicit pre-admission refusal permits reassignment.
 		// Transport limits and lost replies can leave a live worker behind.
@@ -135,13 +136,25 @@ func (s *Service) Start(
 			}
 			return nil, placement.ErrNoWorker
 		}
-		return nil, err
+		// Replay the identical assignment only. Even a subsequent refusal
+		// cannot prove that the first request never reached this worker.
+		if !retryAcknowledgement(ctx, err) {
+			return nil, err
+		}
+		response, err = s.client.StartSession(ctx, request)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if response.GetLocalPort() == 0 || response.GetLocalPort() > 65535 ||
+	if response.GetLocalPort() < 1024 || response.GetLocalPort() > 65535 ||
 		response.GetGeneration() != uint64(session.Generation) {
 		return nil, ErrConflict
 	}
-	if session.State != "active" {
+	if session.State == "active" {
+		if err := s.repository.confirmActive(ctx, session); err != nil {
+			return nil, err
+		}
+	} else {
 		if err := s.repository.Transition(ctx, session, "starting", "active"); err != nil {
 			// A stop can race the worker's acknowledgement. Close the admitted leg.
 			if errors.Is(err, ErrConflict) {
@@ -277,13 +290,11 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	if err != nil {
 		return err
 	}
-	response, err := client.StopSession(
-		ctx,
-		&runtimepb.StopSessionRequest{
-			SessionId:  row.ID,
-			Generation: uint64(generation),
-		},
-	)
+	request := &runtimepb.StopSessionRequest{SessionId: row.ID, Generation: uint64(generation)}
+	response, err := client.StopSession(ctx, request)
+	if retryAcknowledgement(ctx, err) {
+		response, err = client.StopSession(ctx, request)
+	}
 	if err != nil {
 		return err
 	}
@@ -301,4 +312,20 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 		}
 	}
 	return err
+}
+
+// The bridge caches admission replies and completed stops by generation.
+// Bound recovery to one replay within the caller's original deadline.
+func retryAcknowledgement(ctx context.Context, err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded:
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(100 * time.Millisecond):
+			return ctx.Err() == nil
+		}
+	default:
+		return false
+	}
 }

@@ -47,7 +47,7 @@ outside the authenticated billing group.
 The `overview` handler combines entitlements, subscription and wallet data.
 The `wallet` module serves balances and ledger history. The `automation`
 module handles limits and recharge settings. Usage and ledger share
-pagination through `internal/history`.
+pagination through `pkg/listquery`.
 
 ## Paddle setup
 

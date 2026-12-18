@@ -1,8 +1,19 @@
 package users
 
-import "github.com/go-chi/chi/v5"
+import (
+	"net/http"
 
-func RegisterRoutes(router chi.Router, handler *Handler) {
-	router.Get("/me", handler.Profile)
-	router.Patch("/me", handler.Profile)
+	"github.com/go-chi/chi/v5"
+)
+
+func RegisterRoutes(
+	router chi.Router,
+	handler *Handler,
+	requireOrigin func(http.Handler) http.Handler,
+	requireUser func(http.Handler) http.Handler,
+) {
+	r := router.With(requireOrigin, requireUser)
+
+	r.Get("/users/me", handler.Profile)
+	r.Patch("/users/me", handler.Profile)
 }

@@ -1,9 +1,20 @@
 package credentials
 
-import "github.com/go-chi/chi/v5"
+import (
+	"net/http"
 
-func RegisterRoutes(router chi.Router, handler *Handler) {
-	router.Get("/credentials", handler.List)
-	router.Post("/credentials/password", handler.SetPassword)
-	router.Put("/credentials/password", handler.SetPassword)
+	"github.com/go-chi/chi/v5"
+)
+
+func RegisterRoutes(
+	router chi.Router,
+	handler *Handler,
+	requireOrigin func(http.Handler) http.Handler,
+	requireUser func(http.Handler) http.Handler,
+) {
+	r := router.With(requireOrigin, requireUser)
+
+	r.Get("/users/credentials", handler.List)
+	r.Post("/users/credentials/password", handler.SetPassword)
+	r.Put("/users/credentials/password", handler.SetPassword)
 }

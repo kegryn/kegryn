@@ -13,7 +13,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 // Only the server's checkout binding selects the organization and credit amount.
@@ -30,7 +29,8 @@ func (s *Service) creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Da
 		return subscriptions.ErrInvalid
 	}
 	item := d.Items[0]
-	if item.Price.ID != t.PriceID || item.Price.Product != t.ProductID || int64(item.Quantity) != t.AmountMicros/1_000_000 {
+	if item.Price.ID != t.PriceID || item.Price.Product != t.ProductID ||
+		int64(item.Quantity) != t.AmountMicros/1_000_000 {
 		return subscriptions.ErrInvalid
 	}
 	if err = credit(ctx, tx, t.OrganizationID, t.AmountMicros, d); err != nil {
@@ -39,7 +39,7 @@ func (s *Service) creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Da
 	if err := q.CompleteBillingTopup(ctx, sqlc.CompleteBillingTopupParams{TransactionID: d.ID}); err != nil {
 		return err
 	}
-	return s.Alerts.Billing(ctx, q, t.OrganizationID, email.TemplateCreditsAdded, email.Data{AmountMicros: &t.AmountMicros, Source: "Top-up"}, "")
+	return s.publishCredit(ctx, q, t.OrganizationID, t.AmountMicros, "Top-up")
 }
 
 func (s *Service) recharge(ctx context.Context, tx pgx.Tx, e Event) error {
@@ -58,22 +58,26 @@ func (s *Service) recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 		return err
 	}
 	if d.ID == "" || r.CustomerID != d.Customer || r.SubscriptionID != d.Subscription || r.ProductID != item.Price.Product ||
-		item.Quantity != 1 || item.Price.ID == "" || r.TransactionID != nil && *r.TransactionID != d.ID {
+		item.Quantity != 1 || item.Price.ID == "" ||
+		r.TransactionID != nil && *r.TransactionID != d.ID {
 		return subscriptions.ErrInvalid
 	}
 	if r.Status == "completed" {
 		return nil
 	}
 	if e.Type != "transaction.completed" {
-		return automation.Fail(ctx, q, r, "failed", &d.ID, s.Alerts)
+		return automation.Fail(ctx, q, r, "failed", &d.ID, s.Emails)
 	}
 	if err = credit(ctx, tx, r.OrganizationID, r.AmountMicros, d); err != nil {
 		return err
 	}
-	if err := q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"}); err != nil {
+	if err := q.SetBillingRechargeStatus(
+		ctx,
+		sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"},
+	); err != nil {
 		return err
 	}
-	return s.Alerts.Billing(ctx, q, r.OrganizationID, email.TemplateCreditsAdded, email.Data{AmountMicros: &r.AmountMicros, Source: "Automatic recharge"}, "")
+	return s.publishCredit(ctx, q, r.OrganizationID, r.AmountMicros, "Automatic recharge")
 }
 
 func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subscriptions.Data) error {
@@ -81,7 +85,8 @@ func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subsc
 	cents := amount / 10000
 	total, err := strconv.ParseInt(totals.Total, 10, 64)
 	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) || totals.Discount != "0" || totals.Credit != "0" ||
-		d.Customer == "" || d.Status != "completed" || d.Currency != "USD" || d.Items[0].Price.BillingCycle != nil {
+		d.Customer == "" || d.Status != "completed" || d.Currency != "USD" ||
+		d.Items[0].Price.BillingCycle != nil {
 		return subscriptions.ErrInvalid
 	}
 	if err := accounts.Bind(ctx, tx, org, d.Customer); err != nil {
@@ -150,7 +155,8 @@ func adjust(ctx context.Context, tx pgx.Tx, e Event) error {
 		prepaid = delta
 	} else {
 		// Historical adjustments must never debit or refill a later grant.
-		if b.PaidSubscriptionID == nil || *b.PaidSubscriptionID != *f.SubscriptionID || !b.LastGrantEnd.Time.Equal(f.PeriodEnd.Time) {
+		if b.PaidSubscriptionID == nil || *b.PaidSubscriptionID != *f.SubscriptionID ||
+			!b.LastGrantEnd.Time.Equal(f.PeriodEnd.Time) {
 			return nil
 		}
 		bucket, monthly = "monthly", delta

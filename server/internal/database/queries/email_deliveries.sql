@@ -137,7 +137,7 @@ WHERE
     AND template = sqlc.arg(template)
     AND created_at > sqlc.arg(since)::timestamptz;
 
--- name: ListAlertRecipients :many
+-- name: ListEmailRecipients :many
 SELECT u.email, o.name AS organization
 FROM organizations o
 JOIN organization_members m ON m.organization_id = o.id
@@ -147,25 +147,23 @@ WHERE o.id = sqlc.arg(organization_id)
   AND m.status = 'active'
   AND (NOT sqlc.arg(owner_only)::boolean OR m.role = 'owner')
   AND (sqlc.narg(user_id)::uuid IS NULL OR m.user_id = sqlc.narg(user_id))
-  AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL;
+  AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+  AND (sqlc.narg(exclude_key)::text IS NULL OR NOT EXISTS (
+      SELECT 1 FROM email_deliveries d
+      WHERE d.recipient = u.email::text
+        AND d.cancellation_key = sqlc.narg(exclude_key)
+  ));
 
--- name: LockAlertMember :one
+-- name: LockMemberForRoleChange :one
 SELECT role FROM organization_members
 WHERE organization_id = sqlc.arg(organization_id)
   AND user_id = sqlc.arg(user_id) AND status = 'active'
 FOR UPDATE;
 
--- name: LockAlertOrganization :one
+-- name: LockOrganizationForDeletion :one
 SELECT id FROM organizations
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 FOR UPDATE;
-
--- name: AlertAlreadyQueued :one
-SELECT EXISTS (
-    SELECT 1 FROM email_deliveries
-    WHERE cancellation_key = sqlc.arg(cancellation_key)
-      AND recipient = sqlc.arg(recipient) AND template = sqlc.arg(template)
-);
 
 -- name: LatestAlertFunding :one
 SELECT id FROM billing_ledger

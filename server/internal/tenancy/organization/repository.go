@@ -7,13 +7,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
 	pool    *pgxpool.Pool
-	Alerts  *alerts.Service
+	Emails  *email.Service
 	queries *sqlc.Queries
 }
 
@@ -48,7 +48,10 @@ func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (sqlc.Organizati
 	return r.queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: id})
 }
 
-func (r *Repository) GetMember(ctx context.Context, arg sqlc.GetOrganizationMemberParams) (sqlc.OrganizationMember, error) {
+func (r *Repository) GetMember(
+	ctx context.Context,
+	arg sqlc.GetOrganizationMemberParams,
+) (sqlc.OrganizationMember, error) {
 	return r.queries.GetOrganizationMember(ctx, arg)
 }
 
@@ -59,10 +62,15 @@ func (r *Repository) Update(ctx context.Context, arg sqlc.UpdateOrganizationPara
 func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		q := r.queries.WithTx(tx)
-		if _, err := q.LockAlertOrganization(ctx, sqlc.LockAlertOrganizationParams{ID: id}); err != nil {
+		if _, err := q.LockOrganizationForDeletion(ctx, sqlc.LockOrganizationForDeletionParams{ID: id}); err != nil {
 			return err
 		}
-		if err := r.Alerts.Organization(ctx, q, id, nil, email.TemplateOrganizationDeleted, email.Data{}); err != nil {
+		if err := r.Emails.QueueRecipients(
+			ctx,
+			q,
+			sqlc.ListEmailRecipientsParams{OrganizationID: id},
+			email.Request{Template: email.TemplateOrganizationDeleted},
+		); err != nil {
 			return err
 		}
 		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})

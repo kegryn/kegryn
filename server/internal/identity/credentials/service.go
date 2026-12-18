@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 	"golang.org/x/crypto/argon2"
@@ -86,7 +86,7 @@ func Set(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) er
 }
 
 type Service struct {
-	Alerts     *alerts.Service
+	Emails     *email.Service
 	Repository sessions.Repository
 	Store      limiter.Store
 }
@@ -166,7 +166,7 @@ func (s Service) SetPassword(
 		if create {
 			template = email.TemplatePasswordCreated
 		}
-		return s.Alerts.Account(ctx, q, account.User.Email, template, email.Data{})
+		return s.Emails.QueueTo(ctx, q, account.User.Email, template, email.Data{})
 	})
 	if err != nil {
 		return "", err

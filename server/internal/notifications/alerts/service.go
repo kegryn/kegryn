@@ -2,108 +2,99 @@ package alerts
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-type Service struct {
-	mail    *email.Service
-	console string
-}
+type Service struct{ mail *email.Service }
 
-func New(mail *email.Service, console string) *Service {
-	return &Service{mail: mail, console: console}
-}
+func New(mail *email.Service) *Service { return &Service{mail: mail} }
 
-// All callers pass queries bound to the transaction that changed the account.
-func (s *Service) queue(ctx context.Context, q *sqlc.Queries, to, template string, data email.Data, key *string) error {
-	now := time.Now().UTC()
-	data.ConsoleURL = s.console
-	data.DetectedAt = &now
-	data.ExpiresAt = now.Add(24 * time.Hour)
-	if data.GraceEndsAt != nil && data.GraceEndsAt.Before(data.ExpiresAt) {
-		data.ExpiresAt = *data.GraceEndsAt
-	}
-	_, err := s.mail.QueueWithQueries(
-		ctx,
-		q,
-		email.Request{Template: template, To: to, Data: data, CancellationKey: key},
-	)
-	return err
-}
-
-func (s *Service) Account(ctx context.Context, q *sqlc.Queries, to, template string, data email.Data) error {
-	if s == nil {
-		return nil
-	}
-	return s.queue(ctx, q, to, template, data, nil)
-}
-
-func (s *Service) Organization(
+// EvaluateWallet runs under the wallet lock. The funding ID distinguishes a newly
+// exhausted wallet from one that has never received credits.
+func (s *Service) EvaluateWallet(
 	ctx context.Context,
 	q *sqlc.Queries,
-	org uuid.UUID,
-	user *uuid.UUID,
-	template string,
-	data email.Data,
+	b sqlc.BillingWallet,
+	funds wallet.Balance,
+	low bool,
 ) error {
-	if s == nil {
-		return nil
+	org := b.OrganizationID
+	now := funds.Now.UTC()
+	available := funds.MonthlyMicros + funds.PrepaidMicros
+	if low && available == 0 {
+		id, err := q.LatestAlertFunding(ctx, sqlc.LatestAlertFundingParams{OrganizationID: org})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			if err := s.queue(
+				ctx,
+				q,
+				org,
+				email.TemplateBalanceExhausted,
+				email.Data{},
+				id.String(),
+			); err != nil {
+				return err
+			}
+		}
+	} else if low && !b.LowBalance {
+		if err := s.queue(
+			ctx,
+			q,
+			org,
+			email.TemplateLowBalance,
+			email.Data{AmountMicros: &available},
+			"",
+		); err != nil {
+			return err
+		}
 	}
-	return s.notify(ctx, q, sqlc.ListAlertRecipientsParams{OrganizationID: org, UserID: user}, template, data, nil)
-}
-
-// Recurring checks hold the wallet lock through both the lookup and the enqueue.
-func (s *Service) Billing(
-	ctx context.Context,
-	q *sqlc.Queries,
-	org uuid.UUID,
-	template string,
-	data email.Data,
-	period string,
-) error {
-	if s == nil {
-		return nil
+	for _, period := range []struct {
+		name, key    string
+		limit, spent int64
+	}{
+		{"Daily", now.Format("2006-01-02"), b.DailyLimitMicros, wallet.DailySpent(b, now)},
+		{"Monthly", now.Format("2006-01"), b.UsageLimitMicros, wallet.Spent(b, now)},
+	} {
+		// Warn once at 80%, counting unsettled reservations like admission does.
+		if period.limit <= 0 || period.spent < period.limit-period.limit/5-funds.HeldMicros {
+			continue
+		}
+		template := email.TemplateSpendingWarning
+		amount := period.limit
+		if period.spent >= period.limit-funds.HeldMicros {
+			template = email.TemplateSpendingLimit
+		} else {
+			amount = period.spent + funds.HeldMicros
+		}
+		data := email.Data{AmountMicros: &amount, LimitMicros: &period.limit, Period: period.name}
+		if err := s.queue(ctx, q, org, template, data, period.key); err != nil {
+			return err
+		}
 	}
-	var key *string
-	if period != "" {
-		value := org.String() + ":" + template + ":" + period
-		key = &value
+	if b.PaidSubscriptionID != nil && b.LastGrantEnd.Valid && !now.Before(b.LastGrantEnd.Time) {
+		end, err := entitlements.GraceEnd(ctx, q, org, now)
+		if err != nil {
+			return err
+		}
+		if end.After(now.Add(time.Minute)) && !end.After(now.Add(6*time.Hour)) {
+			return s.queue(
+				ctx,
+				q,
+				org,
+				email.TemplateGracePeriodEnding,
+				email.Data{GraceEndsAt: &end},
+				end.UTC().Format(time.RFC3339),
+			)
+		}
 	}
-	return s.notify(ctx, q, sqlc.ListAlertRecipientsParams{OrganizationID: org, OwnerOnly: true}, template, data, key)
-}
-
-func (s *Service) Security(ctx context.Context, q *sqlc.Queries, org uuid.UUID, event string) error {
-	if s == nil {
-		return nil
-	}
-	return s.notify(
-		ctx,
-		q,
-		sqlc.ListAlertRecipientsParams{OrganizationID: org, OwnerOnly: true},
-		email.TemplateSecurityAlert,
-		email.Data{Event: event, SecurityURL: s.console},
-		nil,
-	)
-}
-
-// Use the endpoint ID because webhook URLs may contain secrets.
-func (s *Service) WebhookDisabled(ctx context.Context, q *sqlc.Queries, org, endpoint uuid.UUID, at time.Time) error {
-	data := email.Data{
-		EndpointName: endpoint.String(),
-		Reason:       "Repeated delivery failures",
-		DisabledAt:   &at,
-		WebhookURL:   s.console,
-	}
-	return s.notify(
-		ctx,
-		q,
-		sqlc.ListAlertRecipientsParams{OrganizationID: org, OwnerOnly: true},
-		email.TemplateWebhookDisabled,
-		data,
-		nil,
-	)
+	return nil
 }

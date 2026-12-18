@@ -2,44 +2,30 @@ package alerts
 
 import (
 	"context"
-	"strings"
 
+	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-func (s *Service) notify(
+// The caller holds the wallet lock through recipient selection and enqueue.
+func (s *Service) queue(
 	ctx context.Context,
 	q *sqlc.Queries,
-	filter sqlc.ListAlertRecipientsParams,
+	org uuid.UUID,
 	template string,
 	data email.Data,
-	key *string,
+	period string,
 ) error {
-	recipients, err := q.ListAlertRecipients(ctx, filter)
-	if err != nil {
-		return err
+	filter := sqlc.ListEmailRecipientsParams{OrganizationID: org, OwnerOnly: true}
+	req := email.Request{Template: template, Data: data}
+	if period != "" {
+		key := org.String() + ":" + template + ":" + period
+		filter.ExcludeKey = &key
+		req.CancellationKey = &key
 	}
-	for _, r := range recipients {
-		if key != nil {
-			sent, err := q.AlertAlreadyQueued(
-				ctx,
-				sqlc.AlertAlreadyQueuedParams{CancellationKey: key, Recipient: r.Email, Template: template},
-			)
-			if err != nil {
-				return err
-			}
-			if sent {
-				continue
-			}
-		}
-		data.Organization = strings.Join(strings.Fields(r.Organization), " ")
-		if data.Organization == "" {
-			data.Organization = "Your organization"
-		}
-		if err := s.queue(ctx, q, r.Email, template, data, key); err != nil {
-			return err
-		}
+	if data.GraceEndsAt != nil {
+		req.Data.ExpiresAt = *data.GraceEndsAt
 	}
-	return nil
+	return s.mail.QueueRecipients(ctx, q, filter, req)
 }

@@ -10,11 +10,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Service struct {
-	Alerts  *alerts.Service
+	Emails  *email.Service
 	client  *paddle.Client
 	db      *pgxpool.Pool
 	catalog *plans.Catalog
@@ -51,6 +51,6 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
 			return s.creditTopUp(ctx, tx, e.Data)
 		}
-		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data, s.Alerts)
+		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data, s.Emails)
 	})
 }

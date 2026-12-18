@@ -16,11 +16,19 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p plans.Plan, c *plans.Catalog, notices *alerts.Service) error {
+func syncSubscription(
+	ctx context.Context,
+	tx pgx.Tx,
+	created bool,
+	d Data,
+	p plans.Plan,
+	c *plans.Catalog,
+	emails *email.Service,
+) error {
 	if d.Updated.IsZero() || d.Current != nil && (d.Current.Start.IsZero() || !d.Current.End.After(d.Current.Start)) {
 		return ErrInvalid
 	}
@@ -57,7 +65,7 @@ func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p pl
 	if err != nil || n == 0 {
 		return err
 	}
-	return notices.Billing(ctx, sqlc.New(tx), org, email.TemplatePlanChanged, email.Data{Plan: "Starter"}, "")
+	return emails.QueueOwners(ctx, sqlc.New(tx), org, email.TemplatePlanChanged, email.Data{Plan: "Starter"})
 }
 
 func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
@@ -199,7 +207,7 @@ func (s *Service) Portal(ctx context.Context, org uuid.UUID) (string, error) {
 
 // Paddle computes the commercial charge. Apply its positive item's
 // proration rate to the difference between monthly credit allowances.
-func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, notices *alerts.Service) error {
+func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, emails *email.Service) error {
 	if d.Subscription == "" || d.ID == "" || d.Status != "completed" || d.Currency != "USD" {
 		return ErrInvalid
 	}
@@ -239,7 +247,8 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, notices *
 		if item.Price.ID == starter.PriceID && item.Price.Product == starter.ProductID {
 			continue
 		}
-		if item.Price.ID != growth.PriceID || item.Price.Product != growth.ProductID || item.Quantity != 1 || positive != nil {
+		if item.Price.ID != growth.PriceID || item.Price.Product != growth.ProductID || item.Quantity != 1 ||
+			positive != nil {
 			return ErrInvalid
 		}
 		positive = item
@@ -248,7 +257,8 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, notices *
 		return ErrInvalid
 	}
 	pr := positive.Proration
-	if !pr.Period.End.Equal(sub.PeriodEnd.Time) || pr.Period.Start.Before(sub.PeriodStart.Time) || !pr.Period.Start.Before(pr.Period.End) {
+	if !pr.Period.End.Equal(sub.PeriodEnd.Time) || pr.Period.Start.Before(sub.PeriodStart.Time) ||
+		!pr.Period.Start.Before(pr.Period.End) {
 		return ErrUnbound
 	}
 	if !pr.Period.End.After(time.Now()) {
@@ -262,8 +272,12 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, notices *
 	if err != nil {
 		return err
 	}
-	n, err := q.ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{OrganizationID: org,
-		SubscriptionID: d.Subscription, PreviousPrice: starter.PriceID, PriceID: growth.PriceID, PeriodEnd: sub.PeriodEnd,
+	n, err := q.ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{
+		OrganizationID: org,
+		SubscriptionID: d.Subscription,
+		PreviousPrice:  starter.PriceID,
+		PriceID:        growth.PriceID,
+		PeriodEnd:      sub.PeriodEnd,
 	})
 	if err != nil {
 		return err
@@ -283,7 +297,7 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data, notices *
 	if err := wallet.ReturnCredits(ctx, tx, org, amount, 0); err != nil {
 		return err
 	}
-	return notices.Billing(ctx, q, org, email.TemplatePlanChanged, email.Data{Plan: "Growth"}, "")
+	return emails.QueueOwners(ctx, q, org, email.TemplatePlanChanged, email.Data{Plan: "Growth"})
 }
 
 var decimalRate = regexp.MustCompile(`^(0|1)([.][0-9]{1,32})?$`)

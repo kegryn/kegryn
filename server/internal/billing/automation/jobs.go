@@ -11,7 +11,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
@@ -40,7 +39,7 @@ func (s *Service) Run(ctx context.Context) error {
 			return err
 		}
 		for _, r := range stale {
-			if err = Fail(ctx, q, r, "uncertain", nil, s.Alerts); err != nil {
+			if err = Fail(ctx, q, r, "uncertain", nil, s.Emails); err != nil {
 				return err
 			}
 		}
@@ -88,7 +87,7 @@ func (s *Service) Run(ctx context.Context) error {
 				if e != nil || current.Status != "pending" {
 					return e
 				}
-				return Fail(ctx, q, current, status, nil, s.Alerts)
+				return Fail(ctx, q, current, status, nil, s.Emails)
 			})
 			failures = append(failures, errors.Join(err, saveErr))
 		}
@@ -127,7 +126,7 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 		}
 	}
 	if !blocked && s.Alerts != nil {
-		if err := s.walletAlerts(ctx, q, b, funds, low); err != nil {
+		if err := s.Alerts.EvaluateWallet(ctx, q, b, funds, low); err != nil {
 			return none, err
 		}
 	}
@@ -156,7 +155,7 @@ func Fail(
 	r sqlc.BillingRecharge,
 	status string,
 	transaction *string,
-	notices *alerts.Service,
+	emails *email.Service,
 ) error {
 	if r.Status == status || r.Status == "completed" {
 		return nil
@@ -180,5 +179,5 @@ func Fail(
 	if status == "failed" {
 		template = email.TemplateRechargeFailed
 	}
-	return notices.Billing(ctx, q, r.OrganizationID, template, email.Data{AmountMicros: &r.AmountMicros}, "")
+	return emails.QueueOwners(ctx, q, r.OrganizationID, template, email.Data{AmountMicros: &r.AmountMicros})
 }

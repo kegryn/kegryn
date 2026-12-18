@@ -14,13 +14,13 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 )
 
 type Service struct {
-	Alerts *alerts.Service
+	Emails *email.Service
 	DB     *pgxpool.Pool
 	Keys   challenges.Keys
 
@@ -46,17 +46,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		default:
 			out, err = s.advance(ctx, q, token, cmd)
 			if err == nil && out.Session != "" && out.Email != nil {
-				template := email.TemplateNewSignIn
-				if cmd.device == "" {
-					cmd.device = "Unknown device"
-				}
-				switch cmd.Action {
-				case "register":
-					template = email.TemplateWelcome
-				case "reset":
-					template = email.TemplatePasswordReset
-				}
-				err = s.Alerts.Account(ctx, q, *out.Email, template, email.Data{Device: cmd.device})
+				return s.publishCompletion(ctx, q, *out.Email, cmd)
 			}
 		}
 		return err

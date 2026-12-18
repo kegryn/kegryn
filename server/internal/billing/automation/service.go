@@ -13,9 +13,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Service struct {
+	Emails  *email.Service
 	Alerts  *alerts.Service
 	db      *pgxpool.Pool
 	client  *paddle.Client

@@ -12,27 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const alertAlreadyQueued = `-- name: AlertAlreadyQueued :one
-SELECT EXISTS (
-    SELECT 1 FROM email_deliveries
-    WHERE cancellation_key = $1
-      AND recipient = $2 AND template = $3
-)
-`
-
-type AlertAlreadyQueuedParams struct {
-	CancellationKey *string `db:"cancellation_key" json:"cancellation_key"`
-	Recipient       string  `db:"recipient" json:"recipient"`
-	Template        string  `db:"template" json:"template"`
-}
-
-func (q *Queries) AlertAlreadyQueued(ctx context.Context, arg AlertAlreadyQueuedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, alertAlreadyQueued, arg.CancellationKey, arg.Recipient, arg.Template)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const cancelEmailDeliveries = `-- name: CancelEmailDeliveries :exec
 UPDATE email_deliveries
 SET
@@ -321,7 +300,7 @@ func (q *Queries) LatestAlertFunding(ctx context.Context, arg LatestAlertFunding
 	return id, err
 }
 
-const listAlertRecipients = `-- name: ListAlertRecipients :many
+const listEmailRecipients = `-- name: ListEmailRecipients :many
 SELECT u.email, o.name AS organization
 FROM organizations o
 JOIN organization_members m ON m.organization_id = o.id
@@ -332,28 +311,39 @@ WHERE o.id = $1
   AND (NOT $2::boolean OR m.role = 'owner')
   AND ($3::uuid IS NULL OR m.user_id = $3)
   AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+  AND ($4::text IS NULL OR NOT EXISTS (
+      SELECT 1 FROM email_deliveries d
+      WHERE d.recipient = u.email::text
+        AND d.cancellation_key = $4
+  ))
 `
 
-type ListAlertRecipientsParams struct {
+type ListEmailRecipientsParams struct {
 	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
 	OwnerOnly      bool       `db:"owner_only" json:"owner_only"`
 	UserID         *uuid.UUID `db:"user_id" json:"user_id"`
+	ExcludeKey     *string    `db:"exclude_key" json:"exclude_key"`
 }
 
-type ListAlertRecipientsRow struct {
+type ListEmailRecipientsRow struct {
 	Email        string `db:"email" json:"email"`
 	Organization string `db:"organization" json:"organization"`
 }
 
-func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipientsParams) ([]ListAlertRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, listAlertRecipients, arg.OrganizationID, arg.OwnerOnly, arg.UserID)
+func (q *Queries) ListEmailRecipients(ctx context.Context, arg ListEmailRecipientsParams) ([]ListEmailRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listEmailRecipients,
+		arg.OrganizationID,
+		arg.OwnerOnly,
+		arg.UserID,
+		arg.ExcludeKey,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAlertRecipientsRow{}
+	items := []ListEmailRecipientsRow{}
 	for rows.Next() {
-		var i ListAlertRecipientsRow
+		var i ListEmailRecipientsRow
 		if err := rows.Scan(&i.Email, &i.Organization); err != nil {
 			return nil, err
 		}
@@ -365,37 +355,37 @@ func (q *Queries) ListAlertRecipients(ctx context.Context, arg ListAlertRecipien
 	return items, nil
 }
 
-const lockAlertMember = `-- name: LockAlertMember :one
+const lockMemberForRoleChange = `-- name: LockMemberForRoleChange :one
 SELECT role FROM organization_members
 WHERE organization_id = $1
   AND user_id = $2 AND status = 'active'
 FOR UPDATE
 `
 
-type LockAlertMemberParams struct {
+type LockMemberForRoleChangeParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	UserID         uuid.UUID `db:"user_id" json:"user_id"`
 }
 
-func (q *Queries) LockAlertMember(ctx context.Context, arg LockAlertMemberParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockAlertMember, arg.OrganizationID, arg.UserID)
+func (q *Queries) LockMemberForRoleChange(ctx context.Context, arg LockMemberForRoleChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockMemberForRoleChange, arg.OrganizationID, arg.UserID)
 	var role string
 	err := row.Scan(&role)
 	return role, err
 }
 
-const lockAlertOrganization = `-- name: LockAlertOrganization :one
+const lockOrganizationForDeletion = `-- name: LockOrganizationForDeletion :one
 SELECT id FROM organizations
 WHERE id = $1 AND deleted_at IS NULL
 FOR UPDATE
 `
 
-type LockAlertOrganizationParams struct {
+type LockOrganizationForDeletionParams struct {
 	ID uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) LockAlertOrganization(ctx context.Context, arg LockAlertOrganizationParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockAlertOrganization, arg.ID)
+func (q *Queries) LockOrganizationForDeletion(ctx context.Context, arg LockOrganizationForDeletionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationForDeletion, arg.ID)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

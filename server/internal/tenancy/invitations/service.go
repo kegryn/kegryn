@@ -13,14 +13,13 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/security/token"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
-	Alerts    *alerts.Service
 	policy    *entitlements.Service
 	repo      *Repository
 	emails    *email.Service
@@ -155,7 +154,10 @@ func (s *Service) List(ctx context.Context, userID, organizationID uuid.UUID) ([
 		return nil, err
 	}
 
-	rows, err := queries.ListPendingInvitationsByOrganizationID(ctx, sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID})
+	rows, err := queries.ListPendingInvitationsByOrganizationID(
+		ctx,
+		sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -213,13 +215,17 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}()
 
 	queries := sqlc.New(tx)
-	invitation, err := queries.GetInvitationByTokenHash(ctx, sqlc.GetInvitationByTokenHashParams{TokenHash: token.Hash(rawToken)})
+	invitation, err := queries.GetInvitationByTokenHash(
+		ctx,
+		sqlc.GetInvitationByTokenHashParams{TokenHash: token.Hash(rawToken)},
+	)
 	if err != nil {
 		return apperror.NewNotFound("invitation is invalid or expired")
 	}
 
 	user, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
-	if err != nil || user.DisabledAt.Valid || !user.EmailVerifiedAt.Valid || !strings.EqualFold(user.Email, invitation.Email) {
+	if err != nil || user.DisabledAt.Valid || !user.EmailVerifiedAt.Valid ||
+		!strings.EqualFold(user.Email, invitation.Email) {
 		return apperror.NewForbidden("invited account email required")
 	}
 
@@ -242,7 +248,12 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return err
 	}
 
-	if err := s.Alerts.Organization(ctx, queries, invitation.OrganizationID, &invitation.InvitedBy, email.TemplateInvitationAccepted, email.Data{Name: user.Email}); err != nil {
+	if err := s.emails.QueueRecipients(
+		ctx,
+		queries,
+		sqlc.ListEmailRecipientsParams{OrganizationID: invitation.OrganizationID, UserID: &invitation.InvitedBy},
+		email.Request{Template: email.TemplateInvitationAccepted, Data: email.Data{Name: user.Email}},
+	); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -11,8 +11,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 )
 
@@ -29,7 +29,7 @@ func New(
 	c config.Config,
 	store limiter.Store,
 	mail *reloop.Client,
-	notices *alerts.Service,
+	emails *email.Service,
 ) (*Module, error) {
 	keys, err := challenges.NewKeys(c.AuthHMACKeys)
 	if err != nil {
@@ -37,8 +37,8 @@ func New(
 	}
 
 	module := newModule(pool, c.FrontendURL, keys, mail, store)
-	module.Auth.Service.Alerts = notices
-	module.Credentials.Service.Alerts = notices
+	module.Auth.Service.Emails = emails
+	module.Credentials.Service.Emails = emails
 	go module.Sessions.Service.RunCleanup(ctx)
 	go module.Auth.Service.RunCleanup(ctx)
 	go challenges.RunCleanup(ctx, sqlc.New(pool))

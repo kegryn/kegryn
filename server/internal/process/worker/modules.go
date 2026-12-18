@@ -12,7 +12,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -154,7 +153,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	webhookRepository := webhooks.NewRepository(queries)
-	webhookRepository.ConfigureAlerts(postgresClient.Pool(), alerts.New(email.NewService(cipher), cfg.FrontendURL))
+	webhookRepository.ConfigureEmails(postgresClient.Pool(), email.NewService(cipher, cfg.FrontendURL))
 	webhookService := webhooks.NewService(webhookRepository, postgresClient.Pool())
 	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
 		webhookRepository,

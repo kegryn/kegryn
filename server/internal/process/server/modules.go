@@ -128,16 +128,17 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	queries := sqlc.New(postgresClient.Pool())
-	mailQueue := email.NewService(credentialCipher)
-	notices := alerts.New(mailQueue, cfg.FrontendURL)
+	mailQueue := email.NewService(credentialCipher, cfg.FrontendURL)
+	billingNotices := alerts.New(mailQueue)
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
-	billingModule.Automation.Alerts = notices
-	billingModule.Webhooks.Service.Alerts = notices
+	billingModule.Automation.Alerts = billingNotices
+	billingModule.Automation.Emails = mailQueue
+	billingModule.Webhooks.Service.Emails = mailQueue
 	policy := billingModule.Entitlements
 
 	tenancyModule := tenancy.New(postgresClient.Pool(), queries, policy)
 	invitationURL := cfg.FrontendURL + "/invitations/accept"
-	tenancyModule.ConfigureEmail(postgresClient.Pool(), mailQueue, invitationURL, notices)
+	tenancyModule.ConfigureEmail(postgresClient.Pool(), mailQueue, invitationURL)
 	trustedProxies, err := cfg.TrustedProxyPrefixes()
 	if err != nil {
 		closeDependencies()
@@ -192,7 +193,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, reloopClient, notices)
+	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, reloopClient, mailQueue)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize identity: %w", err)

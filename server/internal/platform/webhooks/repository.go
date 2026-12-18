@@ -10,12 +10,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
 	pool    *pgxpool.Pool
-	alerts  *alerts.Service
+	emails  *email.Service
 	queries *sqlc.Queries
 }
 
@@ -23,34 +23,77 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) ConfigureAlerts(pool *pgxpool.Pool, notices *alerts.Service) {
+func (r *Repository) ConfigureEmails(pool *pgxpool.Pool, emails *email.Service) {
 	r.pool = pool
-	r.alerts = notices
+	r.emails = emails
 }
 
 func (r *Repository) WithTx(tx pgx.Tx) *Repository {
 	return NewRepository(r.queries.WithTx(tx))
 }
-func (r *Repository) Create(c context.Context, org uuid.UUID, req CreateRequest, secret []byte) (sqlc.WebhookEndpoint, error) {
-	return r.queries.CreateWebhookEndpoint(c, sqlc.CreateWebhookEndpointParams{OrganizationID: org, Url: req.URL, SigningSecret: secret, SubscribedEvents: req.SubscribedEvents, Enabled: req.Enabled})
+
+func (r *Repository) Create(
+	c context.Context,
+	org uuid.UUID,
+	req CreateRequest,
+	secret []byte,
+) (sqlc.WebhookEndpoint, error) {
+	return r.queries.CreateWebhookEndpoint(
+		c,
+		sqlc.CreateWebhookEndpointParams{
+			OrganizationID:   org,
+			Url:              req.URL,
+			SigningSecret:    secret,
+			SubscribedEvents: req.SubscribedEvents,
+			Enabled:          req.Enabled,
+		},
+	)
 }
 func (r *Repository) List(c context.Context, org uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
-	return r.queries.ListWebhookEndpointsByOrganizationID(c, sqlc.ListWebhookEndpointsByOrganizationIDParams{OrganizationID: org})
+	return r.queries.ListWebhookEndpointsByOrganizationID(
+		c,
+		sqlc.ListWebhookEndpointsByOrganizationIDParams{OrganizationID: org},
+	)
 }
 func (r *Repository) Get(c context.Context, org, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
 	return r.queries.GetWebhookEndpointByID(c, sqlc.GetWebhookEndpointByIDParams{ID: id, OrganizationID: org})
 }
 func (r *Repository) Update(c context.Context, org, id uuid.UUID, req UpdateRequest) (sqlc.WebhookEndpoint, error) {
-	return r.queries.UpdateWebhookEndpoint(c, sqlc.UpdateWebhookEndpointParams{ID: id, OrganizationID: org, Url: req.URL, SubscribedEvents: optionalSubscribedEvents(req.SubscribedEvents), Enabled: req.Enabled})
+	return r.queries.UpdateWebhookEndpoint(
+		c,
+		sqlc.UpdateWebhookEndpointParams{
+			ID:               id,
+			OrganizationID:   org,
+			Url:              req.URL,
+			SubscribedEvents: optionalSubscribedEvents(req.SubscribedEvents),
+			Enabled:          req.Enabled,
+		},
+	)
 }
 func (r *Repository) Disable(c context.Context, org, id uuid.UUID) error {
 	return r.queries.DisableWebhookEndpoint(c, sqlc.DisableWebhookEndpointParams{ID: id, OrganizationID: org})
 }
 func (r *Repository) RotateSecret(c context.Context, org, id uuid.UUID, secret []byte) (sqlc.WebhookEndpoint, error) {
-	return r.queries.RotateWebhookEndpointSecret(c, sqlc.RotateWebhookEndpointSecretParams{ID: id, OrganizationID: org, SigningSecret: secret})
+	return r.queries.RotateWebhookEndpointSecret(
+		c,
+		sqlc.RotateWebhookEndpointSecretParams{ID: id, OrganizationID: org, SigningSecret: secret},
+	)
 }
-func (r *Repository) ListDeliveries(c context.Context, org, id uuid.UUID, limit, offset int32) ([]sqlc.WebhookDelivery, error) {
-	return r.queries.ListWebhookDeliveriesForEndpoint(c, sqlc.ListWebhookDeliveriesForEndpointParams{OrganizationID: org, EndpointID: id, LimitCount: limit, OffsetCount: offset})
+
+func (r *Repository) ListDeliveries(
+	c context.Context,
+	org, id uuid.UUID,
+	limit, offset int32,
+) ([]sqlc.WebhookDelivery, error) {
+	return r.queries.ListWebhookDeliveriesForEndpoint(
+		c,
+		sqlc.ListWebhookDeliveriesForEndpointParams{
+			OrganizationID: org,
+			EndpointID:     id,
+			LimitCount:     limit,
+			OffsetCount:    offset,
+		},
+	)
 }
 func (r *Repository) GetDelivery(c context.Context, org, id uuid.UUID) (sqlc.WebhookDelivery, error) {
 	return r.queries.GetWebhookDelivery(c, sqlc.GetWebhookDeliveryParams{ID: id, OrganizationID: org})
@@ -59,11 +102,27 @@ func (r *Repository) Retry(c context.Context, org, id uuid.UUID) (sqlc.WebhookDe
 	return r.queries.RetryWebhookDelivery(c, sqlc.RetryWebhookDeliveryParams{ID: id, OrganizationID: org})
 }
 func (r *Repository) Cancel(c context.Context, org, id uuid.UUID) error {
-	_, err := r.queries.CancelWebhookDeliveriesForEndpoint(c, sqlc.CancelWebhookDeliveriesForEndpointParams{EndpointID: id, OrganizationID: org})
+	_, err := r.queries.CancelWebhookDeliveriesForEndpoint(
+		c,
+		sqlc.CancelWebhookDeliveriesForEndpointParams{EndpointID: id, OrganizationID: org},
+	)
 	return err
 }
-func (r *Repository) CreateTestDelivery(c context.Context, org, id uuid.UUID, eventID uuid.UUID, at time.Time) (sqlc.WebhookDelivery, error) {
-	return r.queries.CreateWebhookDelivery(c, sqlc.CreateWebhookDeliveryParams{EndpointID: id, EventID: eventID, NextAttemptAt: pgtype.Timestamptz{Time: at, Valid: true}})
+
+func (r *Repository) CreateTestDelivery(
+	c context.Context,
+	org, id uuid.UUID,
+	eventID uuid.UUID,
+	at time.Time,
+) (sqlc.WebhookDelivery, error) {
+	return r.queries.CreateWebhookDelivery(
+		c,
+		sqlc.CreateWebhookDeliveryParams{
+			EndpointID:    id,
+			EventID:       eventID,
+			NextAttemptAt: pgtype.Timestamptz{Time: at, Valid: true},
+		},
+	)
 }
 
 func (r *Repository) CreateEvent(c context.Context, event InboundEvent) (sqlc.WebhookEvent, error) {
@@ -89,7 +148,12 @@ func (r *Repository) CreateDeliveriesForEvent(c context.Context, id uuid.UUID, a
 	})
 }
 
-func (r *Repository) ClaimDeliveries(c context.Context, workerID string, staleBefore time.Time, limit int32) ([]sqlc.ClaimWebhookDeliveriesRow, error) {
+func (r *Repository) ClaimDeliveries(
+	c context.Context,
+	workerID string,
+	staleBefore time.Time,
+	limit int32,
+) ([]sqlc.ClaimWebhookDeliveriesRow, error) {
 	return r.queries.ClaimWebhookDeliveries(c, sqlc.ClaimWebhookDeliveriesParams{
 		WorkerID:    &workerID,
 		StaleBefore: pgtype.Timestamptz{Time: staleBefore, Valid: true},
@@ -97,7 +161,12 @@ func (r *Repository) ClaimDeliveries(c context.Context, workerID string, staleBe
 	})
 }
 
-func (r *Repository) MarkDeliverySucceeded(c context.Context, workerID string, id uuid.UUID, attempt DeliveryAttempt) error {
+func (r *Repository) MarkDeliverySucceeded(
+	c context.Context,
+	workerID string,
+	id uuid.UUID,
+	attempt DeliveryAttempt,
+) error {
 	_, err := r.queries.MarkWebhookDeliverySucceeded(c, sqlc.MarkWebhookDeliverySucceededParams{
 		ResponseStatus: attempt.StatusCode,
 		ResponseBody:   attempt.Body,
@@ -107,7 +176,13 @@ func (r *Repository) MarkDeliverySucceeded(c context.Context, workerID string, i
 	return err
 }
 
-func (r *Repository) ScheduleDeliveryRetry(c context.Context, workerID string, id uuid.UUID, at time.Time, attempt DeliveryAttempt) error {
+func (r *Repository) ScheduleDeliveryRetry(
+	c context.Context,
+	workerID string,
+	id uuid.UUID,
+	at time.Time,
+	attempt DeliveryAttempt,
+) error {
 	message := attemptError(attempt)
 	_, err := r.queries.ScheduleWebhookDeliveryRetry(c, sqlc.ScheduleWebhookDeliveryRetryParams{
 		NextAttemptAt:  pgtype.Timestamptz{Time: at, Valid: true},
@@ -120,7 +195,13 @@ func (r *Repository) ScheduleDeliveryRetry(c context.Context, workerID string, i
 	return err
 }
 
-func (r *Repository) MarkDeliveryFailed(c context.Context, workerID string, id uuid.UUID, attempt DeliveryAttempt, autoDisableAfter int32) error {
+func (r *Repository) MarkDeliveryFailed(
+	c context.Context,
+	workerID string,
+	id uuid.UUID,
+	attempt DeliveryAttempt,
+	autoDisableAfter int32,
+) error {
 	message := attemptError(attempt)
 	params := sqlc.MarkWebhookDeliveryFailedParams{
 		ResponseStatus:   attempt.StatusCode,
@@ -130,7 +211,7 @@ func (r *Repository) MarkDeliveryFailed(c context.Context, workerID string, id u
 		WorkerID:         &workerID,
 		AutoDisableAfter: autoDisableAfter,
 	}
-	if r.alerts == nil {
+	if r.emails == nil {
 		_, err := r.queries.MarkWebhookDeliveryFailed(c, params)
 		return err
 	}
@@ -140,10 +221,7 @@ func (r *Repository) MarkDeliveryFailed(c context.Context, workerID string, id u
 		if err != nil {
 			return err
 		}
-		if row.ConsecutiveFailures != autoDisableAfter || row.DisabledReason == nil || *row.DisabledReason != "failure_threshold" {
-			return nil
-		}
-		return r.alerts.WebhookDisabled(c, q, row.OrganizationID, row.EndpointID, row.DisabledAt.Time)
+		return r.publishDisablement(c, q, row, autoDisableAfter)
 	})
 }
 

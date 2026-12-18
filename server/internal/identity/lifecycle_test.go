@@ -26,7 +26,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	mailqueue "github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
@@ -74,7 +73,11 @@ func (i *inbox) RoundTrip(req *http.Request) (*http.Response, error) {
 	if i.fail {
 		return nil, authentication.ErrDelivery
 	}
-	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"success":true,"messageId":"test"}`))}, nil
+	return &http.Response{
+		StatusCode: 200,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"success":true,"messageId":"test"}`)),
+	}, nil
 }
 
 func TestLifecycle(t *testing.T) {
@@ -105,9 +108,9 @@ func TestLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notices := alerts.New(mailqueue.NewService(cipher), origin)
-	m.Auth.Service.Alerts = notices
-	m.Credentials.Service.Alerts = notices
+	emails := mailqueue.NewService(cipher, origin)
+	m.Auth.Service.Emails = emails
+	m.Credentials.Service.Emails = emails
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
@@ -339,7 +342,8 @@ func TestLifecycle(t *testing.T) {
 	race(cmd{Action: "authenticate", Password: password}, "completed")
 	for _, template := range []string{"welcome", "password-created", "password-changed", "password-reset", "new-sign-in"} {
 		var count int
-		err := db.QueryRow(ctx, `SELECT count(*) FROM email_deliveries WHERE recipient=lower($1) AND template=$2 AND encrypted_data IS NOT NULL AND status='pending'`, email, template).Scan(&count)
+		err := db.QueryRow(ctx, `SELECT count(*) FROM email_deliveries WHERE recipient=lower($1) AND template=$2 AND encrypted_data IS NOT NULL AND status='pending'`, email, template).
+			Scan(&count)
 		if err != nil || count != 1 {
 			t.Fatalf("%s deliveries = %d, err = %v", template, count, err)
 		}

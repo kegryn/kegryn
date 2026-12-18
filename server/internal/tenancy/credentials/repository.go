@@ -10,12 +10,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Repository struct {
 	pool    *pgxpool.Pool
-	Alerts  *alerts.Service
+	Emails  *email.Service
 	queries *sqlc.Queries
 }
 
@@ -23,7 +23,11 @@ func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
 	return &Repository{pool: pool, queries: queries}
 }
 
-func (r *Repository) Create(ctx context.Context, input CreateInput, tokenHash, tokenPrefix string) (sqlc.OrganizationToken, error) {
+func (r *Repository) Create(
+	ctx context.Context,
+	input CreateInput,
+	tokenHash, tokenPrefix string,
+) (sqlc.OrganizationToken, error) {
 	scopes, err := json.Marshal(input.Scopes)
 	if err != nil {
 		return sqlc.OrganizationToken{}, err
@@ -46,7 +50,7 @@ func (r *Repository) Create(ctx context.Context, input CreateInput, tokenHash, t
 		if err != nil {
 			return err
 		}
-		return r.Alerts.Security(ctx, q, input.OrganizationID, "An organization API token was created.")
+		return r.publishTokenEvent(ctx, q, input.OrganizationID, "An organization API token was created.")
 	})
 	return token, err
 }
@@ -59,11 +63,20 @@ func (r *Repository) GetByID(ctx context.Context, organizationID, id uuid.UUID) 
 }
 
 func (r *Repository) GetByTokenHash(ctx context.Context, tokenHash string) (sqlc.OrganizationToken, error) {
-	return r.queries.GetOrganizationTokenByTokenHash(ctx, sqlc.GetOrganizationTokenByTokenHashParams{TokenHash: tokenHash})
+	return r.queries.GetOrganizationTokenByTokenHash(
+		ctx,
+		sqlc.GetOrganizationTokenByTokenHashParams{TokenHash: tokenHash},
+	)
 }
 
-func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
-	return r.queries.ListOrganizationTokensByOrganizationID(ctx, sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID})
+func (r *Repository) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
+	return r.queries.ListOrganizationTokensByOrganizationID(
+		ctx,
+		sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID},
+	)
 }
 
 func (r *Repository) Update(ctx context.Context, input UpdateInput, actorID uuid.UUID) (sqlc.OrganizationToken, error) {
@@ -98,7 +111,7 @@ func (r *Repository) Disable(ctx context.Context, organizationID, id, actorID uu
 		if err != nil || n == 0 {
 			return err
 		}
-		return r.Alerts.Security(ctx, q, organizationID, "An organization API token was disabled.")
+		return r.publishTokenEvent(ctx, q, organizationID, "An organization API token was disabled.")
 	})
 }
 

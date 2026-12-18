@@ -42,6 +42,9 @@ type modules struct {
 }
 
 func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
+	if !email.ValidURL(cfg.FrontendURL) {
+		return nil, fmt.Errorf("invalid FRONTEND_URL for transactional email")
+	}
 	client, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
 	if err != nil {
 		return nil, fmt.Errorf("initialize Reloop: %w", err)
@@ -86,7 +89,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize storage credential cipher: %w", err)
 	}
 	billingPolicy := entitlements.NewService(postgresClient.Pool())
-	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy)
+	mailQueue := email.NewService(cipher, cfg.FrontendURL)
+	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy, mailQueue)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,
@@ -150,9 +154,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	webhookRepository := webhooks.NewRepository(queries)
-	webhookService := webhooks.NewService(webhookRepository, postgresClient.Pool())
-	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
+	webhookService := webhooks.NewService(
 		webhookRepository,
+		postgresClient.Pool(),
+		mailQueue,
+	)
+	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
+		webhookService,
 		webhooks.NewHTTPSender(),
 		webhooks.DefaultDeliveryJobConfig("worker-webhooks"),
 	)

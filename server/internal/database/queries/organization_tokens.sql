@@ -99,7 +99,7 @@ AND EXISTS (
 )
 RETURNING target.*;
 
--- name: DisableOrganizationToken :exec
+-- name: DisableOrganizationToken :execrows
 UPDATE organization_tokens AS target
 SET
     disabled_at = NOW(),

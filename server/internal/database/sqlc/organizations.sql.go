@@ -12,38 +12,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createOrganization = `-- name: CreateOrganization :one
-INSERT INTO organizations (name)
-VALUES ($1)
-RETURNING id, name, status, created_at, updated_at, deleted_at
+const auditOrganizationChange = `-- name: AuditOrganizationChange :exec
+INSERT INTO audit_events (
+    organization_id,
+    actor_type,
+    actor_id,
+    action,
+    target_type,
+    target_id
+)
+VALUES (
+    $1,
+    'user',
+    $2,
+    $3,
+    $4,
+    $5
+)
 `
 
-type CreateOrganizationParams struct {
-	Name string `db:"name" json:"name"`
+type AuditOrganizationChangeParams struct {
+	OrganizationID *uuid.UUID `db:"organization_id" json:"organization_id"`
+	ActorID        *uuid.UUID `db:"actor_id" json:"actor_id"`
+	Action         string     `db:"action" json:"action"`
+	TargetType     string     `db:"target_type" json:"target_type"`
+	TargetID       uuid.UUID  `db:"target_id" json:"target_id"`
 }
 
-func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, createOrganization, arg.Name)
-	var i Organization
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
+func (q *Queries) AuditOrganizationChange(ctx context.Context, arg AuditOrganizationChangeParams) error {
+	_, err := q.db.Exec(ctx, auditOrganizationChange,
+		arg.OrganizationID,
+		arg.ActorID,
+		arg.Action,
+		arg.TargetType,
+		arg.TargetID,
 	)
-	return i, err
+	return err
 }
 
 const createOrganizationWithOwner = `-- name: CreateOrganizationWithOwner :one
 WITH new_organization AS (
-    INSERT INTO organizations (name)
-    SELECT $1
+    INSERT INTO organizations (name, email)
+    SELECT $1, COALESCE($2::citext, u.email)
     FROM users AS u
-    WHERE u.id = $2
+    WHERE u.id = $3
       AND u.disabled_at IS NULL
-    RETURNING id, name, status, created_at, updated_at, deleted_at
+      AND u.email_verified_at IS NOT NULL
+    FOR UPDATE OF u
+    RETURNING id, email, name, status, created_at, updated_at, deleted_at
 ), owner_membership AS (
     INSERT INTO organization_members (
         organization_id,
@@ -52,12 +68,12 @@ WITH new_organization AS (
     )
     SELECT
         o.id,
-        $2,
+        $3,
         'owner'
     FROM new_organization AS o
     RETURNING organization_id
 )
-SELECT o.id, o.name, o.status, o.created_at, o.updated_at, o.deleted_at
+SELECT o.id, o.email, o.name, o.status, o.created_at, o.updated_at, o.deleted_at
 FROM new_organization AS o
 JOIN owner_membership AS om
   ON om.organization_id = o.id
@@ -65,11 +81,13 @@ JOIN owner_membership AS om
 
 type CreateOrganizationWithOwnerParams struct {
 	Name   string    `db:"name" json:"name"`
+	Email  *string   `db:"email" json:"email"`
 	UserID uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 type CreateOrganizationWithOwnerRow struct {
 	ID        uuid.UUID          `db:"id" json:"id"`
+	Email     string             `db:"email" json:"email"`
 	Name      string             `db:"name" json:"name"`
 	Status    string             `db:"status" json:"status"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
@@ -78,10 +96,11 @@ type CreateOrganizationWithOwnerRow struct {
 }
 
 func (q *Queries) CreateOrganizationWithOwner(ctx context.Context, arg CreateOrganizationWithOwnerParams) (CreateOrganizationWithOwnerRow, error) {
-	row := q.db.QueryRow(ctx, createOrganizationWithOwner, arg.Name, arg.UserID)
+	row := q.db.QueryRow(ctx, createOrganizationWithOwner, arg.Name, arg.Email, arg.UserID)
 	var i CreateOrganizationWithOwnerRow
 	err := row.Scan(
 		&i.ID,
+		&i.Email,
 		&i.Name,
 		&i.Status,
 		&i.CreatedAt,
@@ -98,7 +117,7 @@ SET
     deleted_at = NOW(),
     updated_at = NOW()
 WHERE id = $1
-AND deleted_at IS NULL
+  AND deleted_at IS NULL
 `
 
 type DeleteOrganizationParams struct {
@@ -111,11 +130,11 @@ func (q *Queries) DeleteOrganization(ctx context.Context, arg DeleteOrganization
 }
 
 const getOrganizationByID = `-- name: GetOrganizationByID :one
-SELECT id, name, status, created_at, updated_at, deleted_at
+SELECT id, email, name, status, created_at, updated_at, deleted_at
 FROM organizations
 WHERE id = $1
-AND status = 'active'
-AND deleted_at IS NULL
+  AND status = 'active'
+  AND deleted_at IS NULL
 LIMIT 1
 `
 
@@ -128,6 +147,7 @@ func (q *Queries) GetOrganizationByID(ctx context.Context, arg GetOrganizationBy
 	var i Organization
 	err := row.Scan(
 		&i.ID,
+		&i.Email,
 		&i.Name,
 		&i.Status,
 		&i.CreatedAt,
@@ -137,17 +157,56 @@ func (q *Queries) GetOrganizationByID(ctx context.Context, arg GetOrganizationBy
 	return i, err
 }
 
+const getOrganizationForMember = `-- name: GetOrganizationForMember :one
+SELECT o.id, o.email, o.name, o.status, o.created_at, o.updated_at, o.deleted_at, m.role AS member_role
+FROM organizations AS o
+JOIN organization_members AS m ON m.organization_id = o.id
+JOIN users AS u ON u.id = m.user_id
+WHERE o.id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+`
+
+type GetOrganizationForMemberParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+type GetOrganizationForMemberRow struct {
+	Organization Organization `db:"organization" json:"organization"`
+	MemberRole   string       `db:"member_role" json:"member_role"`
+}
+
+func (q *Queries) GetOrganizationForMember(ctx context.Context, arg GetOrganizationForMemberParams) (GetOrganizationForMemberRow, error) {
+	row := q.db.QueryRow(ctx, getOrganizationForMember, arg.OrganizationID, arg.UserID)
+	var i GetOrganizationForMemberRow
+	err := row.Scan(
+		&i.Organization.ID,
+		&i.Organization.Email,
+		&i.Organization.Name,
+		&i.Organization.Status,
+		&i.Organization.CreatedAt,
+		&i.Organization.UpdatedAt,
+		&i.Organization.DeletedAt,
+		&i.MemberRole,
+	)
+	return i, err
+}
+
 const listOrganizationsByUserID = `-- name: ListOrganizationsByUserID :many
-SELECT t.id, t.name, t.status, t.created_at, t.updated_at, t.deleted_at, tm.role AS member_role
-FROM organizations AS t
-JOIN organization_members AS tm ON tm.organization_id = t.id
-JOIN users AS u ON u.id = tm.user_id
-WHERE tm.user_id = $1
-AND u.disabled_at IS NULL
-AND tm.status = 'active'
-AND t.status = 'active'
-AND t.deleted_at IS NULL
-ORDER BY t.created_at DESC
+SELECT o.id, o.email, o.name, o.status, o.created_at, o.updated_at, o.deleted_at, m.role AS member_role
+FROM organizations AS o
+JOIN organization_members AS m ON m.organization_id = o.id
+JOIN users AS u ON u.id = m.user_id
+WHERE m.user_id = $1
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+ORDER BY o.created_at DESC
 `
 
 type ListOrganizationsByUserIDParams struct {
@@ -155,13 +214,8 @@ type ListOrganizationsByUserIDParams struct {
 }
 
 type ListOrganizationsByUserIDRow struct {
-	ID         uuid.UUID          `db:"id" json:"id"`
-	Name       string             `db:"name" json:"name"`
-	Status     string             `db:"status" json:"status"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	DeletedAt  pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
-	MemberRole string             `db:"member_role" json:"member_role"`
+	Organization Organization `db:"organization" json:"organization"`
+	MemberRole   string       `db:"member_role" json:"member_role"`
 }
 
 func (q *Queries) ListOrganizationsByUserID(ctx context.Context, arg ListOrganizationsByUserIDParams) ([]ListOrganizationsByUserIDRow, error) {
@@ -174,12 +228,13 @@ func (q *Queries) ListOrganizationsByUserID(ctx context.Context, arg ListOrganiz
 	for rows.Next() {
 		var i ListOrganizationsByUserIDRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Status,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
+			&i.Organization.ID,
+			&i.Organization.Email,
+			&i.Organization.Name,
+			&i.Organization.Status,
+			&i.Organization.CreatedAt,
+			&i.Organization.UpdatedAt,
+			&i.Organization.DeletedAt,
 			&i.MemberRole,
 		); err != nil {
 			return nil, err
@@ -212,27 +267,127 @@ func (q *Queries) LockBillingCapacity(ctx context.Context, arg LockBillingCapaci
 	return id, err
 }
 
-const updateOrganization = `-- name: UpdateOrganization :one
-UPDATE organizations
-SET
-    name = COALESCE($1, name),
-    updated_at = NOW()
-WHERE id = $2
-AND status = 'active'
-AND deleted_at IS NULL
-RETURNING id, name, status, created_at, updated_at, deleted_at
+const lockOrganization = `-- name: LockOrganization :one
+SELECT id, email, name, status, created_at, updated_at, deleted_at
+FROM organizations
+WHERE id = $1
+  AND deleted_at IS NULL
+FOR UPDATE
 `
 
-type UpdateOrganizationParams struct {
-	Name *string   `db:"name" json:"name"`
-	ID   uuid.UUID `db:"id" json:"id"`
+type LockOrganizationParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
 }
 
-func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, updateOrganization, arg.Name, arg.ID)
+func (q *Queries) LockOrganization(ctx context.Context, arg LockOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, lockOrganization, arg.ID)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const lockTransferUsers = `-- name: LockTransferUsers :many
+SELECT id, email, name
+FROM users
+WHERE id IN ($1, $2)
+  AND disabled_at IS NULL
+  AND email_verified_at IS NOT NULL
+ORDER BY id
+FOR UPDATE
+`
+
+type LockTransferUsersParams struct {
+	ActorID     uuid.UUID `db:"actor_id" json:"actor_id"`
+	RecipientID uuid.UUID `db:"recipient_id" json:"recipient_id"`
+}
+
+type LockTransferUsersRow struct {
+	ID    uuid.UUID `db:"id" json:"id"`
+	Email string    `db:"email" json:"email"`
+	Name  *string   `db:"name" json:"name"`
+}
+
+func (q *Queries) LockTransferUsers(ctx context.Context, arg LockTransferUsersParams) ([]LockTransferUsersRow, error) {
+	rows, err := q.db.Query(ctx, lockTransferUsers, arg.ActorID, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockTransferUsersRow{}
+	for rows.Next() {
+		var i LockTransferUsersRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setOwnershipRole = `-- name: SetOwnershipRole :execrows
+UPDATE organization_members
+SET role = $1
+WHERE organization_id = $2
+  AND user_id = $3
+  AND status = 'active'
+  AND role = $4
+`
+
+type SetOwnershipRoleParams struct {
+	NewRole        string    `db:"new_role" json:"new_role"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+	ExpectedRole   string    `db:"expected_role" json:"expected_role"`
+}
+
+func (q *Queries) SetOwnershipRole(ctx context.Context, arg SetOwnershipRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOwnershipRole,
+		arg.NewRole,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.ExpectedRole,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateOrganization = `-- name: UpdateOrganization :one
+UPDATE organizations
+SET
+    email = COALESCE($1::citext, email),
+    name = COALESCE($2, name),
+    updated_at = NOW()
+WHERE id = $3
+  AND status = 'active'
+  AND deleted_at IS NULL
+RETURNING id, email, name, status, created_at, updated_at, deleted_at
+`
+
+type UpdateOrganizationParams struct {
+	Email *string   `db:"email" json:"email"`
+	Name  *string   `db:"name" json:"name"`
+	ID    uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, updateOrganization, arg.Email, arg.Name, arg.ID)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
 		&i.Name,
 		&i.Status,
 		&i.CreatedAt,

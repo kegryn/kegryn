@@ -92,7 +92,7 @@ func (q *Queries) CreateOrganizationToken(ctx context.Context, arg CreateOrganiz
 	return i, err
 }
 
-const disableOrganizationToken = `-- name: DisableOrganizationToken :exec
+const disableOrganizationToken = `-- name: DisableOrganizationToken :execrows
 UPDATE organization_tokens AS target
 SET
     disabled_at = NOW(),
@@ -116,9 +116,12 @@ type DisableOrganizationTokenParams struct {
 	ActorUserID    uuid.UUID `db:"actor_user_id" json:"actor_user_id"`
 }
 
-func (q *Queries) DisableOrganizationToken(ctx context.Context, arg DisableOrganizationTokenParams) error {
-	_, err := q.db.Exec(ctx, disableOrganizationToken, arg.ID, arg.OrganizationID, arg.ActorUserID)
-	return err
+func (q *Queries) DisableOrganizationToken(ctx context.Context, arg DisableOrganizationTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableOrganizationToken, arg.ID, arg.OrganizationID, arg.ActorUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getOrganizationTokenByID = `-- name: GetOrganizationTokenByID :one

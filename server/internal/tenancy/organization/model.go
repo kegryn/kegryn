@@ -7,6 +7,7 @@ import (
 )
 
 type Response struct {
+	Email     string    `json:"email"`
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	Status    string    `json:"status"`
@@ -16,9 +17,15 @@ type Response struct {
 }
 
 type CreateRequest struct {
-	Name string `json:"name"`
+	Email *string `json:"email,omitempty"`
+	Name  string  `json:"name"`
+}
+
+type TransferRequest struct {
+	UserID uuid.UUID `json:"user_id"`
 }
 
 type UpdateRequest struct {
-	Name *string `json:"name,omitempty"`
+	Email *string `json:"email,omitempty"`
+	Name  *string `json:"name,omitempty"`
 }

@@ -11,6 +11,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const auditAccountChange = `-- name: AuditAccountChange :exec
+INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id)
+VALUES ($1, $2, $3, 'user', $4)
+`
+
+type AuditAccountChangeParams struct {
+	ActorType string     `db:"actor_type" json:"actor_type"`
+	ActorID   *uuid.UUID `db:"actor_id" json:"actor_id"`
+	Action    string     `db:"action" json:"action"`
+	TargetID  uuid.UUID  `db:"target_id" json:"target_id"`
+}
+
+func (q *Queries) AuditAccountChange(ctx context.Context, arg AuditAccountChangeParams) error {
+	_, err := q.db.Exec(ctx, auditAccountChange,
+		arg.ActorType,
+		arg.ActorID,
+		arg.Action,
+		arg.TargetID,
+	)
+	return err
+}
+
 const auditIdentity = `-- name: AuditIdentity :exec
 INSERT INTO audit_events (organization_id, actor_type, actor_id, action, target_type, target_id)
 SELECT organization_id, 'user', user_id, $1::text, 'user', user_id
@@ -30,7 +52,7 @@ func (q *Queries) AuditIdentity(ctx context.Context, arg AuditIdentityParams) er
 const createVerifiedIdentityUser = `-- name: CreateVerifiedIdentityUser :one
 INSERT INTO users (email, name, email_verified_at)
 VALUES ($1, $2, now())
-RETURNING id, email, name, email_verified_at, disabled_at, created_at, updated_at
+RETURNING id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 `
 
 type CreateVerifiedIdentityUserParams struct {
@@ -47,14 +69,42 @@ func (q *Queries) CreateVerifiedIdentityUser(ctx context.Context, arg CreateVeri
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
+const deletePasswordCredential = `-- name: DeletePasswordCredential :exec
+DELETE FROM user_credentials WHERE user_id = $1
+`
+
+type DeletePasswordCredentialParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) DeletePasswordCredential(ctx context.Context, arg DeletePasswordCredentialParams) error {
+	_, err := q.db.Exec(ctx, deletePasswordCredential, arg.UserID)
+	return err
+}
+
+const deleteUserMemberships = `-- name: DeleteUserMemberships :exec
+DELETE FROM organization_members WHERE user_id = $1
+`
+
+type DeleteUserMembershipsParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) DeleteUserMemberships(ctx context.Context, arg DeleteUserMembershipsParams) error {
+	_, err := q.db.Exec(ctx, deleteUserMemberships, arg.UserID)
+	return err
+}
+
 const getActiveIdentityUserByEmail = `-- name: GetActiveIdentityUserByEmail :one
-SELECT id, email, name, email_verified_at, disabled_at, created_at, updated_at
+SELECT id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 FROM users
 WHERE email = $1
   AND disabled_at IS NULL
@@ -74,6 +124,8 @@ func (q *Queries) GetActiveIdentityUserByEmail(ctx context.Context, arg GetActiv
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -81,7 +133,7 @@ func (q *Queries) GetActiveIdentityUserByEmail(ctx context.Context, arg GetActiv
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, name, email_verified_at, disabled_at, created_at, updated_at
+SELECT id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 FROM users
 WHERE id = $1
   AND disabled_at IS NULL
@@ -101,6 +153,8 @@ func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User,
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -108,7 +162,7 @@ func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User,
 }
 
 const lockActiveIdentityUser = `-- name: LockActiveIdentityUser :one
-SELECT id, email, name, email_verified_at, disabled_at, created_at, updated_at
+SELECT id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 FROM users
 WHERE id = $1
   AND disabled_at IS NULL
@@ -128,6 +182,8 @@ func (q *Queries) LockActiveIdentityUser(ctx context.Context, arg LockActiveIden
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -140,7 +196,7 @@ SET email_verified_at = COALESCE(email_verified_at, now())
 WHERE id = $1
   AND email = $2
   AND disabled_at IS NULL
-RETURNING id, email, name, email_verified_at, disabled_at, created_at, updated_at
+RETURNING id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 `
 
 type MarkIdentityUserEmailVerifiedParams struct {
@@ -157,6 +213,88 @@ func (q *Queries) MarkIdentityUserEmailVerified(ctx context.Context, arg MarkIde
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const ownsOrganization = `-- name: OwnsOrganization :one
+SELECT EXISTS (
+    SELECT 1 FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+    WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL
+)
+`
+
+type OwnsOrganizationParams struct {
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) OwnsOrganization(ctx context.Context, arg OwnsOrganizationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ownsOrganization, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const replaceUserEmail = `-- name: ReplaceUserEmail :exec
+UPDATE users SET email = $1, email_verified_at = now(), auth_valid_after = clock_timestamp()
+WHERE id = $2 AND disabled_at IS NULL
+`
+
+type ReplaceUserEmailParams struct {
+	Email string    `db:"email" json:"email"`
+	ID    uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) ReplaceUserEmail(ctx context.Context, arg ReplaceUserEmailParams) error {
+	_, err := q.db.Exec(ctx, replaceUserEmail, arg.Email, arg.ID)
+	return err
+}
+
+const retireUser = `-- name: RetireUser :exec
+UPDATE users
+SET email = gen_random_uuid()::text || '@deleted.invalid', name = NULL, email_verified_at = NULL,
+    disabled_at = now(), deleted_at = now(), auth_valid_after = clock_timestamp()
+WHERE id = $1
+`
+
+type RetireUserParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) RetireUser(ctx context.Context, arg RetireUserParams) error {
+	_, err := q.db.Exec(ctx, retireUser, arg.ID)
+	return err
+}
+
+const setUserDisabled = `-- name: SetUserDisabled :one
+UPDATE users
+SET disabled_at = CASE WHEN $1::boolean THEN now() ELSE NULL END,
+    auth_valid_after = clock_timestamp()
+WHERE id = $2 AND deleted_at IS NULL
+  AND (disabled_at IS NULL) = $1::boolean
+RETURNING id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
+`
+
+type SetUserDisabledParams struct {
+	Disabled bool      `db:"disabled" json:"disabled"`
+	ID       uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (User, error) {
+	row := q.db.QueryRow(ctx, setUserDisabled, arg.Disabled, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.EmailVerifiedAt,
+		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -168,7 +306,7 @@ UPDATE users
 SET name = $1
 WHERE id = $2
   AND disabled_at IS NULL
-RETURNING id, email, name, email_verified_at, disabled_at, created_at, updated_at
+RETURNING id, email, name, email_verified_at, disabled_at, deleted_at, auth_valid_after, created_at, updated_at
 `
 
 type UpdateIdentityUserNameParams struct {
@@ -185,6 +323,8 @@ func (q *Queries) UpdateIdentityUserName(ctx context.Context, arg UpdateIdentity
 		&i.Name,
 		&i.EmailVerifiedAt,
 		&i.DisabledAt,
+		&i.DeletedAt,
+		&i.AuthValidAfter,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

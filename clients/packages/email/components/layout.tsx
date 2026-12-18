@@ -9,7 +9,7 @@ export const headingStyle: CSSProperties = {
 };
 
 export const textStyle: CSSProperties = {
-  fontSize: "14px",
+  fontSize: "15px",
   lineHeight: "24px",
   margin: "16px 0",
 };
@@ -18,7 +18,7 @@ export const buttonStyle: CSSProperties = {
   backgroundColor: "#171717",
   borderRadius: "6px",
   color: "#ffffff",
-  fontSize: "14px",
+  fontSize: "15px",
   fontWeight: 600,
   padding: "12px 20px",
   textDecoration: "none",
@@ -33,7 +33,19 @@ export function Layout({
 }) {
   return (
     <Html lang="en">
-      <Head />
+      <Head>
+        <meta name="color-scheme" content="light dark" />
+        <meta name="supported-color-schemes" content="light dark" />
+        <style>{`
+          @media (prefers-color-scheme: dark) {
+            body, .message { background-color: #16191d !important; color: #f4f5f6 !important; }
+            .panel { background-color: #252b32 !important; color: #f4f5f6 !important; }
+            .muted { color: #b9c2cc !important; }
+            a.action, a.action span { background-color: #f4f5f6 !important; color: #16191d !important; }
+            hr { border-color: #393f47 !important; }
+          }
+        `}</style>
+      </Head>
       <Preview>{preview}</Preview>
       <Body
         style={{
@@ -42,13 +54,25 @@ export function Layout({
           fontFamily: "Arial, sans-serif",
         }}
       >
-        <Container style={{ maxWidth: "560px", padding: "32px 16px" }}>
+        <Container
+          className="message"
+          style={{
+            maxWidth: "560px",
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "32px 20px",
+            overflowWrap: "anywhere",
+          }}
+        >
           <Text style={{ fontSize: "20px", fontWeight: 700 }}>Kegryn</Text>
           <Hr style={{ borderColor: "#eeeeee" }} />
           {children}
           <Hr style={{ borderColor: "#eeeeee", marginTop: "32px" }} />
-          <Text style={{ color: "#737373", fontSize: "12px" }}>
-            Kegryn · Infrastructure for autonomous voice agents
+          <Text
+            className="muted"
+            style={{ color: "#626970", fontSize: "12px" }}
+          >
+            Kegryn · Voice infrastructure
           </Text>
         </Container>
       </Body>

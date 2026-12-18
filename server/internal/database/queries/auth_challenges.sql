@@ -88,4 +88,6 @@ WHERE f.token_hash = sqlc.arg(token_hash)
   AND c.flow_version = f.version
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
-  AND c.delivery_status = 'pending';
+  AND c.delivery_status = 'pending'
+  AND c.expires_at > clock_timestamp()
+  AND f.expires_at > clock_timestamp();

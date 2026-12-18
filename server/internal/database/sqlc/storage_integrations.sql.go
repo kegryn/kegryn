@@ -163,6 +163,28 @@ func (q *Queries) ListStorageIntegrations(ctx context.Context, arg ListStorageIn
 	return items, nil
 }
 
+const lockActiveStorageIntegration = `-- name: LockActiveStorageIntegration :one
+SELECT id FROM storage_integrations
+WHERE organization_id = $1
+  AND id = $2
+  AND updated_at = $3
+  AND status = 'active'
+FOR UPDATE
+`
+
+type LockActiveStorageIntegrationParams struct {
+	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
+	ID                uuid.UUID          `db:"id" json:"id"`
+	ExpectedUpdatedAt pgtype.Timestamptz `db:"expected_updated_at" json:"expected_updated_at"`
+}
+
+func (q *Queries) LockActiveStorageIntegration(ctx context.Context, arg LockActiveStorageIntegrationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActiveStorageIntegration, arg.OrganizationID, arg.ID, arg.ExpectedUpdatedAt)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockStorageOrganization = `-- name: LockStorageOrganization :one
 SELECT id FROM organizations
 WHERE id = $1 AND status = 'active' AND deleted_at IS NULL

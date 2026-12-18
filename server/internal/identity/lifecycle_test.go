@@ -5,10 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -17,89 +17,67 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/database/testdb"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
+	mailqueue "github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/ulule/limiter/v3"
 	"github.com/ulule/limiter/v3/drivers/store/memory"
 )
 
-// Requires a disposable cluster with CREATEDB privileges.
-func fresh(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	dsn := os.Getenv("IDENTITY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set IDENTITY_TEST_DATABASE_URL")
-	}
-	ctx := context.Background()
-	admin, e := pgx.Connect(ctx, dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	name := "identity_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if _, e = admin.Exec(ctx, "CREATE DATABASE "+name); e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() {
-		_, err := admin.Exec(ctx, "DROP DATABASE "+name)
-		if err != nil {
-			t.Error(err)
-		}
-		admin.Close(ctx)
-	})
-	cfg, e := pgxpool.ParseConfig(dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	cfg.ConnConfig.Database = name
-	db, e := pgxpool.NewWithConfig(ctx, cfg)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(db.Close)
-	files, e := filepath.Glob("../../migrations/*.sql")
-	if e != nil || len(files) == 0 {
-		t.Fatal("missing migrations")
-	}
-	for _, f := range files {
-		b, e := os.ReadFile(f)
-		if e != nil {
-			t.Fatal(e)
-		}
-		if _, e = db.Exec(ctx, string(b)); e != nil {
-			t.Fatalf("%s: %v", f, e)
-		}
-	}
-	return db
-}
+func fresh(t *testing.T) *pgxpool.Pool { return testdb.Fresh(t, "../../migrations") }
 
 type inbox struct {
+	subject            string
 	code               string
 	fail               bool
 	beforeConfirmation func()
 }
 
-func (i *inbox) Send(_ context.Context, _, _, html string) (string, error) {
-	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
-	if len(match) != 2 {
-		return "", authentication.ErrDenied
+func (i *inbox) client(t *testing.T) *reloop.Client {
+	t.Helper()
+	previous := http.DefaultTransport
+	http.DefaultTransport = i
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	client, err := reloop.NewClient("test", "sender@example.com")
+	if err != nil {
+		t.Fatal(err)
 	}
+	return client
+}
+
+func (i *inbox) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	var body struct{ Subject, HTML string }
+	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(body.HTML)
+	if len(match) != 2 {
+		return nil, authentication.ErrDenied
+	}
+	i.subject = body.Subject
 	i.code = match[1]
 	if i.beforeConfirmation != nil {
 		i.beforeConfirmation()
 	}
 	if i.fail {
-		return "", authentication.ErrDelivery
+		return nil, authentication.ErrDelivery
 	}
-	return "test", nil
+	return &http.Response{
+		StatusCode: 200,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"success":true,"messageId":"test"}`)),
+	}, nil
 }
 
 func TestLifecycle(t *testing.T) {
@@ -125,7 +103,12 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	mail := new(inbox)
-	m := newModule(db, origin, keys, mail, store)
+	cipher, err := encryption.New(strings.Repeat("A", 43))
+	if err != nil {
+		t.Fatal(err)
+	}
+	emails := mailqueue.NewService(cipher, origin)
+	m := newModule(db, origin, keys, mail.client(t), store, emails)
 	r := chi.NewRouter()
 	r.Use(middleware.Browser(origin))
 	r.Route("/v1", func(r chi.Router) {
@@ -253,6 +236,9 @@ func TestLifecycle(t *testing.T) {
 	deny(cmd{Action: "method", Method: "unsupported"}, 422)
 	step(cmd{Action: "method", Method: "password"}, "password")
 	step(cmd{Action: "method", Method: "email_otp"}, "email_verification")
+	if mail.subject != "Verify your email address" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	before := v
 	resumed := accept(call("GET", currentPath, nil, flow), "email_verification")
 	if resumed.Version != before || !resumed.ExpiresAt.Equal(created.ExpiresAt) ||
@@ -335,6 +321,9 @@ func TestLifecycle(t *testing.T) {
 	if !step(cmd{Action: "resend"}, "email_verification").Recovery {
 		t.Fatal("lost recovery purpose")
 	}
+	if mail.subject != "Your Kegryn password reset code" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	if !accept(call("GET", currentPath, nil, flow), "email_verification").Recovery {
 		t.Fatal("lost recovery state on resume")
 	}
@@ -349,6 +338,14 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "method", Method: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: "wrong"}, 401)
 	race(cmd{Action: "authenticate", Password: password}, "completed")
+	for _, template := range []string{"password-created", "password-changed", "password-reset", "new-sign-in"} {
+		var count int
+		err := db.QueryRow(ctx, `SELECT count(*) FROM email_deliveries WHERE recipient=lower($1) AND template=$2 AND encrypted_data IS NOT NULL AND status='pending'`, email, template).
+			Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatalf("%s deliveries = %d, err = %v", template, count, err)
+		}
+	}
 	if sessionCookie.Value == resetSession.Value {
 		t.Fatal("password sign-in did not issue a fresh session")
 	}
@@ -362,6 +359,9 @@ func TestLifecycle(t *testing.T) {
 	}
 	start()
 	step(cmd{Action: "otp"}, "email_verification")
+	if mail.subject != "Your Kegryn sign-in code" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	race(cmd{Action: "verify", Code: mail.code}, "completed")
 	start()
 	step(cmd{Action: "otp"}, "email_verification")
@@ -613,7 +613,7 @@ func TestSupersededRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail := new(inbox)
-	service := newModule(db, "https://console.test", keys, mail, memory.NewStore()).Auth.Service
+	service := newModule(db, "https://console.test", keys, mail.client(t), memory.NewStore(), nil).Auth.Service
 	type cmd = authentication.Command
 	execute := func(token string, c cmd) authentication.Result {
 		t.Helper()
@@ -662,7 +662,7 @@ func TestLiveReloopOTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := newModule(fresh(t), "https://console.test", keys, client, memory.NewStore()).Auth.Service
+	service := newModule(fresh(t), "https://console.test", keys, client, memory.NewStore(), nil).Auth.Service
 	token := sessions.Token()
 	flow, err := service.Execute(t.Context(), token, authentication.Command{Action: "start", Email: recipient})
 	if err != nil {

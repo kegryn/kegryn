@@ -89,10 +89,11 @@ func (q *Queries) ClaimEmailDelivery(ctx context.Context, arg ClaimEmailDelivery
 	return i, err
 }
 
-const completeEmailDelivery = `-- name: CompleteEmailDelivery :exec
+const completeEmailDelivery = `-- name: CompleteEmailDelivery :execrows
 UPDATE email_deliveries
 SET
     status = 'sent',
+    last_error_code = NULL,
     encrypted_data = NULL,
     provider_message_id = $1,
     sent_at = now(),
@@ -110,31 +111,12 @@ type CompleteEmailDeliveryParams struct {
 	LockToken         *uuid.UUID `db:"lock_token" json:"lock_token"`
 }
 
-func (q *Queries) CompleteEmailDelivery(ctx context.Context, arg CompleteEmailDeliveryParams) error {
-	_, err := q.db.Exec(ctx, completeEmailDelivery, arg.ProviderMessageID, arg.ID, arg.LockToken)
-	return err
-}
-
-const countEmailDeliveriesSince = `-- name: CountEmailDeliveriesSince :one
-SELECT count(*)
-FROM email_deliveries
-WHERE
-    recipient = $1
-    AND template = $2
-    AND created_at > $3::timestamptz
-`
-
-type CountEmailDeliveriesSinceParams struct {
-	Recipient string             `db:"recipient" json:"recipient"`
-	Template  string             `db:"template" json:"template"`
-	Since     pgtype.Timestamptz `db:"since" json:"since"`
-}
-
-func (q *Queries) CountEmailDeliveriesSince(ctx context.Context, arg CountEmailDeliveriesSinceParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countEmailDeliveriesSince, arg.Recipient, arg.Template, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+func (q *Queries) CompleteEmailDelivery(ctx context.Context, arg CompleteEmailDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeEmailDelivery, arg.ProviderMessageID, arg.ID, arg.LockToken)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createEmailDelivery = `-- name: CreateEmailDelivery :exec
@@ -198,11 +180,12 @@ const failEmailDelivery = `-- name: FailEmailDelivery :exec
 UPDATE email_deliveries
 SET
     status = CASE
+        WHEN expires_at <= statement_timestamp() THEN 'expired'
         WHEN $1::boolean THEN 'failed'
         ELSE 'pending'
     END,
     encrypted_data = CASE
-        WHEN $1::boolean THEN NULL
+        WHEN expires_at <= statement_timestamp() OR $1::boolean THEN NULL
         ELSE encrypted_data
     END,
     last_error_code = $2,
@@ -258,6 +241,61 @@ func (q *Queries) FailExhaustedEmailDeliveries(ctx context.Context) error {
 	return err
 }
 
+const getMemberEmailRecipient = `-- name: GetMemberEmailRecipient :one
+SELECT u.email, o.name AS organization
+FROM organization_members AS m
+JOIN organizations AS o ON o.id = m.organization_id
+JOIN users AS u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+  AND u.email_verified_at IS NOT NULL
+`
+
+type GetMemberEmailRecipientParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+type GetMemberEmailRecipientRow struct {
+	Email        string `db:"email" json:"email"`
+	Organization string `db:"organization" json:"organization"`
+}
+
+func (q *Queries) GetMemberEmailRecipient(ctx context.Context, arg GetMemberEmailRecipientParams) (GetMemberEmailRecipientRow, error) {
+	row := q.db.QueryRow(ctx, getMemberEmailRecipient, arg.OrganizationID, arg.UserID)
+	var i GetMemberEmailRecipientRow
+	err := row.Scan(&i.Email, &i.Organization)
+	return i, err
+}
+
+const hasRecentEmailDelivery = `-- name: HasRecentEmailDelivery :one
+SELECT EXISTS (
+    SELECT 1
+    FROM email_deliveries
+    WHERE cancellation_key = $1
+      AND template = $2
+      AND status IN ('pending', 'sending', 'sent')
+      AND created_at > $3::timestamptz
+)
+`
+
+type HasRecentEmailDeliveryParams struct {
+	CancellationKey *string            `db:"cancellation_key" json:"cancellation_key"`
+	Template        string             `db:"template" json:"template"`
+	Since           pgtype.Timestamptz `db:"since" json:"since"`
+}
+
+func (q *Queries) HasRecentEmailDelivery(ctx context.Context, arg HasRecentEmailDeliveryParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRecentEmailDelivery, arg.CancellationKey, arg.Template, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const isEmailDeliveryReady = `-- name: IsEmailDeliveryReady :one
 SELECT EXISTS (
     SELECT 1
@@ -266,7 +304,8 @@ SELECT EXISTS (
         id = $1
         AND lock_token = $2
         AND status = 'sending'
-        AND expires_at > now()
+        AND locked_at > clock_timestamp() - interval '30 seconds'
+        AND expires_at > clock_timestamp()
 )
 `
 

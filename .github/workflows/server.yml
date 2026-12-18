@@ -42,7 +42,7 @@ jobs:
           make email
           diff -r "$first" clients/packages/email/out
           count=0
-          for source in clients/packages/email/emails/*.tsx; do
+          for source in clients/packages/email/emails/*/*.tsx; do
             test -f "$source"
             name="$(basename "$source" .tsx)"
             test -s "clients/packages/email/out/$name.html"

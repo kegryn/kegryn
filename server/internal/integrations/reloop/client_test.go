@@ -24,11 +24,12 @@ func TestVerificationDelivery(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body struct {
 					HTML string
+					Text json.RawMessage
 					To   []string
 				}
 				if r.Method != "POST" || r.URL.Path != "/api/mail/v1/send" ||
 					json.NewDecoder(r.Body).Decode(&body) != nil || len(body.To) != 1 ||
-					body.To[0] != "recipient@example.com" || !strings.Contains(body.HTML, ">012345<") {
+					body.To[0] != "recipient@example.com" || body.Text != nil || !strings.Contains(body.HTML, ">012345<") {
 					t.Error("invalid verification email request")
 				}
 				w.Header().Set("Content-Type", "application/json")

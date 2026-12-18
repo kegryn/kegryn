@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -58,6 +59,7 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	cmd.Action = action
+	cmd.device = deviceName(r.UserAgent())
 	if action == "method" && cmd.selectAction() != nil {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
@@ -180,4 +182,14 @@ func (h *Handler) AuditFailures(next http.Handler) http.Handler {
 				"method", r.Method, "route", route, "status", response.Status())
 		}
 	})
+}
+
+// Never include raw, caller-controlled User-Agent strings in security mail.
+func deviceName(agent string) string {
+	for _, label := range []string{"iPhone", "iPad", "Android", "Windows", "Macintosh", "Linux"} {
+		if strings.Contains(agent, label) {
+			return label
+		}
+	}
+	return "Unknown device"
 }

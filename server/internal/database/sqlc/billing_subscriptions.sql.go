@@ -192,7 +192,7 @@ func (q *Queries) LockBillingSubscriptionOwner(ctx context.Context, arg LockBill
 	return organization_id, err
 }
 
-const markBillingRenewalFailed = `-- name: MarkBillingRenewalFailed :exec
+const markBillingRenewalFailed = `-- name: MarkBillingRenewalFailed :execrows
 UPDATE billing_subscriptions
 SET
     failed_period_start = $1
@@ -211,9 +211,12 @@ type MarkBillingRenewalFailedParams struct {
 	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
 }
 
-func (q *Queries) MarkBillingRenewalFailed(ctx context.Context, arg MarkBillingRenewalFailedParams) error {
-	_, err := q.db.Exec(ctx, markBillingRenewalFailed, arg.PeriodStart, arg.SubscriptionID)
-	return err
+func (q *Queries) MarkBillingRenewalFailed(ctx context.Context, arg MarkBillingRenewalFailedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBillingRenewalFailed, arg.PeriodStart, arg.SubscriptionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertBillingSubscription = `-- name: UpsertBillingSubscription :one

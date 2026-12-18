@@ -73,10 +73,11 @@ FROM candidate
 WHERE d.id = candidate.id
 RETURNING d.*;
 
--- name: CompleteEmailDelivery :exec
+-- name: CompleteEmailDelivery :execrows
 UPDATE email_deliveries
 SET
     status = 'sent',
+    last_error_code = NULL,
     encrypted_data = NULL,
     provider_message_id = sqlc.arg(provider_message_id),
     sent_at = now(),
@@ -91,11 +92,12 @@ WHERE
 UPDATE email_deliveries
 SET
     status = CASE
+        WHEN expires_at <= statement_timestamp() THEN 'expired'
         WHEN sqlc.arg(terminal)::boolean THEN 'failed'
         ELSE 'pending'
     END,
     encrypted_data = CASE
-        WHEN sqlc.arg(terminal)::boolean THEN NULL
+        WHEN expires_at <= statement_timestamp() OR sqlc.arg(terminal)::boolean THEN NULL
         ELSE encrypted_data
     END,
     last_error_code = sqlc.arg(error_code),
@@ -115,7 +117,8 @@ SELECT EXISTS (
         id = sqlc.arg(id)
         AND lock_token = sqlc.arg(lock_token)
         AND status = 'sending'
-        AND expires_at > now()
+        AND locked_at > clock_timestamp() - interval '30 seconds'
+        AND expires_at > clock_timestamp()
 );
 
 -- name: CancelEmailDeliveries :exec
@@ -129,10 +132,25 @@ WHERE
     cancellation_key = sqlc.arg(cancellation_key)
     AND status IN ('pending', 'sending');
 
--- name: CountEmailDeliveriesSince :one
-SELECT count(*)
-FROM email_deliveries
-WHERE
-    recipient = sqlc.arg(recipient)
-    AND template = sqlc.arg(template)
-    AND created_at > sqlc.arg(since)::timestamptz;
+-- name: HasRecentEmailDelivery :one
+SELECT EXISTS (
+    SELECT 1
+    FROM email_deliveries
+    WHERE cancellation_key = sqlc.arg(cancellation_key)
+      AND template = sqlc.arg(template)
+      AND status IN ('pending', 'sending', 'sent')
+      AND created_at > sqlc.arg(since)::timestamptz
+);
+
+-- name: GetMemberEmailRecipient :one
+SELECT u.email, o.name AS organization
+FROM organization_members AS m
+JOIN organizations AS o ON o.id = m.organization_id
+JOIN users AS u ON u.id = m.user_id
+WHERE m.organization_id = sqlc.arg(organization_id)
+  AND m.user_id = sqlc.arg(user_id)
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+  AND u.email_verified_at IS NOT NULL;

@@ -16,6 +16,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p plans.Plan, c *plans.Catalog) error {
@@ -234,7 +235,8 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 		if item.Price.ID == starter.PriceID && item.Price.Product == starter.ProductID {
 			continue
 		}
-		if item.Price.ID != growth.PriceID || item.Price.Product != growth.ProductID || item.Quantity != 1 || positive != nil {
+		if item.Price.ID != growth.PriceID || item.Price.Product != growth.ProductID || item.Quantity != 1 ||
+			positive != nil {
 			return ErrInvalid
 		}
 		positive = item
@@ -243,7 +245,8 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 		return ErrInvalid
 	}
 	pr := positive.Proration
-	if !pr.Period.End.Equal(sub.PeriodEnd.Time) || pr.Period.Start.Before(sub.PeriodStart.Time) || !pr.Period.Start.Before(pr.Period.End) {
+	if !pr.Period.End.Equal(sub.PeriodEnd.Time) || pr.Period.Start.Before(sub.PeriodStart.Time) ||
+		!pr.Period.Start.Before(pr.Period.End) {
 		return ErrUnbound
 	}
 	if !pr.Period.End.After(time.Now()) {
@@ -257,8 +260,12 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 	if err != nil {
 		return err
 	}
-	n, err := q.ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{OrganizationID: org,
-		SubscriptionID: d.Subscription, PreviousPrice: starter.PriceID, PriceID: growth.PriceID, PeriodEnd: sub.PeriodEnd,
+	n, err := q.ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{
+		OrganizationID: org,
+		SubscriptionID: d.Subscription,
+		PreviousPrice:  starter.PriceID,
+		PriceID:        growth.PriceID,
+		PeriodEnd:      sub.PeriodEnd,
 	})
 	if err != nil {
 		return err
@@ -296,4 +303,19 @@ func proratedCredits(raw string) (int64, error) {
 		return 0, ErrInvalid
 	}
 	return amount, nil
+}
+
+func queuePaymentFailureEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID, emails *email.Service) error {
+	if emails == nil {
+		return nil
+	}
+	now := time.Now().UTC()
+	return emails.QueueOrganizationTx(ctx, tx, org, email.Request{
+		Subject:  "Your subscription payment failed",
+		Template: email.TemplatePaymentFailed,
+		Data: email.Data{
+			DetectedAt: &now,
+			ConsoleURL: emails.ConsoleURL(),
+		},
+	})
 }

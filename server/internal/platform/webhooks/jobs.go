@@ -34,14 +34,14 @@ func DefaultDeliveryJobConfig(workerID string) DeliveryJobConfig {
 }
 
 type DeliveryJob struct {
-	repo   *Repository
-	sender DeliverySender
-	config DeliveryJobConfig
+	service *Service
+	sender  DeliverySender
+	config  DeliveryJobConfig
 }
 
-func NewDeliveryJob(repo *Repository, sender DeliverySender, config DeliveryJobConfig) (*DeliveryJob, error) {
-	if repo == nil {
-		return nil, fmt.Errorf("webhook repository is required")
+func NewDeliveryJob(service *Service, sender DeliverySender, config DeliveryJobConfig) (*DeliveryJob, error) {
+	if service == nil || service.repo == nil || service.db == nil {
+		return nil, fmt.Errorf("webhook service and database are required")
 	}
 	if sender == nil {
 		return nil, fmt.Errorf("webhook delivery sender is required")
@@ -70,7 +70,7 @@ func NewDeliveryJob(repo *Repository, sender DeliverySender, config DeliveryJobC
 	if config.AutoDisableAfter <= 0 {
 		config.AutoDisableAfter = 5
 	}
-	return &DeliveryJob{repo: repo, sender: sender, config: config}, nil
+	return &DeliveryJob{service: service, sender: sender, config: config}, nil
 }
 
 func (j *DeliveryJob) Run(ctx context.Context) error {
@@ -96,7 +96,12 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
 	ctx, end := observability.StartJob(ctx, "webhook_batch")
 	defer func() { end(jobErr) }()
 
-	deliveries, err := j.repo.ClaimDeliveries(ctx, j.config.WorkerID, time.Now().UTC().Add(-j.config.LockTimeout), j.config.BatchSize)
+	deliveries, err := j.service.repo.ClaimDeliveries(
+		ctx,
+		j.config.WorkerID,
+		time.Now().UTC().Add(-j.config.LockTimeout),
+		j.config.BatchSize,
+	)
 	if err != nil {
 		return fmt.Errorf("claim webhook deliveries: %w", err)
 	}
@@ -107,7 +112,7 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
 		}
 		attempt := j.sender.Send(ctx, delivery)
 		if deliverySucceeded(attempt) {
-			if err := j.repo.MarkDeliverySucceeded(ctx, j.config.WorkerID, delivery.ID, attempt); err != nil {
+			if err := j.service.repo.MarkDeliverySucceeded(ctx, j.config.WorkerID, delivery.ID, attempt); err != nil {
 				return fmt.Errorf("mark webhook delivery %s succeeded: %w", delivery.ID, err)
 			}
 			metrics.RecordDelivery(ctx, "webhook", "sent")
@@ -116,14 +121,26 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
 
 		if retryableDelivery(attempt) && delivery.AttemptCount < j.config.MaxAttempts {
 			nextAttempt := time.Now().UTC().Add(j.retryDelay(delivery.AttemptCount))
-			if err := j.repo.ScheduleDeliveryRetry(ctx, j.config.WorkerID, delivery.ID, nextAttempt, attempt); err != nil {
+			if err := j.service.repo.ScheduleDeliveryRetry(
+				ctx,
+				j.config.WorkerID,
+				delivery.ID,
+				nextAttempt,
+				attempt,
+			); err != nil {
 				return fmt.Errorf("schedule webhook delivery %s retry: %w", delivery.ID, err)
 			}
 			metrics.RecordDelivery(ctx, "webhook", "retry")
 			continue
 		}
 
-		if err := j.repo.MarkDeliveryFailed(ctx, j.config.WorkerID, delivery.ID, attempt, j.config.AutoDisableAfter); err != nil {
+		if err := j.service.MarkDeliveryFailed(
+			ctx,
+			j.config.WorkerID,
+			delivery.ID,
+			attempt,
+			j.config.AutoDisableAfter,
+		); err != nil {
 			return fmt.Errorf("mark webhook delivery %s failed: %w", delivery.ID, err)
 		}
 		metrics.RecordDelivery(ctx, "webhook", "failed")

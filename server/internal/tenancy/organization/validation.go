@@ -3,23 +3,28 @@ package organization
 import (
 	"strings"
 
-	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/identity/users"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-func validateOrganizationID(id uuid.UUID) error {
-	if id == uuid.Nil {
-		return apperror.NewBadRequest("organization_id is required")
+func normalizeEmail(value *string) (*string, error) {
+	if value == nil {
+		return nil, nil
 	}
-
-	return nil
+	address, err := users.Normalize(*value)
+	if err != nil {
+		return nil, apperror.NewBadRequest("invalid organization email")
+	}
+	return &address, nil
 }
 
-func normalizeRequiredString(value string, field string) (string, error) {
-	normalized := strings.TrimSpace(value)
-	if normalized == "" {
-		return "", apperror.NewBadRequest(field + " is required")
+func normalizeName(value string) (string, error) {
+	name := strings.TrimSpace(value)
+	if name == "" {
+		return "", apperror.NewBadRequest("name is required")
 	}
-
-	return normalized, nil
+	if strings.ContainsAny(name, "\r\n\x00") {
+		return "", apperror.NewBadRequest("invalid name")
+	}
+	return name, nil
 }

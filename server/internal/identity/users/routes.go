@@ -16,4 +16,8 @@ func RegisterRoutes(
 
 	r.Get("/users/me", handler.Profile)
 	r.Patch("/users/me", handler.Profile)
+	r.Delete("/users/me", handler.Delete)
+	r.Post("/users/email", handler.ChangeEmail)
+	r.Post("/users/email/resend", handler.ResendEmail)
+	r.Post("/users/email/verify", handler.VerifyEmail)
 }

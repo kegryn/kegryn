@@ -21,6 +21,14 @@ SELECT *
 FROM storage_integrations
 WHERE organization_id = sqlc.arg(organization_id) AND id = sqlc.arg(id);
 
+-- name: LockActiveStorageIntegration :one
+SELECT id FROM storage_integrations
+WHERE organization_id = sqlc.arg(organization_id)
+  AND id = sqlc.arg(id)
+  AND updated_at = sqlc.arg(expected_updated_at)
+  AND status = 'active'
+FOR UPDATE;
+
 -- name: LockStorageOrganization :one
 SELECT id FROM organizations
 WHERE id = sqlc.arg(organization_id) AND status = 'active' AND deleted_at IS NULL

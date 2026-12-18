@@ -1,17 +1,22 @@
 package billing_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"os"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
@@ -21,6 +26,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 )
 
@@ -38,7 +44,7 @@ func setup(t *testing.T, credit int64) account {
 		t.Skip("set BILLING_TEST_DATABASE_URL for PostgreSQL billing tests")
 	}
 	a := account{testdb.Open(t, dsn, "../../migrations"), uuid.New(), uuid.New()}
-	a.exec(t, `INSERT INTO organizations(id, name) VALUES ($1, 'Test')`, a.org)
+	a.exec(t, `INSERT INTO organizations(id, name, email) VALUES ($1, 'Test', 'billing@example.com')`, a.org)
 	a.exec(t, `
 	    INSERT INTO billing_accounts(organization_id, paddle_customer_id) VALUES ($1, 'ctm_test')
 	`, a.org)
@@ -366,14 +372,20 @@ type rechargeRecorder struct {
 	attempts []string
 }
 
-func (r *rechargeRecorder) Recharge(_ context.Context, sub, product, id string, cents int64) error {
+func (r *rechargeRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	data, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	match := regexp.MustCompile(`"kegryn_recharge_id":"([^"]+)"`).FindSubmatch(data)
+	if len(match) != 2 || !strings.Contains(req.URL.Path, "sub_test") || !bytes.Contains(data, []byte(`"product_id":"pro_topup"`)) || !bytes.Contains(data, []byte(`"amount":"1000"`)) {
+		return nil, errors.New("wrong recharge parameters")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.attempts = append(r.attempts, id)
-	if sub != "sub_test" || product != "pro_topup" || cents != 1000 {
-		return errors.New("wrong recharge parameters")
-	}
-	return nil
+	r.attempts = append(r.attempts, string(match[1]))
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"data":{"id":"sub_test"}}`))}, nil
 }
 
 func TestConcurrentRecharge(t *testing.T) {
@@ -390,16 +402,21 @@ func TestConcurrentRecharge(t *testing.T) {
 	    recharge_micros = 10000000, recharge_limit_micros = 50000000
 	`)
 	recorder := new(rechargeRecorder)
+	client, err := sdk.NewSandbox("test", sdk.WithClient(&http.Client{Transport: recorder}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &paddle.Client{SDK: client}
 	catalog := &plans.Catalog{TopUp: plans.Mapping{ProductID: "pro_topup"}}
 	funds := wallet.NewService(entitlements.NewService(a.db))
 	for range 2 {
 		a.exec(t, "UPDATE billing_wallets SET checked_at=NULL")
 		mustSucceed(t, compete(t, 10, func(ctx context.Context, _ int) error {
-			return automation.NewService(a.db, recorder, catalog, funds).Run(ctx)
+			return automation.NewService(a.db, provider, catalog, funds).Run(ctx)
 		}))
 	}
 	var id string
-	err := a.db.QueryRow(t.Context(), "SELECT id::text FROM billing_recharges WHERE status='pending'").Scan(&id)
+	err = a.db.QueryRow(t.Context(), "SELECT id::text FROM billing_recharges WHERE status='pending'").Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

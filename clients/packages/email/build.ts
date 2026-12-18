@@ -4,9 +4,9 @@ import { templates } from "./worker";
 
 const output = resolve(import.meta.dirname, "out");
 const artifacts = await Promise.all(
-  Object.entries(templates).map(async ([name, html]) => ({
+  Object.entries(templates).map(async ([name, result]) => ({
     name,
-    html: await html,
+    html: await result,
   })),
 );
 await rm(output, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,20 +13,28 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/s3"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
+	emails *email.Service
 	policy *entitlements.Service
 	repo   *Repository
 	cipher *encryption.Cipher
 }
 
-func NewService(repo *Repository, cipher *encryption.Cipher, policy *entitlements.Service) *Service {
-	return &Service{repo: repo, cipher: cipher, policy: policy}
+func NewService(
+	repo *Repository,
+	cipher *encryption.Cipher,
+	policy *entitlements.Service,
+	emails *email.Service,
+) *Service {
+	return &Service{emails: emails, repo: repo, cipher: cipher, policy: policy}
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
@@ -137,18 +146,64 @@ func (s *Service) Test(ctx context.Context, org, id uuid.UUID) error {
 	if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
 		return err
 	}
-	return s.verify(ctx, row)
-}
-
-func (s *Service) verify(ctx context.Context, row sqlc.StorageIntegration) error {
 	client, err := s.client(row)
 	if err != nil {
 		return err
 	}
-	if err := verifyBucket(ctx, client, row.OrganizationID); err != nil {
+	err = verifyBucket(ctx, client, row.OrganizationID)
+	if row.Status == "active" && ctx.Err() == nil {
+		if alertErr := s.updateStorageAlert(ctx, row, err != nil); alertErr != nil {
+			slog.ErrorContext(ctx, "storage email update failed", "integration_id", row.ID)
+		}
+	}
+	if err != nil {
 		return apperror.NewServiceUnavailable("could not verify S3 bucket access", err)
 	}
 	return nil
+}
+
+// Serialize concurrent checks and discard results from superseded credentials.
+func (s *Service) updateStorageAlert(ctx context.Context, row sqlc.StorageIntegration, failed bool) error {
+	return pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+		q := s.repo.queries.WithTx(tx)
+		_, err := q.LockActiveStorageIntegration(ctx, sqlc.LockActiveStorageIntegrationParams{
+			OrganizationID:    row.OrganizationID,
+			ID:                row.ID,
+			ExpectedUpdatedAt: row.UpdatedAt,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		key := "storage:" + row.ID.String()
+		if !failed {
+			return s.emails.CancelTx(ctx, tx, key)
+		}
+
+		now := time.Now().UTC()
+		since := now.Add(-time.Hour)
+		recent, err := q.HasRecentEmailDelivery(ctx, sqlc.HasRecentEmailDeliveryParams{
+			CancellationKey: &key,
+			Template:        email.TemplateStorageUnavailable,
+			Since:           pgconv.NullableTimestamptz(&since),
+		})
+		if err != nil || recent {
+			return err
+		}
+		return s.emails.QueueOrganizationTx(ctx, tx, row.OrganizationID, email.Request{
+			Subject:         "Kegryn storage integration unavailable",
+			Template:        email.TemplateStorageUnavailable,
+			CancellationKey: &key,
+			Data: email.Data{
+				Storage:    strings.Join(strings.Fields(row.Name), " "),
+				StorageURL: s.emails.ConsoleURL(),
+				DetectedAt: &now,
+				ExpiresAt:  now.Add(time.Hour),
+			},
+		})
+	})
 }
 
 func normalizeName(name string) (string, error) {
@@ -164,7 +219,12 @@ func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID
 }
 
 // Cleanup must remain available after a downgrade. Never return the unrestricted client.
-func (s *Service) DeleteRecordingObject(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, key string) error {
+func (s *Service) DeleteRecordingObject(
+	ctx context.Context,
+	org uuid.UUID,
+	integrationID *uuid.UUID,
+	key string,
+) error {
 	c, err := s.recordingClient(ctx, org, integrationID, true)
 	if err != nil {
 		return err
@@ -172,7 +232,12 @@ func (s *Service) DeleteRecordingObject(ctx context.Context, org uuid.UUID, inte
 	return c.DeleteObject(ctx, key)
 }
 
-func (s *Service) recordingClient(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, cleanup bool) (*s3.Client, error) {
+func (s *Service) recordingClient(
+	ctx context.Context,
+	org uuid.UUID,
+	integrationID *uuid.UUID,
+	cleanup bool,
+) (*s3.Client, error) {
 	if integrationID == nil {
 		return nil, fmt.Errorf("recording has no storage destination")
 	}
@@ -235,7 +300,13 @@ func verifyBucket(ctx context.Context, client *s3.Client, org uuid.UUID) (result
 	defer cancel()
 	key := "organizations/" + org.String() + "/recordings/verification/" + uuid.NewString()
 	const payload = "kegryn storage verification"
-	if err := client.PutObject(ctx, key, "application/octet-stream", strings.NewReader(payload), int64(len(payload))); err != nil {
+	if err := client.PutObject(
+		ctx,
+		key,
+		"application/octet-stream",
+		strings.NewReader(payload),
+		int64(len(payload)),
+	); err != nil {
 		return err
 	}
 	defer func() {

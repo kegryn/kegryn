@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,16 +12,20 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
 type Service struct {
+	Emails *email.Service
+
 	db      *pgxpool.Pool
-	client  recharger
+	client  *paddle.Client
 	product string
 	funds   *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, funds *wallet.Service) *Service {
+func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog, funds *wallet.Service) *Service {
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 
@@ -51,7 +56,8 @@ func (s *Service) updateLimits(ctx context.Context, org uuid.UUID, patch LimitsP
 
 func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings) error {
 	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
-		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
+		r.AutoRecharge &&
+			(r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -62,11 +68,15 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettin
 		q := sqlc.New(tx)
 		var subscription *string
 		if r.AutoRecharge {
-			sub, err := q.GetCurrentBillingSubscription(ctx, sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org})
+			sub, err := q.GetCurrentBillingSubscription(
+				ctx,
+				sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
+			)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if customer == nil || sub.Status != "active" || sub.ScheduledAction != nil || sub.PlanCode == string(plans.Enterprise) {
+			if customer == nil || sub.Status != "active" || sub.ScheduledAction != nil ||
+				sub.PlanCode == string(plans.Enterprise) {
 				return ErrSubscription
 			}
 			subscription = &sub.PaddleSubscriptionID
@@ -78,5 +88,61 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettin
 			RechargeSubscriptionID: subscription,
 			RechargeLimitMicros:    r.RechargeLimit,
 		})
+	})
+}
+
+func Fail(
+	ctx context.Context,
+	tx pgx.Tx,
+	r sqlc.BillingRecharge,
+	status string,
+	transaction *string,
+	emails *email.Service,
+) error {
+	if r.Status == status || r.Status == "completed" {
+		return nil
+	}
+	q := sqlc.New(tx)
+	if err := q.SetBillingRechargeStatus(
+		ctx,
+		sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction},
+	); err != nil {
+		return err
+	}
+	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{
+		OrganizationID: r.OrganizationID,
+		SubscriptionID: r.SubscriptionID,
+	}); err != nil {
+		return err
+	}
+	if err := Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros); err != nil {
+		return err
+	}
+	return queueRechargeFailureEmail(ctx, tx, r, status, emails)
+}
+
+func queueRechargeFailureEmail(
+	ctx context.Context,
+	tx pgx.Tx,
+	r sqlc.BillingRecharge,
+	status string,
+	emails *email.Service,
+) error {
+	if emails == nil {
+		return nil
+	}
+	subject, template := "Automatic recharge is suspended", email.TemplateRechargeSuspended
+	if status == "failed" {
+		subject, template = "Automatic recharge failed", email.TemplateRechargeFailed
+	}
+	now := time.Now().UTC()
+	return emails.QueueOrganizationTx(ctx, tx, r.OrganizationID, email.Request{
+		Subject:  subject,
+		Template: template,
+		Data: email.Data{
+			DetectedAt:   &now,
+			AmountMicros: &r.AmountMicros,
+			ConsoleURL:   emails.ConsoleURL(),
+		},
 	})
 }

@@ -7,6 +7,7 @@ RETURNING *;
 SELECT *
 FROM auth_flows
 WHERE token_hash = sqlc.arg(token_hash)
+  AND change_session_id IS NULL
   AND state NOT IN ('completed', 'cancelled')
   AND expires_at > clock_timestamp()
 FOR UPDATE;
@@ -101,6 +102,7 @@ SELECT f.state, f.version, f.identifier, f.method, f.expires_at,
        ) AS recovery
 FROM auth_flows f
 WHERE f.token_hash = sqlc.arg(token_hash)
+  AND f.change_session_id IS NULL
   AND f.state NOT IN ('completed', 'cancelled')
   AND f.expires_at > clock_timestamp();
 
@@ -108,3 +110,23 @@ WHERE f.token_hash = sqlc.arg(token_hash)
 SELECT (expires_at <= clock_timestamp())::boolean AS expired
 FROM auth_flows
 WHERE token_hash = sqlc.arg(token_hash);
+
+-- name: CreateEmailChange :one
+INSERT INTO auth_flows (token_hash, user_id, change_session_id, identifier, state, method, expires_at)
+VALUES (sqlc.arg(token_hash), sqlc.arg(user_id), sqlc.arg(change_session_id), sqlc.arg(identifier),
+        'email_verification', 'email_otp', now() + interval '10 minutes')
+RETURNING *;
+
+-- name: LockEmailChange :one
+SELECT * FROM auth_flows
+WHERE user_id = sqlc.arg(user_id) AND change_session_id = sqlc.arg(change_session_id)
+  AND state = 'email_verification' AND expires_at > clock_timestamp()
+FOR UPDATE;
+
+-- name: CancelEmailChanges :exec
+DELETE FROM auth_flows WHERE user_id = sqlc.arg(user_id) AND change_session_id IS NOT NULL;
+
+-- name: AdvanceEmailChange :one
+UPDATE auth_flows SET version = version + 1
+WHERE id = sqlc.arg(id) AND change_session_id IS NOT NULL AND expires_at > clock_timestamp()
+RETURNING *;

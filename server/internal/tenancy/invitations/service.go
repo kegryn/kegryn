@@ -153,7 +153,10 @@ func (s *Service) List(ctx context.Context, userID, organizationID uuid.UUID) ([
 		return nil, err
 	}
 
-	rows, err := queries.ListPendingInvitationsByOrganizationID(ctx, sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID})
+	rows, err := queries.ListPendingInvitationsByOrganizationID(
+		ctx,
+		sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -211,13 +214,17 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 	}()
 
 	queries := sqlc.New(tx)
-	invitation, err := queries.GetInvitationByTokenHash(ctx, sqlc.GetInvitationByTokenHashParams{TokenHash: token.Hash(rawToken)})
+	invitation, err := queries.GetInvitationByTokenHash(
+		ctx,
+		sqlc.GetInvitationByTokenHashParams{TokenHash: token.Hash(rawToken)},
+	)
 	if err != nil {
 		return apperror.NewNotFound("invitation is invalid or expired")
 	}
 
-	user, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
-	if err != nil || user.DisabledAt.Valid || !strings.EqualFold(user.Email, invitation.Email) {
+	user, err := queries.LockActiveIdentityUser(ctx, sqlc.LockActiveIdentityUserParams{ID: userID})
+	if err != nil || user.DisabledAt.Valid || !user.EmailVerifiedAt.Valid ||
+		!strings.EqualFold(user.Email, invitation.Email) {
 		return apperror.NewForbidden("invited account email required")
 	}
 
@@ -240,6 +247,18 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return err
 	}
 
+	now := time.Now().UTC()
+	if err := s.emails.QueueOrganizationTx(ctx, tx, invitation.OrganizationID, email.Request{
+		Subject:  "Your invitation was accepted",
+		Template: email.TemplateInvitationAccepted,
+		Data: email.Data{
+			DetectedAt: &now,
+			Name:       "A new member",
+			ConsoleURL: s.emails.ConsoleURL(),
+		},
+	}); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

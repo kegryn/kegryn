@@ -419,9 +419,11 @@ WITH failed AS (
         END,
         updated_at = now()
     WHERE webhook_endpoints.id = (SELECT endpoint_id FROM failed)
-    RETURNING webhook_endpoints.id
+    RETURNING webhook_endpoints.id, organization_id, consecutive_failures, disabled_reason, disabled_at
 )
-SELECT id, event_id, endpoint_id, status, attempt_count, replay_count, next_attempt_at, last_attempt_at, last_replayed_at, response_status, response_body, last_error, delivered_at, locked_at, locked_by, created_at, updated_at FROM failed
+SELECT f.endpoint_id, e.organization_id, e.disabled_at, e.consecutive_failures, e.disabled_reason
+FROM failed f
+JOIN update_endpoint e ON e.id = f.endpoint_id
 `
 
 type MarkWebhookDeliveryFailedParams struct {
@@ -434,23 +436,11 @@ type MarkWebhookDeliveryFailedParams struct {
 }
 
 type MarkWebhookDeliveryFailedRow struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	EventID        uuid.UUID          `db:"event_id" json:"event_id"`
-	EndpointID     uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
-	Status         string             `db:"status" json:"status"`
-	AttemptCount   int32              `db:"attempt_count" json:"attempt_count"`
-	ReplayCount    int32              `db:"replay_count" json:"replay_count"`
-	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	LastAttemptAt  pgtype.Timestamptz `db:"last_attempt_at" json:"last_attempt_at"`
-	LastReplayedAt pgtype.Timestamptz `db:"last_replayed_at" json:"last_replayed_at"`
-	ResponseStatus *int32             `db:"response_status" json:"response_status"`
-	ResponseBody   *string            `db:"response_body" json:"response_body"`
-	LastError      *string            `db:"last_error" json:"last_error"`
-	DeliveredAt    pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
-	LockedAt       pgtype.Timestamptz `db:"locked_at" json:"locked_at"`
-	LockedBy       *string            `db:"locked_by" json:"locked_by"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	EndpointID          uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
+	OrganizationID      uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DisabledAt          pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
+	DisabledReason      *string            `db:"disabled_reason" json:"disabled_reason"`
 }
 
 func (q *Queries) MarkWebhookDeliveryFailed(ctx context.Context, arg MarkWebhookDeliveryFailedParams) (MarkWebhookDeliveryFailedRow, error) {
@@ -464,23 +454,11 @@ func (q *Queries) MarkWebhookDeliveryFailed(ctx context.Context, arg MarkWebhook
 	)
 	var i MarkWebhookDeliveryFailedRow
 	err := row.Scan(
-		&i.ID,
-		&i.EventID,
 		&i.EndpointID,
-		&i.Status,
-		&i.AttemptCount,
-		&i.ReplayCount,
-		&i.NextAttemptAt,
-		&i.LastAttemptAt,
-		&i.LastReplayedAt,
-		&i.ResponseStatus,
-		&i.ResponseBody,
-		&i.LastError,
-		&i.DeliveredAt,
-		&i.LockedAt,
-		&i.LockedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+		&i.OrganizationID,
+		&i.DisabledAt,
+		&i.ConsecutiveFailures,
+		&i.DisabledReason,
 	)
 	return i, err
 }

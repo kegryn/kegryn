@@ -8,6 +8,24 @@ import (
 )
 
 const (
+	TemplateVerifyEmail          = "verify-email"
+	TemplateLoginCode            = "login-code"
+	TemplateRecoveryCode         = "recovery-code"
+	TemplateNewSignIn            = "new-sign-in"
+	TemplatePasswordCreated      = "password-created"
+	TemplatePasswordChanged      = "password-changed"
+	TemplatePasswordReset        = "password-reset"
+	TemplateEmailChanged         = "email-changed"
+	TemplateAccountDisabled      = "account-disabled"
+	TemplateInvitationAccepted   = "invitation-accepted"
+	TemplateMemberRemoved        = "member-removed"
+	TemplateRoleChanged          = "role-changed"
+	TemplateOwnershipTransferred = "ownership-transferred"
+	TemplateOrganizationDeleted  = "organization-deleted"
+	TemplateRechargeFailed       = "recharge-failed"
+	TemplateRechargeSuspended    = "recharge-suspended"
+	TemplatePaymentFailed        = "payment-failed"
+
 	TemplateAccountDeletion        = "account-deletion"
 	TemplateOrganizationInvitation = "organization-invitation"
 	TemplateRuntimeUnavailable     = "runtime-unavailable"
@@ -16,13 +34,17 @@ const (
 	TemplateWebhookDisabled        = "webhook-disabled"
 )
 
-// Embed Data to preserve the flat JSON layout during rolling deployments.
 type deliveryPayload struct {
-	Subject string `json:"subject"`
+	Recipient string `json:"recipient"`
+	Template  string `json:"template"`
+	Subject   string `json:"subject"`
 	Data
 }
 
 type Data struct {
+	ConsoleURL   string     `json:"console_url,omitempty"`
+	Device       string     `json:"device,omitempty"`
+	AmountMicros *int64     `json:"amount_micros,omitempty"`
 	ExpiresAt    time.Time  `json:"expires_at"`
 	Organization string     `json:"organization,omitempty"`
 	Inviter      string     `json:"inviter,omitempty"`

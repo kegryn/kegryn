@@ -11,8 +11,9 @@ export async function compile<P extends object>(
   const props: Fields = {};
   const replacements: [string, string][] = [];
   for (const key of Object.keys(fields).sort() as (keyof P & string)[]) {
-    if (!/^[A-Z][A-Za-z0-9]*$/.test(fields[key]))
+    if (!/^[A-Z][A-Za-z0-9]*$/.test(fields[key])) {
       throw new Error(`Invalid Go field: ${fields[key]}`);
+    }
     const marker = `KEGRYNFIELD${replacements.length}END`;
     const value = key.endsWith("Url")
       ? `https://example.invalid/${marker}`

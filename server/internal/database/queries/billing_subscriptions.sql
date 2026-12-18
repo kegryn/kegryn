@@ -108,7 +108,7 @@ LEFT JOIN billing_wallets b ON b.organization_id = o.id
     )
 WHERE o.id = sqlc.arg(organization_id);
 
--- name: MarkBillingRenewalFailed :exec
+-- name: MarkBillingRenewalFailed :execrows
 UPDATE billing_subscriptions
 SET
     failed_period_start = sqlc.arg(period_start)

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 	"golang.org/x/crypto/argon2"
 )
@@ -84,13 +85,15 @@ func Set(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) er
 }
 
 type Service struct {
+	Emails     *email.Service
 	Repository sessions.Repository
 	Store      limiter.Store
 }
 
 func (s Service) List(ctx context.Context, current sessions.Current) (Methods, error) {
 	methods := Methods{EmailOTP: true}
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account sessions.Account) error {
+		q := sqlc.New(tx)
 		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: account.User.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -121,7 +124,8 @@ func (s Service) SetPassword(
 	}
 
 	var token string
-	err = s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+	err = s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account sessions.Account) error {
+		q := sqlc.New(tx)
 		active := account.Session
 		existing, err := lockPassword(ctx, q, account.User.ID)
 		if err != nil {
@@ -135,7 +139,7 @@ func (s Service) SetPassword(
 		if create {
 			action = "identity.password.created"
 			if active.AuthenticationMethod != "email_otp" ||
-				time.Since(active.AuthenticatedAt.Time) > 10*time.Minute {
+				!sessions.Recent(active) {
 				return ErrRecentProofRequired
 			}
 		} else if !verify(existing, input.CurrentPassword) {
@@ -156,10 +160,34 @@ func (s Service) SetPassword(
 		if err != nil {
 			return err
 		}
-		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action})
+		if err := q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action}); err != nil {
+			return err
+		}
+		return s.queuePasswordEmail(ctx, tx, account.User.Email, create)
 	})
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+func (s Service) queuePasswordEmail(ctx context.Context, tx pgx.Tx, to string, create bool) error {
+	if s.Emails == nil {
+		return nil
+	}
+	subject, template := "Your Kegryn password changed", email.TemplatePasswordChanged
+	if create {
+		subject, template = "A password was added to your account", email.TemplatePasswordCreated
+	}
+	now := time.Now().UTC()
+	_, err := s.Emails.QueueTx(ctx, tx, email.Request{
+		To:       to,
+		Subject:  subject,
+		Template: template,
+		Data: email.Data{
+			DetectedAt: &now,
+			ConsoleURL: s.Emails.ConsoleURL(),
+		},
+	})
+	return err
 }

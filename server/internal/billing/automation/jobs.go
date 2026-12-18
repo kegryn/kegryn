@@ -38,7 +38,7 @@ func (s *Service) Run(ctx context.Context) error {
 			return err
 		}
 		for _, r := range stale {
-			if err = Fail(ctx, q, r, "uncertain", nil); err != nil {
+			if err = Fail(ctx, tx, r, "uncertain", nil, s.Emails); err != nil {
 				return err
 			}
 		}
@@ -67,7 +67,13 @@ func (s *Service) Run(ctx context.Context) error {
 		if attempt.AmountMicros == 0 {
 			continue
 		}
-		err = s.client.Recharge(ctx, attempt.SubscriptionID, attempt.ProductID, attempt.ID.String(), attempt.AmountMicros/10000)
+		err = s.client.Recharge(
+			ctx,
+			attempt.SubscriptionID,
+			attempt.ProductID,
+			attempt.ID.String(),
+			attempt.AmountMicros/10000,
+		)
 		if err != nil {
 			status := "uncertain"
 			var api *paddleerr.Error
@@ -80,7 +86,7 @@ func (s *Service) Run(ctx context.Context) error {
 				if e != nil || current.Status != "pending" {
 					return e
 				}
-				return Fail(ctx, q, current, status, nil)
+				return Fail(ctx, tx, current, status, nil, s.Emails)
 			})
 			failures = append(failures, errors.Join(err, saveErr))
 		}
@@ -127,25 +133,12 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 		funds.Budget != nil && *funds.Budget <= available {
 		return none, nil
 	}
-	attempt, err := q.BeginBillingRecharge(ctx, sqlc.BeginBillingRechargeParams{OrganizationID: org, ProductID: s.product})
+	attempt, err := q.BeginBillingRecharge(
+		ctx,
+		sqlc.BeginBillingRechargeParams{OrganizationID: org, ProductID: s.product},
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, nil
 	}
 	return attempt, err
-}
-
-func Fail(ctx context.Context, q *sqlc.Queries, r sqlc.BillingRecharge, status string, transaction *string) error {
-	if r.Status == status || r.Status == "completed" {
-		return nil
-	}
-	if err := q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction}); err != nil {
-		return err
-	}
-	if err := q.DisableBillingRecharge(ctx, sqlc.DisableBillingRechargeParams{
-		OrganizationID: r.OrganizationID,
-		SubscriptionID: r.SubscriptionID,
-	}); err != nil {
-		return err
-	}
-	return Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros)
 }

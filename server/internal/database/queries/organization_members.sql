@@ -72,7 +72,7 @@ AND EXISTS (
 AND target.role <> 'owner'
 RETURNING target.*;
 
--- name: DisableOrganizationMember :exec
+-- name: DisableOrganizationMember :execrows
 UPDATE organization_members AS target
 SET
     status = 'disabled',
@@ -128,3 +128,15 @@ SELECT COUNT(*)
 FROM organization_members
 WHERE organization_id = sqlc.arg(organization_id)
   AND status = 'active';
+
+-- name: LockActiveOrganizationMember :one
+SELECT m.role
+FROM organization_members m
+JOIN users u ON u.id = m.user_id
+JOIN organizations o ON o.id = m.organization_id
+WHERE m.organization_id = sqlc.arg(organization_id)
+  AND m.user_id = sqlc.arg(user_id)
+  AND m.status = 'active'
+  AND u.disabled_at IS NULL
+  AND o.status = 'active' AND o.deleted_at IS NULL
+FOR UPDATE OF m;

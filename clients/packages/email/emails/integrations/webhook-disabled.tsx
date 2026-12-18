@@ -4,7 +4,7 @@ import {
   headingStyle,
   Layout,
   textStyle,
-} from "../components/layout";
+} from "../../components/layout";
 
 export interface WebhookDisabledProps {
   organization: string;
@@ -36,7 +36,7 @@ export default function WebhookDisabled({
         Review the endpoint configuration and delivery history before enabling
         it again.
       </Text>
-      <Button href={webhookUrl} style={buttonStyle}>
+      <Button className="action" href={webhookUrl} style={buttonStyle}>
         Review webhook
       </Button>
     </Layout>

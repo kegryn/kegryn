@@ -3,6 +3,8 @@ package authentication
 import (
 	"errors"
 	"time"
+
+	"github.com/kegryn/kegryn/server/internal/identity/challenges"
 )
 
 const TTL = 15 * time.Minute
@@ -28,6 +30,7 @@ var (
 )
 
 type Command struct {
+	device   string
 	Action   string `json:"-"`
 	Method   string `json:"method,omitempty"`
 	Version  int64
@@ -46,4 +49,5 @@ type Result struct {
 	Recovery  bool      `json:"recovery,omitempty"`
 	Session   string    `json:"-"`
 	delivery  string
+	purpose   challenges.Purpose
 }

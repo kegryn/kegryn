@@ -7,9 +7,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Data) error {
+func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Data, emails *email.Service) error {
 	if kind == "transaction.canceled" {
 		return cancelCheckout(ctx, tx, d.ID)
 	}
@@ -20,12 +21,18 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 		if d.Paid == nil || d.Paid.Start.IsZero() {
 			return ErrInvalid
 		}
-		if _, err := owner(ctx, tx, d.Subscription, d.Customer); err != nil {
+		org, err := owner(ctx, tx, d.Subscription, d.Customer)
+		if err != nil {
 			return err
 		}
-		return sqlc.New(tx).MarkBillingRenewalFailed(ctx, sqlc.MarkBillingRenewalFailedParams{
+		q := sqlc.New(tx)
+		n, err := q.MarkBillingRenewalFailed(ctx, sqlc.MarkBillingRenewalFailedParams{
 			SubscriptionID: d.Subscription, PeriodStart: pgtype.Timestamptz{Time: d.Paid.Start, Valid: true},
 		})
+		if err != nil || n == 0 {
+			return err
+		}
+		return queuePaymentFailureEmail(ctx, tx, org, emails)
 	}
 	if kind == "transaction.completed" && d.Origin == "subscription_update" {
 		return upgrade(ctx, tx, c, d)

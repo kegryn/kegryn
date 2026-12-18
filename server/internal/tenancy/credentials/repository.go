@@ -6,25 +6,33 @@ import (
 	"net/netip"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type Repository struct {
+	pool    *pgxpool.Pool
 	queries *sqlc.Queries
 }
 
-func NewRepository(queries *sqlc.Queries) *Repository {
-	return &Repository{queries: queries}
+func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
+	return &Repository{pool: pool, queries: queries}
 }
 
-func (r *Repository) Create(ctx context.Context, input CreateInput, tokenHash, tokenPrefix string) (sqlc.OrganizationToken, error) {
+func (r *Repository) create(
+	ctx context.Context,
+	tx pgx.Tx,
+	input CreateInput,
+	tokenHash, tokenPrefix string,
+) (sqlc.OrganizationToken, error) {
 	scopes, err := json.Marshal(input.Scopes)
 	if err != nil {
 		return sqlc.OrganizationToken{}, err
 	}
 
-	return r.queries.CreateOrganizationToken(ctx, sqlc.CreateOrganizationTokenParams{
+	return sqlc.New(tx).CreateOrganizationToken(ctx, sqlc.CreateOrganizationTokenParams{
 		OrganizationID: input.OrganizationID,
 		CreatedBy:      &input.CreatedBy,
 		Name:           input.Name,
@@ -44,11 +52,20 @@ func (r *Repository) GetByID(ctx context.Context, organizationID, id uuid.UUID) 
 }
 
 func (r *Repository) GetByTokenHash(ctx context.Context, tokenHash string) (sqlc.OrganizationToken, error) {
-	return r.queries.GetOrganizationTokenByTokenHash(ctx, sqlc.GetOrganizationTokenByTokenHashParams{TokenHash: tokenHash})
+	return r.queries.GetOrganizationTokenByTokenHash(
+		ctx,
+		sqlc.GetOrganizationTokenByTokenHashParams{TokenHash: tokenHash},
+	)
 }
 
-func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
-	return r.queries.ListOrganizationTokensByOrganizationID(ctx, sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID})
+func (r *Repository) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
+	return r.queries.ListOrganizationTokensByOrganizationID(
+		ctx,
+		sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID},
+	)
 }
 
 func (r *Repository) Update(ctx context.Context, input UpdateInput, actorID uuid.UUID) (sqlc.OrganizationToken, error) {
@@ -69,14 +86,6 @@ func (r *Repository) Update(ctx context.Context, input UpdateInput, actorID uuid
 		Description:    input.Description,
 		Scopes:         scopes,
 		ExpiresAt:      pgconv.NullableTimestamptz(input.ExpiresAt),
-	})
-}
-
-func (r *Repository) Disable(ctx context.Context, organizationID, id, actorID uuid.UUID) error {
-	return r.queries.DisableOrganizationToken(ctx, sqlc.DisableOrganizationTokenParams{
-		ID:             id,
-		OrganizationID: organizationID,
-		ActorUserID:    actorID,
 	})
 }
 

@@ -19,6 +19,36 @@ func validateData(name string, data Data) error {
 		return fmt.Errorf("email expiry is required")
 	}
 	switch name {
+	case TemplateNewSignIn, TemplatePasswordCreated, TemplatePasswordChanged, TemplatePasswordReset, TemplateEmailChanged:
+		if !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) || (name == TemplateNewSignIn && !requiredText(data.Device)) {
+			return fmt.Errorf("invalid account security data")
+		}
+	case TemplateAccountDisabled:
+		if !requiredTime(data.DetectedAt) {
+			return fmt.Errorf("missing account disable time")
+		}
+	case TemplateMemberRemoved, TemplateOrganizationDeleted:
+		if !requiredText(data.Organization) || !requiredTime(data.DetectedAt) {
+			return fmt.Errorf("invalid organization notice")
+		}
+	case TemplateInvitationAccepted, TemplateOwnershipTransferred, TemplateRoleChanged:
+		if !requiredText(data.Organization) || !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) {
+			return fmt.Errorf("invalid membership notice")
+		}
+		if name == TemplateRoleChanged {
+			if !requiredText(data.Role) {
+				return fmt.Errorf("missing new role")
+			}
+		} else if !requiredText(data.Name) {
+			return fmt.Errorf("missing member name")
+		}
+	case TemplateRechargeFailed, TemplateRechargeSuspended, TemplatePaymentFailed:
+		if !requiredText(data.Organization) || !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) {
+			return fmt.Errorf("invalid billing notice")
+		}
+		if name == TemplateRechargeFailed && (data.AmountMicros == nil || *data.AmountMicros <= 0) {
+			return fmt.Errorf("invalid recharge amount")
+		}
 	case TemplateAccountDeletion:
 		if !requiredText(data.Name) || !requiredTime(data.DeletedAt) {
 			return fmt.Errorf("invalid account deletion data")

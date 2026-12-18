@@ -72,19 +72,20 @@ type AuthChallenge struct {
 }
 
 type AuthFlow struct {
-	ID          uuid.UUID          `db:"id" json:"id"`
-	TokenHash   string             `db:"token_hash" json:"token_hash"`
-	Identifier  *string            `db:"identifier" json:"identifier"`
-	UserID      *uuid.UUID         `db:"user_id" json:"user_id"`
-	State       string             `db:"state" json:"state"`
-	Method      *string            `db:"method" json:"method"`
-	Version     int64              `db:"version" json:"version"`
-	VerifiedAt  pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
-	CompletedAt pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CancelledAt pgtype.Timestamptz `db:"cancelled_at" json:"cancelled_at"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID              uuid.UUID          `db:"id" json:"id"`
+	TokenHash       string             `db:"token_hash" json:"token_hash"`
+	Identifier      *string            `db:"identifier" json:"identifier"`
+	ChangeSessionID *uuid.UUID         `db:"change_session_id" json:"change_session_id"`
+	UserID          *uuid.UUID         `db:"user_id" json:"user_id"`
+	State           string             `db:"state" json:"state"`
+	Method          *string            `db:"method" json:"method"`
+	Version         int64              `db:"version" json:"version"`
+	VerifiedAt      pgtype.Timestamptz `db:"verified_at" json:"verified_at"`
+	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	CancelledAt     pgtype.Timestamptz `db:"cancelled_at" json:"cancelled_at"`
+	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type BillingAccount struct {
@@ -370,6 +371,7 @@ type OpensipsOutboundTrunkCredential struct {
 
 type Organization struct {
 	ID        uuid.UUID          `db:"id" json:"id"`
+	Email     string             `db:"email" json:"email"`
 	Name      string             `db:"name" json:"name"`
 	Status    string             `db:"status" json:"status"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
@@ -666,6 +668,8 @@ type User struct {
 	Name            *string            `db:"name" json:"name"`
 	EmailVerifiedAt pgtype.Timestamptz `db:"email_verified_at" json:"email_verified_at"`
 	DisabledAt      pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	DeletedAt       pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	AuthValidAfter  pgtype.Timestamptz `db:"auth_valid_after" json:"auth_valid_after"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }

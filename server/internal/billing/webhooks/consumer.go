@@ -29,7 +29,8 @@ func creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
 		return subscriptions.ErrInvalid
 	}
 	item := d.Items[0]
-	if item.Price.ID != t.PriceID || item.Price.Product != t.ProductID || int64(item.Quantity) != t.AmountMicros/1_000_000 {
+	if item.Price.ID != t.PriceID || item.Price.Product != t.ProductID ||
+		int64(item.Quantity) != t.AmountMicros/1_000_000 {
 		return subscriptions.ErrInvalid
 	}
 	if err = credit(ctx, tx, t.OrganizationID, t.AmountMicros, d); err != nil {
@@ -38,7 +39,7 @@ func creditTopUp(ctx context.Context, tx pgx.Tx, d subscriptions.Data) error {
 	return q.CompleteBillingTopup(ctx, sqlc.CompleteBillingTopupParams{TransactionID: d.ID})
 }
 
-func recharge(ctx context.Context, tx pgx.Tx, e Event) error {
+func (s *Service) recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 	d := e.Data
 	if len(d.Items) != 1 || d.Items[0].Price.CustomData.RechargeID == "" {
 		return nil
@@ -53,20 +54,26 @@ func recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 	if err != nil {
 		return err
 	}
-	if d.ID == "" || r.CustomerID != d.Customer || r.SubscriptionID != d.Subscription || r.ProductID != item.Price.Product ||
-		item.Quantity != 1 || item.Price.ID == "" || r.TransactionID != nil && *r.TransactionID != d.ID {
+	if d.ID == "" || r.CustomerID != d.Customer || r.SubscriptionID != d.Subscription ||
+		r.ProductID != item.Price.Product ||
+		item.Quantity != 1 ||
+		item.Price.ID == "" ||
+		r.TransactionID != nil && *r.TransactionID != d.ID {
 		return subscriptions.ErrInvalid
 	}
 	if r.Status == "completed" {
 		return nil
 	}
 	if e.Type != "transaction.completed" {
-		return automation.Fail(ctx, q, r, "failed", &d.ID)
+		return automation.Fail(ctx, tx, r, "failed", &d.ID, s.Emails)
 	}
 	if err = credit(ctx, tx, r.OrganizationID, r.AmountMicros, d); err != nil {
 		return err
 	}
-	return q.SetBillingRechargeStatus(ctx, sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"})
+	return q.SetBillingRechargeStatus(
+		ctx,
+		sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"},
+	)
 }
 
 func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subscriptions.Data) error {
@@ -74,7 +81,10 @@ func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subsc
 	cents := amount / 10000
 	total, err := strconv.ParseInt(totals.Total, 10, 64)
 	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) || totals.Discount != "0" || totals.Credit != "0" ||
-		d.Customer == "" || d.Status != "completed" || d.Currency != "USD" || d.Items[0].Price.BillingCycle != nil {
+		d.Customer == "" ||
+		d.Status != "completed" ||
+		d.Currency != "USD" ||
+		d.Items[0].Price.BillingCycle != nil {
 		return subscriptions.ErrInvalid
 	}
 	if err := accounts.Bind(ctx, tx, org, d.Customer); err != nil {
@@ -143,7 +153,8 @@ func adjust(ctx context.Context, tx pgx.Tx, e Event) error {
 		prepaid = delta
 	} else {
 		// Historical adjustments must never debit or refill a later grant.
-		if b.PaidSubscriptionID == nil || *b.PaidSubscriptionID != *f.SubscriptionID || !b.LastGrantEnd.Time.Equal(f.PeriodEnd.Time) {
+		if b.PaidSubscriptionID == nil || *b.PaidSubscriptionID != *f.SubscriptionID ||
+			!b.LastGrantEnd.Time.Equal(f.PeriodEnd.Time) {
 			return nil
 		}
 		bucket, monthly = "monthly", delta

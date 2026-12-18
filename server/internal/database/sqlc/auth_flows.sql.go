@@ -12,6 +12,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceEmailChange = `-- name: AdvanceEmailChange :one
+UPDATE auth_flows SET version = version + 1
+WHERE id = $1 AND change_session_id IS NOT NULL AND expires_at > clock_timestamp()
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+`
+
+type AdvanceEmailChangeParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) AdvanceEmailChange(ctx context.Context, arg AdvanceEmailChangeParams) (AuthFlow, error) {
+	row := q.db.QueryRow(ctx, advanceEmailChange, arg.ID)
+	var i AuthFlow
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.Identifier,
+		&i.ChangeSessionID,
+		&i.UserID,
+		&i.State,
+		&i.Method,
+		&i.Version,
+		&i.VerifiedAt,
+		&i.CompletedAt,
+		&i.CancelledAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const authFlowExpired = `-- name: AuthFlowExpired :one
 SELECT (expires_at <= clock_timestamp())::boolean AS expired
 FROM auth_flows
@@ -42,7 +74,7 @@ WHERE token_hash = $1
   AND version = $2
   AND state NOT IN ('completed', 'cancelled')
   AND expires_at > clock_timestamp()
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type CancelAuthFlowParams struct {
@@ -57,6 +89,7 @@ func (q *Queries) CancelAuthFlow(ctx context.Context, arg CancelAuthFlowParams) 
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -71,6 +104,19 @@ func (q *Queries) CancelAuthFlow(ctx context.Context, arg CancelAuthFlowParams) 
 	return i, err
 }
 
+const cancelEmailChanges = `-- name: CancelEmailChanges :exec
+DELETE FROM auth_flows WHERE user_id = $1 AND change_session_id IS NOT NULL
+`
+
+type CancelEmailChangesParams struct {
+	UserID *uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) CancelEmailChanges(ctx context.Context, arg CancelEmailChangesParams) error {
+	_, err := q.db.Exec(ctx, cancelEmailChanges, arg.UserID)
+	return err
+}
+
 const completeVerifiedAuthFlow = `-- name: CompleteVerifiedAuthFlow :one
 UPDATE auth_flows
 SET state = 'completed',
@@ -83,7 +129,7 @@ WHERE id = $2
   AND verified_at IS NOT NULL
   AND (user_id IS NULL OR user_id = $1)
   AND expires_at > clock_timestamp()
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type CompleteVerifiedAuthFlowParams struct {
@@ -99,6 +145,7 @@ func (q *Queries) CompleteVerifiedAuthFlow(ctx context.Context, arg CompleteVeri
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -116,7 +163,7 @@ func (q *Queries) CompleteVerifiedAuthFlow(ctx context.Context, arg CompleteVeri
 const createAuthFlow = `-- name: CreateAuthFlow :one
 INSERT INTO auth_flows (id, token_hash, expires_at)
 VALUES ($1, $2, $3)
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type CreateAuthFlowParams struct {
@@ -132,6 +179,48 @@ func (q *Queries) CreateAuthFlow(ctx context.Context, arg CreateAuthFlowParams) 
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
+		&i.UserID,
+		&i.State,
+		&i.Method,
+		&i.Version,
+		&i.VerifiedAt,
+		&i.CompletedAt,
+		&i.CancelledAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createEmailChange = `-- name: CreateEmailChange :one
+INSERT INTO auth_flows (token_hash, user_id, change_session_id, identifier, state, method, expires_at)
+VALUES ($1, $2, $3, $4,
+        'email_verification', 'email_otp', now() + interval '10 minutes')
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+`
+
+type CreateEmailChangeParams struct {
+	TokenHash       string     `db:"token_hash" json:"token_hash"`
+	UserID          *uuid.UUID `db:"user_id" json:"user_id"`
+	ChangeSessionID *uuid.UUID `db:"change_session_id" json:"change_session_id"`
+	Identifier      *string    `db:"identifier" json:"identifier"`
+}
+
+func (q *Queries) CreateEmailChange(ctx context.Context, arg CreateEmailChangeParams) (AuthFlow, error) {
+	row := q.db.QueryRow(ctx, createEmailChange,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ChangeSessionID,
+		arg.Identifier,
+	)
+	var i AuthFlow
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -173,6 +262,7 @@ SELECT f.state, f.version, f.identifier, f.method, f.expires_at,
        ) AS recovery
 FROM auth_flows f
 WHERE f.token_hash = $1
+  AND f.change_session_id IS NULL
   AND f.state NOT IN ('completed', 'cancelled')
   AND f.expires_at > clock_timestamp()
 `
@@ -216,7 +306,7 @@ WHERE token_hash = $2
   AND version = $3
   AND state IN ('identify', 'method', 'password', 'email_verification', 'registration', 'recovery')
   AND expires_at > clock_timestamp()
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type IdentifyAuthFlowParams struct {
@@ -232,6 +322,7 @@ func (q *Queries) IdentifyAuthFlow(ctx context.Context, arg IdentifyAuthFlowPara
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -247,9 +338,10 @@ func (q *Queries) IdentifyAuthFlow(ctx context.Context, arg IdentifyAuthFlowPara
 }
 
 const lockActiveAuthFlow = `-- name: LockActiveAuthFlow :one
-SELECT id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+SELECT id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 FROM auth_flows
 WHERE token_hash = $1
+  AND change_session_id IS NULL
   AND state NOT IN ('completed', 'cancelled')
   AND expires_at > clock_timestamp()
 FOR UPDATE
@@ -266,6 +358,41 @@ func (q *Queries) LockActiveAuthFlow(ctx context.Context, arg LockActiveAuthFlow
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
+		&i.UserID,
+		&i.State,
+		&i.Method,
+		&i.Version,
+		&i.VerifiedAt,
+		&i.CompletedAt,
+		&i.CancelledAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockEmailChange = `-- name: LockEmailChange :one
+SELECT id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at FROM auth_flows
+WHERE user_id = $1 AND change_session_id = $2
+  AND state = 'email_verification' AND expires_at > clock_timestamp()
+FOR UPDATE
+`
+
+type LockEmailChangeParams struct {
+	UserID          *uuid.UUID `db:"user_id" json:"user_id"`
+	ChangeSessionID *uuid.UUID `db:"change_session_id" json:"change_session_id"`
+}
+
+func (q *Queries) LockEmailChange(ctx context.Context, arg LockEmailChangeParams) (AuthFlow, error) {
+	row := q.db.QueryRow(ctx, lockEmailChange, arg.UserID, arg.ChangeSessionID)
+	var i AuthFlow
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -292,7 +419,7 @@ WHERE id = $3
   AND state IN ('password', 'email_verification', 'recovery')
   AND $2::text IN ('registration', 'recovery', 'password', 'email_verification')
   AND expires_at > clock_timestamp()
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type MarkAuthFlowVerifiedParams struct {
@@ -317,6 +444,7 @@ func (q *Queries) MarkAuthFlowVerified(ctx context.Context, arg MarkAuthFlowVeri
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,
@@ -347,7 +475,7 @@ WHERE token_hash = $2
   AND state IN ('method', 'password', 'email_verification', 'registration', 'recovery')
   AND $1::text IN ('password', 'email_otp')
   AND expires_at > clock_timestamp()
-RETURNING id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
+RETURNING id, token_hash, identifier, change_session_id, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
 `
 
 type SelectAuthFlowMethodParams struct {
@@ -363,6 +491,7 @@ func (q *Queries) SelectAuthFlowMethod(ctx context.Context, arg SelectAuthFlowMe
 		&i.ID,
 		&i.TokenHash,
 		&i.Identifier,
+		&i.ChangeSessionID,
 		&i.UserID,
 		&i.State,
 		&i.Method,

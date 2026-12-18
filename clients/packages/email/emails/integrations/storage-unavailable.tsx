@@ -4,7 +4,7 @@ import {
   headingStyle,
   Layout,
   textStyle,
-} from "../components/layout";
+} from "../../components/layout";
 
 export interface StorageUnavailableProps {
   organization: string;
@@ -32,7 +32,7 @@ export default function StorageUnavailable({
         Review the storage configuration and provider availability. Recording or
         export operations that depend on this integration may be affected.
       </Text>
-      <Button href={storageUrl} style={buttonStyle}>
+      <Button className="action" href={storageUrl} style={buttonStyle}>
         Review storage
       </Button>
     </Layout>

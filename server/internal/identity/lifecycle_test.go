@@ -82,16 +82,18 @@ func fresh(t *testing.T) *pgxpool.Pool {
 }
 
 type inbox struct {
+	subject            string
 	code               string
 	fail               bool
 	beforeConfirmation func()
 }
 
-func (i *inbox) Send(_ context.Context, _, _, html string) (string, error) {
+func (i *inbox) Send(_ context.Context, _, subject, html, text string) (string, error) {
 	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
-	if len(match) != 2 {
+	if len(match) != 2 || !strings.Contains(text, match[1]) {
 		return "", authentication.ErrDenied
 	}
+	i.subject = subject
 	i.code = match[1]
 	if i.beforeConfirmation != nil {
 		i.beforeConfirmation()
@@ -253,6 +255,9 @@ func TestLifecycle(t *testing.T) {
 	deny(cmd{Action: "method", Method: "unsupported"}, 422)
 	step(cmd{Action: "method", Method: "password"}, "password")
 	step(cmd{Action: "method", Method: "email_otp"}, "email_verification")
+	if mail.subject != "Verify your email address" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	before := v
 	resumed := accept(call("GET", currentPath, nil, flow), "email_verification")
 	if resumed.Version != before || !resumed.ExpiresAt.Equal(created.ExpiresAt) ||
@@ -335,6 +340,9 @@ func TestLifecycle(t *testing.T) {
 	if !step(cmd{Action: "resend"}, "email_verification").Recovery {
 		t.Fatal("lost recovery purpose")
 	}
+	if mail.subject != "Your Kegryn password reset code" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	if !accept(call("GET", currentPath, nil, flow), "email_verification").Recovery {
 		t.Fatal("lost recovery state on resume")
 	}
@@ -362,6 +370,9 @@ func TestLifecycle(t *testing.T) {
 	}
 	start()
 	step(cmd{Action: "otp"}, "email_verification")
+	if mail.subject != "Your Kegryn sign-in code" {
+		t.Fatalf("unexpected email subject %q", mail.subject)
+	}
 	race(cmd{Action: "verify", Code: mail.code}, "completed")
 	start()
 	step(cmd{Action: "otp"}, "email_verification")

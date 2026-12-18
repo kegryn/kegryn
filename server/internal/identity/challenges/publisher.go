@@ -7,7 +7,7 @@ import (
 )
 
 type Mailer interface {
-	Send(context.Context, string, string, string) (string, error)
+	Send(context.Context, string, string, string, string) (string, error)
 }
 
 type Publisher struct {
@@ -15,11 +15,22 @@ type Publisher struct {
 }
 
 // Deliver synchronously after commit. The plaintext code never enters an outbox.
-func (p Publisher) Deliver(ctx context.Context, recipient, code string) error {
-	html, err := email.NewRenderer().VerificationCode(code)
+func (p Publisher) Deliver(ctx context.Context, recipient string, purpose Purpose, code string) error {
+	var name string
+	switch purpose {
+	case PurposeEmailLogin:
+		name = email.TemplateLoginCode
+	case PurposeEmailVerification:
+		name = email.TemplateVerifyEmail
+	case PurposePasswordRecovery:
+		name = email.TemplateRecoveryCode
+	default:
+		return ErrInvalidChallenge
+	}
+	body, err := email.NewRenderer().VerificationCode(name, code)
 	if err != nil {
 		return err
 	}
-	_, err = p.Mail.Send(ctx, recipient, "Your Kegryn verification code", html)
+	_, err = p.Mail.Send(ctx, recipient, body.Subject, body.HTML, body.Text)
 	return err
 }

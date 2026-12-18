@@ -1,5 +1,5 @@
 import { Heading, Text } from "react-email";
-import { headingStyle, Layout, textStyle } from "../components/layout";
+import { headingStyle, Layout, textStyle } from "../../components/layout";
 
 export interface AccountDeletionProps {
   name: string;
@@ -16,9 +16,8 @@ export default function AccountDeletion({
         Account deletion confirmed
       </Heading>
       <Text style={textStyle}>
-        Hello {name}, your Kegryn account deletion has been completed.
+        Hello {name}, your Kegryn account was deleted at {deletedAt}.
       </Text>
-      <Text style={textStyle}>Deleted at: {deletedAt}.</Text>
       <Text style={textStyle}>
         If you did not request this deletion, contact Kegryn support.
       </Text>

@@ -73,7 +73,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil || !requiredText(payload.Subject) {
 		return j.repository.Fail(ctx, d, lease, "invalid_payload", true)
 	}
-	html, err := j.renderer.Render(d.Template, payload.Data)
+	body, err := j.renderer.Render(d.Template, payload.Data)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "invalid_template", true)
 	}
@@ -88,7 +88,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 		outcome = "skipped"
 		return nil
 	}
-	id, err := j.client.Send(sendCtx, d.To, payload.Subject, html)
+	id, err := j.client.Send(sendCtx, d.To, payload.Subject, body.HTML, body.Text)
 	if err != nil {
 		permanent := errors.Is(err, reloop.ErrRejected)
 		if !permanent && d.Attempts < maxAttempts {

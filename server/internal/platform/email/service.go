@@ -37,6 +37,9 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, fmt.Errorf("invalid email recipient")
 	}
 
+	if req.Subject == "" {
+		req.Subject = subjects[req.Template]
+	}
 	if !requiredText(req.Subject) {
 		return uuid.Nil, fmt.Errorf("invalid email subject")
 	}

@@ -20,18 +20,26 @@ export async function compile<P extends object>(
     props[key] = value;
     replacements.push([value, `{{.${fields[key]}}}`]);
   }
-  let html = await render(createElement(component, props as P));
-  if (html.includes("{{") || html.includes("}}")) {
-    throw new Error(`Unexpected template delimiters in ${name}`);
-  }
-  for (const [marker, field] of replacements) {
-    if (!html.includes(marker)) {
-      throw new Error(`Missing field ${field} in ${name}`);
+  const element = createElement(component, props as P);
+  const [html, text] = await Promise.all([
+    render(element),
+    render(element, { plainText: true }),
+  ]);
+  return { html: bind(html), text: bind(text) };
+
+  function bind(html: string) {
+    if (html.includes("{{") || html.includes("}}")) {
+      throw new Error(`Unexpected template delimiters in ${name}`);
     }
-    html = html.replaceAll(marker, field);
+    for (const [marker, field] of replacements) {
+      if (!html.includes(marker)) {
+        throw new Error(`Missing field ${field} in ${name}`);
+      }
+      html = html.replaceAll(marker, field);
+    }
+    if (/KEGRYNFIELD/i.test(html)) {
+      throw new Error(`Unresolved marker in ${name}`);
+    }
+    return html;
   }
-  if (/KEGRYNFIELD/i.test(html)) {
-    throw new Error(`Unresolved marker in ${name}`);
-  }
-  return html;
 }

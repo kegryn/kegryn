@@ -24,11 +24,12 @@ func TestVerificationDelivery(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body struct {
 					HTML string
+					Text string
 					To   []string
 				}
 				if r.Method != "POST" || r.URL.Path != "/api/mail/v1/send" ||
 					json.NewDecoder(r.Body).Decode(&body) != nil || len(body.To) != 1 ||
-					body.To[0] != "recipient@example.com" || !strings.Contains(body.HTML, ">012345<") {
+					body.To[0] != "recipient@example.com" || body.Text != "012345" || !strings.Contains(body.HTML, ">012345<") {
 					t.Error("invalid verification email request")
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -41,7 +42,7 @@ func TestVerificationDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			client.options.BaseURL = server.URL
-			_, err = client.Send(t.Context(), "recipient@example.com", "Verification", "<p>012345</p>")
+			_, err = client.Send(t.Context(), "recipient@example.com", "Verification", "<p>012345</p>", "012345")
 			if (err == nil) != tc.accepted || (err != nil && strings.Contains(err.Error(), "private")) {
 				t.Fatal("unexpected delivery outcome or provider error disclosure")
 			}

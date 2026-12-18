@@ -42,11 +42,12 @@ jobs:
           make email
           diff -r "$first" clients/packages/email/out
           count=0
-          for source in clients/packages/email/emails/*.tsx; do
+          for source in clients/packages/email/emails/*/*.tsx; do
             test -f "$source"
             name="$(basename "$source" .tsx)"
             test -s "clients/packages/email/out/$name.html"
-            count=$((count + 1))
+            test -s "clients/packages/email/out/$name.txt"
+            count=$((count + 2))
           done
           test "$(find clients/packages/email/out -type f | wc -l)" -eq "$count"
           diff -r clients/packages/email/out server/internal/platform/email/templates

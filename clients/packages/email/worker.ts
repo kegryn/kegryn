@@ -1,17 +1,154 @@
 import { compile } from "./compiler";
-import VerificationCode from "./emails/verification-code";
 import {
   AccountDeletion,
+  AccountDisabled,
+  BalanceExhausted,
+  CreditsAdded,
+  EmailChanged,
+  GracePeriodEnding,
+  InvitationAccepted,
+  LoginCode,
+  LowBalance,
+  MemberRemoved,
+  NewSignIn,
+  OrganizationDeleted,
   OrganizationInvitation,
+  OwnershipTransferred,
+  PasswordChanged,
+  PasswordCreated,
+  PasswordReset,
+  PaymentFailed,
+  PlanChanged,
+  RechargeFailed,
+  RechargeSuspended,
+  RecoveryCode,
+  RoleChanged,
   RuntimeUnavailable,
   SecurityAlert,
+  SpendingLimit,
+  SpendingWarning,
   StorageUnavailable,
+  VerifyEmail,
   WebhookDisabled,
+  Welcome,
 } from "./index";
 
-// Only worker emails need Go field bindings.
+// Map React props to fields supplied by the Go renderer.
 export const templates = {
-  "verification-code": compile(VerificationCode, { code: "Code" }),
+  "verify-email": compile(VerifyEmail, { code: "Code" }),
+  "login-code": compile(LoginCode, { code: "Code" }),
+  "recovery-code": compile(RecoveryCode, { code: "Code" }),
+  welcome: compile(Welcome, { consoleUrl: "ConsoleURL" }),
+  "new-sign-in": compile(NewSignIn, {
+    device: "Device",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "password-created": compile(PasswordCreated, {
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "password-changed": compile(PasswordChanged, {
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "password-reset": compile(PasswordReset, {
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "email-changed": compile(EmailChanged, {
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "account-disabled": compile(AccountDisabled, { detectedAt: "DetectedAt" }),
+  "invitation-accepted": compile(InvitationAccepted, {
+    organization: "Organization",
+    name: "Name",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "member-removed": compile(MemberRemoved, {
+    organization: "Organization",
+    detectedAt: "DetectedAt",
+  }),
+  "role-changed": compile(RoleChanged, {
+    organization: "Organization",
+    role: "Role",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "ownership-transferred": compile(OwnershipTransferred, {
+    organization: "Organization",
+    name: "Name",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "organization-deleted": compile(OrganizationDeleted, {
+    organization: "Organization",
+    detectedAt: "DetectedAt",
+  }),
+  "low-balance": compile(LowBalance, {
+    organization: "Organization",
+    amount: "Amount",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "balance-exhausted": compile(BalanceExhausted, {
+    organization: "Organization",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "credits-added": compile(CreditsAdded, {
+    organization: "Organization",
+    source: "Source",
+    amount: "Amount",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "recharge-failed": compile(RechargeFailed, {
+    organization: "Organization",
+    amount: "Amount",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "recharge-suspended": compile(RechargeSuspended, {
+    organization: "Organization",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "spending-warning": compile(SpendingWarning, {
+    organization: "Organization",
+    period: "Period",
+    amount: "Amount",
+    limit: "Limit",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "spending-limit": compile(SpendingLimit, {
+    organization: "Organization",
+    period: "Period",
+    limit: "Limit",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "payment-failed": compile(PaymentFailed, {
+    organization: "Organization",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "grace-period-ending": compile(GracePeriodEnding, {
+    organization: "Organization",
+    graceEndsAt: "GraceEndsAt",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+  "plan-changed": compile(PlanChanged, {
+    organization: "Organization",
+    plan: "Plan",
+    detectedAt: "DetectedAt",
+    consoleUrl: "ConsoleURL",
+  }),
+
   "account-deletion": compile(AccountDeletion, {
     name: "Name",
     deletedAt: "DeletedAt",

@@ -4,7 +4,7 @@ import {
   headingStyle,
   Layout,
   textStyle,
-} from "../components/layout";
+} from "../../components/layout";
 
 export interface RuntimeUnavailableProps {
   organization: string;
@@ -32,7 +32,7 @@ export default function RuntimeUnavailable({
         Agent sessions that depend on this runtime may be affected. Review
         runtime health and availability in your console.
       </Text>
-      <Button href={runtimeUrl} style={buttonStyle}>
+      <Button className="action" href={runtimeUrl} style={buttonStyle}>
         Review runtime
       </Button>
     </Layout>

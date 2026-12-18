@@ -4,7 +4,7 @@ import {
   headingStyle,
   Layout,
   textStyle,
-} from "../components/layout";
+} from "../../components/layout";
 
 export interface OrganizationInvitationProps {
   organization: string;
@@ -32,7 +32,7 @@ export default function OrganizationInvitation({
       <Text style={textStyle}>
         Your role will be <strong>{role}</strong>.
       </Text>
-      <Button href={acceptUrl} style={buttonStyle}>
+      <Button className="action" href={acceptUrl} style={buttonStyle}>
         Accept invitation
       </Button>
       <Text style={textStyle}>Accept by {expiry}.</Text>

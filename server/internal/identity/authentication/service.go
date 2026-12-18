@@ -52,7 +52,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		sendErr := s.Publisher.Deliver(ctx, *out.Email, out.delivery)
+		sendErr := s.Publisher.Deliver(ctx, *out.Email, out.purpose, out.delivery)
 		out.delivery = ""
 		// Finish recording the outcome even if the browser disconnected mid-send.
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -312,6 +312,7 @@ func (s Service) selectMethod(
 	}
 	out, _ := view(flow, nil)
 	out.Recovery = purpose == challenges.PurposePasswordRecovery
+	out.purpose = purpose
 	out.delivery, err = s.Keys.Create(ctx, q, flow, purpose)
 	return out, err
 }

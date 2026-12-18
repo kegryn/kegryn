@@ -36,7 +36,7 @@ func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return (observability.Transport{Service: "reloop", Base: http.DefaultTransport}).RoundTrip(r.WithContext(t.ctx))
 }
 
-func (c *Client) Send(ctx context.Context, to, subject, html string) (string, error) {
+func (c *Client) Send(ctx context.Context, to, subject, html, text string) (string, error) {
 	client, err := sdk.NewClient(c.options)
 	if err != nil {
 		return "", err
@@ -54,6 +54,7 @@ func (c *Client) Send(ctx context.Context, to, subject, html string) (string, er
 		To:      []string{to},
 		Subject: subject,
 		HTML:    &html,
+		Text:    &text,
 	})
 	if err != nil {
 		var api *sdk.APIError

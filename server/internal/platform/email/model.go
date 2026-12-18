@@ -35,7 +35,9 @@ const (
 )
 
 type deliveryPayload struct {
-	Subject string `json:"subject"`
+	Recipient string `json:"recipient"`
+	Template  string `json:"template"`
+	Subject   string `json:"subject"`
 	Data
 }
 

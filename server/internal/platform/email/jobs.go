@@ -69,20 +69,34 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 
 	plaintext, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
 	var payload deliveryPayload
-	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil || !requiredText(payload.Subject) {
+	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil ||
+		payload.Recipient != d.To || payload.Template != d.Template || !requiredText(payload.Subject) {
 		return j.repository.Fail(ctx, d, lease, "invalid_payload", true)
+	}
+	// The encrypted expiry also bounds the send if queue metadata changes.
+	if payload.ExpiresAt.Before(d.ExpiresAt) {
+		d.ExpiresAt = payload.ExpiresAt
 	}
 	html, err := j.renderer.Render(d.Template, payload.Data)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "invalid_template", true)
 	}
+	// Reserve enough of the 60-second lease for the provider and completion.
+	deadline := time.Now().Add(25 * time.Second)
+	if d.ExpiresAt.Before(deadline) {
+		deadline = d.ExpiresAt
+	}
+	sendCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	ready, err := j.repository.Ready(ctx, d.ID, lease)
 	if err != nil || !ready {
 		outcome = "skipped"
 		return err
 	}
-	sendCtx, cancel := context.WithDeadline(ctx, d.ExpiresAt)
-	defer cancel()
+	if !time.Now().Before(d.ExpiresAt) {
+		outcome = "expired"
+		return j.repository.Fail(ctx, d, lease, "expired", true)
+	}
 	if sendCtx.Err() != nil {
 		outcome = "skipped"
 		return nil
@@ -98,6 +112,19 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	// Finish recording an accepted send even if shutdown just began.
 	finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
+	// Retry only the fenced database write after provider acceptance.
+	completed, err := j.repository.Complete(finish, d.ID, lease, id)
+	for delay := 100 * time.Millisecond; err != nil && delay <= time.Second; delay *= 2 {
+		select {
+		case <-finish.Done():
+			return err
+		case <-time.After(delay):
+			completed, err = j.repository.Complete(finish, d.ID, lease, id)
+		}
+	}
 	outcome = "sent"
-	return j.repository.Complete(finish, d.ID, lease, id)
+	if !completed {
+		outcome = "accepted_after_lease_loss"
+	}
+	return err
 }

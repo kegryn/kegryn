@@ -56,7 +56,12 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, err
 	}
 
-	data, err := json.Marshal(deliveryPayload{Subject: req.Subject, Data: req.Data})
+	data, err := json.Marshal(deliveryPayload{
+		Recipient: req.To,
+		Template:  req.Template,
+		Subject:   req.Subject,
+		Data:      req.Data,
+	})
 	if err != nil {
 		return uuid.Nil, err
 	}

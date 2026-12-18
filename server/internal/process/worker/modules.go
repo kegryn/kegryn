@@ -89,7 +89,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize storage credential cipher: %w", err)
 	}
 	billingPolicy := entitlements.NewService(postgresClient.Pool())
-	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy)
+	mailQueue := email.NewService(cipher, cfg.FrontendURL)
+	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy, mailQueue)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,
@@ -156,7 +157,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	webhookService := webhooks.NewService(
 		webhookRepository,
 		postgresClient.Pool(),
-		email.NewService(cipher, cfg.FrontendURL),
+		mailQueue,
 	)
 	webhookDeliveryJob, err := webhooks.NewDeliveryJob(
 		webhookService,

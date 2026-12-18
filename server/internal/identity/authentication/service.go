@@ -57,7 +57,9 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		sendErr := challenges.Deliver(ctx, s.Mail, *out.Email, out.purpose, out.delivery)
+		sendCtx, stop := context.WithDeadline(ctx, out.ExpiresAt)
+		sendErr := challenges.Deliver(sendCtx, s.Mail, *out.Email, out.purpose, out.delivery)
+		stop()
 		out.delivery = ""
 		// Finish recording the outcome even if the browser disconnected mid-send.
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -71,7 +73,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 			return Result{}, err
 		}
 		if updated == 0 {
-			return Result{}, ErrConflict
+			return Result{}, s.flowFailure(finish, token, ErrConflict)
 		}
 		if sendErr != nil {
 			return out, ErrDelivery

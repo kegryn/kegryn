@@ -232,6 +232,8 @@ WHERE f.token_hash = $2
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
   AND c.delivery_status = 'pending'
+  AND c.expires_at > clock_timestamp()
+  AND f.expires_at > clock_timestamp()
 `
 
 type RecordChallengeDeliveryParams struct {

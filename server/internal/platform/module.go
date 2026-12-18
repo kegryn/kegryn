@@ -9,6 +9,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/governance/auditlog"
 	"github.com/kegryn/kegryn/server/internal/governance/networking"
 	"github.com/kegryn/kegryn/server/internal/governance/retention"
+	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
@@ -67,6 +68,7 @@ func New(
 	trustedProxies []netip.Prefix,
 	cipher *encryption.Cipher,
 	policy *entitlements.Service,
+	emails *email.Service,
 ) *Module {
 	auditRepository := auditlog.NewRepository(db)
 	auditService := auditlog.NewService(auditRepository, policy)
@@ -86,7 +88,7 @@ func New(
 	webhooksRepository := webhooks.NewRepository(queries)
 	webhooksService := webhooks.NewService(webhooksRepository, db, nil)
 
-	storageService := storage.NewService(storage.NewRepository(db), cipher, policy)
+	storageService := storage.NewService(storage.NewRepository(db), cipher, policy, emails)
 
 	return &Module{
 		Audit: AuditModule{

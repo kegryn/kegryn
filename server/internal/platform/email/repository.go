@@ -50,12 +50,13 @@ func (r *Repository) Claim(ctx context.Context, lease uuid.UUID) (Delivery, erro
 	}, nil
 }
 
-func (r *Repository) Complete(ctx context.Context, id, lease uuid.UUID, messageID string) error {
-	return r.queries.CompleteEmailDelivery(ctx, sqlc.CompleteEmailDeliveryParams{
+func (r *Repository) Complete(ctx context.Context, id, lease uuid.UUID, messageID string) (bool, error) {
+	rows, err := r.queries.CompleteEmailDelivery(ctx, sqlc.CompleteEmailDeliveryParams{
 		ID:                id,
 		LockToken:         &lease,
 		ProviderMessageID: &messageID,
 	})
+	return rows == 1, err
 }
 
 func (r *Repository) Fail(ctx context.Context, d Delivery, lease uuid.UUID, code string, permanent bool) error {

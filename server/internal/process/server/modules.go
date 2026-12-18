@@ -151,6 +151,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		trustedProxies,
 		credentialCipher,
 		policy,
+		mailQueue,
 	)
 
 	metricsRegistry := metrics.New(valkeyClient)

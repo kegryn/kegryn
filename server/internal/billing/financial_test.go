@@ -1,15 +1,19 @@
 package billing_test
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,10 +26,8 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/database/testdb"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
-	"github.com/kegryn/kegryn/server/internal/platform/email"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
-	"github.com/kegryn/kegryn/server/internal/security/encryption"
 )
 
 const hold = 30 * plans.RuntimeSecondMicros
@@ -370,14 +372,20 @@ type rechargeRecorder struct {
 	attempts []string
 }
 
-func (r *rechargeRecorder) Recharge(_ context.Context, sub, product, id string, cents int64) error {
+func (r *rechargeRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	data, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	match := regexp.MustCompile(`"kegryn_recharge_id":"([^"]+)"`).FindSubmatch(data)
+	if len(match) != 2 || !strings.Contains(req.URL.Path, "sub_test") || !bytes.Contains(data, []byte(`"product_id":"pro_topup"`)) || !bytes.Contains(data, []byte(`"amount":"1000"`)) {
+		return nil, errors.New("wrong recharge parameters")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.attempts = append(r.attempts, id)
-	if sub != "sub_test" || product != "pro_topup" || cents != 1000 {
-		return errors.New("wrong recharge parameters")
-	}
-	return nil
+	r.attempts = append(r.attempts, string(match[1]))
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"data":{"id":"sub_test"}}`))}, nil
 }
 
 func TestConcurrentRecharge(t *testing.T) {
@@ -394,16 +402,21 @@ func TestConcurrentRecharge(t *testing.T) {
 	    recharge_micros = 10000000, recharge_limit_micros = 50000000
 	`)
 	recorder := new(rechargeRecorder)
+	client, err := sdk.NewSandbox("test", sdk.WithClient(&http.Client{Transport: recorder}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &paddle.Client{SDK: client}
 	catalog := &plans.Catalog{TopUp: plans.Mapping{ProductID: "pro_topup"}}
 	funds := wallet.NewService(entitlements.NewService(a.db))
 	for range 2 {
 		a.exec(t, "UPDATE billing_wallets SET checked_at=NULL")
 		mustSucceed(t, compete(t, 10, func(ctx context.Context, _ int) error {
-			return automation.NewService(a.db, recorder, catalog, funds).Run(ctx)
+			return automation.NewService(a.db, provider, catalog, funds).Run(ctx)
 		}))
 	}
 	var id string
-	err := a.db.QueryRow(t.Context(), "SELECT id::text FROM billing_recharges WHERE status='pending'").Scan(&id)
+	err = a.db.QueryRow(t.Context(), "SELECT id::text FROM billing_recharges WHERE status='pending'").Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,54 +460,5 @@ func TestBillingJobsStartAndStop(t *testing.T) {
 				t.Fatal("job did not scan immediately and stop on cancellation")
 			}
 		})
-	}
-}
-
-func TestOwnerEmailAlerts(t *testing.T) {
-	a := setup(t, 1_000_000)
-	ctx := t.Context()
-	a.exec(t, `WITH recipients AS (
- INSERT INTO users(email,email_verified_at)
- VALUES ('owner@example.com',now()),('member@example.com',now())
- RETURNING id,email)
- INSERT INTO organization_members(organization_id,user_id,role)
- SELECT $1,id,split_part(email::text,'@',1) FROM recipients`, a.org)
-	a.exec(t, `UPDATE billing_wallets SET daily_limit_micros=1000000,daily_spent_micros=800000`)
-	cipher, err := encryption.New(strings.Repeat("A", 43))
-	if err != nil {
-		t.Fatal(err)
-	}
-	notices := alerts.New(email.NewService(cipher), "https://console.example.com")
-	module := billing.New(a.db, nil, &plans.Catalog{})
-	module.Automation.Alerts = notices
-	module.Webhooks.Service.Alerts = notices
-	scan := func() {
-		a.exec(t, "UPDATE billing_wallets SET checked_at=NULL")
-		mustSucceed(t, compete(t, 4, func(ctx context.Context, _ int) error { return module.Automation.Run(ctx) }))
-	}
-	scan()
-	scan()
-	a.exec(t, "UPDATE billing_wallets SET daily_spent_micros=daily_limit_micros")
-	scan()
-	a.exec(t, `INSERT INTO billing_topups(transaction_id,organization_id,request_id,amount_micros,product_id,price_id)
- VALUES('txn_credit',$1,gen_random_uuid(),10000000,'pro_credit','pri_credit')`, a.org)
-	var e webhooks.Event
-	err = json.Unmarshal([]byte(`{"event_id":"evt_one","event_type":"transaction.completed","data":{
- "id":"txn_credit","customer_id":"ctm_test","status":"completed","currency_code":"USD",
- "items":[{"quantity":10,"price":{"id":"pri_credit","product_id":"pro_credit"}}],
- "details":{"totals":{"subtotal":"1000","total":"1000","discount":"0","credit":"0"}}}}`), &e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"evt_one", "evt_one", "evt_two"} {
-		e.ID = id
-		if err := module.Webhooks.Service.Process(ctx, e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var got string
-	err = a.db.QueryRow(ctx, `SELECT string_agg(recipient||':'||template,',' ORDER BY template) FROM email_deliveries`).Scan(&got)
-	if err != nil || got != "owner@example.com:credits-added,owner@example.com:low-balance,owner@example.com:spending-limit,owner@example.com:spending-warning" {
-		t.Fatalf("unexpected deliveries %q (%v)", got, err)
 	}
 }

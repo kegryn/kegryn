@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,20 +44,37 @@ type inbox struct {
 	beforeConfirmation func()
 }
 
-func (i *inbox) Send(_ context.Context, _, subject, html, text string) (string, error) {
-	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
-	if len(match) != 2 || !strings.Contains(text, match[1]) {
-		return "", authentication.ErrDenied
+func (i *inbox) client(t *testing.T) *reloop.Client {
+	t.Helper()
+	previous := http.DefaultTransport
+	http.DefaultTransport = i
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	client, err := reloop.NewClient("test", "sender@example.com")
+	if err != nil {
+		t.Fatal(err)
 	}
-	i.subject = subject
+	return client
+}
+
+func (i *inbox) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	var body struct{ Subject, HTML, Text string }
+	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(body.HTML)
+	if len(match) != 2 || !strings.Contains(body.Text, match[1]) {
+		return nil, authentication.ErrDenied
+	}
+	i.subject = body.Subject
 	i.code = match[1]
 	if i.beforeConfirmation != nil {
 		i.beforeConfirmation()
 	}
 	if i.fail {
-		return "", authentication.ErrDelivery
+		return nil, authentication.ErrDelivery
 	}
-	return "test", nil
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"success":true,"messageId":"test"}`))}, nil
 }
 
 func TestLifecycle(t *testing.T) {
@@ -82,7 +100,7 @@ func TestLifecycle(t *testing.T) {
 		}
 	}
 	mail := new(inbox)
-	m := newModule(db, origin, keys, mail, store)
+	m := newModule(db, origin, keys, mail.client(t), store)
 	cipher, err := encryption.New(strings.Repeat("A", 43))
 	if err != nil {
 		t.Fatal(err)
@@ -593,7 +611,7 @@ func TestSupersededRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail := new(inbox)
-	service := newModule(db, "https://console.test", keys, mail, memory.NewStore()).Auth.Service
+	service := newModule(db, "https://console.test", keys, mail.client(t), memory.NewStore()).Auth.Service
 	type cmd = authentication.Command
 	execute := func(token string, c cmd) authentication.Result {
 		t.Helper()

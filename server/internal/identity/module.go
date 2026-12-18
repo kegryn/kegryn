@@ -23,12 +23,15 @@ type Module struct {
 	Sessions    *sessions.Handler
 }
 
-func New(ctx context.Context, pool *pgxpool.Pool, c config.Config, store limiter.Store, notices *alerts.Service) (*Module, error) {
+func New(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	c config.Config,
+	store limiter.Store,
+	mail *reloop.Client,
+	notices *alerts.Service,
+) (*Module, error) {
 	keys, err := challenges.NewKeys(c.AuthHMACKeys)
-	if err != nil {
-		return nil, err
-	}
-	mail, err := reloop.NewClient(c.ReloopKey, c.ReloopFrom)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +49,7 @@ func newModule(
 	pool *pgxpool.Pool,
 	origin string,
 	keys challenges.Keys,
-	mail challenges.Mailer,
+	mail *reloop.Client,
 	store limiter.Store,
 ) *Module {
 	repo := sessions.Repository{DB: pool}

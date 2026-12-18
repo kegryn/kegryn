@@ -3,15 +3,12 @@ package challenges
 import (
 	"context"
 
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-type Mailer interface {
-	Send(context.Context, string, string, string, string) (string, error)
-}
-
 type Publisher struct {
-	Mail Mailer
+	Mail *reloop.Client
 }
 
 // Deliver synchronously after commit. The plaintext code never enters an outbox.

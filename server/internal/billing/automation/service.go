@@ -11,18 +11,19 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 )
 
 type Service struct {
 	Alerts  *alerts.Service
 	db      *pgxpool.Pool
-	client  recharger
+	client  *paddle.Client
 	product string
 	funds   *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, funds *wallet.Service) *Service {
+func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog, funds *wallet.Service) *Service {
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 
@@ -53,7 +54,8 @@ func (s *Service) updateLimits(ctx context.Context, org uuid.UUID, patch LimitsP
 
 func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings) error {
 	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
-		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
+		r.AutoRecharge &&
+			(r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -64,11 +66,15 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettin
 		q := sqlc.New(tx)
 		var subscription *string
 		if r.AutoRecharge {
-			sub, err := q.GetCurrentBillingSubscription(ctx, sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org})
+			sub, err := q.GetCurrentBillingSubscription(
+				ctx,
+				sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
+			)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if customer == nil || sub.Status != "active" || sub.ScheduledAction != nil || sub.PlanCode == string(plans.Enterprise) {
+			if customer == nil || sub.Status != "active" || sub.ScheduledAction != nil ||
+				sub.PlanCode == string(plans.Enterprise) {
 				return ErrSubscription
 			}
 			subscription = &sub.PaddleSubscriptionID

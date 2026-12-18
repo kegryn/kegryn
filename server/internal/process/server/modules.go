@@ -16,6 +16,7 @@ import (
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/integrations/postgres"
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
@@ -60,6 +61,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	billingCatalog, err := plans.NewCatalog(cfg.BillingCatalog)
 	if err != nil {
 		return nil, fmt.Errorf("initialize billing catalog: %w", err)
+	}
+	reloopClient, err := reloop.NewClient(cfg.ReloopKey, cfg.ReloopFrom)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Reloop: %w", err)
 	}
 	paddleClient, err := paddle.NewClient(cfg.Paddle)
 	if err != nil {
@@ -187,7 +192,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, notices)
+	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, reloopClient, notices)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize identity: %w", err)

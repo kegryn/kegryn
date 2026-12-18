@@ -44,9 +44,9 @@ type AgentTool struct {
 
 type AuditEvent struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
-	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	OrganizationID *uuid.UUID         `db:"organization_id" json:"organization_id"`
 	ActorType      string             `db:"actor_type" json:"actor_type"`
-	ActorID        uuid.UUID          `db:"actor_id" json:"actor_id"`
+	ActorID        *uuid.UUID         `db:"actor_id" json:"actor_id"`
 	Action         string             `db:"action" json:"action"`
 	TargetType     string             `db:"target_type" json:"target_type"`
 	TargetID       uuid.UUID          `db:"target_id" json:"target_id"`
@@ -55,19 +55,20 @@ type AuditEvent struct {
 }
 
 type AuthChallenge struct {
-	ID          uuid.UUID          `db:"id" json:"id"`
-	FlowID      uuid.UUID          `db:"flow_id" json:"flow_id"`
-	FlowVersion int64              `db:"flow_version" json:"flow_version"`
-	Purpose     string             `db:"purpose" json:"purpose"`
-	CodeDigest  []byte             `db:"code_digest" json:"code_digest"`
-	KeyID       string             `db:"key_id" json:"key_id"`
-	Attempts    int32              `db:"attempts" json:"attempts"`
-	MaxAttempts int32              `db:"max_attempts" json:"max_attempts"`
-	Version     int64              `db:"version" json:"version"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	RevokedAt   pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+	FlowID         uuid.UUID          `db:"flow_id" json:"flow_id"`
+	FlowVersion    int64              `db:"flow_version" json:"flow_version"`
+	Purpose        string             `db:"purpose" json:"purpose"`
+	CodeDigest     []byte             `db:"code_digest" json:"code_digest"`
+	KeyID          string             `db:"key_id" json:"key_id"`
+	Attempts       int32              `db:"attempts" json:"attempts"`
+	MaxAttempts    int32              `db:"max_attempts" json:"max_attempts"`
+	Version        int64              `db:"version" json:"version"`
+	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	ConsumedAt     pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
+	RevokedAt      pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
+	DeliveryStatus string             `db:"delivery_status" json:"delivery_status"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type AuthFlow struct {

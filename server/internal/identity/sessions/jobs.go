@@ -11,19 +11,20 @@ import (
 func (s Service) RunCleanup(ctx context.Context) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
-	for {
+	// Sweep immediately so restarts do not delay cleanup.
+	for now := time.Now(); ctx.Err() == nil; {
+		cutoff := Timestamp(now)
+		_, sessionErr := s.Q.DeleteExpiredUserSessions(
+			ctx,
+			sqlc.DeleteExpiredUserSessionsParams{Cutoff: cutoff},
+		)
+		if sessionErr != nil {
+			slog.ErrorContext(ctx, "session cleanup failed")
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-ticker.C:
-			cutoff := Timestamp(now)
-			_, sessionErr := s.Q.DeleteExpiredUserSessions(
-				ctx,
-				sqlc.DeleteExpiredUserSessionsParams{Cutoff: cutoff},
-			)
-			if sessionErr != nil {
-				slog.ErrorContext(ctx, "session cleanup failed")
-			}
+		case now = <-ticker.C:
 		}
 	}
 }

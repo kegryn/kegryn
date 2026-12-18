@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/identity/credentials"
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
@@ -75,7 +79,15 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 	}
 	if err != nil {
 		status := failureStatus(err)
-		slog.WarnContext(ctx, "identity request failed", "status", status, "flow", sessions.Digest(token)[:16])
+		if errors.Is(err, ErrDelivery) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(struct {
+				Error string `json:"error"`
+				Flow  Result `json:"flow"`
+			}{"delivery_failed", out})
+			return
+		}
 		w.WriteHeader(status)
 		return
 	}
@@ -142,4 +154,30 @@ func failureStatus(err error) int {
 	default:
 		return http.StatusInternalServerError
 	}
+}
+
+// AuditFailures records matched routes only. A failed proof cannot establish
+// an actor or organization, and request paths can contain private identifiers.
+func (h *Handler) AuditFailures(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		response := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(response, r)
+		if response.Status() < 400 {
+			return
+		}
+
+		// Request middleware generates this ID server-side.
+		attempt, err := uuid.Parse(w.Header().Get("X-Request-ID"))
+		if err != nil {
+			attempt = uuid.New()
+		}
+		route := chi.RouteContext(r.Context()).RoutePattern()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+		defer cancel()
+		err = h.Service.auditFailure(ctx, attempt, r.Method, route, response.Status())
+		if err != nil {
+			slog.ErrorContext(ctx, "identity audit unavailable", "attempt", attempt,
+				"method", r.Method, "route", route, "status", response.Status())
+		}
+	})
 }

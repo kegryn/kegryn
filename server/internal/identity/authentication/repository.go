@@ -56,3 +56,13 @@ func (s Service) flowFailure(ctx context.Context, token string, fallback error) 
 	}
 	return fallback
 }
+
+// Keep failure events independent of rolled-back authentication transactions.
+func (s Service) auditFailure(ctx context.Context, id uuid.UUID, method, route string, status int) error {
+	return sqlc.New(s.DB).AuditAuthenticationFailure(ctx, sqlc.AuditAuthenticationFailureParams{
+		AttemptID: id,
+		Method:    method,
+		Route:     route,
+		Status:    int32(status),
+	})
+}

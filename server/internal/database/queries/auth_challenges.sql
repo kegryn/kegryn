@@ -21,6 +21,7 @@ WHERE flow_id = sqlc.arg(flow_id)
   AND flow_version = sqlc.arg(flow_version)
   AND consumed_at IS NULL
   AND revoked_at IS NULL
+  AND delivery_status = 'accepted'
   AND attempts < max_attempts
   AND expires_at > clock_timestamp()
 FOR UPDATE;
@@ -41,6 +42,7 @@ WHERE c.id = sqlc.arg(id)
   AND f.expires_at > clock_timestamp()
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
+  AND c.delivery_status = 'accepted'
   AND c.attempts < c.max_attempts
   AND c.expires_at > clock_timestamp()
 RETURNING c.*;
@@ -59,8 +61,12 @@ WHERE expires_at <= sqlc.arg(cutoff)
   AND (consumed_at IS NOT NULL OR revoked_at IS NOT NULL);
 
 -- name: RecentlySent :one
-SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = sqlc.arg(flow_id)
- AND created_at > clock_timestamp() - interval '45 seconds') AS recent;
+SELECT EXISTS (
+    SELECT 1 FROM auth_challenges
+    WHERE flow_id = sqlc.arg(flow_id)
+      AND delivery_status <> 'failed'
+      AND created_at > clock_timestamp() - interval '45 seconds'
+) AS recent;
 
 -- name: GetResendPurpose :one
 SELECT purpose
@@ -69,3 +75,17 @@ WHERE flow_id = sqlc.arg(flow_id)
   AND flow_version = sqlc.arg(flow_version)
   AND consumed_at IS NULL
   AND revoked_at IS NULL;
+
+-- name: RecordChallengeDelivery :execrows
+-- Preserve the purpose for resend, but never accept an unconfirmed code.
+UPDATE auth_challenges AS c
+SET delivery_status = CASE WHEN sqlc.arg(accepted)::boolean THEN 'accepted' ELSE 'failed' END,
+    version = c.version + 1
+FROM auth_flows AS f
+WHERE f.token_hash = sqlc.arg(token_hash)
+  AND f.version = sqlc.arg(flow_version)
+  AND c.flow_id = f.id
+  AND c.flow_version = f.version
+  AND c.consumed_at IS NULL
+  AND c.revoked_at IS NULL
+  AND c.delivery_status = 'pending';

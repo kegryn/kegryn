@@ -9,11 +9,12 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createUserCredential = `-- name: CreateUserCredential :one
-INSERT INTO user_credentials (user_id, password_hash)
-VALUES ($1, $2)
+INSERT INTO user_credentials (user_id, password_hash, password_changed_at)
+VALUES ($1, $2, clock_timestamp())
 RETURNING user_id, password_hash, password_changed_at, created_at, updated_at
 `
 
@@ -82,10 +83,31 @@ func (q *Queries) LockUserCredential(ctx context.Context, arg LockUserCredential
 	return i, err
 }
 
+const passwordChangedSince = `-- name: PasswordChangedSince :one
+SELECT EXISTS (
+    SELECT 1 FROM user_credentials
+    WHERE user_id = $1
+      AND password_changed_at >= $2::timestamptz
+) AS changed
+`
+
+type PasswordChangedSinceParams struct {
+	UserID        uuid.UUID          `db:"user_id" json:"user_id"`
+	FlowStartedAt pgtype.Timestamptz `db:"flow_started_at" json:"flow_started_at"`
+}
+
+// Called under the user lock, before replacing a recovered password.
+func (q *Queries) PasswordChangedSince(ctx context.Context, arg PasswordChangedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, passwordChangedSince, arg.UserID, arg.FlowStartedAt)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
+}
+
 const replaceUserCredential = `-- name: ReplaceUserCredential :one
 UPDATE user_credentials
 SET password_hash = $1,
-    password_changed_at = now()
+    password_changed_at = clock_timestamp()
 WHERE user_id = $2
   AND password_hash = $3
 RETURNING user_id, password_hash, password_changed_at, created_at, updated_at

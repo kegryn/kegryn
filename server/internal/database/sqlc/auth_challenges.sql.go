@@ -25,7 +25,7 @@ WHERE f.id = $7
   AND f.state IN ('email_verification', 'registration', 'recovery')
   AND f.expires_at > clock_timestamp()
   AND $6::timestamptz <= f.expires_at
-RETURNING id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, created_at
+RETURNING id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, delivery_status, created_at
 `
 
 type CreateAuthChallengeParams struct {
@@ -65,6 +65,7 @@ func (q *Queries) CreateAuthChallenge(ctx context.Context, arg CreateAuthChallen
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.RevokedAt,
+		&i.DeliveryStatus,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -110,12 +111,13 @@ func (q *Queries) GetResendPurpose(ctx context.Context, arg GetResendPurposePara
 }
 
 const lockActiveAuthChallenge = `-- name: LockActiveAuthChallenge :one
-SELECT id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, created_at
+SELECT id, flow_id, flow_version, purpose, code_digest, key_id, attempts, max_attempts, version, expires_at, consumed_at, revoked_at, delivery_status, created_at
 FROM auth_challenges
 WHERE flow_id = $1
   AND flow_version = $2
   AND consumed_at IS NULL
   AND revoked_at IS NULL
+  AND delivery_status = 'accepted'
   AND attempts < max_attempts
   AND expires_at > clock_timestamp()
 FOR UPDATE
@@ -142,14 +144,19 @@ func (q *Queries) LockActiveAuthChallenge(ctx context.Context, arg LockActiveAut
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.RevokedAt,
+		&i.DeliveryStatus,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const recentlySent = `-- name: RecentlySent :one
-SELECT EXISTS (SELECT 1 FROM auth_challenges WHERE flow_id = $1
- AND created_at > clock_timestamp() - interval '45 seconds') AS recent
+SELECT EXISTS (
+    SELECT 1 FROM auth_challenges
+    WHERE flow_id = $1
+      AND delivery_status <> 'failed'
+      AND created_at > clock_timestamp() - interval '45 seconds'
+) AS recent
 `
 
 type RecentlySentParams struct {
@@ -177,9 +184,10 @@ WHERE c.id = $2
   AND f.expires_at > clock_timestamp()
   AND c.consumed_at IS NULL
   AND c.revoked_at IS NULL
+  AND c.delivery_status = 'accepted'
   AND c.attempts < c.max_attempts
   AND c.expires_at > clock_timestamp()
-RETURNING c.id, c.flow_id, c.flow_version, c.purpose, c.code_digest, c.key_id, c.attempts, c.max_attempts, c.version, c.expires_at, c.consumed_at, c.revoked_at, c.created_at
+RETURNING c.id, c.flow_id, c.flow_version, c.purpose, c.code_digest, c.key_id, c.attempts, c.max_attempts, c.version, c.expires_at, c.consumed_at, c.revoked_at, c.delivery_status, c.created_at
 `
 
 type RecordAuthChallengeAttemptParams struct {
@@ -206,9 +214,39 @@ func (q *Queries) RecordAuthChallengeAttempt(ctx context.Context, arg RecordAuth
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.RevokedAt,
+		&i.DeliveryStatus,
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const recordChallengeDelivery = `-- name: RecordChallengeDelivery :execrows
+UPDATE auth_challenges AS c
+SET delivery_status = CASE WHEN $1::boolean THEN 'accepted' ELSE 'failed' END,
+    version = c.version + 1
+FROM auth_flows AS f
+WHERE f.token_hash = $2
+  AND f.version = $3
+  AND c.flow_id = f.id
+  AND c.flow_version = f.version
+  AND c.consumed_at IS NULL
+  AND c.revoked_at IS NULL
+  AND c.delivery_status = 'pending'
+`
+
+type RecordChallengeDeliveryParams struct {
+	Accepted    bool   `db:"accepted" json:"accepted"`
+	TokenHash   string `db:"token_hash" json:"token_hash"`
+	FlowVersion int64  `db:"flow_version" json:"flow_version"`
+}
+
+// Preserve the purpose for resend, but never accept an unconfirmed code.
+func (q *Queries) RecordChallengeDelivery(ctx context.Context, arg RecordChallengeDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordChallengeDelivery, arg.Accepted, arg.TokenHash, arg.FlowVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeAuthFlowChallenges = `-- name: RevokeAuthFlowChallenges :execrows

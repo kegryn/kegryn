@@ -3,6 +3,7 @@ package authentication
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,8 +52,24 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return Result{}, err
 	}
 	if out.delivery != "" {
-		if err := s.Publisher.Deliver(ctx, *out.Email, out.delivery); err != nil {
-			return Result{}, ErrDelivery
+		sendErr := s.Publisher.Deliver(ctx, *out.Email, out.delivery)
+		out.delivery = ""
+		// Finish recording the outcome even if the browser disconnected mid-send.
+		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		updated, err := sqlc.New(s.DB).RecordChallengeDelivery(finish, sqlc.RecordChallengeDeliveryParams{
+			TokenHash:   sessions.Digest(token),
+			FlowVersion: out.Version,
+			Accepted:    sendErr == nil,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		if updated == 0 {
+			return Result{}, ErrConflict
+		}
+		if sendErr != nil {
+			return out, ErrDelivery
 		}
 	}
 	return out, nil

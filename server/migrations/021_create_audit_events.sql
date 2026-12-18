@@ -1,14 +1,19 @@
 CREATE TABLE IF NOT EXISTS audit_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    organization_id UUID NOT NULL REFERENCES organizations(id),
+    organization_id UUID REFERENCES organizations(id),
     actor_type TEXT NOT NULL,
-    actor_id UUID NOT NULL,
+    actor_id UUID,
     action TEXT NOT NULL,
     target_type TEXT NOT NULL,
     target_id UUID NOT NULL,
     metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_audit_actor_type CHECK (actor_type IN ('user', 'organization_token')),
+    CONSTRAINT chk_audit_actor_type CHECK (
+        (actor_type IN ('user', 'organization_token')
+            AND organization_id IS NOT NULL AND actor_id IS NOT NULL)
+        OR (actor_type = 'anonymous' AND organization_id IS NULL AND actor_id IS NULL
+            AND target_type = 'authentication_attempt' AND action = 'identity.authentication.failed')
+    ),
     CONSTRAINT chk_audit_action_nonempty CHECK (length(trim(action)) > 0),
     CONSTRAINT chk_audit_target_type_nonempty CHECK (length(trim(target_type)) > 0)
 );

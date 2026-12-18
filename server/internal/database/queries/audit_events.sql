@@ -40,3 +40,15 @@ WHERE organization_id = sqlc.arg(organization_id)
 ORDER BY occurred_at DESC, id DESC
 LIMIT sqlc.arg(limit_count)::integer
 OFFSET sqlc.arg(offset_count)::integer;
+
+-- name: AuditAuthenticationFailure :exec
+INSERT INTO audit_events (actor_type, action, target_type, target_id, metadata)
+VALUES (
+    'anonymous', 'identity.authentication.failed', 'authentication_attempt',
+    sqlc.arg(attempt_id)::uuid,
+    jsonb_build_object(
+        'method', sqlc.arg(method)::text,
+        'route', sqlc.arg(route)::text,
+        'status', sqlc.arg(status)::integer
+    )
+);

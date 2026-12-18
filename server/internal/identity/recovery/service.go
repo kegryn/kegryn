@@ -13,6 +13,16 @@ func Reset(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, password strin
 	if err := validateProof(f); err != nil {
 		return err
 	}
+	changed, err := q.PasswordChangedSince(ctx, sqlc.PasswordChangedSinceParams{
+		UserID:        *f.UserID,
+		FlowStartedAt: f.CreatedAt,
+	})
+	if err != nil {
+		return err
+	}
+	if changed {
+		return ErrProofRequired
+	}
 	if err := credentials.Set(ctx, q, *f.UserID, password); err != nil {
 		return err
 	}

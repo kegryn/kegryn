@@ -4,21 +4,27 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/authentication"
 	"github.com/kegryn/kegryn/server/internal/identity/challenges"
+	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	"github.com/kegryn/kegryn/server/internal/integrations/valkey"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
@@ -75,7 +81,11 @@ func fresh(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
-type inbox struct{ code string }
+type inbox struct {
+	code               string
+	fail               bool
+	beforeConfirmation func()
+}
 
 func (i *inbox) Send(_ context.Context, _, _, html string) (string, error) {
 	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
@@ -83,6 +93,12 @@ func (i *inbox) Send(_ context.Context, _, _, html string) (string, error) {
 		return "", authentication.ErrDenied
 	}
 	i.code = match[1]
+	if i.beforeConfirmation != nil {
+		i.beforeConfirmation()
+	}
+	if i.fail {
+		return "", authentication.ErrDelivery
+	}
 	return "test", nil
 }
 
@@ -426,6 +442,61 @@ func TestLifecycle(t *testing.T) {
 	if request(cmd{Action: "otp", Version: v}, flow).Code != 429 {
 		t.Fatal("delivery limit bypassed")
 	}
+	// Interleave requests while the provider has the code but has not confirmed it.
+	step(cmd{Action: "start", Email: "pending" + email}, "method")
+	sending := v
+	mail.beforeConfirmation = func() {
+		accept(call("GET", currentPath, nil, flow), "email_verification")
+		deny(cmd{Action: "verify", Code: mail.code}, 401)
+		step(cmd{Action: "method", Method: "password"}, "password")
+	}
+	late := request(cmd{Action: "otp", Version: sending}, flow)
+	mail.beforeConfirmation = nil
+	if late.Code != 409 {
+		t.Fatal("late confirmation restored a superseded challenge")
+	}
+	accept(call("GET", currentPath, nil, flow), "password")
+
+	// The client must be able to retry from the committed version after a failed send.
+	step(cmd{Action: "start", Email: "retry" + email}, "method")
+	mail.fail = true
+	failed := request(cmd{Action: "otp", Version: v}, flow)
+	mail.fail = false
+	var response struct {
+		Error string
+		Flow  authentication.Result
+	}
+	if failed.Code != 500 || json.Unmarshal(failed.Body.Bytes(), &response) != nil ||
+		response.Error != "delivery_failed" || response.Flow.Version != v+1 ||
+		response.Flow.State != "email_verification" || strings.Contains(failed.Body.String(), mail.code) {
+		t.Fatal("unsafe or unusable delivery failure response")
+	}
+	v = response.Flow.Version
+	deny(cmd{Action: "verify", Code: mail.code}, 401)
+	step(cmd{Action: "resend"}, "email_verification")
+	step(cmd{Action: "verify", Code: mail.code}, "registration")
+
+	for _, event := range []struct {
+		method string
+		route  string
+		status int
+	}{
+		{"POST", "/v1/auth/flows/password", 401},
+		{"POST", "/v1/auth/challenges/verify", 401},
+		{"POST", "/v1/auth/challenges/resend", 429},
+		{"POST", "/v1/auth/challenges", 500},
+		{"PUT", "/v1/users/credentials/password", 401},
+	} {
+		var recorded bool
+		err := db.QueryRow(ctx, `SELECT EXISTS (
+            SELECT 1 FROM audit_events WHERE action='identity.authentication.failed'
+            AND organization_id IS NULL AND actor_id IS NULL
+            AND metadata = jsonb_build_object('method', $1::text, 'route', $2::text, 'status', $3::int)
+        )`, event.method, event.route, event.status).Scan(&recorded)
+		if err != nil || !recorded {
+			t.Fatalf("missing sanitized failure audit for %s: %v", event.route, err)
+		}
+	}
 	// A database outage must not be reported as an invalid proof or session.
 	db.Close()
 	if got := call("GET", currentPath, nil, flow).Code; got != 500 {
@@ -479,5 +550,126 @@ func checkManagement(
 	if call("DELETE", "auth/sessions/"+current.ID, nil, existing).Code != 204 ||
 		call("GET", "users/me", nil, existing).Code != 401 {
 		t.Fatal("individual revocation failed")
+	}
+}
+
+func TestCleanupJobs(t *testing.T) {
+	db := fresh(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	_, err := db.Exec(ctx, `
+        INSERT INTO users(email,email_verified_at) VALUES ('cleanup@example.com',now());
+        INSERT INTO user_sessions(user_id,token_hash,authentication_method,created_at,expires_at)
+        SELECT id,repeat(k,64),'email_otp',now()-interval '1 day',now()+age
+        FROM users CROSS JOIN (VALUES ('a',interval '-1 hour'),('b',interval '1 hour')) x(k,age);
+
+        INSERT INTO auth_flows(token_hash,created_at,expires_at)
+        SELECT repeat(k,64),now()-interval '1 day',now()+age
+        FROM (VALUES ('a',interval '-1 hour'),('b',interval '1 hour')) x(k,age);
+
+        INSERT INTO auth_challenges(flow_id,flow_version,purpose,code_digest,key_id,created_at,expires_at,revoked_at)
+        SELECT id,n,'email_login',decode(repeat('00',32),'hex'),'test',now()-interval '1 day',
+            now()-interval '1 minute',CASE WHEN n=1 THEN now() END
+        FROM auth_flows CROSS JOIN generate_series(1,2) n;
+    `)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	q := sqlc.New(db)
+	var jobs sync.WaitGroup
+	jobs.Go(func() { authentication.Service{DB: db}.RunCleanup(ctx) })
+	jobs.Go(func() { challenges.RunCleanup(ctx, q) })
+	jobs.Go(func() { sessions.Service{Q: q}.RunCleanup(ctx) })
+	defer func() { cancel(); jobs.Wait() }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var clean bool
+		err := db.QueryRow(ctx, `SELECT
+            (SELECT count(*)=1 AND bool_and(token_hash=repeat('b',64)) FROM user_sessions)
+            AND (SELECT count(*)=1 AND bool_and(token_hash=repeat('b',64)) FROM auth_flows)
+            AND (SELECT count(*)=1 AND bool_and(flow_version=2) FROM auth_challenges)`).Scan(&clean)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clean {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("cleanup lost live data or retained expired records")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestSupersededRecovery(t *testing.T) {
+	db := fresh(t)
+	ctx := t.Context()
+	const email = "recovery@example.com"
+	if _, err := db.Exec(ctx, "INSERT INTO users(email,email_verified_at) VALUES ($1,now())", email); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := challenges.NewKeys(sessions.Token())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mail := new(inbox)
+	service := newModule(db, "https://console.test", keys, mail, memory.NewStore()).Auth.Service
+	type cmd = authentication.Command
+	execute := func(token string, c cmd) authentication.Result {
+		t.Helper()
+		result, err := service.Execute(ctx, token, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	authorize := func(token string) int64 {
+		t.Helper()
+		flow := execute(token, cmd{Action: "start", Email: email})
+		sent := execute(token, cmd{Action: "recover", Version: flow.Version})
+		verified := execute(token, cmd{Action: "verify", Version: sent.Version, Code: mail.code})
+		if verified.State != "recovery" {
+			t.Fatal("expected recovery proof")
+		}
+		return verified.Version
+	}
+	first, second := sessions.Token(), sessions.Token()
+	stale := authorize(first)
+	current := authorize(second)
+	completed := execute(second, cmd{Action: "reset", Version: current, Password: "new test password"})
+	_, err = service.Execute(ctx, first, cmd{Action: "reset", Version: stale, Password: "stale test password"})
+	if !errors.Is(err, recovery.ErrProofRequired) {
+		t.Fatalf("stale recovery returned %v", err)
+	}
+	if _, err := sqlc.New(db).ResolveUserSession(ctx, sqlc.ResolveUserSessionParams{
+		TokenHash: sessions.Digest(completed.Session),
+	}); err != nil {
+		t.Fatal("stale reset revoked the newer session")
+	}
+}
+
+// Opt in with an authorized mailbox. Provider acceptance does not prove inbox receipt.
+func TestLiveReloopOTP(t *testing.T) {
+	recipient := os.Getenv("IDENTITY_TEST_RELOOP_TO")
+	if recipient == "" {
+		t.Skip("set IDENTITY_TEST_RELOOP_TO to send one live OTP")
+	}
+	client, err := reloop.NewClient(os.Getenv("RELOOP_KEY"), os.Getenv("RELOOP_FROM"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := challenges.NewKeys(sessions.Token())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newModule(fresh(t), "https://console.test", keys, client, memory.NewStore()).Auth.Service
+	token := sessions.Token()
+	flow, err := service.Execute(t.Context(), token, authentication.Command{Action: "start", Email: recipient})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.Execute(t.Context(), token, authentication.Command{Action: "otp", Version: flow.Version})
+	if err != nil {
+		t.Fatal("Reloop did not confirm acceptance")
 	}
 }

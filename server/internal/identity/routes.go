@@ -18,6 +18,8 @@ func RegisterRoutes(
 	module *Module,
 	requireUser func(http.Handler) http.Handler,
 ) {
+	router = router.With(module.Auth.AuditFailures)
+
 	authentication.RegisterRoutes(
 		router,
 		module.Auth,

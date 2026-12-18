@@ -19,10 +19,6 @@ func validateData(name string, data Data) error {
 		return fmt.Errorf("email expiry is required")
 	}
 	switch name {
-	case TemplateWelcome:
-		if !ValidURL(data.ConsoleURL) {
-			return fmt.Errorf("invalid console URL")
-		}
 	case TemplateNewSignIn, TemplatePasswordCreated, TemplatePasswordChanged, TemplatePasswordReset, TemplateEmailChanged:
 		if !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) || (name == TemplateNewSignIn && !requiredText(data.Device)) {
 			return fmt.Errorf("invalid account security data")
@@ -46,10 +42,13 @@ func validateData(name string, data Data) error {
 		} else if !requiredText(data.Name) {
 			return fmt.Errorf("missing member name")
 		}
-	case TemplateLowBalance, TemplateBalanceExhausted, TemplateCreditsAdded, TemplateRechargeFailed,
-		TemplateRechargeSuspended, TemplateSpendingWarning, TemplateSpendingLimit, TemplatePaymentFailed,
-		TemplateGracePeriodEnding, TemplatePlanChanged:
-		return validateBilling(name, data)
+	case TemplateRechargeFailed, TemplateRechargeSuspended, TemplatePaymentFailed:
+		if !requiredText(data.Organization) || !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) {
+			return fmt.Errorf("invalid billing notice")
+		}
+		if name == TemplateRechargeFailed && (data.AmountMicros == nil || *data.AmountMicros <= 0) {
+			return fmt.Errorf("invalid recharge amount")
+		}
 	case TemplateAccountDeletion:
 		if !requiredText(data.Name) || !requiredTime(data.DeletedAt) {
 			return fmt.Errorf("invalid account deletion data")
@@ -114,39 +113,4 @@ func ValidURL(value string) bool {
 
 	address, err := netip.ParseAddr(u.Hostname())
 	return err == nil && address.IsLoopback()
-}
-
-func validateBilling(name string, data Data) error {
-	if !requiredText(data.Organization) || !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) {
-		return fmt.Errorf("invalid billing notice")
-	}
-	switch name {
-	case TemplateLowBalance, TemplateCreditsAdded, TemplateRechargeFailed, TemplateSpendingWarning:
-		if data.AmountMicros == nil || *data.AmountMicros < 0 {
-			return fmt.Errorf("invalid billing amount")
-		}
-	}
-	switch name {
-	case TemplateCreditsAdded:
-		if !requiredText(data.Source) || *data.AmountMicros == 0 {
-			return fmt.Errorf("invalid credit details")
-		}
-	case TemplateRechargeFailed:
-		if *data.AmountMicros == 0 {
-			return fmt.Errorf("missing recharge amount")
-		}
-	case TemplateSpendingWarning, TemplateSpendingLimit:
-		if data.LimitMicros == nil || *data.LimitMicros <= 0 || (data.Period != "Daily" && data.Period != "Monthly") {
-			return fmt.Errorf("invalid spending limit")
-		}
-	case TemplateGracePeriodEnding:
-		if !requiredTime(data.GraceEndsAt) || !data.GraceEndsAt.After(*data.DetectedAt) {
-			return fmt.Errorf("invalid grace period")
-		}
-	case TemplatePlanChanged:
-		if !requiredText(data.Plan) {
-			return fmt.Errorf("missing plan")
-		}
-	}
-	return nil
 }

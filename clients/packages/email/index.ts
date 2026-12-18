@@ -12,33 +12,9 @@ export {
   type VerifyEmailProps,
 } from "./emails/authentication/verify-email";
 export {
-  default as Welcome,
-  type WelcomeProps,
-} from "./emails/authentication/welcome";
-export {
-  type BalanceExhaustedProps,
-  default as BalanceExhausted,
-} from "./emails/billing/balance-exhausted";
-export {
-  type CreditsAddedProps,
-  default as CreditsAdded,
-} from "./emails/billing/credits-added";
-export {
-  default as GracePeriodEnding,
-  type GracePeriodEndingProps,
-} from "./emails/billing/grace-period-ending";
-export {
-  default as LowBalance,
-  type LowBalanceProps,
-} from "./emails/billing/low-balance";
-export {
   default as PaymentFailed,
   type PaymentFailedProps,
 } from "./emails/billing/payment-failed";
-export {
-  default as PlanChanged,
-  type PlanChangedProps,
-} from "./emails/billing/plan-changed";
 export {
   default as RechargeFailed,
   type RechargeFailedProps,
@@ -47,14 +23,6 @@ export {
   default as RechargeSuspended,
   type RechargeSuspendedProps,
 } from "./emails/billing/recharge-suspended";
-export {
-  default as SpendingLimit,
-  type SpendingLimitProps,
-} from "./emails/billing/spending-limit";
-export {
-  default as SpendingWarning,
-  type SpendingWarningProps,
-} from "./emails/billing/spending-warning";
 export type { StorageUnavailableProps } from "./emails/integrations/storage-unavailable";
 export { default as StorageUnavailable } from "./emails/integrations/storage-unavailable";
 export type { WebhookDisabledProps } from "./emails/integrations/webhook-disabled";

@@ -282,24 +282,6 @@ func (q *Queries) IsEmailDeliveryReady(ctx context.Context, arg IsEmailDeliveryR
 	return exists, err
 }
 
-const latestAlertFunding = `-- name: LatestAlertFunding :one
-SELECT id FROM billing_ledger
-WHERE organization_id = $1
-  AND kind IN ('topup', 'grant')
-ORDER BY created_at DESC, id DESC LIMIT 1
-`
-
-type LatestAlertFundingParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) LatestAlertFunding(ctx context.Context, arg LatestAlertFundingParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, latestAlertFunding, arg.OrganizationID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const listEmailRecipients = `-- name: ListEmailRecipients :many
 SELECT u.email, o.name AS organization
 FROM organizations o
@@ -311,18 +293,12 @@ WHERE o.id = $1
   AND (NOT $2::boolean OR m.role = 'owner')
   AND ($3::uuid IS NULL OR m.user_id = $3)
   AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
-  AND ($4::text IS NULL OR NOT EXISTS (
-      SELECT 1 FROM email_deliveries d
-      WHERE d.recipient = u.email::text
-        AND d.cancellation_key = $4
-  ))
 `
 
 type ListEmailRecipientsParams struct {
 	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
 	OwnerOnly      bool       `db:"owner_only" json:"owner_only"`
 	UserID         *uuid.UUID `db:"user_id" json:"user_id"`
-	ExcludeKey     *string    `db:"exclude_key" json:"exclude_key"`
 }
 
 type ListEmailRecipientsRow struct {
@@ -331,12 +307,7 @@ type ListEmailRecipientsRow struct {
 }
 
 func (q *Queries) ListEmailRecipients(ctx context.Context, arg ListEmailRecipientsParams) ([]ListEmailRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, listEmailRecipients,
-		arg.OrganizationID,
-		arg.OwnerOnly,
-		arg.UserID,
-		arg.ExcludeKey,
-	)
+	rows, err := q.db.Query(ctx, listEmailRecipients, arg.OrganizationID, arg.OwnerOnly, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

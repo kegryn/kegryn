@@ -36,7 +36,7 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 		return emails.QueueOwners(ctx, q, org, email.TemplatePaymentFailed, email.Data{})
 	}
 	if kind == "transaction.completed" && d.Origin == "subscription_update" {
-		return upgrade(ctx, tx, c, d, emails)
+		return upgrade(ctx, tx, c, d)
 	}
 	eligible := d.Origin == "api" || d.Origin == "web" || d.Origin == "subscription_recurring"
 	if kind == "transaction.completed" && (d.Subscription == "" || !eligible) {
@@ -53,5 +53,5 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 	if kind == "transaction.completed" {
 		return grant(ctx, tx, d, p)
 	}
-	return syncSubscription(ctx, tx, kind == "subscription.created", d, p, c, emails)
+	return syncSubscription(ctx, tx, kind == "subscription.created", d, p, c)
 }

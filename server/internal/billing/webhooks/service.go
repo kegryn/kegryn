@@ -49,7 +49,7 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 			return s.recharge(ctx, tx, e)
 		}
 		if e.Type == "transaction.completed" && e.Data.Subscription == "" {
-			return s.creditTopUp(ctx, tx, e.Data)
+			return creditTopUp(ctx, tx, e.Data)
 		}
 		return subscriptions.Consume(ctx, tx, s.catalog, e.Type, e.Data, s.Emails)
 	})

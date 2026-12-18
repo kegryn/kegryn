@@ -28,20 +28,18 @@ func (r *Renderer) Render(name string, data Data) (Body, error) {
 
 	values := struct {
 		Data
-		Amount, Limit, GraceEndsAt string
-		Expiry                     string
-		DeletedAt                  string
-		DetectedAt                 string
-		DisabledAt                 string
+		Amount     string
+		Expiry     string
+		DeletedAt  string
+		DetectedAt string
+		DisabledAt string
 	}{
-		Data:        data,
-		Amount:      formatUSD(data.AmountMicros),
-		Limit:       formatUSD(data.LimitMicros),
-		GraceEndsAt: formatEventTime(data.GraceEndsAt),
-		Expiry:      data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
-		DeletedAt:   formatEventTime(data.DeletedAt),
-		DetectedAt:  formatEventTime(data.DetectedAt),
-		DisabledAt:  formatEventTime(data.DisabledAt),
+		Data:       data,
+		Amount:     formatUSD(data.AmountMicros),
+		Expiry:     data.ExpiresAt.UTC().Format("15:04 UTC on 02 Jan 2006"),
+		DeletedAt:  formatEventTime(data.DeletedAt),
+		DetectedAt: formatEventTime(data.DetectedAt),
+		DisabledAt: formatEventTime(data.DisabledAt),
 	}
 
 	return r.render(name, values)

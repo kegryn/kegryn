@@ -340,7 +340,7 @@ func TestLifecycle(t *testing.T) {
 	step(cmd{Action: "method", Method: "password"}, "password")
 	deny(cmd{Action: "authenticate", Password: "wrong"}, 401)
 	race(cmd{Action: "authenticate", Password: password}, "completed")
-	for _, template := range []string{"welcome", "password-created", "password-changed", "password-reset", "new-sign-in"} {
+	for _, template := range []string{"password-created", "password-changed", "password-reset", "new-sign-in"} {
 		var count int
 		err := db.QueryRow(ctx, `SELECT count(*) FROM email_deliveries WHERE recipient=lower($1) AND template=$2 AND encrypted_data IS NOT NULL AND status='pending'`, email, template).
 			Scan(&count)

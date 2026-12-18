@@ -11,7 +11,6 @@ const (
 	TemplateVerifyEmail          = "verify-email"
 	TemplateLoginCode            = "login-code"
 	TemplateRecoveryCode         = "recovery-code"
-	TemplateWelcome              = "welcome"
 	TemplateNewSignIn            = "new-sign-in"
 	TemplatePasswordCreated      = "password-created"
 	TemplatePasswordChanged      = "password-changed"
@@ -23,16 +22,9 @@ const (
 	TemplateRoleChanged          = "role-changed"
 	TemplateOwnershipTransferred = "ownership-transferred"
 	TemplateOrganizationDeleted  = "organization-deleted"
-	TemplateLowBalance           = "low-balance"
-	TemplateBalanceExhausted     = "balance-exhausted"
-	TemplateCreditsAdded         = "credits-added"
 	TemplateRechargeFailed       = "recharge-failed"
 	TemplateRechargeSuspended    = "recharge-suspended"
-	TemplateSpendingWarning      = "spending-warning"
-	TemplateSpendingLimit        = "spending-limit"
 	TemplatePaymentFailed        = "payment-failed"
-	TemplateGracePeriodEnding    = "grace-period-ending"
-	TemplatePlanChanged          = "plan-changed"
 
 	TemplateAccountDeletion        = "account-deletion"
 	TemplateOrganizationInvitation = "organization-invitation"
@@ -51,7 +43,6 @@ var subjects = map[string]string{
 	TemplateVerifyEmail:            "Verify your email address",
 	TemplateLoginCode:              "Your Kegryn sign-in code",
 	TemplateRecoveryCode:           "Your Kegryn password reset code",
-	TemplateWelcome:                "Welcome to Kegryn",
 	TemplateNewSignIn:              "New sign-in to Kegryn",
 	TemplatePasswordCreated:        "A password was added to your account",
 	TemplatePasswordChanged:        "Your Kegryn password changed",
@@ -63,16 +54,9 @@ var subjects = map[string]string{
 	TemplateRoleChanged:            "Your organization role changed",
 	TemplateOwnershipTransferred:   "Organization ownership changed",
 	TemplateOrganizationDeleted:    "Your organization was deleted",
-	TemplateLowBalance:             "Your Kegryn credits are running low",
-	TemplateBalanceExhausted:       "Your Kegryn credits have run out",
-	TemplateCreditsAdded:           "Credits added to your wallet",
 	TemplateRechargeFailed:         "Automatic recharge failed",
 	TemplateRechargeSuspended:      "Automatic recharge is suspended",
-	TemplateSpendingWarning:        "You’re approaching your spending limit",
-	TemplateSpendingLimit:          "Your spending limit was reached",
 	TemplatePaymentFailed:          "Your subscription payment failed",
-	TemplateGracePeriodEnding:      "Your subscription grace period ends soon",
-	TemplatePlanChanged:            "Your Kegryn plan changed",
 	TemplateAccountDeletion:        "Your Kegryn account was deleted",
 	TemplateSecurityAlert:          "Review your Kegryn security activity",
 	TemplateOrganizationInvitation: "You’re invited to join an organization on Kegryn",
@@ -91,11 +75,6 @@ type Data struct {
 	ConsoleURL   string     `json:"console_url,omitempty"`
 	Device       string     `json:"device,omitempty"`
 	AmountMicros *int64     `json:"amount_micros,omitempty"`
-	LimitMicros  *int64     `json:"limit_micros,omitempty"`
-	Period       string     `json:"period,omitempty"`
-	Plan         string     `json:"plan,omitempty"`
-	Source       string     `json:"source,omitempty"`
-	GraceEndsAt  *time.Time `json:"grace_ends_at,omitempty"`
 	ExpiresAt    time.Time  `json:"expires_at"`
 	Organization string     `json:"organization,omitempty"`
 	Inviter      string     `json:"inviter,omitempty"`

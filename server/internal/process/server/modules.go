@@ -19,7 +19,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/reloop"
 	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	valkeyintegration "github.com/kegryn/kegryn/server/internal/integrations/valkey"
-	"github.com/kegryn/kegryn/server/internal/notifications/alerts"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
@@ -129,9 +128,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 	queries := sqlc.New(postgresClient.Pool())
 	mailQueue := email.NewService(credentialCipher, cfg.FrontendURL)
-	billingNotices := alerts.New(mailQueue)
 	billingModule := billing.New(postgresClient.Pool(), paddleClient, billingCatalog)
-	billingModule.Automation.Alerts = billingNotices
 	billingModule.Automation.Emails = mailQueue
 	billingModule.Webhooks.Service.Emails = mailQueue
 	policy := billingModule.Entitlements

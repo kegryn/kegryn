@@ -125,11 +125,6 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 			return none, err
 		}
 	}
-	if !blocked && s.Alerts != nil {
-		if err := s.Alerts.EvaluateWallet(ctx, q, b, funds, low); err != nil {
-			return none, err
-		}
-	}
 	if err = q.ObserveBillingWallet(ctx, sqlc.ObserveBillingWalletParams{
 		OrganizationID: org, LowBalance: low, LedgerMismatch: mismatch, Audited: audit,
 	}); err != nil {

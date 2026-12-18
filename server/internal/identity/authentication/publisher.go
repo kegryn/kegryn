@@ -10,7 +10,7 @@ import (
 func (s Service) publishCompletion(ctx context.Context, q *sqlc.Queries, to string, cmd Command) error {
 	switch cmd.Action {
 	case "register":
-		return s.Emails.QueueTo(ctx, q, to, email.TemplateWelcome, email.Data{})
+		return nil
 	case "reset":
 		return s.Emails.QueueTo(ctx, q, to, email.TemplatePasswordReset, email.Data{})
 	default:

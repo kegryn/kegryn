@@ -60,7 +60,7 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	return v, nil
 }
 
-func dailySpent(b sqlc.BillingCreditBalance, now time.Time) int64 {
+func dailySpent(b sqlc.BillingWallet, now time.Time) int64 {
 	if b.UsageDay.Time.Equal(now.UTC().Truncate(24 * time.Hour)) {
 		return b.DailySpentMicros
 	}
@@ -68,7 +68,7 @@ func dailySpent(b sqlc.BillingCreditBalance, now time.Time) int64 {
 }
 
 // Spent and TrackBillingSpend use the same UTC calendar month.
-func Spent(b sqlc.BillingCreditBalance, now time.Time) int64 {
+func Spent(b sqlc.BillingWallet, now time.Time) int64 {
 	now = now.UTC()
 	if now.Year() != b.UsageMonth.Time.Year() || now.Month() != b.UsageMonth.Time.Month() {
 		return 0
@@ -88,8 +88,8 @@ func Debit(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
 	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
 }
 
-func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingCreditBalance, error) {
-	return sqlc.New(tx).LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: org})
+func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingWallet, error) {
+	return sqlc.New(tx).LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: org})
 }
 
 func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {

@@ -89,7 +89,7 @@ func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 }
 
 // expire runs under the balance lock, including before a new grant replaces a period.
-func expire(ctx context.Context, tx pgx.Tx, b sqlc.BillingCreditBalance) error {
+func expire(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) error {
 	if b.MonthlyMicros == 0 {
 		return nil
 	}
@@ -109,7 +109,7 @@ func (s *Reader) Read(ctx context.Context, org uuid.UUID) (Snapshot, error) {
 	var result Snapshot
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		b, err := q.LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: org})
+		b, err := q.LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: org})
 		if errors.Is(err, pgx.ErrNoRows) {
 			result.Threshold = 5_000_000
 			return nil

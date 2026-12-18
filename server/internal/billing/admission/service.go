@@ -60,7 +60,7 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 	if err != nil {
 		return err
 	}
-	b, err := q.LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: s.OrganizationID})
+	b, err := q.LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: s.OrganizationID})
 	if err != nil {
 		return err
 	}

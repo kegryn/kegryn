@@ -45,7 +45,7 @@ func Ensure(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*string, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = q.CreateBillingCreditBalance(ctx, sqlc.CreateBillingCreditBalanceParams{OrganizationID: org})
+	_, err = q.CreateBillingWallet(ctx, sqlc.CreateBillingWalletParams{OrganizationID: org})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}

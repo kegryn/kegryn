@@ -332,7 +332,7 @@ global, organization or provider ceiling wins. TURN credentials last at most
 600 seconds. Operators can set organization ceilings in PostgreSQL.
 
 ```sql
-INSERT INTO billing_traffic_policies (scope, max_seconds)
+INSERT INTO traffic_policies (scope, max_seconds)
 VALUES ('org:<organization-uuid>', 900)
 ON CONFLICT (scope) DO UPDATE SET max_seconds = EXCLUDED.max_seconds;
 ```
@@ -349,7 +349,7 @@ credential ID use the operator rate. Runtime compute still counts.
 For example, the following illustrative values allow $5 daily for TURN.
 
 ```sql
-INSERT INTO billing_traffic_policies
+INSERT INTO traffic_policies
     (scope, setup_micros, second_micros, daily_micros)
 VALUES ('provider:turn', 100, 5, 5000000);
 ```
@@ -363,7 +363,7 @@ The server starts trying to extend coverage 15 seconds before it expires.
 An expired reservation blocks continued use. Keep the enforcement job running
 on the server. TURN credentials retain their independent security lifetime.
 
-Monitor `billing_traffic_totals` for each UTC period. Commitments cover the
+Monitor `traffic_totals` for each UTC period. Commitments cover the
 entire authorized interval in each period touched, even for failed dispatch
 or early hangup. They never debit the customer wallet. Actual invoices can
 exceed estimates if rates or utilization exceed the configured bounds.
@@ -373,7 +373,7 @@ only after investigating. Use an existing organization or provider scope
 instead of global for a targeted stop.
 
 ```sql
-UPDATE billing_traffic_policies SET suspended = true WHERE scope = 'global';
+UPDATE traffic_policies SET suspended = true WHERE scope = 'global';
 ```
 
 New admissions check the policy before media allocation, outbound dispatch,

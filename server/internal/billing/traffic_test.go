@@ -65,14 +65,14 @@ func TestInfrastructureBudgetRace(t *testing.T) {
 	second := uuid.New()
 	a.exec(t, "INSERT INTO organizations(id,name) VALUES ($1,'Second')", second)
 	a.exec(t, `
-        UPDATE billing_traffic_policies SET daily_micros=40, monthly_micros=30 WHERE scope='global'
+        UPDATE traffic_policies SET daily_micros=40, monthly_micros=30 WHERE scope='global'
     `)
 	turn := turnService(t, a)
 	if _, err := turn.Issue(t.Context(), a.org); !admission.TrafficDenied(err) {
 		t.Fatalf("unpriced relay: %v", err)
 	}
 	a.exec(t, `
-        INSERT INTO billing_traffic_policies(scope,setup_micros,second_micros,max_seconds)
+        INSERT INTO traffic_policies(scope,setup_micros,second_micros,max_seconds)
         VALUES ('provider:turn',10,0,60),('provider:outbound',5,1,5)
     `)
 	q := sqlc.New(a.db)
@@ -97,7 +97,7 @@ func TestInfrastructureBudgetRace(t *testing.T) {
 		}
 	}
 	var committed int
-	err := a.db.QueryRow(t.Context(), "SELECT sum(committed_micros) FROM billing_traffic_commitments").Scan(&committed)
+	err := a.db.QueryRow(t.Context(), "SELECT sum(committed_micros) FROM traffic_commitments").Scan(&committed)
 	if err != nil || accepted != 3 || committed != 30 {
 		t.Fatalf("accepted %d committed %d: %v", accepted, committed, err)
 	}
@@ -114,7 +114,7 @@ func TestEdgeSuspensionAndDeadline(t *testing.T) {
         INSERT INTO phone_numbers(organization_id,trunk_id,number,country_code)
         VALUES ($1,$2,'+15551234567','US')
     `, a.org, trunk)
-	a.exec(t, "INSERT INTO billing_traffic_policies(scope,max_seconds) VALUES ($1,45)", "org:"+a.org.String())
+	a.exec(t, "INSERT INTO traffic_policies(scope,max_seconds) VALUES ($1,45)", "org:"+a.org.String())
 	turn := turnService(t, a)
 	before := time.Now()
 	issued, err := turn.Issue(ctx, a.org)
@@ -141,8 +141,8 @@ func TestEdgeSuspensionAndDeadline(t *testing.T) {
 		t.Fatalf("outbound duration %d: %v", duration, err)
 	}
 	// Price the next two stages together, even without a runtime worker.
-	a.exec(t, "UPDATE billing_traffic_policies SET daily_micros=20 WHERE scope=$1", "org:"+a.org.String())
-	a.exec(t, `INSERT INTO billing_traffic_policies(scope,setup_micros,second_micros)
+	a.exec(t, "UPDATE traffic_policies SET daily_micros=20 WHERE scope=$1", "org:"+a.org.String())
+	a.exec(t, `INSERT INTO traffic_policies(scope,setup_micros,second_micros)
 		VALUES ('provider:inbound',10,0),('provider:turn',10,0),('provider:outbound',10,0)`)
 	if err := inbound(); err != nil {
 		t.Fatal(err)
@@ -153,8 +153,8 @@ func TestEdgeSuspensionAndDeadline(t *testing.T) {
 	if _, err := q.CommitOutboundTraffic(ctx, a.outbound(t)); !admission.TrafficDenied(err) {
 		t.Fatalf("organization pre-runtime budget: %v", err)
 	}
-	a.exec(t, "UPDATE billing_traffic_policies SET daily_micros=NULL WHERE scope=$1", "org:"+a.org.String())
-	a.exec(t, "UPDATE billing_traffic_policies SET suspended=true WHERE scope='global'")
+	a.exec(t, "UPDATE traffic_policies SET daily_micros=NULL WHERE scope=$1", "org:"+a.org.String())
+	a.exec(t, "UPDATE traffic_policies SET suspended=true WHERE scope='global'")
 	if err := inbound(); !admission.TrafficDenied(err) {
 		t.Fatalf("inbound suspension: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestEdgeSuspensionAndDeadline(t *testing.T) {
 	if err != nil || len(blocked) != 1 || blocked[0].ID != out.ID {
 		t.Fatalf("blocked calls %d: %v", len(blocked), err)
 	}
-	a.exec(t, "UPDATE billing_traffic_policies SET suspended=false WHERE scope='global'")
+	a.exec(t, "UPDATE traffic_policies SET suspended=false WHERE scope='global'")
 	a.exec(t, "UPDATE calls SET created_at=now()-interval '46 seconds' WHERE id=$1", out.ID)
 	blocked, err = q.BlockedOutboundCalls(ctx)
 	if err != nil || len(blocked) != 1 || blocked[0].ID != out.ID {
@@ -185,7 +185,7 @@ func TestProviderBudgetRollbackAndLiveStop(t *testing.T) {
 	call := a.pending(t)
 	a.exec(t, `UPDATE runtime_sessions SET model_configuration='{"stt":{"provider":"voice"},"tts":{"provider":"voice"}}'`)
 	a.exec(t, `
-        INSERT INTO billing_traffic_policies(scope,daily_micros,setup_micros,second_micros)
+        INSERT INTO traffic_policies(scope,daily_micros,setup_micros,second_micros)
         VALUES ('provider:model:voice',19,10,0),('provider:runtime',100,5,0)
     `)
 	q := sqlc.New(a.db)
@@ -195,18 +195,18 @@ func TestProviderBudgetRollbackAndLiveStop(t *testing.T) {
 		t.Fatalf("provider cap: %v", err)
 	}
 	var count int
-	if err := a.db.QueryRow(ctx, "SELECT count(*) FROM billing_traffic_totals").Scan(&count); err != nil || count != 0 {
+	if err := a.db.QueryRow(ctx, "SELECT count(*) FROM traffic_totals").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("partial budget debits %d: %v", count, err)
 	}
 	a.check(t, 5*hold, 0, 0, 0)
-	a.exec(t, "UPDATE billing_traffic_policies SET daily_micros=20 WHERE scope='provider:model:voice'")
+	a.exec(t, "UPDATE traffic_policies SET daily_micros=20 WHERE scope='provider:model:voice'")
 	if err := repo.Admit(ctx, call, policy); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Transition(ctx, call, "starting", "active"); err != nil {
 		t.Fatal(err)
 	}
-	a.exec(t, "UPDATE billing_traffic_policies SET suspended=true WHERE scope='provider:model:voice'")
+	a.exec(t, "UPDATE traffic_policies SET suspended=true WHERE scope='provider:model:voice'")
 	id := uuid.MustParse(call.ID)
 	err := sessions.Renew(ctx, a.db, sqlc.RenewRuntimeSessionParams{SessionID: id, Generation: 1, InstanceID: a.worker})
 	if !errors.Is(err, wallet.ErrFunds) || a.session(t, id).State != "failed" {
@@ -219,13 +219,13 @@ func TestDailySpendAndRollover(t *testing.T) {
 	ctx := t.Context()
 	repo := sessions.NewRepository(a.db, sqlc.New(a.db))
 	policy := entitlements.NewService(a.db)
-	a.exec(t, `UPDATE billing_credit_balances SET daily_limit_micros=$1,daily_spent_micros=1,
+	a.exec(t, `UPDATE billing_wallets SET daily_limit_micros=$1,daily_spent_micros=1,
         usage_limit_micros=$2`, hold, 3*hold)
 	call := a.pending(t)
 	if err := repo.Admit(ctx, call, policy); !errors.Is(err, wallet.ErrFunds) {
 		t.Fatalf("daily spend: %v", err)
 	}
-	a.exec(t, "UPDATE billing_credit_balances SET usage_day=usage_day-1")
+	a.exec(t, "UPDATE billing_wallets SET usage_day=usage_day-1")
 	if err := repo.Admit(ctx, call, policy); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestOutboundDispatchAndEmergencyStop(t *testing.T) {
 	if len(commands) != 1 || (<-commands).Method != opensips.CommandOriginate {
 		t.Fatal("expected one INVITE")
 	}
-	a.exec(t, "UPDATE billing_traffic_policies SET suspended=true WHERE scope='global'")
+	a.exec(t, "UPDATE traffic_policies SET suspended=true WHERE scope='global'")
 	if _, err := svc.Create(ctx, a.org, req); err == nil || len(commands) != 0 {
 		t.Fatalf("suspended dispatch: %v", err)
 	}
@@ -300,7 +300,7 @@ func TestOpenEndedTrafficRenewal(t *testing.T) {
 	q := sqlc.New(a.db)
 	out := a.outbound(t)
 	a.exec(t, "UPDATE calls SET created_at = now() - interval '2 hours' WHERE id=$1", out.ID)
-	a.exec(t, `INSERT INTO billing_traffic_policies(scope, setup_micros, second_micros, daily_micros)
+	a.exec(t, `INSERT INTO traffic_policies(scope, setup_micros, second_micros, daily_micros)
 		VALUES ('provider:outbound', 5, 1, 125)`)
 	if seconds, err := q.CommitOutboundTraffic(ctx, out); err != nil || seconds != 0 {
 		t.Fatalf("open-ended admission: %d %v", seconds, err)
@@ -314,19 +314,19 @@ func TestOpenEndedTrafficRenewal(t *testing.T) {
 	}
 	live(true)
 	for range 2 {
-		a.exec(t, "UPDATE billing_traffic_commitments SET funded_until=now()+interval '10 seconds'")
+		a.exec(t, "UPDATE traffic_commitments SET funded_until=now()+interval '10 seconds'")
 		for _, err := range compete(t, 6, func(ctx context.Context, _ int) error { return q.RenewTraffic(ctx) }) {
 			if err != nil {
 				t.Fatal(err)
 			}
 		}
 		var committed int
-		if err := a.db.QueryRow(ctx, "SELECT committed_micros FROM billing_traffic_commitments").Scan(&committed); err != nil || committed != 125 {
+		if err := a.db.QueryRow(ctx, "SELECT committed_micros FROM traffic_commitments").Scan(&committed); err != nil || committed != 125 {
 			t.Fatalf("renewal total %d: %v", committed, err)
 		}
 		live(true)
 	}
-	a.exec(t, "UPDATE billing_traffic_commitments SET funded_until=now()-interval '1 second'")
+	a.exec(t, "UPDATE traffic_commitments SET funded_until=now()-interval '1 second'")
 	live(false)
 }
 
@@ -339,15 +339,15 @@ func TestCustomerFundedModel(t *testing.T) {
 		VALUES ($1,$2,'voice','customer','fixture')`, key, a.org)
 	a.exec(t, `UPDATE runtime_sessions SET model_configuration=jsonb_build_object(
 		'stt',jsonb_build_object('provider','voice','credential_id',$1::uuid))`, key)
-	a.exec(t, "UPDATE billing_traffic_policies SET daily_micros=5 WHERE scope='global'")
-	a.exec(t, `INSERT INTO billing_traffic_policies(scope,setup_micros,second_micros)
+	a.exec(t, "UPDATE traffic_policies SET daily_micros=5 WHERE scope='global'")
+	a.exec(t, `INSERT INTO traffic_policies(scope,setup_micros,second_micros)
 		VALUES ('provider:runtime',5,0)`)
 	repo := sessions.NewRepository(a.db, sqlc.New(a.db))
 	if err := repo.Admit(ctx, call, entitlements.NewService(a.db)); err != nil {
 		t.Fatal(err)
 	}
 	var provider string
-	if err := a.db.QueryRow(ctx, "SELECT string_agg(provider,',') FROM billing_traffic_commitments").Scan(&provider); err != nil || provider != "provider:runtime" {
+	if err := a.db.QueryRow(ctx, "SELECT string_agg(provider,',') FROM traffic_commitments").Scan(&provider); err != nil || provider != "provider:runtime" {
 		t.Fatalf("unexpected charges %q: %v", provider, err)
 	}
 	a.check(t, 4*hold, 0, hold, 0)

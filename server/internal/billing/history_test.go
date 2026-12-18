@@ -14,11 +14,11 @@ import (
 
 func TestBillingHistoryPages(t *testing.T) {
 	a := setup(t, hold)
-	a.exec(t, `INSERT INTO billing_usage_records
+	a.exec(t, `INSERT INTO billing_usage
 		(organization_id,meter,source_key,quantity,unit_price_micros,amount_micros,occurred_at)
 		SELECT $1,'runtime_second',n::text,n,1,n,make_date(2020,1,n)::timestamp AT TIME ZONE 'UTC'
 		FROM generate_series(1,3) n`, a.org)
-	a.exec(t, `INSERT INTO billing_ledger_entries
+	a.exec(t, `INSERT INTO billing_ledger
 		(organization_id,bucket,kind,idempotency_key,amount_micros,created_at)
 		SELECT $1,'prepaid','topup',n::text,n,make_date(2020,1,n)::timestamp AT TIME ZONE 'UTC'
 		FROM generate_series(1,3) n`, a.org)

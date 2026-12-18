@@ -88,7 +88,7 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingCreditBalance) (sqlc.BillingRecharge, error) {
+func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) (sqlc.BillingRecharge, error) {
 	var none sqlc.BillingRecharge
 	q := sqlc.New(tx)
 	org := b.OrganizationID

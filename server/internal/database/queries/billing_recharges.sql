@@ -12,7 +12,7 @@ SELECT
     a.paddle_customer_id,
     sqlc.arg(product_id),
     b.recharge_micros
-FROM billing_credit_balances b
+FROM billing_wallets b
 JOIN billing_accounts a ON a.organization_id = b.organization_id
 JOIN billing_subscriptions s ON s.organization_id = b.organization_id
 WHERE b.organization_id = sqlc.arg(organization_id)

@@ -1,5 +1,5 @@
 -- name: CreateBillingUsageRecord :one
-INSERT INTO billing_usage_records (
+INSERT INTO billing_usage (
     organization_id,
     meter,
     source_key,
@@ -22,14 +22,14 @@ RETURNING *;
 
 -- name: GetBillingUsageRecord :one
 SELECT *
-FROM billing_usage_records
+FROM billing_usage
 WHERE organization_id = sqlc.arg(organization_id)
   AND meter = sqlc.arg(meter)
   AND source_key = sqlc.arg(source_key);
 
 -- name: ListBillingUsageRecords :many
 SELECT *
-FROM billing_usage_records
+FROM billing_usage
 WHERE organization_id = sqlc.arg(organization_id)
   AND occurred_at >= sqlc.arg(start_at)
   AND occurred_at < sqlc.arg(end_at)
@@ -39,7 +39,7 @@ OFFSET sqlc.arg(page_offset);
 
 -- name: ListBillingUsage :many
 SELECT id, meter, quantity, unit_price_micros, amount_micros, occurred_at
-FROM billing_usage_records
+FROM billing_usage
 WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(date_from)::timestamptz IS NULL OR occurred_at >= sqlc.narg(date_from))
   AND (sqlc.narg(date_to)::timestamptz IS NULL OR occurred_at < sqlc.narg(date_to))

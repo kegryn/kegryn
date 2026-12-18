@@ -24,10 +24,10 @@ func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, fund
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 
-func (s *Service) settings(ctx context.Context, org uuid.UUID) (sqlc.BillingCreditBalance, error) {
-	b, err := sqlc.New(s.db).GetBillingCreditBalance(ctx, sqlc.GetBillingCreditBalanceParams{OrganizationID: org})
+func (s *Service) settings(ctx context.Context, org uuid.UUID) (sqlc.BillingWallet, error) {
+	b, err := sqlc.New(s.db).GetBillingWallet(ctx, sqlc.GetBillingWalletParams{OrganizationID: org})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.BillingCreditBalance{ThresholdMicros: 5_000_000}, nil
+		return sqlc.BillingWallet{ThresholdMicros: 5_000_000}, nil
 	}
 	return b, err
 }

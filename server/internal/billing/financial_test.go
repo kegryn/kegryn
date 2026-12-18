@@ -42,9 +42,9 @@ func setup(t *testing.T, credit int64) account {
 	a.exec(t, `
 	    INSERT INTO billing_accounts(organization_id, paddle_customer_id) VALUES ($1, 'ctm_test')
 	`, a.org)
-	a.exec(t, `INSERT INTO billing_credit_balances(organization_id, prepaid_micros) VALUES ($1, $2)`, a.org, credit)
+	a.exec(t, `INSERT INTO billing_wallets(organization_id, prepaid_micros) VALUES ($1, $2)`, a.org, credit)
 	a.exec(t, `
-	    INSERT INTO billing_ledger_entries(organization_id, bucket, kind, amount_micros, idempotency_key)
+	    INSERT INTO billing_ledger(organization_id, bucket, kind, amount_micros, idempotency_key)
 	    VALUES ($1, 'prepaid', 'topup', $2, 'seed')
 	`, a.org, credit)
 	a.exec(t, `INSERT INTO runtime_instances(id, identity, endpoint) VALUES ($1, 'worker', 'localhost')`, a.worker)
@@ -85,7 +85,7 @@ func (a account) check(t *testing.T, free, debt, held, spent int64) {
 	err := a.db.QueryRow(t.Context(), `
 	    SELECT prepaid_micros, prepaid_debt,
 	    (SELECT COALESCE(sum(prepaid_micros), 0) FROM billing_reservations), spent_micros
-	    FROM billing_credit_balances
+	    FROM billing_wallets
 	`).Scan(&b, &d, &h, &s)
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestConcurrentAdmission(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := setup(t, tc.credit)
-			a.exec(t, "UPDATE billing_credit_balances SET usage_limit_micros=$1", tc.limit)
+			a.exec(t, "UPDATE billing_wallets SET usage_limit_micros=$1", tc.limit)
 			repo := sessions.NewRepository(a.db, sqlc.New(a.db))
 			policy := entitlements.NewService(a.db)
 			var calls [10]sessions.Session
@@ -279,7 +279,7 @@ func TestWorkerCrashRecovery(t *testing.T) {
 	a.settle(t, terminal)
 	a.check(t, hold-cost, 0, 0, cost)
 	var rows int
-	err = a.db.QueryRow(ctx, "SELECT count(*) FROM billing_usage_records").Scan(&rows)
+	err = a.db.QueryRow(ctx, "SELECT count(*) FROM billing_usage").Scan(&rows)
 	if err != nil || rows != 1 {
 		t.Fatalf("usage rows=%d: %v", rows, err)
 	}
@@ -385,7 +385,7 @@ func TestConcurrentRecharge(t *testing.T) {
 	       now() - interval '1 day', now() + interval '1 day', now())
 	`, a.org)
 	a.exec(t, `
-	    UPDATE billing_credit_balances SET paid_subscription_id = 'sub_test', paid_price_id = 'pri_plan',
+	    UPDATE billing_wallets SET paid_subscription_id = 'sub_test', paid_price_id = 'pri_plan',
 	    last_grant_end = (SELECT period_end FROM billing_subscriptions), recharge_subscription_id = 'sub_test',
 	    recharge_micros = 10000000, recharge_limit_micros = 50000000
 	`)
@@ -393,7 +393,7 @@ func TestConcurrentRecharge(t *testing.T) {
 	catalog := &plans.Catalog{TopUp: plans.Mapping{ProductID: "pro_topup"}}
 	funds := wallet.NewService(entitlements.NewService(a.db))
 	for range 2 {
-		a.exec(t, "UPDATE billing_credit_balances SET checked_at=NULL")
+		a.exec(t, "UPDATE billing_wallets SET checked_at=NULL")
 		mustSucceed(t, compete(t, 10, func(ctx context.Context, _ int) error {
 			return automation.NewService(a.db, recorder, catalog, funds).Run(ctx)
 		}))

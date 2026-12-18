@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
@@ -22,7 +23,9 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	"github.com/kegryn/kegryn/server/internal/integrations/opensips"
+	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
+	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
 	"github.com/kegryn/kegryn/server/internal/telephony/webrtc"
@@ -356,7 +359,7 @@ func TestOptionalCallDuration(t *testing.T) {
 	update := func(body string, status int, seconds int32) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		svc.UpdateLegacy(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)), a.org)
+		svc.PatchLimits(w, httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body)), a.org)
 		if w.Code != status {
 			t.Fatalf("status %d for %s", w.Code, body)
 		}
@@ -366,26 +369,44 @@ func TestOptionalCallDuration(t *testing.T) {
 			t.Fatalf("duration %d want %d: %v", got, seconds, err)
 		}
 	}
-	update("{}", 204, 0)
+	update(`{"daily_limit_micros":0}`, 204, 0)
 	update(`{"max_call_seconds":7200}`, 204, 7200)
-	update("{}", 204, 7200)
+	update(`{"daily_limit_micros":0}`, 204, 7200)
 	update(`{"max_call_seconds":-1}`, 400, 7200)
 	update(`{"max_call_seconds":0}`, 204, 0)
 }
 
 func TestIndependentBillingSettings(t *testing.T) {
 	a := setup(t, hold)
-	svc := automation.NewService(a.db, nil, &plans.Catalog{}, nil)
+	user := uuid.New()
+	a.exec(t, "INSERT INTO users(id,email) VALUES ($1,'owner@example.org')", user)
+	a.exec(t, "INSERT INTO organization_members(organization_id,user_id,role) VALUES ($1,$2,'owner')", a.org, user)
+	principal := authn.Principal{
+		Subject:    authn.Subject{Type: authn.SubjectUser, ID: user},
+		Credential: authn.Credential{Type: authn.CredentialSession, ID: uuid.New()},
+	}
+	orgs := middleware.NewOrganizationMiddleware(sqlc.New(a.db))
 	router := chi.NewRouter()
-	router.Route("/v1/organizations/{organization_id}/billing", func(r chi.Router) {
-		automation.RegisterRoutes(r, svc)
-		automation.RegisterLegacyRoutes(r, svc)
+	router.Route("/v1", func(api chi.Router) {
+		api.Use(orgs.Require)
+		billing.RegisterRoutes(router, api, billing.New(a.db, nil, &plans.Catalog{}), orgs.RequireAccess)
 	})
+	send := func(method, url, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(method, url, strings.NewReader(body))
+		req.Header.Set("X-Organization-ID", a.org.String())
+		router.ServeHTTP(w, req.WithContext(authn.WithPrincipal(req.Context(), principal)))
+		return w
+	}
+	old := "/v1/organizations/" + a.org.String() + "/billing"
+	for method, path := range map[string]string{"GET": "/limits", "PATCH": "/limits", "PUT": "/wallet", "POST": "/subscription"} {
+		if w := send(method, old+path, ""); w.Code != 404 {
+			t.Fatalf("removed route %s %s returned %d", method, path, w.Code)
+		}
+	}
 	request := func(method, path, body string, status int) []byte {
 		t.Helper()
-		w := httptest.NewRecorder()
-		url := "/v1/organizations/" + a.org.String() + "/billing/" + path
-		router.ServeHTTP(w, httptest.NewRequest(method, url, strings.NewReader(body)))
+		w := send(method, "/v1/billing/"+path, body)
 		if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s %s returned %d %s", method, path, w.Code, w.Body)
 		}
@@ -412,4 +433,14 @@ func TestIndependentBillingSettings(t *testing.T) {
 	request("PUT", "auto-recharge", limits, 400)
 	check("auto-recharge", recharge)
 	check("limits", `{"daily_limit_micros":0,"monthly_limit_micros":456,"max_call_seconds":1800}`)
+	a.exec(t, "UPDATE organization_members SET role='member' WHERE user_id=$1", user)
+	check("auto-recharge", recharge)
+	for _, path := range []string{"subscription/pause", "subscription/resume", "subscription/change", "subscription/cancel"} {
+		if w := send("POST", "/v1/billing/"+path, ""); w.Code != 403 {
+			t.Fatalf("%s returned %d for member", path, w.Code)
+		}
+	}
+	if w := send("PATCH", "/v1/billing/limits", limits); w.Code != 403 {
+		t.Fatalf("member update returned %d", w.Code)
+	}
 }

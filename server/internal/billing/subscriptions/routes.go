@@ -10,8 +10,6 @@ func RegisterRoutes(r chi.Router, h *Handler) {
 	r.Post("/portal", accounts.WithOrganization(h.Portal))
 	r.Post("/subscription/change", accounts.WithOrganization(h.ChangePlan))
 	r.Post("/subscription/cancel", accounts.WithOrganization(h.Cancel))
-}
-
-func RegisterLegacyRoutes(r chi.Router, h *Handler) {
-	r.Post("/subscription", accounts.WithOrganization(h.Change))
+	r.Post("/subscription/pause", accounts.WithOrganization(h.Pause))
+	r.Post("/subscription/resume", accounts.WithOrganization(h.Resume))
 }

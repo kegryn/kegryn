@@ -1,9 +1,6 @@
 package billing
 
 import (
-	"net/http"
-
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
@@ -51,27 +48,4 @@ func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Modul
 		checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
 		webhooks:      webhooks.NewHandler(client, recovery),
 	}
-}
-
-// RegisterRoutes applies membership checks to both API groups. Paddle
-// authenticates webhook deliveries separately using its signature.
-func RegisterRoutes(root, api chi.Router, m *Module, userAccess func(string) func(http.Handler) http.Handler) {
-	webhooks.RegisterRoutes(root, m.webhooks)
-	register := func(r chi.Router) {
-		overview.RegisterRoutes(r, m.overview)
-		plans.RegisterRoutes(r)
-		entitlements.RegisterRoutes(r, m.Entitlements)
-		wallet.RegisterRoutes(r, m.Wallet)
-		usage.RegisterRoutes(r, m.usageHandler)
-		subscriptions.RegisterRoutes(r, m.subscriptions)
-		checkout.RegisterRoutes(r, m.checkout)
-		automation.RegisterRoutes(r, m.Automation)
-	}
-	secured := api.With(userAccess("billing"))
-	secured.Route("/billing", register)
-	secured.Route("/organizations/{organization_id}/billing", func(r chi.Router) {
-		register(r)
-		subscriptions.RegisterLegacyRoutes(r, m.subscriptions)
-		automation.RegisterLegacyRoutes(r, m.Automation)
-	})
 }

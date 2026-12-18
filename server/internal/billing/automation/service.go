@@ -40,22 +40,17 @@ func (s *Service) updateLimits(ctx context.Context, org uuid.UUID, patch LimitsP
 		if _, err := accounts.Ensure(ctx, tx, org); err != nil {
 			return err
 		}
-		return saveLimits(ctx, sqlc.New(tx), org, patch)
+		return sqlc.New(tx).UpdateBillingLimits(ctx, sqlc.UpdateBillingLimitsParams{
+			OrganizationID:     org,
+			DailyLimitMicros:   patch.Daily,
+			MonthlyLimitMicros: patch.Monthly,
+			MaxCallSeconds:     patch.Duration,
+		})
 	})
 }
 
-func saveLimits(ctx context.Context, q *sqlc.Queries, org uuid.UUID, patch LimitsPatch) error {
-	return q.UpdateBillingLimits(ctx, sqlc.UpdateBillingLimitsParams{
-		OrganizationID:     org,
-		DailyLimitMicros:   patch.Daily,
-		MonthlyLimitMicros: patch.Monthly,
-		MaxCallSeconds:     patch.Duration,
-	})
-}
-
-func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings, legacy LimitsPatch) error {
-	if !legacy.valid() ||
-		r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
+func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings) error {
+	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
 		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
@@ -76,16 +71,12 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettin
 			}
 			subscription = &sub.PaddleSubscriptionID
 		}
-		err = q.ConfigureBillingRecharge(ctx, sqlc.ConfigureBillingRechargeParams{
+		return q.ConfigureBillingRecharge(ctx, sqlc.ConfigureBillingRechargeParams{
 			OrganizationID:         org,
 			ThresholdMicros:        r.Threshold,
 			RechargeMicros:         r.Amount,
 			RechargeSubscriptionID: subscription,
 			RechargeLimitMicros:    r.RechargeLimit,
 		})
-		if err != nil || legacy == (LimitsPatch{}) {
-			return err
-		}
-		return saveLimits(ctx, q, org, legacy)
 	})
 }

@@ -43,21 +43,7 @@ func (s *Service) PatchLimits(w http.ResponseWriter, r *http.Request, org uuid.U
 func (s *Service) Update(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	var settings RechargeSettings
 	if decode(w, r, &settings) {
-		writeResult(w, s.configure(r.Context(), org, settings, LimitsPatch{}))
-	}
-}
-
-// UpdateLegacy preserves the combined organization wallet contract.
-func (s *Service) UpdateLegacy(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	var req struct {
-		RechargeSettings
-		Duration *int32 `json:"max_call_seconds"`
-		Daily    *int64 `json:"daily_limit_micros"`
-		Monthly  *int64 `json:"usage_limit_micros"`
-	}
-	if decode(w, r, &req) {
-		limits := LimitsPatch{Daily: req.Daily, Monthly: req.Monthly, Duration: req.Duration}
-		writeResult(w, s.configure(r.Context(), org, req.RechargeSettings, limits))
+		writeResult(w, s.configure(r.Context(), org, settings))
 	}
 }
 

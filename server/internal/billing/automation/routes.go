@@ -11,7 +11,3 @@ func RegisterRoutes(r chi.Router, s *Service) {
 	r.Get("/auto-recharge", accounts.WithOrganization(s.GetRecharge))
 	r.Put("/auto-recharge", accounts.WithOrganization(s.Update))
 }
-
-func RegisterLegacyRoutes(r chi.Router, s *Service) {
-	r.Put("/wallet", accounts.WithOrganization(s.UpdateLegacy))
-}

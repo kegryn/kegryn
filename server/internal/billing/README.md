@@ -2,7 +2,7 @@
 
 ## Billing API
 
-All routes below use a signed user assertion and the active organization's
+All routes below use a native user session and the active organization's
 `X-Organization-ID` header. The server checks membership before serving reads.
 Owners and admins can submit changes. Responses use `Cache-Control: no-store`.
 Amounts ending in `_micros` represent millionths of a US dollar.
@@ -21,6 +21,8 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
+| `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
+| `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
 | `GET /v1/billing/limits` | Read spending and call duration limits |
 | `PATCH /v1/billing/limits` | Change individual limits |
 | `GET /v1/billing/auto-recharge` | Read automatic recharge settings |
@@ -32,20 +34,20 @@ ordered newest first with an ID tie-breaker. The response data contains
 `usage` or `ledger`, plus `limit`, `offset` and `has_more`. New records can
 shift offsets between requests. Use a fixed upper time bound for exports.
 
-The existing organization-scoped routes remain available, including the
-subscription actions for pause and resume. The subscription view reports
-provider state. Use entitlements to determine current access during a
-payment failure, grace period or pending plan change.
+The subscription view reports provider state. Use entitlements to determine
+current access during a payment failure, grace period or pending plan change.
 
 ### Route ownership
 
 Each capability registers its endpoints in its own `routes.go`. The billing
-module wires dependencies and applies the same access checks to both URL
-groups. The `overview` handler combines entitlements, subscription and wallet
-data. The `wallet` module serves balances and ledger history, while
-`automation` handles recharge settings. Usage and ledger share pagination
-through `internal/history`. The `webhooks` module registers the signed Paddle
-endpoint outside both user-authenticated groups.
+module wires dependencies in `module.go` and applies access checks in
+`routes.go`. The `webhooks` module registers the signed Paddle endpoint
+outside the authenticated billing group.
+
+The `overview` handler combines entitlements, subscription and wallet data.
+The `wallet` module serves balances and ledger history. The `automation`
+module handles limits and recharge settings. Usage and ledger share
+pagination through `internal/history`.
 
 ## Paddle setup
 
@@ -78,17 +80,10 @@ or delivery order. Event receipts and financial effects commit together.
 Grant the backend Paddle subscription write and customer portal session
 permissions. HTTP 202 acknowledges a request. Signed webhooks control access.
 
-The organization-scoped endpoint
-`POST /v1/organizations/{organization_id}/billing/subscription`
-supports these actions, including pause and resume.
-
-| Request body | Effect |
-| --- | --- |
-| `{"action":"change_plan","plan":"growth"}` | Paddle charges the prorated difference immediately and prevents the change on payment failure. |
-| `{"action":"change_plan","plan":"starter"}` | Starter limits apply when Paddle confirms the change. Existing credits remain until expiry. The lower price starts next renewal. |
-| `{"action":"cancel"}` | Cancel at the next billing boundary. |
-| `{"action":"pause"}` | Pause at the next billing boundary. |
-| `{"action":"resume"}` | Resume a paused subscription immediately with a new paid period. |
+Use `POST /v1/billing/subscription/change` with `{"plan":"growth"}` for an
+upgrade or `{"plan":"starter"}` for a downgrade. Paddle charges the prorated
+upgrade immediately. The lower price starts at renewal for a downgrade.
+Cancellation, pause and resume each use a separate POST without a body.
 
 A completed mid-period upgrade grants the remaining fraction of the $170
 difference in monthly allowances. Kegryn uses Paddle's item proration rate,
@@ -244,8 +239,7 @@ remain unchanged.
 ```
 
 Each GET returns its corresponding fields under `data`. Successful writes
-return 204. The legacy organization wallet retains `usage_limit_micros`
-for monthly usage. The limits endpoint uses `monthly_limit_micros`.
+return 204.
 
 The daily limit resets at midnight UTC. Monthly usage and recharge budgets
 reset at the UTC calendar month boundary. Usage includes

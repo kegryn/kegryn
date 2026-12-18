@@ -57,12 +57,12 @@ func (i *inbox) client(t *testing.T) *reloop.Client {
 
 func (i *inbox) RoundTrip(req *http.Request) (*http.Response, error) {
 	defer req.Body.Close()
-	var body struct{ Subject, HTML, Text string }
+	var body struct{ Subject, HTML string }
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		return nil, err
 	}
 	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(body.HTML)
-	if len(match) != 2 || !strings.Contains(body.Text, match[1]) {
+	if len(match) != 2 {
 		return nil, authentication.ErrDenied
 	}
 	i.subject = body.Subject

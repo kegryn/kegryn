@@ -45,7 +45,6 @@ const (
 type Body struct {
 	Subject string
 	HTML    string
-	Text    string
 }
 
 var subjects = map[string]string{

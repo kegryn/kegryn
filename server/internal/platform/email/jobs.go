@@ -88,7 +88,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 		outcome = "skipped"
 		return nil
 	}
-	id, err := j.client.Send(sendCtx, d.To, payload.Subject, body.HTML, body.Text)
+	id, err := j.client.Send(sendCtx, d.To, payload.Subject, body.HTML)
 	if err != nil {
 		permanent := errors.Is(err, reloop.ErrRejected)
 		if !permanent && d.Attempts < maxAttempts {

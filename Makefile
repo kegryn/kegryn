@@ -16,7 +16,7 @@ email:
 	cd clients/packages/email && bun run build
 	rm -rf server/internal/platform/email/templates
 	mkdir -p server/internal/platform/email/templates
-	cp clients/packages/email/out/*.html clients/packages/email/out/*.txt server/internal/platform/email/templates/
+	cp clients/packages/email/out/*.html server/internal/platform/email/templates/
 
 .PHONY: observability-check
 observability-check:

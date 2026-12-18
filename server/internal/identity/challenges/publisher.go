@@ -28,6 +28,6 @@ func (p Publisher) Deliver(ctx context.Context, recipient string, purpose Purpos
 	if err != nil {
 		return err
 	}
-	_, err = p.Mail.Send(ctx, recipient, body.Subject, body.HTML, body.Text)
+	_, err = p.Mail.Send(ctx, recipient, body.Subject, body.HTML)
 	return err
 }

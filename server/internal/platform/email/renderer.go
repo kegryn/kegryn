@@ -7,11 +7,10 @@ import (
 	"html/template"
 	"io/fs"
 	"strings"
-	texttemplate "text/template"
 	"time"
 )
 
-//go:embed templates/*.html templates/*.txt
+//go:embed templates/*.html
 var templates embed.FS
 
 type Renderer struct {
@@ -55,35 +54,36 @@ func formatEventTime(value *time.Time) string {
 	return value.UTC().Format("15:04 UTC on 02 Jan 2006")
 }
 
-func renderHTML(source fs.FS, name string, values any) (string, error) {
+func (r *Renderer) render(name string, values any) (Body, error) {
 	if !templateNamePattern.MatchString(name) {
-		return "", fmt.Errorf("invalid template name")
+		return Body{}, fmt.Errorf("invalid template name")
 	}
 
-	htmlSource, err := fs.ReadFile(source, "templates/"+name+".html")
+	htmlSource, err := fs.ReadFile(r.templates, "templates/"+name+".html")
 	if err != nil {
-		return "", fmt.Errorf("read email HTML template: %w", err)
+		return Body{}, fmt.Errorf("read email HTML template: %w", err)
 	}
 
 	bodyTemplate, err := template.New(name).Option("missingkey=error").Parse(string(htmlSource))
 	if err != nil {
-		return "", fmt.Errorf("parse email HTML: %w", err)
+		return Body{}, fmt.Errorf("parse email HTML: %w", err)
 	}
 
 	var body bytes.Buffer
 	if err := bodyTemplate.Execute(&body, values); err != nil {
-		return "", fmt.Errorf("render email HTML: %w", err)
+		return Body{}, fmt.Errorf("render email HTML: %w", err)
 	}
 
-	if strings.Contains(body.String(), "#ZgotmplZ") {
-		return "", fmt.Errorf("unsafe email HTML context")
+	html := body.String()
+	if strings.Contains(html, "#ZgotmplZ") {
+		return Body{}, fmt.Errorf("unsafe email HTML context")
 	}
 
-	if strings.TrimSpace(body.String()) == "" {
-		return "", fmt.Errorf("empty email body")
+	if strings.TrimSpace(html) == "" {
+		return Body{}, fmt.Errorf("empty email body")
 	}
 
-	return body.String(), nil
+	return Body{Subject: subjects[name], HTML: html}, nil
 }
 
 // Keep fractional credits exact down to one microdollar.
@@ -93,29 +93,6 @@ func formatUSD(micros *int64) string {
 	}
 	fraction := fmt.Sprintf("%06d", *micros%1_000_000)
 	return fmt.Sprintf("$%d.%s%s", *micros/1_000_000, fraction[:2], strings.TrimRight(fraction[2:], "0"))
-}
-
-func (r *Renderer) render(name string, values any) (Body, error) {
-	html, err := renderHTML(r.templates, name, values)
-	if err != nil {
-		return Body{}, err
-	}
-	source, err := fs.ReadFile(r.templates, "templates/"+name+".txt")
-	if err != nil {
-		return Body{}, err
-	}
-	tmpl, err := texttemplate.New(name).Option("missingkey=error").Parse(string(source))
-	if err != nil {
-		return Body{}, err
-	}
-	var text bytes.Buffer
-	if err := tmpl.Execute(&text, values); err != nil {
-		return Body{}, err
-	}
-	if strings.TrimSpace(text.String()) == "" {
-		return Body{}, fmt.Errorf("empty plain-text body")
-	}
-	return Body{Subject: subjects[name], HTML: html, Text: text.String()}, nil
 }
 
 func (r *Renderer) VerificationCode(name, code string) (Body, error) {

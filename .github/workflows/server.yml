@@ -46,8 +46,7 @@ jobs:
             test -f "$source"
             name="$(basename "$source" .tsx)"
             test -s "clients/packages/email/out/$name.html"
-            test -s "clients/packages/email/out/$name.txt"
-            count=$((count + 2))
+            count=$((count + 1))
           done
           test "$(find clients/packages/email/out -type f | wc -l)" -eq "$count"
           diff -r clients/packages/email/out server/internal/platform/email/templates

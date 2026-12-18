@@ -2,7 +2,7 @@
 
 ## Billing API
 
-All routes below use a signed user assertion and the active organization's
+All routes below use a native user session and the active organization's
 `X-Organization-ID` header. The server checks membership before serving reads.
 Owners and admins can submit changes. Responses use `Cache-Control: no-store`.
 Amounts ending in `_micros` represent millionths of a US dollar.
@@ -21,7 +21,12 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
-| `PUT /v1/billing/auto-recharge` | Replace recharge settings using the wallet example below |
+| `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
+| `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
+| `GET /v1/billing/limits` | Read spending and call duration limits |
+| `PATCH /v1/billing/limits` | Change individual limits |
+| `GET /v1/billing/auto-recharge` | Read automatic recharge settings |
+| `PUT /v1/billing/auto-recharge` | Replace automatic recharge settings |
 
 Usage and ledger accept `limit` (1–100, default 50), `offset` (default 0),
 and optional RFC3339 `from` (inclusive) and `to` (exclusive). Each page is
@@ -29,20 +34,20 @@ ordered newest first with an ID tie-breaker. The response data contains
 `usage` or `ledger`, plus `limit`, `offset` and `has_more`. New records can
 shift offsets between requests. Use a fixed upper time bound for exports.
 
-The existing organization-scoped routes remain available, including the
-subscription actions for pause and resume. The subscription view reports
-provider state. Use entitlements to determine current access during a
-payment failure, grace period or pending plan change.
+The subscription view reports provider state. Use entitlements to determine
+current access during a payment failure, grace period or pending plan change.
 
 ### Route ownership
 
 Each capability registers its endpoints in its own `routes.go`. The billing
-module wires dependencies and applies the same access checks to both URL
-groups. The `overview` handler combines entitlements, subscription and wallet
-data. The `wallet` module serves balances and ledger history, while
-`automation` handles recharge settings. Usage and ledger share pagination
-through `internal/history`. The `webhooks` module registers the signed Paddle
-endpoint outside both user-authenticated groups.
+module wires dependencies in `module.go` and applies access checks in
+`routes.go`. The `webhooks` module registers the signed Paddle endpoint
+outside the authenticated billing group.
+
+The `overview` handler combines entitlements, subscription and wallet data.
+The `wallet` module serves balances and ledger history. The `automation`
+module handles limits and recharge settings. Usage and ledger share
+pagination through `pkg/listquery`.
 
 ## Paddle setup
 
@@ -75,17 +80,10 @@ or delivery order. Event receipts and financial effects commit together.
 Grant the backend Paddle subscription write and customer portal session
 permissions. HTTP 202 acknowledges a request. Signed webhooks control access.
 
-The organization-scoped endpoint
-`POST /v1/organizations/{organization_id}/billing/subscription`
-supports these actions, including pause and resume.
-
-| Request body | Effect |
-| --- | --- |
-| `{"action":"change_plan","plan":"growth"}` | Paddle charges the prorated difference immediately and prevents the change on payment failure. |
-| `{"action":"change_plan","plan":"starter"}` | Starter limits apply when Paddle confirms the change. Existing credits remain until expiry. The lower price starts next renewal. |
-| `{"action":"cancel"}` | Cancel at the next billing boundary. |
-| `{"action":"pause"}` | Pause at the next billing boundary. |
-| `{"action":"resume"}` | Resume a paused subscription immediately with a new paid period. |
+Use `POST /v1/billing/subscription/change` with `{"plan":"growth"}` for an
+upgrade or `{"plan":"starter"}` for a downgrade. Paddle charges the prorated
+upgrade immediately. The lower price starts at renewal for a downgrade.
+Cancellation, pause and resume each use a separate POST without a body.
 
 A completed mid-period upgrade grants the remaining fraction of the $170
 difference in monthly allowances. Kegryn uses Paddle's item proration rate,
@@ -105,7 +103,8 @@ or cache the URL. Customers can update their payment method there.
 
 ## Refunds and disputes
 
-Initiate refunds and handle disputes in Paddle. Approved adjustments reverse
+Kegryn purchases are non-refundable. Reconcile mandatory provider reversals
+and disputes reported by Paddle. Approved adjustments reverse
 the corresponding proportion of the original grant, capped at that grant.
 Pending or rejected refunds do not debit funds. A full reversal removes the
 affected paid access. A reversed upgrade leaves the base Starter allocation.
@@ -212,21 +211,38 @@ deliveries in Paddle before retrying. Prepaid credits do not expire.
 
 ## Wallet settings and notifications
 
-Omit `usage_limit_micros` from `PUT /v1/billing/auto-recharge` to preserve
-the current spending cap. This example requests a $20 recharge when free credit falls
-to $5, limits automatic purchases to $60, and caps metered use at $100.
+Use `PATCH /v1/billing/limits` to change at least one limit. Omitted limits
+remain unchanged. Each defaults to zero, which clears the limit. Explicit
+call durations range from 1 to 86,400 seconds. This example caps metered use
+at $15 per day and $100 per month and limits each call to 30 minutes.
+
+```json
+{
+  "daily_limit_micros": 15000000,
+  "monthly_limit_micros": 100000000,
+  "max_call_seconds": 1800
+}
+```
+
+Use `PUT /v1/billing/auto-recharge` to replace the recharge settings.
+This example requests a $20 recharge when free credit falls to $5 and
+limits automatic purchases to $60 per month. Spending and duration limits
+remain unchanged.
 
 ```json
 {
   "auto_recharge": true,
   "threshold_micros": 5000000,
   "recharge_micros": 20000000,
-  "recharge_limit_micros": 60000000,
-  "usage_limit_micros": 100000000
+  "recharge_limit_micros": 60000000
 }
 ```
 
-Both budgets reset at the UTC calendar month boundary. Usage includes
+Each GET returns its corresponding fields under `data`. Successful writes
+return 204.
+
+The daily limit resets at midnight UTC. Monthly usage and recharge budgets
+reset at the UTC calendar month boundary. Usage includes
 monthly grants and prepaid funds consumed by runtime and tokens. Active
 reservations also count against available budget. Zero disables the usage
 cap. Lowering it preserves already reserved work and blocks new commitments
@@ -298,4 +314,70 @@ task cannot mint or charge twice. Paddle is outside both runtime paths.
 
 ## Testing
 
-Run `go test -count=1 ./internal/billing/...` from the server directory.
+Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database and run
+`go test -race -count=1 ./internal/billing/...` from the server directory.
+Financial integration tests apply the migrations in isolated schemas and skip
+when the variable is unset. Recharge requests use a local recorder and
+provider adjustments use synthetic events. No live payments are made.
+
+## Infrastructure protection
+
+Deploy the database baseline, OpenSIPS configuration and server together.
+The private inbound SIP address includes a database-issued admission ID.
+OpenSIPS needs permission to run the admission functions and access the
+underlying tables. Restrict policy writes to operators.
+
+Calls have no default billing deadline. The shortest configured
+global, organization or provider ceiling wins. TURN credentials last at most
+600 seconds. Operators can set organization ceilings in PostgreSQL.
+
+```sql
+INSERT INTO traffic_policies (scope, max_seconds)
+VALUES ('org:<organization-uuid>', 900)
+ON CONFLICT (scope) DO UPDATE SET max_seconds = EXCLUDED.max_seconds;
+```
+
+Replace the placeholder with the canonical UUID. Infrastructure spending
+limits start disabled. Configure rates before enabling limits. Use scopes
+`provider:inbound`, `provider:outbound`, `provider:turn`, `provider:runtime`
+and `provider:model:<lowercase provider>`. Each model stage counts separately.
+Use conservative USD microdollar bounds for setup and each authorized second.
+Only include Kegryn expenses. For BYOC, quote media relay and network
+costs and exclude customer carrier charges. A matching active organization
+credential excludes the corresponding model stage. Models without a stored
+credential ID use the operator rate. Runtime compute still counts.
+For example, the following illustrative values allow $5 daily for TURN.
+
+```sql
+INSERT INTO traffic_policies
+    (scope, setup_micros, second_micros, daily_micros)
+VALUES ('provider:turn', 100, 5, 5000000);
+```
+
+Set daily_micros and monthly_micros on any scope. NULL removes a limit and
+zero denies new commitments. Under an applicable limit, missing rates deny
+admission. Earlier unpriced operations cannot be counted retroactively.
+For calls with a deadline, reserve the whole duration. For open-ended calls,
+reserve setup once and renew per-second costs in 60-second intervals.
+The server starts trying to extend coverage 15 seconds before it expires.
+An expired reservation blocks continued use. Keep the enforcement job running
+on the server. TURN credentials retain their independent security lifetime.
+
+Monitor `traffic_totals` for each UTC period. Commitments cover the
+entire authorized interval in each period touched, even for failed dispatch
+or early hangup. They never debit the customer wallet. Actual invoices can
+exceed estimates if rates or utilization exceed the configured bounds.
+
+For an emergency stop, run the following and set suspended back to false
+only after investigating. Use an existing organization or provider scope
+instead of global for a targeted stop.
+
+```sql
+UPDATE traffic_policies SET suspended = true WHERE scope = 'global';
+```
+
+New admissions check the policy before media allocation, outbound dispatch,
+TURN credential issuance and worker startup. Active workers check on renewal.
+The server polls outbound calls every second and requests dialog termination.
+Already issued TURN credentials and allocations cannot be revoked by this
+switch. Keep provider quotas and network-level emergency controls in place.

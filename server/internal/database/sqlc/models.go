@@ -123,30 +123,6 @@ type BillingContract struct {
 	AuthorizationTokenMicros int64              `db:"authorization_token_micros" json:"authorization_token_micros"`
 }
 
-type BillingCreditBalance struct {
-	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
-	PrepaidMicros          int64              `db:"prepaid_micros" json:"prepaid_micros"`
-	MonthlyMicros          int64              `db:"monthly_micros" json:"monthly_micros"`
-	MonthlyExpiresAt       pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
-	LastGrantEnd           pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
-	PaidSubscriptionID     *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
-	PaidPriceID            *string            `db:"paid_price_id" json:"paid_price_id"`
-	PrepaidDebt            int64              `db:"prepaid_debt" json:"prepaid_debt"`
-	MonthlyDebt            int64              `db:"monthly_debt" json:"monthly_debt"`
-	ThresholdMicros        int64              `db:"threshold_micros" json:"threshold_micros"`
-	RechargeMicros         int64              `db:"recharge_micros" json:"recharge_micros"`
-	RechargeLimitMicros    int64              `db:"recharge_limit_micros" json:"recharge_limit_micros"`
-	RechargeSubscriptionID *string            `db:"recharge_subscription_id" json:"recharge_subscription_id"`
-	UsageLimitMicros       int64              `db:"usage_limit_micros" json:"usage_limit_micros"`
-	UsageMonth             pgtype.Date        `db:"usage_month" json:"usage_month"`
-	SpentMicros            int64              `db:"spent_micros" json:"spent_micros"`
-	LowBalance             bool               `db:"low_balance" json:"low_balance"`
-	LedgerMismatch         bool               `db:"ledger_mismatch" json:"ledger_mismatch"`
-	CheckedAt              pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	AuditedAt              pgtype.Timestamptz `db:"audited_at" json:"audited_at"`
-	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
 type BillingFunding struct {
 	TransactionID   string             `db:"transaction_id" json:"transaction_id"`
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -162,7 +138,7 @@ type BillingFunding struct {
 	PaymentMismatch bool               `db:"payment_mismatch" json:"payment_mismatch"`
 }
 
-type BillingLedgerEntry struct {
+type BillingLedger struct {
 	ID             uuid.UUID          `db:"id" json:"id"`
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	Bucket         string             `db:"bucket" json:"bucket"`
@@ -240,7 +216,7 @@ type BillingTopup struct {
 	CanceledAt     pgtype.Timestamptz `db:"canceled_at" json:"canceled_at"`
 }
 
-type BillingUsageRecord struct {
+type BillingUsage struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
 	Meter           string             `db:"meter" json:"meter"`
@@ -250,6 +226,34 @@ type BillingUsageRecord struct {
 	AmountMicros    int64              `db:"amount_micros" json:"amount_micros"`
 	OccurredAt      pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
 	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type BillingWallet struct {
+	OrganizationID         uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PrepaidMicros          int64              `db:"prepaid_micros" json:"prepaid_micros"`
+	MonthlyMicros          int64              `db:"monthly_micros" json:"monthly_micros"`
+	MonthlyExpiresAt       pgtype.Timestamptz `db:"monthly_expires_at" json:"monthly_expires_at"`
+	LastGrantEnd           pgtype.Timestamptz `db:"last_grant_end" json:"last_grant_end"`
+	PaidSubscriptionID     *string            `db:"paid_subscription_id" json:"paid_subscription_id"`
+	PaidPriceID            *string            `db:"paid_price_id" json:"paid_price_id"`
+	PrepaidDebt            int64              `db:"prepaid_debt" json:"prepaid_debt"`
+	MonthlyDebt            int64              `db:"monthly_debt" json:"monthly_debt"`
+	ThresholdMicros        int64              `db:"threshold_micros" json:"threshold_micros"`
+	RechargeMicros         int64              `db:"recharge_micros" json:"recharge_micros"`
+	RechargeLimitMicros    int64              `db:"recharge_limit_micros" json:"recharge_limit_micros"`
+	RechargeSubscriptionID *string            `db:"recharge_subscription_id" json:"recharge_subscription_id"`
+	MaxCallSeconds         int32              `db:"max_call_seconds" json:"max_call_seconds"`
+	DailyLimitMicros       int64              `db:"daily_limit_micros" json:"daily_limit_micros"`
+	DailySpentMicros       int64              `db:"daily_spent_micros" json:"daily_spent_micros"`
+	UsageDay               pgtype.Date        `db:"usage_day" json:"usage_day"`
+	UsageLimitMicros       int64              `db:"usage_limit_micros" json:"usage_limit_micros"`
+	UsageMonth             pgtype.Date        `db:"usage_month" json:"usage_month"`
+	SpentMicros            int64              `db:"spent_micros" json:"spent_micros"`
+	LowBalance             bool               `db:"low_balance" json:"low_balance"`
+	LedgerMismatch         bool               `db:"ledger_mismatch" json:"ledger_mismatch"`
+	CheckedAt              pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
+	AuditedAt              pgtype.Timestamptz `db:"audited_at" json:"audited_at"`
+	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type Call struct {
@@ -562,6 +566,35 @@ type ToolInvocation struct {
 	CompletedAt       pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
 	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type TrafficCommitment struct {
+	OperationID     uuid.UUID          `db:"operation_id" json:"operation_id"`
+	Stage           string             `db:"stage" json:"stage"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID          *uuid.UUID         `db:"call_id" json:"call_id"`
+	Provider        string             `db:"provider" json:"provider"`
+	CommittedMicros int64              `db:"committed_micros" json:"committed_micros"`
+	Deadline        pgtype.Timestamptz `db:"deadline" json:"deadline"`
+	FundedUntil     pgtype.Timestamptz `db:"funded_until" json:"funded_until"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type TrafficPolicy struct {
+	Scope         string `db:"scope" json:"scope"`
+	Suspended     bool   `db:"suspended" json:"suspended"`
+	MaxSeconds    *int32 `db:"max_seconds" json:"max_seconds"`
+	DailyMicros   *int64 `db:"daily_micros" json:"daily_micros"`
+	MonthlyMicros *int64 `db:"monthly_micros" json:"monthly_micros"`
+	SetupMicros   *int64 `db:"setup_micros" json:"setup_micros"`
+	SecondMicros  *int64 `db:"second_micros" json:"second_micros"`
+}
+
+type TrafficTotal struct {
+	Scope           string      `db:"scope" json:"scope"`
+	Period          string      `db:"period" json:"period"`
+	StartsOn        pgtype.Date `db:"starts_on" json:"starts_on"`
+	CommittedMicros int64       `db:"committed_micros" json:"committed_micros"`
 }
 
 type Trunk struct {

@@ -9,21 +9,17 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
-type Event struct {
-	ID   string             `json:"event_id"`
-	Type string             `json:"event_type"`
-	Data subscriptions.Data `json:"data"`
-}
-
 type Service struct {
+	client  *paddle.Client
 	db      *pgxpool.Pool
 	catalog *plans.Catalog
 }
 
-func NewService(db *pgxpool.Pool, catalog *plans.Catalog) *Service {
-	return &Service{db: db, catalog: catalog}
+func NewService(db *pgxpool.Pool, catalog *plans.Catalog, client *paddle.Client) *Service {
+	return &Service{db: db, catalog: catalog, client: client}
 }
 
 func (s *Service) Process(ctx context.Context, e Event) error {

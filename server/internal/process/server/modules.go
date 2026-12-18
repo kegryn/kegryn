@@ -112,7 +112,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize Coturn integration: %w", err)
 	}
-	turnService, err := webrtc.NewService(coturnClient, valkeyClient)
+	turnService, err := webrtc.NewService(coturnClient, valkeyClient, sqlc.New(postgresClient.Pool()))
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize TURN credentials: %w", err)

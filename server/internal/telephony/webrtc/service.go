@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"go.opentelemetry.io/otel/trace"
@@ -28,16 +29,20 @@ type Service struct {
 	now     func() time.Time
 	random  io.Reader
 	limiter IssueLimiter
+	queries *sqlc.Queries
 }
 
-func NewService(coturnClient *coturn.Client, limiter IssueLimiter) (*Service, error) {
+func NewService(coturnClient *coturn.Client, limiter IssueLimiter, queries *sqlc.Queries) (*Service, error) {
 	if coturnClient == nil {
 		return nil, fmt.Errorf("coturn client is required")
+	}
+	if queries == nil {
+		return nil, fmt.Errorf("traffic policy database is required")
 	}
 	if limiter == nil {
 		return nil, fmt.Errorf("TURN credential issue limiter is required")
 	}
-	return &Service{coturn: coturnClient, now: time.Now, random: rand.Reader, limiter: limiter}, nil
+	return &Service{queries: queries, coturn: coturnClient, now: time.Now, random: rand.Reader, limiter: limiter}, nil
 }
 
 // Issue applies organization-scoped rate limiting before delegating TURN
@@ -65,7 +70,12 @@ func (s *Service) Issue(ctx context.Context, organizationID uuid.UUID) (_ ICECre
 		return ICECredentials{}, ErrIssueRateLimited
 	}
 
-	issued, err := s.coturn.Issue(organizationID, s.now(), s.random)
+	now := s.now()
+	seconds, err := s.queries.CommitTurnTraffic(ctx, sqlc.CommitTurnTrafficParams{OrganizationID: organizationID})
+	if err != nil {
+		return ICECredentials{}, err
+	}
+	issued, err := s.coturn.Issue(organizationID, now, s.random, time.Duration(seconds)*time.Second)
 	if err != nil {
 		return ICECredentials{}, fmt.Errorf("issue TURN credential: %w", err)
 	}

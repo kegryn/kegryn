@@ -1,9 +1,6 @@
 package billing
 
 import (
-	"net/http"
-
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
@@ -20,58 +17,31 @@ import (
 
 type Module struct {
 	Wallet        *wallet.Reader
-	overview      overview.Handler
-	usageHandler  *usage.Handler
+	Overview      overview.Handler
+	UsageHandler  *usage.Handler
 	Automation    *automation.Service
-	Recovery      *webhooks.Service
-	client        *paddle.Client
-	subscriptions *subscriptions.Handler
+	Subscriptions *subscriptions.Handler
 	Entitlements  *entitlements.Service
 	Usage         *usage.Service
-	checkout      *checkout.Handler
-	webhooks      *webhooks.Handler
+	Checkout      *checkout.Handler
+	Webhooks      *webhooks.Handler
 }
 
 func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Module {
 	local := entitlements.NewService(db)
 	funds := wallet.NewService(local)
-	recovery := webhooks.NewService(db, catalog)
+	events := webhooks.NewService(db, catalog, client)
 	reader := wallet.NewReader(db, funds)
 	subs := subscriptions.NewService(db, client, catalog)
 	return &Module{
 		Wallet:        reader,
-		overview:      overview.Handler{Entitlements: local, Subscriptions: subs, Wallet: reader},
-		usageHandler:  usage.NewHandler(sqlc.New(db)),
+		Overview:      overview.Handler{Entitlements: local, Subscriptions: subs, Wallet: reader},
+		UsageHandler:  usage.NewHandler(sqlc.New(db)),
 		Automation:    automation.NewService(db, client, catalog, funds),
-		Recovery:      recovery,
-		client:        client,
-		subscriptions: subscriptions.NewHandler(subs),
+		Subscriptions: subscriptions.NewHandler(subs),
 		Entitlements:  local,
 		Usage:         usage.NewService(funds),
-		checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
-		webhooks:      webhooks.NewHandler(client, recovery),
+		Checkout:      checkout.NewHandler(checkout.NewService(db, client, catalog)),
+		Webhooks:      webhooks.NewHandler(events),
 	}
-}
-
-// RegisterRoutes applies membership checks to both API groups. Paddle
-// authenticates webhook deliveries separately using its signature.
-func RegisterRoutes(root, api chi.Router, m *Module, userAccess func(string) func(http.Handler) http.Handler) {
-	webhooks.RegisterRoutes(root, m.webhooks)
-	register := func(r chi.Router) {
-		overview.RegisterRoutes(r, m.overview)
-		plans.RegisterRoutes(r)
-		entitlements.RegisterRoutes(r, m.Entitlements)
-		wallet.RegisterRoutes(r, m.Wallet)
-		usage.RegisterRoutes(r, m.usageHandler)
-		subscriptions.RegisterRoutes(r, m.subscriptions)
-		checkout.RegisterRoutes(r, m.checkout)
-		automation.RegisterRoutes(r, m.Automation)
-	}
-	secured := api.With(userAccess("billing"))
-	secured.Route("/billing", register)
-	secured.Route("/organizations/{organization_id}/billing", func(r chi.Router) {
-		register(r)
-		subscriptions.RegisterLegacyRoutes(r, m.subscriptions)
-		automation.RegisterLegacyRoutes(r, m.Automation)
-	})
 }

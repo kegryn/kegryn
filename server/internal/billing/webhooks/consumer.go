@@ -125,7 +125,7 @@ func adjust(ctx context.Context, tx pgx.Tx, e Event) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	b, err := q.LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: f.OrganizationID})
+	b, err := q.LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: f.OrganizationID})
 	if err != nil {
 		return err
 	}

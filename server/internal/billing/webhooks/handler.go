@@ -4,21 +4,18 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-
-	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
 type Handler struct {
-	client  *paddle.Client
-	service *Service
+	Service *Service
 }
 
-func NewHandler(client *paddle.Client, service *Service) *Handler {
-	return &Handler{client: client, service: service}
+func NewHandler(service *Service) *Handler {
+	return &Handler{Service: service}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !h.client.VerifyWebhook(r) {
+	if !h.Service.client.VerifyWebhook(r) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -28,7 +25,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if err = h.service.Process(r.Context(), event); err != nil {
+	if err = h.Service.Process(r.Context(), event); err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}

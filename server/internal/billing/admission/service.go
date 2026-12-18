@@ -19,6 +19,9 @@ const leaseSeconds = 30
 func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
 	switch s.State {
 	case "starting":
+		if err := commitRuntime(ctx, sqlc.New(tx), s); err != nil {
+			return err
+		}
 		return reserve(ctx, tx, s, 0)
 	case "active":
 		return Renew(ctx, tx, s)
@@ -35,6 +38,13 @@ func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
 }
 
 func Renew(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
+	live, err := sqlc.New(tx).TrafficLive(ctx, sqlc.TrafficLiveParams{OrganizationID: s.OrganizationID, CallID: s.CallID})
+	if err != nil {
+		return err
+	}
+	if !live {
+		return wallet.ErrFunds
+	}
 	return settle(ctx, tx, s, false)
 }
 
@@ -50,7 +60,7 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 	if err != nil {
 		return err
 	}
-	b, err := q.LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: s.OrganizationID})
+	b, err := q.LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: s.OrganizationID})
 	if err != nil {
 		return err
 	}

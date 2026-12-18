@@ -47,7 +47,7 @@ LEFT JOIN billing_contracts c ON c.organization_id = o.id
     AND c.starts_at <= $1::timestamptz
     AND c.ends_at > $1::timestamptz
 LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
-LEFT JOIN billing_credit_balances b ON b.organization_id = o.id
+LEFT JOIN billing_wallets b ON b.organization_id = o.id
     AND b.paid_subscription_id = s.paddle_subscription_id
     AND (b.paid_price_id = s.paddle_price_id OR s.plan_code = 'growth')
     AND NOT EXISTS (
@@ -200,7 +200,7 @@ WHERE paddle_subscription_id = $2
   AND (failed_period_start IS NULL OR failed_period_start < $1)
   AND EXISTS (
     SELECT 1
-    FROM billing_credit_balances b
+    FROM billing_wallets b
     WHERE b.paid_subscription_id = billing_subscriptions.paddle_subscription_id
       AND b.last_grant_end = $1
 )

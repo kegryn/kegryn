@@ -96,6 +96,16 @@ func (s *Service) Start(
 	default:
 		return nil, ErrConflict
 	}
+	// Recheck retries as well as fresh admissions before contacting the worker.
+	live, err := s.repository.queries.TrafficLive(ctx, sqlc.TrafficLiveParams{
+		OrganizationID: org, CallID: uuid.MustParse(session.CallID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !live {
+		return nil, entitlements.ErrDenied
+	}
 	response, err := s.client.StartSession(ctx, &runtimepb.StartSessionRequest{
 		SessionId:      session.ID,
 		InstanceId:     instanceID,

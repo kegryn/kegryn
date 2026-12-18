@@ -13,6 +13,21 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
+func (s *Service) RunReconciliation(ctx context.Context, report func(error)) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := s.Run(ctx); err != nil && ctx.Err() == nil {
+			report(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // Claim before dispatch. A crash after this commit leaves a pending attempt,
 // never permission for another worker to repeat an external payment.
 func (s *Service) Run(ctx context.Context) error {
@@ -73,7 +88,7 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingCreditBalance) (sqlc.BillingRecharge, error) {
+func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) (sqlc.BillingRecharge, error) {
 	var none sqlc.BillingRecharge
 	q := sqlc.New(tx)
 	org := b.OrganizationID

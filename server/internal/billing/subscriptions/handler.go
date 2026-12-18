@@ -15,15 +15,6 @@ type Handler struct{ service *Service }
 
 func NewHandler(s *Service) *Handler { return &Handler{service: s} }
 
-func (h *Handler) Change(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	req, err := helper.DecodeJSON[ChangeRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	h.apply(w, r, org, req)
-}
-
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	req, err := helper.DecodeJSON[ChangeRequest](r)
 	if err != nil ||
@@ -38,6 +29,14 @@ func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UU
 
 func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	h.apply(w, r, org, ChangeRequest{Action: "cancel"})
+}
+
+func (h *Handler) Pause(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	h.apply(w, r, org, ChangeRequest{Action: "pause"})
+}
+
+func (h *Handler) Resume(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	h.apply(w, r, org, ChangeRequest{Action: "resume"})
 }
 
 func (h *Handler) apply(w http.ResponseWriter, r *http.Request, org uuid.UUID, req ChangeRequest) {

@@ -4,9 +4,9 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/billing/internal/history"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func (s *Reader) Get(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
@@ -19,5 +19,15 @@ func (s *Reader) Get(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 }
 
 func (s *Reader) Ledger(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	history.Serve(w, r, org, "ledger", sqlc.New(s.db).ListBillingLedger)
+	params, err := ledgerParams(r.URL.Query(), org)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	rows, err := sqlc.New(s.db).ListBillingLedger(r.Context(), params)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	httputil.OK(w, listquery.PageData("ledger", rows, params.PageSize-1, params.PageOffset))
 }

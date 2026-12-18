@@ -12,13 +12,13 @@ import (
 	"github.com/google/uuid"
 )
 
-func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {
+func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader, lifetime time.Duration) (Credential, error) {
 	nonce := make([]byte, 16)
 	if _, err := io.ReadFull(nonceSource, nonce); err != nil {
 		return Credential{}, fmt.Errorf("generate TURN credential nonce: %w", err)
 	}
 
-	expiresAt := now.UTC().Add(10 * time.Minute)
+	expiresAt := now.UTC().Add(lifetime)
 	username := fmt.Sprintf("%d:%s:%s", expiresAt.Unix(), organizationID, hex.EncodeToString(nonce))
 	digest := hmac.New(sha1.New, []byte(c.authSecret))
 	_, _ = digest.Write([]byte(username))

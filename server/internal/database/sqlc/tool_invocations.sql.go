@@ -25,6 +25,7 @@ WHERE t.session_id = $3
   AND t.organization_id = $4
   AND t.runtime_instance_id = $5::uuid
   AND t.call_id = $6
+  AND traffic_live(t.organization_id, t.call_id)
   AND t.agent_id = $7
   AND t.generation = $8
   AND EXISTS (
@@ -98,6 +99,7 @@ WITH live AS (
       AND t.organization_id = $5
       AND t.runtime_instance_id = $6::uuid
       AND t.call_id = $7
+  AND traffic_live(t.organization_id, t.call_id)
       AND t.agent_id = $8
       AND t.generation = $9
       AND (NOT t.custom_policy OR $10::boolean)

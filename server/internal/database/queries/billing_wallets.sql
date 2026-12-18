@@ -1,22 +1,22 @@
--- name: CreateBillingCreditBalance :one
-INSERT INTO billing_credit_balances (organization_id)
+-- name: CreateBillingWallet :one
+INSERT INTO billing_wallets (organization_id)
 VALUES (sqlc.arg(organization_id))
 ON CONFLICT (organization_id) DO NOTHING
 RETURNING *;
 
--- name: GetBillingCreditBalance :one
+-- name: GetBillingWallet :one
 SELECT *
-FROM billing_credit_balances
+FROM billing_wallets
 WHERE organization_id = sqlc.arg(organization_id);
 
--- name: LockBillingCreditBalance :one
+-- name: LockBillingWallet :one
 SELECT *
-FROM billing_credit_balances
+FROM billing_wallets
 WHERE organization_id = sqlc.arg(organization_id)
 FOR UPDATE;
 
--- name: UpdateBillingCreditBalance :one
-UPDATE billing_credit_balances
+-- name: UpdateBillingWallet :one
+UPDATE billing_wallets
 SET
     prepaid_micros = sqlc.arg(prepaid_micros),
     monthly_micros = sqlc.arg(monthly_micros),
@@ -25,7 +25,7 @@ WHERE organization_id = sqlc.arg(organization_id)
 RETURNING *;
 
 -- name: GrantBillingCredits :exec
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
     monthly_micros = GREATEST(0, sqlc.arg(amount)::bigint - monthly_debt),
     monthly_debt = GREATEST(0, monthly_debt - sqlc.arg(amount)::bigint),
@@ -36,14 +36,14 @@ SET
 WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: DebitBillingCredits :exec
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
     monthly_micros = monthly_micros - sqlc.arg(monthly)::bigint,
     prepaid_micros = prepaid_micros - sqlc.arg(prepaid)::bigint
 WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: AddBillingCredits :execrows
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
     prepaid_micros = GREATEST(0, prepaid_micros - prepaid_debt + sqlc.arg(prepaid)::bigint),
     prepaid_debt = GREATEST(0, prepaid_debt - prepaid_micros - sqlc.arg(prepaid)::bigint),
@@ -52,7 +52,7 @@ SET
 WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: ChangeFundedPrice :execrows
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
     paid_price_id = sqlc.arg(price_id)::text
 WHERE organization_id = sqlc.arg(organization_id)
@@ -60,20 +60,23 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND paid_price_id = sqlc.arg(previous_price)::text
   AND last_grant_end = sqlc.arg(period_end)::timestamptz;
 
--- name: ConfigureBillingWallet :exec
-UPDATE billing_credit_balances
+-- name: ConfigureBillingRecharge :exec
+UPDATE billing_wallets
 SET
     threshold_micros = sqlc.arg(threshold_micros),
     recharge_micros = sqlc.arg(recharge_micros),
     recharge_limit_micros = sqlc.arg(recharge_limit_micros),
-    usage_limit_micros = COALESCE(sqlc.narg(usage_limit_micros)::bigint, usage_limit_micros),
     recharge_subscription_id = sqlc.narg(recharge_subscription_id),
     checked_at = NULL
 WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: TrackBillingSpend :exec
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
+    daily_spent_micros = sqlc.arg(cost)::bigint + CASE
+        WHEN usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date
+        THEN daily_spent_micros ELSE 0 END,
+    usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date,
     spent_micros = sqlc.arg(cost)::bigint + CASE
         WHEN usage_month = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date
         THEN spent_micros ELSE 0 END,
@@ -82,14 +85,14 @@ WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: NextBillingWallet :one
 SELECT *
-FROM billing_credit_balances
+FROM billing_wallets
 WHERE checked_at IS NULL OR checked_at < statement_timestamp() - INTERVAL '30 seconds'
 ORDER BY checked_at NULLS FIRST, organization_id
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
 
 -- name: ObserveBillingWallet :exec
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET
     low_balance = sqlc.arg(low_balance),
     ledger_mismatch = sqlc.arg(ledger_mismatch),
@@ -98,7 +101,15 @@ SET
 WHERE organization_id = sqlc.arg(organization_id);
 
 -- name: DisableBillingRecharge :exec
-UPDATE billing_credit_balances
+UPDATE billing_wallets
 SET recharge_subscription_id = NULL
 WHERE organization_id = sqlc.arg(organization_id)
   AND recharge_subscription_id = sqlc.arg(subscription_id)::text;
+
+-- name: UpdateBillingLimits :exec
+UPDATE billing_wallets
+SET
+    daily_limit_micros = COALESCE(sqlc.narg(daily_limit_micros)::bigint, daily_limit_micros),
+    usage_limit_micros = COALESCE(sqlc.narg(monthly_limit_micros)::bigint, usage_limit_micros),
+    max_call_seconds = COALESCE(sqlc.narg(max_call_seconds)::integer, max_call_seconds)
+WHERE organization_id = sqlc.arg(organization_id);

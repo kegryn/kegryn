@@ -4,8 +4,9 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/billing/internal/history"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct{ queries *sqlc.Queries }
@@ -13,5 +14,15 @@ type Handler struct{ queries *sqlc.Queries }
 func NewHandler(q *sqlc.Queries) *Handler { return &Handler{queries: q} }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	history.Serve(w, r, org, "usage", h.queries.ListBillingUsage)
+	params, err := usageParams(r.URL.Query(), org)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	rows, err := h.queries.ListBillingUsage(r.Context(), params)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	httputil.OK(w, listquery.PageData("usage", rows, params.PageSize-1, params.PageOffset))
 }

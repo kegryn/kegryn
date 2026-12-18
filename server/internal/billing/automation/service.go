@@ -11,26 +11,46 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
 
 type Service struct {
 	db      *pgxpool.Pool
-	client  *paddle.Client
+	client  recharger
 	product string
 	funds   *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog, funds *wallet.Service) *Service {
+func NewService(db *pgxpool.Pool, client recharger, catalog *plans.Catalog, funds *wallet.Service) *Service {
 	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
 }
 
-func (s *Service) Configure(ctx context.Context, org uuid.UUID, r wallet.Settings) error {
-	return s.configure(ctx, org, r, &r.UsageLimit)
+func (s *Service) settings(ctx context.Context, org uuid.UUID) (sqlc.BillingWallet, error) {
+	b, err := sqlc.New(s.db).GetBillingWallet(ctx, sqlc.GetBillingWalletParams{OrganizationID: org})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.BillingWallet{ThresholdMicros: 5_000_000}, nil
+	}
+	return b, err
 }
 
-func (s *Service) configure(ctx context.Context, org uuid.UUID, r wallet.Settings, usageLimit *int64) error {
-	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 || (usageLimit != nil && *usageLimit < 0) ||
+func (s *Service) updateLimits(ctx context.Context, org uuid.UUID, patch LimitsPatch) error {
+	if !patch.valid() || patch == (LimitsPatch{}) {
+		return ErrSettings
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := accounts.Ensure(ctx, tx, org); err != nil {
+			return err
+		}
+		return sqlc.New(tx).UpdateBillingLimits(ctx, sqlc.UpdateBillingLimitsParams{
+			OrganizationID:     org,
+			DailyLimitMicros:   patch.Daily,
+			MonthlyLimitMicros: patch.Monthly,
+			MaxCallSeconds:     patch.Duration,
+		})
+	})
+}
+
+func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettings) error {
+	if r.Threshold < 0 || r.Amount < 0 || r.Amount%10000 != 0 || r.RechargeLimit < 0 ||
 		r.AutoRecharge && (r.Amount < plans.MinimumTopUpMicros || r.Amount <= r.Threshold || r.Amount > r.RechargeLimit) {
 		return ErrSettings
 	}
@@ -51,9 +71,12 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r wallet.Setting
 			}
 			subscription = &sub.PaddleSubscriptionID
 		}
-		return q.ConfigureBillingWallet(ctx, sqlc.ConfigureBillingWalletParams{
-			OrganizationID: org, ThresholdMicros: r.Threshold, RechargeMicros: r.Amount,
-			RechargeSubscriptionID: subscription, RechargeLimitMicros: r.RechargeLimit, UsageLimitMicros: usageLimit,
+		return q.ConfigureBillingRecharge(ctx, sqlc.ConfigureBillingRechargeParams{
+			OrganizationID:         org,
+			ThresholdMicros:        r.Threshold,
+			RechargeMicros:         r.Amount,
+			RechargeSubscriptionID: subscription,
+			RechargeLimitMicros:    r.RechargeLimit,
 		})
 	})
 }

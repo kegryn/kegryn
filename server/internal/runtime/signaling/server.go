@@ -41,9 +41,11 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 		}
 	})
 	srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
-		trunk, number, ok := strings.Cut(req.Recipient.User, ".")
+		id, target, found := strings.Cut(req.Recipient.User, ".")
+		_, idErr := uuid.Parse(id)
+		trunk, number, ok := strings.Cut(target, ".")
 		port, err := relayPort(string(req.Body()))
-		if !ok || err != nil || req.CallID() == nil || req.From() == nil || req.Contact() == nil {
+		if !found || idErr != nil || !ok || err != nil || req.CallID() == nil || req.From() == nil || req.Contact() == nil {
 			_ = tx.Respond(sip.NewResponseFromRequest(req, 488, "PCMU required", nil))
 			return
 		}
@@ -53,7 +55,6 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 			return
 		}
 		defer dialog.Close()
-		id := uuid.NewString()
 		call := req.CallID().Value()
 		offer, cancel := context.WithTimeout(dialog.Context(), 10*time.Second)
 		answer, err := control.OfferInbound(

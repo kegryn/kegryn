@@ -38,12 +38,19 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 		return Balance{}, ErrFunds
 	}
 	v := Balance{Now: state.ObservedAt.Time, PrepaidMicros: b.PrepaidMicros}
-	if b.UsageLimitMicros > 0 {
+	if b.UsageLimitMicros > 0 || b.DailyLimitMicros > 0 {
 		held, err := sqlc.New(tx).BillingHeldMicros(ctx, sqlc.BillingHeldMicrosParams{OrganizationID: org})
 		if err != nil {
 			return Balance{}, err
 		}
-		remaining := b.UsageLimitMicros - Spent(b, v.Now) - held
+		remaining := b.UsageLimitMicros - Spent(b, v.Now)
+		if b.DailyLimitMicros > 0 {
+			daily := b.DailyLimitMicros - dailySpent(b, v.Now)
+			if b.UsageLimitMicros == 0 || daily < remaining {
+				remaining = daily
+			}
+		}
+		remaining = max(remaining, 0) - held
 		v.Budget = &remaining
 	}
 	if b.MonthlyExpiresAt.Valid && b.MonthlyExpiresAt.Time.After(v.Now) {
@@ -53,8 +60,15 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	return v, nil
 }
 
+func dailySpent(b sqlc.BillingWallet, now time.Time) int64 {
+	if b.UsageDay.Time.Equal(now.UTC().Truncate(24 * time.Hour)) {
+		return b.DailySpentMicros
+	}
+	return 0
+}
+
 // Spent and TrackBillingSpend use the same UTC calendar month.
-func Spent(b sqlc.BillingCreditBalance, now time.Time) int64 {
+func Spent(b sqlc.BillingWallet, now time.Time) int64 {
 	now = now.UTC()
 	if now.Year() != b.UsageMonth.Time.Year() || now.Month() != b.UsageMonth.Time.Month() {
 		return 0
@@ -74,8 +88,8 @@ func Debit(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
 	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
 }
 
-func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingCreditBalance, error) {
-	return sqlc.New(tx).LockBillingCreditBalance(ctx, sqlc.LockBillingCreditBalanceParams{OrganizationID: org})
+func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingWallet, error) {
+	return sqlc.New(tx).LockBillingWallet(ctx, sqlc.LockBillingWalletParams{OrganizationID: org})
 }
 
 func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {

@@ -6,18 +6,33 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 )
+
+func (s *Service) RunRecovery(ctx context.Context, report func(error)) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := s.Recover(ctx); err != nil && ctx.Err() == nil {
+			report(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
 
 // The provider feed is authenticated with the server API key. Both delivery
 // paths go through Process and share the same transaction and receipt.
-func (s *Service) Recover(ctx context.Context, client *paddle.Client) error {
+func (s *Service) Recover(ctx context.Context) error {
 	q := sqlc.New(s.db)
 	cursor, err := q.ClaimBillingReplay(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -26,7 +41,7 @@ func (s *Service) Recover(ctx context.Context, client *paddle.Client) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(s.retry(ctx), s.events(ctx, client, cursor), s.verify(ctx, client))
+	return errors.Join(s.retry(ctx), s.events(ctx, cursor), s.verify(ctx))
 }
 
 func (s *Service) replay(ctx context.Context, e Event) error {
@@ -61,7 +76,7 @@ func (s *Service) retry(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) events(ctx context.Context, c *paddle.Client, cursor string) error {
+func (s *Service) events(ctx context.Context, cursor string) error {
 	order := sdk.OrderByIDAsc
 	size := 100
 	req := &sdk.ListEventsRequest{PerPage: &size, OrderBy: &order, EventType: []sdk.EventTypeName{
@@ -73,7 +88,7 @@ func (s *Service) events(ctx context.Context, c *paddle.Client, cursor string) e
 	if cursor != "" {
 		req.After = &cursor
 	}
-	events, err := c.ListEvents(ctx, req)
+	events, err := s.client.ListEvents(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -97,9 +112,9 @@ func (s *Service) events(ctx context.Context, c *paddle.Client, cursor string) e
 	})
 }
 
-func transaction(ctx context.Context, c *paddle.Client, id string) (subscriptions.Data, error) {
+func (s *Service) transaction(ctx context.Context, id string) (subscriptions.Data, error) {
 	var d subscriptions.Data
-	t, err := c.GetTransaction(ctx, &sdk.GetTransactionRequest{TransactionID: id})
+	t, err := s.client.GetTransaction(ctx, &sdk.GetTransactionRequest{TransactionID: id})
 	if err != nil {
 		return d, err
 	}
@@ -114,7 +129,7 @@ func transaction(ctx context.Context, c *paddle.Client, id string) (subscription
 	return d, err
 }
 
-func (s *Service) verify(ctx context.Context, c *paddle.Client) error {
+func (s *Service) verify(ctx context.Context) error {
 	q := sqlc.New(s.db)
 	funds, err := q.BillingFundingToVerify(ctx)
 	if err != nil {
@@ -122,7 +137,7 @@ func (s *Service) verify(ctx context.Context, c *paddle.Client) error {
 	}
 	var failures []error
 	for _, f := range funds {
-		d, err := transaction(ctx, c, f.TransactionID)
+		d, err := s.transaction(ctx, f.TransactionID)
 		if err != nil {
 			delayErr := q.DelayBillingVerification(ctx, sqlc.DelayBillingVerificationParams{TransactionID: f.TransactionID})
 			failures = append(failures, errors.Join(err, delayErr))
@@ -152,7 +167,7 @@ func (s *Service) verify(ctx context.Context, c *paddle.Client) error {
 		return err
 	}
 	for _, id := range ids {
-		d, err := transaction(ctx, c, id)
+		d, err := s.transaction(ctx, id)
 		if err == nil && d.Status == "completed" {
 			if d.Subscription != "" {
 				err = subscriptions.ErrInvalid

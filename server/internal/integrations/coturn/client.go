@@ -42,7 +42,7 @@ func (c *Client) URLs() []string {
 
 // Issue creates a short-lived TURN REST credential. Tests may pass an explicit
 // clock and nonce source; nil nonceSource uses the system CSPRNG.
-func (c *Client) Issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader) (Credential, error) {
+func (c *Client) Issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader, lifetime time.Duration) (Credential, error) {
 	if c == nil {
 		return Credential{}, fmt.Errorf("coturn client is required")
 	}
@@ -52,5 +52,8 @@ func (c *Client) Issue(organizationID uuid.UUID, now time.Time, nonceSource io.R
 	if nonceSource == nil {
 		nonceSource = rand.Reader
 	}
-	return c.issue(organizationID, now, nonceSource)
+	if lifetime <= 0 || lifetime > 10*time.Minute {
+		return Credential{}, fmt.Errorf("invalid TURN lifetime")
+	}
+	return c.issue(organizationID, now, nonceSource, lifetime)
 }

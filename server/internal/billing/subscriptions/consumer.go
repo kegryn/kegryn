@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
@@ -33,7 +32,7 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 		if err != nil || n == 0 {
 			return err
 		}
-		return emails.QueueOwners(ctx, q, org, email.TemplatePaymentFailed, email.Data{})
+		return publishPaymentFailure(ctx, tx, org, emails)
 	}
 	if kind == "transaction.completed" && d.Origin == "subscription_update" {
 		return upgrade(ctx, tx, c, d)

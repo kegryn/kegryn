@@ -221,7 +221,7 @@ func (r *Repository) MarkDeliveryFailed(
 		if err != nil {
 			return err
 		}
-		return r.publishDisablement(c, q, row, autoDisableAfter)
+		return r.publishDisablement(c, tx, row, autoDisableAfter)
 	})
 }
 

@@ -22,7 +22,7 @@ type Account struct {
 func (repo Repository) WithCurrent(
 	ctx context.Context,
 	current Current,
-	fn func(*sqlc.Queries, Account) error,
+	fn func(pgx.Tx, Account) error,
 ) error {
 	return pgx.BeginFunc(ctx, repo.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
@@ -40,6 +40,6 @@ func (repo Repository) WithCurrent(
 		if session.ID != current.SessionID || session.UserID != user.ID {
 			return ErrInvalidSession
 		}
-		return fn(q, Account{User: user, Session: session})
+		return fn(tx, Account{User: user, Session: session})
 	})
 }

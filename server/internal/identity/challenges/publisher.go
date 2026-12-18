@@ -13,21 +13,21 @@ type Publisher struct {
 
 // Deliver synchronously after commit. The plaintext code never enters an outbox.
 func (p Publisher) Deliver(ctx context.Context, recipient string, purpose Purpose, code string) error {
-	var name string
+	var name, subject string
 	switch purpose {
 	case PurposeEmailLogin:
-		name = email.TemplateLoginCode
+		name, subject = email.TemplateLoginCode, "Your Kegryn sign-in code"
 	case PurposeEmailVerification:
-		name = email.TemplateVerifyEmail
+		name, subject = email.TemplateVerifyEmail, "Verify your email address"
 	case PurposePasswordRecovery:
-		name = email.TemplateRecoveryCode
+		name, subject = email.TemplateRecoveryCode, "Your Kegryn password reset code"
 	default:
 		return ErrInvalidChallenge
 	}
-	body, err := email.NewRenderer().VerificationCode(name, code)
+	html, err := email.NewRenderer().VerificationCode(name, code)
 	if err != nil {
 		return err
 	}
-	_, err = p.Mail.Send(ctx, recipient, body.Subject, body.HTML)
+	_, err = p.Mail.Send(ctx, recipient, subject, html)
 	return err
 }

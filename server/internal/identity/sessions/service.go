@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -70,7 +71,8 @@ func RevokeAll(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
 
 func (s Service) List(ctx context.Context, current Current) ([]sqlc.ListActiveUserSessionsRow, error) {
 	var rows []sqlc.ListActiveUserSessionsRow
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account Account) error {
+	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account Account) error {
+		q := sqlc.New(tx)
 		var err error
 		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{UserID: account.User.ID})
 		return err
@@ -79,7 +81,8 @@ func (s Service) List(ctx context.Context, current Current) ([]sqlc.ListActiveUs
 }
 
 func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, action string) error {
-	return s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account Account) error {
+	return s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account Account) error {
+		q := sqlc.New(tx)
 		var err error
 		if action == "logout-all" {
 			err = RevokeAll(ctx, q, account.User.ID)
@@ -98,7 +101,7 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 
 func (s Service) Current(ctx context.Context, current Current) (sqlc.ResolveUserSessionRow, error) {
 	var row sqlc.ResolveUserSessionRow
-	err := s.Repository.WithCurrent(ctx, current, func(_ *sqlc.Queries, account Account) error {
+	err := s.Repository.WithCurrent(ctx, current, func(_ pgx.Tx, account Account) error {
 		row = account.Session
 		return nil
 	})

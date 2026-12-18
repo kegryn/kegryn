@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
@@ -37,7 +38,8 @@ func (s Service) Profile(
 	input ProfileInput,
 ) (sqlc.User, error) {
 	var profile sqlc.User
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account sessions.Account) error {
+		q := sqlc.New(tx)
 		profile = account.User
 		if input.Name == nil {
 			return nil

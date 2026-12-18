@@ -68,12 +68,11 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 	}()
 
 	plaintext, err := j.cipher.DecryptForScope("email:"+d.ID.String(), d.Payload)
-	// Older queued records contain only Data. New requests must supply a subject.
-	payload := deliveryPayload{Subject: "Kegryn notification"}
+	var payload deliveryPayload
 	if err != nil || json.Unmarshal([]byte(plaintext), &payload) != nil || !requiredText(payload.Subject) {
 		return j.repository.Fail(ctx, d, lease, "invalid_payload", true)
 	}
-	body, err := j.renderer.Render(d.Template, payload.Data)
+	html, err := j.renderer.Render(d.Template, payload.Data)
 	if err != nil {
 		return j.repository.Fail(ctx, d, lease, "invalid_template", true)
 	}
@@ -88,7 +87,7 @@ func (j *DeliveryJob) deliver(ctx context.Context, d Delivery, lease uuid.UUID) 
 		outcome = "skipped"
 		return nil
 	}
-	id, err := j.client.Send(sendCtx, d.To, payload.Subject, body.HTML)
+	id, err := j.client.Send(sendCtx, d.To, payload.Subject, html)
 	if err != nil {
 		permanent := errors.Is(err, reloop.ErrRejected)
 		if !permanent && d.Attempts < maxAttempts {

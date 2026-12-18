@@ -283,7 +283,8 @@ func (q *Queries) IsEmailDeliveryReady(ctx context.Context, arg IsEmailDeliveryR
 }
 
 const listEmailRecipients = `-- name: ListEmailRecipients :many
-SELECT u.email, o.name AS organization
+SELECT u.email,
+       COALESCE(NULLIF(trim(regexp_replace(o.name, '[[:space:]]+', ' ', 'g')), ''), 'Your organization')::text AS organization
 FROM organizations o
 JOIN organization_members m ON m.organization_id = o.id
 JOIN users u ON u.id = m.user_id

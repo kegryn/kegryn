@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
@@ -65,12 +64,7 @@ func (r *Repository) UpdateRole(ctx context.Context, arg sqlc.UpdateMemberRolePa
 		if err != nil || previous == member.Role {
 			return err
 		}
-		return r.Emails.QueueRecipients(
-			ctx,
-			q,
-			sqlc.ListEmailRecipientsParams{OrganizationID: arg.OrganizationID, UserID: &arg.UserID},
-			email.Request{Template: email.TemplateRoleChanged, Data: email.Data{Role: member.Role}},
-		)
+		return r.publishMembership(ctx, tx, arg.OrganizationID, arg.UserID, member.Role)
 	})
 	return member, err
 }
@@ -78,12 +72,7 @@ func (r *Repository) UpdateRole(ctx context.Context, arg sqlc.UpdateMemberRolePa
 func (r *Repository) Disable(ctx context.Context, arg sqlc.DisableOrganizationMemberParams) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		q := r.queries.WithTx(tx)
-		if err := r.Emails.QueueRecipients(
-			ctx,
-			q,
-			sqlc.ListEmailRecipientsParams{OrganizationID: arg.OrganizationID, UserID: &arg.UserID},
-			email.Request{Template: email.TemplateMemberRemoved},
-		); err != nil {
+		if err := r.publishMembership(ctx, tx, arg.OrganizationID, arg.UserID, ""); err != nil {
 			return err
 		}
 		n, err := q.DisableOrganizationMember(ctx, arg)

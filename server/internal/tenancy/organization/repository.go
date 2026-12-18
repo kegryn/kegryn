@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
@@ -65,12 +64,7 @@ func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
 		if _, err := q.LockOrganizationForDeletion(ctx, sqlc.LockOrganizationForDeletionParams{ID: id}); err != nil {
 			return err
 		}
-		if err := r.Emails.QueueRecipients(
-			ctx,
-			q,
-			sqlc.ListEmailRecipientsParams{OrganizationID: id},
-			email.Request{Template: email.TemplateOrganizationDeleted},
-		); err != nil {
+		if err := r.publishDeletion(ctx, tx, id); err != nil {
 			return err
 		}
 		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: id})

@@ -39,7 +39,7 @@ func (s *Service) Run(ctx context.Context) error {
 			return err
 		}
 		for _, r := range stale {
-			if err = Fail(ctx, q, r, "uncertain", nil, s.Emails); err != nil {
+			if err = Fail(ctx, tx, r, "uncertain", nil, s.Emails); err != nil {
 				return err
 			}
 		}
@@ -87,7 +87,7 @@ func (s *Service) Run(ctx context.Context) error {
 				if e != nil || current.Status != "pending" {
 					return e
 				}
-				return Fail(ctx, q, current, status, nil, s.Emails)
+				return Fail(ctx, tx, current, status, nil, s.Emails)
 			})
 			failures = append(failures, errors.Join(err, saveErr))
 		}
@@ -146,7 +146,7 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 
 func Fail(
 	ctx context.Context,
-	q *sqlc.Queries,
+	tx pgx.Tx,
 	r sqlc.BillingRecharge,
 	status string,
 	transaction *string,
@@ -155,6 +155,7 @@ func Fail(
 	if r.Status == status || r.Status == "completed" {
 		return nil
 	}
+	q := sqlc.New(tx)
 	if err := q.SetBillingRechargeStatus(
 		ctx,
 		sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction},
@@ -170,9 +171,5 @@ func Fail(
 	if err := Notify(ctx, q, r.OrganizationID, "recharge_"+status, r.AmountMicros); err != nil {
 		return err
 	}
-	template := email.TemplateRechargeSuspended
-	if status == "failed" {
-		template = email.TemplateRechargeFailed
-	}
-	return emails.QueueOwners(ctx, q, r.OrganizationID, template, email.Data{AmountMicros: &r.AmountMicros})
+	return publishRechargeFailure(ctx, tx, r, status, emails)
 }

@@ -34,38 +34,6 @@ const (
 	TemplateWebhookDisabled        = "webhook-disabled"
 )
 
-type Body struct {
-	Subject string
-	HTML    string
-}
-
-var subjects = map[string]string{
-	TemplateVerifyEmail:            "Verify your email address",
-	TemplateLoginCode:              "Your Kegryn sign-in code",
-	TemplateRecoveryCode:           "Your Kegryn password reset code",
-	TemplateNewSignIn:              "New sign-in to Kegryn",
-	TemplatePasswordCreated:        "A password was added to your account",
-	TemplatePasswordChanged:        "Your Kegryn password changed",
-	TemplatePasswordReset:          "Your Kegryn password was reset",
-	TemplateEmailChanged:           "Your Kegryn email address changed",
-	TemplateAccountDisabled:        "Your Kegryn account is disabled",
-	TemplateInvitationAccepted:     "Your invitation was accepted",
-	TemplateMemberRemoved:          "Your organization access ended",
-	TemplateRoleChanged:            "Your organization role changed",
-	TemplateOwnershipTransferred:   "Organization ownership changed",
-	TemplateOrganizationDeleted:    "Your organization was deleted",
-	TemplateRechargeFailed:         "Automatic recharge failed",
-	TemplateRechargeSuspended:      "Automatic recharge is suspended",
-	TemplatePaymentFailed:          "Your subscription payment failed",
-	TemplateAccountDeletion:        "Your Kegryn account was deleted",
-	TemplateSecurityAlert:          "Review your Kegryn security activity",
-	TemplateOrganizationInvitation: "You’re invited to join an organization on Kegryn",
-	TemplateRuntimeUnavailable:     "Your Kegryn runtime is unavailable",
-	TemplateWebhookDisabled:        "Your Kegryn webhook was disabled",
-	TemplateStorageUnavailable:     "Your Kegryn recording storage is unavailable",
-}
-
-// Embed Data to preserve the flat JSON layout during rolling deployments.
 type deliveryPayload struct {
 	Subject string `json:"subject"`
 	Data

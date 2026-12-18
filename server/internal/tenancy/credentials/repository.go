@@ -50,7 +50,7 @@ func (r *Repository) Create(
 		if err != nil {
 			return err
 		}
-		return r.publishTokenEvent(ctx, q, input.OrganizationID, "An organization API token was created.")
+		return r.publishTokenEvent(ctx, tx, input.OrganizationID, "An organization API token was created.")
 	})
 	return token, err
 }
@@ -111,7 +111,7 @@ func (r *Repository) Disable(ctx context.Context, organizationID, id, actorID uu
 		if err != nil || n == 0 {
 			return err
 		}
-		return r.publishTokenEvent(ctx, q, organizationID, "An organization API token was disabled.")
+		return r.publishTokenEvent(ctx, tx, organizationID, "An organization API token was disabled.")
 	})
 }
 

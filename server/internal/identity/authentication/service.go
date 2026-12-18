@@ -14,7 +14,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 )
@@ -46,7 +45,7 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		default:
 			out, err = s.advance(ctx, q, token, cmd)
 			if err == nil && out.Session != "" && out.Email != nil {
-				return s.publishCompletion(ctx, q, *out.Email, cmd)
+				return s.publishCompletion(ctx, tx, *out.Email, cmd)
 			}
 		}
 		return err

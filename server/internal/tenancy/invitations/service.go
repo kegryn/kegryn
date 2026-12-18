@@ -13,7 +13,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/security/token"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -248,13 +247,28 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return err
 	}
 
-	if err := s.emails.QueueRecipients(
+	recipients, err := queries.ListEmailRecipients(
 		ctx,
-		queries,
 		sqlc.ListEmailRecipientsParams{OrganizationID: invitation.OrganizationID, UserID: &invitation.InvitedBy},
-		email.Request{Template: email.TemplateInvitationAccepted, Data: email.Data{Name: user.Email}},
-	); err != nil {
+	)
+	if err != nil {
 		return err
+	}
+	now := time.Now().UTC()
+	for _, recipient := range recipients {
+		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
+			To:       recipient.Email,
+			Subject:  "Your invitation was accepted",
+			Template: email.TemplateInvitationAccepted,
+			Data: email.Data{
+				Organization: recipient.Organization,
+				DetectedAt:   &now,
+				Name:         user.Email,
+				ConsoleURL:   s.emails.ConsoleURL(),
+			},
+		}); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

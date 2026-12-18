@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
-
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/ulule/limiter/v3"
 	"golang.org/x/crypto/argon2"
@@ -93,7 +92,8 @@ type Service struct {
 
 func (s Service) List(ctx context.Context, current sessions.Current) (Methods, error) {
 	methods := Methods{EmailOTP: true}
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account sessions.Account) error {
+		q := sqlc.New(tx)
 		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: account.User.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -124,7 +124,8 @@ func (s Service) SetPassword(
 	}
 
 	var token string
-	err = s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+	err = s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account sessions.Account) error {
+		q := sqlc.New(tx)
 		active := account.Session
 		existing, err := lockPassword(ctx, q, account.User.ID)
 		if err != nil {
@@ -162,11 +163,7 @@ func (s Service) SetPassword(
 		if err := q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action}); err != nil {
 			return err
 		}
-		template := email.TemplatePasswordChanged
-		if create {
-			template = email.TemplatePasswordCreated
-		}
-		return s.Emails.QueueTo(ctx, q, account.User.Email, template, email.Data{})
+		return s.publishPasswordChange(ctx, tx, account.User.Email, create)
 	})
 	if err != nil {
 		return "", err

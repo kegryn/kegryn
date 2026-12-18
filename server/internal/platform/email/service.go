@@ -3,8 +3,10 @@ package email
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +32,21 @@ func NewService(cipher *encryption.Cipher, console string) *Service {
 
 func (s *Service) ConsoleURL() string { return s.console }
 
+// QueueOrganizationTx resolves the active organization's notification address in the caller's transaction.
+func (s *Service) QueueOrganizationTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, req Request) error {
+	org, err := sqlc.New(tx).GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	req.To = org.Email
+	req.Data.Organization = org.Name
+	_, err = s.QueueTx(ctx, tx, req)
+	return err
+}
+
 // QueueTx must use the same transaction as the business mutation.
 func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUID, error) {
 	if s == nil || s.cipher == nil || tx == nil {
@@ -52,6 +69,12 @@ func (s *Service) QueueTx(ctx context.Context, tx pgx.Tx, req Request) (uuid.UUI
 		return uuid.Nil, fmt.Errorf("email has expired")
 	}
 
+	if req.Data.Organization != "" {
+		req.Data.Organization = strings.Join(strings.Fields(req.Data.Organization), " ")
+		if req.Data.Organization == "" {
+			req.Data.Organization = "Your organization"
+		}
+	}
 	if _, err := s.renderer.Render(req.Template, req.Data); err != nil {
 		return uuid.Nil, err
 	}

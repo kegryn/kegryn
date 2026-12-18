@@ -7,26 +7,24 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-func normalizeEmail(value **string) error {
-	if *value == nil {
-		return nil
+func normalizeEmail(value *string) (*string, error) {
+	if value == nil {
+		return nil, nil
 	}
-	address, err := users.Normalize(**value)
+	address, err := users.Normalize(*value)
 	if err != nil {
-		return apperror.NewBadRequest("invalid organization email")
+		return nil, apperror.NewBadRequest("invalid organization email")
 	}
-	*value = &address
-	return nil
+	return &address, nil
 }
 
-func normalizeRequiredString(value string, field string) (string, error) {
-	normalized := strings.TrimSpace(value)
-	if strings.ContainsAny(normalized, "\r\n\x00") {
-		return "", apperror.NewBadRequest("invalid " + field)
+func normalizeName(value string) (string, error) {
+	name := strings.TrimSpace(value)
+	if name == "" {
+		return "", apperror.NewBadRequest("name is required")
 	}
-	if normalized == "" {
-		return "", apperror.NewBadRequest(field + " is required")
+	if strings.ContainsAny(name, "\r\n\x00") {
+		return "", apperror.NewBadRequest("invalid name")
 	}
-
-	return normalized, nil
+	return name, nil
 }

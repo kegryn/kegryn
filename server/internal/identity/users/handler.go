@@ -20,16 +20,17 @@ func (h *Handler) Profile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	input := new(ProfileInput)
+	input := &ProfileInput{}
 	if r.Method == http.MethodPatch {
-		if !decodeAccountInput(w, r, &input) {
+		input = decodeAccountInput[ProfileInput](w, r)
+		if input == nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-	}
-	if r.Method == http.MethodPatch && input.Name == nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		return
+		if input.Name == nil {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
 	}
 	user, err := h.Service.Profile(r.Context(), current, *input)
 	if errors.Is(err, ErrInvalidName) {
@@ -53,8 +54,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ChangeEmail(w http.ResponseWriter, r *http.Request) {
-	var input *EmailInput
-	if !decodeAccountInput(w, r, &input) {
+	input := decodeAccountInput[EmailInput](w, r)
+	if input == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -74,8 +75,8 @@ func (h *Handler) ResendEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
-	var input *VerificationInput
-	if !decodeAccountInput(w, r, &input) {
+	input := decodeAccountInput[VerificationInput](w, r)
+	if input == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -86,10 +87,14 @@ func (h *Handler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 	writeAccountResult(w, err, true)
 }
 
-func decodeAccountInput[T any](w http.ResponseWriter, r *http.Request, input **T) bool {
+func decodeAccountInput[T any](w http.ResponseWriter, r *http.Request) *T {
+	var input *T
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	decoder.DisallowUnknownFields()
-	return decoder.Decode(input) == nil && *input != nil && decoder.Decode(new(any)) == io.EOF
+	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+		return nil
+	}
+	return input
 }
 
 func writeAccountResult(w http.ResponseWriter, err error, logout bool) {

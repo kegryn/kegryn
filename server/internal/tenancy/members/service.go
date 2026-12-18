@@ -233,28 +233,25 @@ func (s *Service) queueMembershipEmail(ctx context.Context, tx pgx.Tx, org, user
 	if role != "" {
 		subject, template = "Your organization role changed", email.TemplateRoleChanged
 	}
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: org,
-		UserID:         &user,
-	})
+	recipient, err := sqlc.New(tx).
+		GetMemberEmailRecipient(ctx, sqlc.GetMemberEmailRecipientParams{OrganizationID: org, UserID: user})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  subject,
-			Template: template,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-				Role:         role,
-				ConsoleURL:   s.emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err = s.emails.QueueTx(ctx, tx, email.Request{
+		To:       recipient.Email,
+		Subject:  subject,
+		Template: template,
+		Data: email.Data{
+			Organization: recipient.Organization,
+			DetectedAt:   &now,
+			Role:         role,
+			ConsoleURL:   s.emails.ConsoleURL(),
+		},
+	})
+	return err
 }

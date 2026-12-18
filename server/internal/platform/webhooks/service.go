@@ -216,30 +216,16 @@ func (s *Service) queueDisablementEmail(
 		return nil
 	}
 	// Endpoint URLs can contain secrets. Only send the opaque ID.
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: row.OrganizationID,
+	return s.emails.QueueOrganizationTx(ctx, tx, row.OrganizationID, email.Request{
+		Subject:  "Your Kegryn webhook was disabled",
+		Template: email.TemplateWebhookDisabled,
+		Data: email.Data{
+			EndpointName: row.EndpointID.String(),
+			DisabledAt:   &row.DisabledAt.Time,
+			Reason:       "Repeated delivery failures",
+			WebhookURL:   s.emails.ConsoleURL(),
+		},
 	})
-	if err != nil {
-		return err
-	}
-
-	for _, recipient := range recipients {
-		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  "Your Kegryn webhook was disabled",
-			Template: email.TemplateWebhookDisabled,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				EndpointName: row.EndpointID.String(),
-				DisabledAt:   &row.DisabledAt.Time,
-				Reason:       "Repeated delivery failures",
-				WebhookURL:   s.emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *Service) MarkDeliveryFailed(

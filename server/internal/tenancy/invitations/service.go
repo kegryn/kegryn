@@ -247,28 +247,17 @@ func (s *Service) Accept(ctx context.Context, userID uuid.UUID, rawToken string)
 		return err
 	}
 
-	recipients, err := queries.ListEmailRecipients(
-		ctx,
-		sqlc.ListEmailRecipientsParams{OrganizationID: invitation.OrganizationID},
-	)
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  "Your invitation was accepted",
-			Template: email.TemplateInvitationAccepted,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-				Name:         "A new member",
-				ConsoleURL:   s.emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
+	if err := s.emails.QueueOrganizationTx(ctx, tx, invitation.OrganizationID, email.Request{
+		Subject:  "Your invitation was accepted",
+		Template: email.TemplateInvitationAccepted,
+		Data: email.Data{
+			DetectedAt: &now,
+			Name:       "A new member",
+			ConsoleURL: s.emails.ConsoleURL(),
+		},
+	}); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

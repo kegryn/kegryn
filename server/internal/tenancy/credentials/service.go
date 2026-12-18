@@ -192,27 +192,14 @@ func (s *Service) queueTokenEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID,
 	if s.emails == nil {
 		return nil
 	}
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: org,
-	})
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  "Review your Kegryn security activity",
-			Template: email.TemplateSecurityAlert,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-				Event:        event,
-				SecurityURL:  s.emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.emails.QueueOrganizationTx(ctx, tx, org, email.Request{
+		Subject:  "Review your Kegryn security activity",
+		Template: email.TemplateSecurityAlert,
+		Data: email.Data{
+			DetectedAt:  &now,
+			Event:       event,
+			SecurityURL: s.emails.ConsoleURL(),
+		},
+	})
 }

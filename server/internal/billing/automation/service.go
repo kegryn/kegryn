@@ -135,27 +135,14 @@ func queueRechargeFailureEmail(
 	if status == "failed" {
 		subject, template = "Automatic recharge failed", email.TemplateRechargeFailed
 	}
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: r.OrganizationID,
-	})
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  subject,
-			Template: template,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-				AmountMicros: &r.AmountMicros,
-				ConsoleURL:   emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return emails.QueueOrganizationTx(ctx, tx, r.OrganizationID, email.Request{
+		Subject:  subject,
+		Template: template,
+		Data: email.Data{
+			DetectedAt:   &now,
+			AmountMicros: &r.AmountMicros,
+			ConsoleURL:   emails.ConsoleURL(),
+		},
+	})
 }

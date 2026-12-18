@@ -309,26 +309,13 @@ func queuePaymentFailureEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID, ema
 	if emails == nil {
 		return nil
 	}
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: org,
-	})
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  "Your subscription payment failed",
-			Template: email.TemplatePaymentFailed,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-				ConsoleURL:   emails.ConsoleURL(),
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return emails.QueueOrganizationTx(ctx, tx, org, email.Request{
+		Subject:  "Your subscription payment failed",
+		Template: email.TemplatePaymentFailed,
+		Data: email.Data{
+			DetectedAt: &now,
+			ConsoleURL: emails.ConsoleURL(),
+		},
+	})
 }

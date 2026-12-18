@@ -192,31 +192,17 @@ func (s *Service) updateStorageAlert(ctx context.Context, row sqlc.StorageIntegr
 		if err != nil || recent {
 			return err
 		}
-		recipients, err := q.ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-			OrganizationID: row.OrganizationID,
+		return s.emails.QueueOrganizationTx(ctx, tx, row.OrganizationID, email.Request{
+			Subject:         "Kegryn storage integration unavailable",
+			Template:        email.TemplateStorageUnavailable,
+			CancellationKey: &key,
+			Data: email.Data{
+				Storage:    strings.Join(strings.Fields(row.Name), " "),
+				StorageURL: s.emails.ConsoleURL(),
+				DetectedAt: &now,
+				ExpiresAt:  now.Add(time.Hour),
+			},
 		})
-		if err != nil {
-			return err
-		}
-		for _, recipient := range recipients {
-			_, err = s.emails.QueueTx(ctx, tx, email.Request{
-				To:              recipient.Email,
-				Subject:         "Kegryn storage integration unavailable",
-				Template:        email.TemplateStorageUnavailable,
-				CancellationKey: &key,
-				Data: email.Data{
-					Organization: recipient.Organization,
-					Storage:      strings.Join(strings.Fields(row.Name), " "),
-					StorageURL:   s.emails.ConsoleURL(),
-					DetectedAt:   &now,
-					ExpiresAt:    now.Add(time.Hour),
-				},
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
 	})
 }
 
@@ -233,7 +219,12 @@ func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID
 }
 
 // Cleanup must remain available after a downgrade. Never return the unrestricted client.
-func (s *Service) DeleteRecordingObject(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, key string) error {
+func (s *Service) DeleteRecordingObject(
+	ctx context.Context,
+	org uuid.UUID,
+	integrationID *uuid.UUID,
+	key string,
+) error {
 	c, err := s.recordingClient(ctx, org, integrationID, true)
 	if err != nil {
 		return err
@@ -241,7 +232,12 @@ func (s *Service) DeleteRecordingObject(ctx context.Context, org uuid.UUID, inte
 	return c.DeleteObject(ctx, key)
 }
 
-func (s *Service) recordingClient(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID, cleanup bool) (*s3.Client, error) {
+func (s *Service) recordingClient(
+	ctx context.Context,
+	org uuid.UUID,
+	integrationID *uuid.UUID,
+	cleanup bool,
+) (*s3.Client, error) {
 	if integrationID == nil {
 		return nil, fmt.Errorf("recording has no storage destination")
 	}
@@ -304,7 +300,13 @@ func verifyBucket(ctx context.Context, client *s3.Client, org uuid.UUID) (result
 	defer cancel()
 	key := "organizations/" + org.String() + "/recordings/verification/" + uuid.NewString()
 	const payload = "kegryn storage verification"
-	if err := client.PutObject(ctx, key, "application/octet-stream", strings.NewReader(payload), int64(len(payload))); err != nil {
+	if err := client.PutObject(
+		ctx,
+		key,
+		"application/octet-stream",
+		strings.NewReader(payload),
+		int64(len(payload)),
+	); err != nil {
 		return err
 	}
 	defer func() {

@@ -142,13 +142,15 @@ SELECT EXISTS (
       AND created_at > sqlc.arg(since)::timestamptz
 );
 
--- name: ListEmailRecipients :many
-SELECT COALESCE(u.email, o.email)::citext AS email,
-       COALESCE(NULLIF(trim(regexp_replace(o.name, '[[:space:]]+', ' ', 'g')), ''), 'Your organization')::text AS organization
-FROM organizations o
-LEFT JOIN organization_members m ON m.organization_id = o.id
-    AND m.user_id = sqlc.narg(user_id)::uuid AND m.status = 'active'
-LEFT JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
-WHERE o.id = sqlc.arg(organization_id)
-  AND o.status = 'active' AND o.deleted_at IS NULL
-  AND (sqlc.narg(user_id)::uuid IS NULL OR u.id IS NOT NULL);
+-- name: GetMemberEmailRecipient :one
+SELECT u.email, o.name AS organization
+FROM organization_members AS m
+JOIN organizations AS o ON o.id = m.organization_id
+JOIN users AS u ON u.id = m.user_id
+WHERE m.organization_id = sqlc.arg(organization_id)
+  AND m.user_id = sqlc.arg(user_id)
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+  AND u.email_verified_at IS NOT NULL;

@@ -34,15 +34,16 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateReques
 		return Response{}, apperror.NewUnauthorized("authentication required")
 	}
 
-	name, err := normalizeRequiredString(req.Name, "name")
+	name, err := normalizeName(req.Name)
 	if err != nil {
 		return Response{}, err
 	}
 
-	if err := normalizeEmail(&req.Email); err != nil {
+	address, err := normalizeEmail(req.Email)
+	if err != nil {
 		return Response{}, err
 	}
-	org, err := s.repo.CreateWithOwner(ctx, name, req.Email, userID)
+	org, err := s.repo.CreateWithOwner(ctx, name, address, userID)
 	if err != nil {
 		return Response{}, apperror.NewInternal("create organization", err)
 	}
@@ -51,28 +52,26 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateReques
 }
 
 func (s *Service) Get(ctx context.Context, userID, orgID uuid.UUID) (Response, error) {
-	org, err := s.repo.GetByID(ctx, orgID)
-	if err != nil {
+	row, err := s.repo.GetForMember(ctx, orgID, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Response{}, apperror.NewNotFound("organization not found")
 	}
-
-	member, err := s.repo.GetMember(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: orgID, UserID: userID})
 	if err != nil {
-		return Response{}, apperror.NewNotFound("organization not found")
+		return Response{}, err
 	}
-
-	return toResponse(org, member.Role), nil
+	return toResponse(row.Organization, row.MemberRole), nil
 }
 
 func (s *Service) Update(ctx context.Context, userID, orgID uuid.UUID, req UpdateRequest) (Response, error) {
 	if req.Name == nil && req.Email == nil {
 		return Response{}, apperror.NewBadRequest("name or email required")
 	}
-	if err := normalizeEmail(&req.Email); err != nil {
+	address, err := normalizeEmail(req.Email)
+	if err != nil {
 		return Response{}, err
 	}
 	if req.Name != nil {
-		name, err := normalizeRequiredString(*req.Name, "name")
+		name, err := normalizeName(*req.Name)
 		if err != nil {
 			return Response{}, err
 		}
@@ -80,15 +79,15 @@ func (s *Service) Update(ctx context.Context, userID, orgID uuid.UUID, req Updat
 	}
 
 	var out Response
-	err := pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		org, role, err := lockManager(ctx, q, userID, orgID, req.Email != nil)
+		org, role, err := lockManager(ctx, q, userID, orgID, address != nil)
 		if err != nil {
 			return err
 		}
 		updated, err := q.UpdateOrganization(
 			ctx,
-			sqlc.UpdateOrganizationParams{ID: orgID, Name: req.Name, Email: req.Email},
+			sqlc.UpdateOrganizationParams{ID: orgID, Name: req.Name, Email: address},
 		)
 		if err != nil {
 			return err
@@ -152,10 +151,11 @@ func lockManager(
 func (s *Service) Delete(ctx context.Context, userID, orgID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		if _, _, err := lockManager(ctx, q, userID, orgID, true); err != nil {
+		org, _, err := lockManager(ctx, q, userID, orgID, true)
+		if err != nil {
 			return err
 		}
-		if err := s.queueDeletionEmail(ctx, tx, orgID); err != nil {
+		if err := s.queueDeletionEmail(ctx, tx, org); err != nil {
 			return err
 		}
 		return q.DeleteOrganization(ctx, sqlc.DeleteOrganizationParams{ID: orgID})
@@ -174,15 +174,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Response, error
 
 	responses := make([]Response, 0, len(orgs))
 	for _, org := range orgs {
-		responses = append(responses, Response{
-			ID:        org.ID,
-			Name:      org.Name,
-			Email:     org.Email,
-			Status:    org.Status,
-			Role:      org.MemberRole,
-			CreatedAt: pgconv.TimestamptzToTime(org.CreatedAt),
-			UpdatedAt: pgconv.TimestamptzToTime(org.UpdatedAt),
-		})
+		responses = append(responses, toResponse(org.Organization, org.MemberRole))
 	}
 
 	return responses, nil
@@ -200,31 +192,21 @@ func toResponse(org sqlc.Organization, role string) Response {
 	}
 }
 
-func (s *Service) queueDeletionEmail(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+func (s *Service) queueDeletionEmail(ctx context.Context, tx pgx.Tx, org sqlc.Organization) error {
 	if s.emails == nil {
 		return nil
 	}
-	recipients, err := sqlc.New(tx).ListEmailRecipients(ctx, sqlc.ListEmailRecipientsParams{
-		OrganizationID: id,
-	})
-	if err != nil {
-		return err
-	}
 	now := time.Now().UTC()
-	for _, recipient := range recipients {
-		if _, err := s.emails.QueueTx(ctx, tx, email.Request{
-			To:       recipient.Email,
-			Subject:  "Your organization was deleted",
-			Template: email.TemplateOrganizationDeleted,
-			Data: email.Data{
-				Organization: recipient.Organization,
-				DetectedAt:   &now,
-			},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := s.emails.QueueTx(ctx, tx, email.Request{
+		To:       org.Email,
+		Subject:  "Your organization was deleted",
+		Template: email.TemplateOrganizationDeleted,
+		Data: email.Data{
+			Organization: org.Name,
+			DetectedAt:   &now,
+		},
+	})
+	return err
 }
 
 func (s *Service) Transfer(ctx context.Context, current sessions.Current, id, target uuid.UUID) error {
@@ -287,40 +269,50 @@ func (s *Service) Transfer(ctx context.Context, current sessions.Current, id, ta
 		}); err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		newOwner := "Review in the console"
-		for _, account := range accounts {
-			if account.ID == target && account.Name != nil && strings.TrimSpace(*account.Name) != "" {
-				newOwner = *account.Name
-			}
-		}
-		recipients := map[string]bool{}
-		for _, address := range []string{org.Email, accounts[0].Email, accounts[1].Email} {
-			key := strings.ToLower(address)
-			if recipients[key] {
-				continue
-			}
-			recipients[key] = true
-			// Never disclose a member's personal details to an unverified destination.
-			name := newOwner
-			if strings.EqualFold(address, org.Email) {
-				name = "Review in the console"
-			}
-			_, err = s.emails.QueueTx(ctx, tx, email.Request{
-				To:       address,
-				Subject:  "Organization ownership transferred",
-				Template: email.TemplateOwnershipTransferred,
-				Data: email.Data{
-					Organization: org.Name,
-					Name:         name,
-					DetectedAt:   &now,
-					ConsoleURL:   s.emails.ConsoleURL(),
-				},
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.queueTransferEmails(ctx, tx, org, accounts, target)
 	})
+}
+
+func (s *Service) queueTransferEmails(
+	ctx context.Context,
+	tx pgx.Tx,
+	org sqlc.Organization,
+	accounts []sqlc.LockTransferUsersRow,
+	target uuid.UUID,
+) error {
+	const privateName = "Review in the console"
+	now := time.Now().UTC()
+	newOwner := privateName
+	addresses := []string{org.Email}
+	for _, account := range accounts {
+		if account.ID == target && account.Name != nil && strings.TrimSpace(*account.Name) != "" {
+			newOwner = *account.Name
+		}
+		// Both users have unique emails. Keep only the redacted copy for a shared address.
+		if !strings.EqualFold(account.Email, org.Email) {
+			addresses = append(addresses, account.Email)
+		}
+	}
+
+	for _, address := range addresses {
+		name := newOwner
+		if address == org.Email {
+			name = privateName
+		}
+		_, err := s.emails.QueueTx(ctx, tx, email.Request{
+			To:       address,
+			Subject:  "Organization ownership transferred",
+			Template: email.TemplateOwnershipTransferred,
+			Data: email.Data{
+				Organization: org.Name,
+				Name:         name,
+				DetectedAt:   &now,
+				ConsoleURL:   s.emails.ConsoleURL(),
+			},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -241,6 +241,37 @@ func (q *Queries) FailExhaustedEmailDeliveries(ctx context.Context) error {
 	return err
 }
 
+const getMemberEmailRecipient = `-- name: GetMemberEmailRecipient :one
+SELECT u.email, o.name AS organization
+FROM organization_members AS m
+JOIN organizations AS o ON o.id = m.organization_id
+JOIN users AS u ON u.id = m.user_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+  AND m.status = 'active'
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND u.disabled_at IS NULL
+  AND u.email_verified_at IS NOT NULL
+`
+
+type GetMemberEmailRecipientParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+}
+
+type GetMemberEmailRecipientRow struct {
+	Email        string `db:"email" json:"email"`
+	Organization string `db:"organization" json:"organization"`
+}
+
+func (q *Queries) GetMemberEmailRecipient(ctx context.Context, arg GetMemberEmailRecipientParams) (GetMemberEmailRecipientRow, error) {
+	row := q.db.QueryRow(ctx, getMemberEmailRecipient, arg.OrganizationID, arg.UserID)
+	var i GetMemberEmailRecipientRow
+	err := row.Scan(&i.Email, &i.Organization)
+	return i, err
+}
+
 const hasRecentEmailDelivery = `-- name: HasRecentEmailDelivery :one
 SELECT EXISTS (
     SELECT 1
@@ -288,46 +319,4 @@ func (q *Queries) IsEmailDeliveryReady(ctx context.Context, arg IsEmailDeliveryR
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const listEmailRecipients = `-- name: ListEmailRecipients :many
-SELECT COALESCE(u.email, o.email)::citext AS email,
-       COALESCE(NULLIF(trim(regexp_replace(o.name, '[[:space:]]+', ' ', 'g')), ''), 'Your organization')::text AS organization
-FROM organizations o
-LEFT JOIN organization_members m ON m.organization_id = o.id
-    AND m.user_id = $1::uuid AND m.status = 'active'
-LEFT JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
-WHERE o.id = $2
-  AND o.status = 'active' AND o.deleted_at IS NULL
-  AND ($1::uuid IS NULL OR u.id IS NOT NULL)
-`
-
-type ListEmailRecipientsParams struct {
-	UserID         *uuid.UUID `db:"user_id" json:"user_id"`
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-}
-
-type ListEmailRecipientsRow struct {
-	Email        string `db:"email" json:"email"`
-	Organization string `db:"organization" json:"organization"`
-}
-
-func (q *Queries) ListEmailRecipients(ctx context.Context, arg ListEmailRecipientsParams) ([]ListEmailRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, listEmailRecipients, arg.UserID, arg.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListEmailRecipientsRow{}
-	for rows.Next() {
-		var i ListEmailRecipientsRow
-		if err := rows.Scan(&i.Email, &i.Organization); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

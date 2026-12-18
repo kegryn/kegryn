@@ -34,15 +34,14 @@ func (r *Repository) CreateWithOwner(
 	return sqlc.Organization(row), nil
 }
 
-func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (sqlc.Organization, error) {
-	return r.queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: id})
-}
-
-func (r *Repository) GetMember(
+func (r *Repository) GetForMember(
 	ctx context.Context,
-	arg sqlc.GetOrganizationMemberParams,
-) (sqlc.OrganizationMember, error) {
-	return r.queries.GetOrganizationMember(ctx, arg)
+	orgID, userID uuid.UUID,
+) (sqlc.GetOrganizationForMemberRow, error) {
+	return r.queries.GetOrganizationForMember(
+		ctx,
+		sqlc.GetOrganizationForMemberParams{OrganizationID: orgID, UserID: userID},
+	)
 }
 
 func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {

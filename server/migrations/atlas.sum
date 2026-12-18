@@ -1,4 +1,4 @@
-h1:UhsD5/9MatfPlkba7Dh8Y3h2+D1EY+bMvPqvVrpYjds=
+h1:t4ah7jM5RkhBGKbbmgI9ky7et178rm3TyyBr5odEF7A=
 001_extensions.sql h1:V12FA/dbb8clPffRf/1QJRpbB/S0eECkElwvfOVRda4=
 002_create_users.sql h1:irkENq560ohR45kwI8V0GJWqpaeCegkvdTUPc0N7tZI=
 003_create_user_credentials.sql h1:uq1vjcHWe1a9NP0N841mbY9BI5Juk65SvWrjADvCAYo=
@@ -38,4 +38,4 @@ h1:UhsD5/9MatfPlkba7Dh8Y3h2+D1EY+bMvPqvVrpYjds=
 038_create_billing_webhooks.sql h1:9PM4sWYU1n+9HHQH+3G0R8xpYQ6ve/gzRY+kkcBGRr4=
 039_create_billing_contracts.sql h1:Ey3082kYmYK3XxSMQchAlNA8RxWfC8PoOyWzgUJ2NtQ=
 040_create_traffic_policies.sql h1:U0FuaMmKUdYZwMR9lCCsfjsRooaKBZJtk5+UzkYKRqM=
-041_create_traffic_commitments.sql h1:ki6PWSCDb7EhYyyOxgdSTEMKVvfkpt+pCqUyktrkVss=
+041_create_traffic_commitments.sql h1:qjmhmsRjhHv3Zc5ZmOxTrlyjpLhEYG3FwmolFoxa1R0=

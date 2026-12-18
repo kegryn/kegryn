@@ -91,7 +91,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         return runtime_pb2.GetRuntimeStatusResponse(
             instance_id=self.instance_id,
             draining=self._draining,
-            runtime_configured=bool(self._runtime and self._runtime.started and self._composer),
+            runtime_configured=bool(
+                self._runtime and self._runtime.started and self._composer is not None
+            ),
             media_bridge_configured=bool(self._source and self._relay and self._control),
             control_plane_connected=self._connected,
             protocol_version=PROTOCOL_VERSION,
@@ -191,9 +193,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
     async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
         names = context.auth_context().get("x509_common_name", ())
-        if names != [b"Kegryn Go runtime client"] and tuple(names) != (
-            b"Kegryn Go runtime client",
-        ):
+        if tuple(names) != (b"Kegryn Go runtime client",):
             await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control client required")
 
     async def ListProviders(self, request, context):
@@ -283,8 +283,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             if self._draining:
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "worker draining")
             if not self._ready():
-                await context.abort(grpc.StatusCode.UNAVAILABLE, "control plane unavailable")
-            if self._composer is None or not request.HasField("agent"):
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "worker control disconnected")
+            if not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             sid = request.session_id
             async with AsyncExitStack() as rollback:

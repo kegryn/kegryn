@@ -226,13 +226,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 
 func newRuntimeClients() ([]*runtimeintegration.Client, error) {
 	const tlsDir = "/run/kegryn/runtime-tls"
-	if _, err := os.Stat(tlsDir); os.IsNotExist(err) {
+	addresses := os.Getenv("RUNTIME_ENDPOINTS")
+	if _, err := os.Stat(tlsDir); os.IsNotExist(err) && addresses == "" {
 		return nil, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("check managed runtime TLS directory: %w", err)
 	}
 
-	addresses := os.Getenv("RUNTIME_ENDPOINTS")
 	if addresses == "" {
 		addresses = "runtime:8090"
 	}

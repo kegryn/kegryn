@@ -127,7 +127,7 @@ func (s *Service) Start(
 		// Transport limits and lost replies can leave a live worker behind.
 		st := status.Convert(err)
 		if session.State == "pending" && st.Code() == codes.Unavailable &&
-			st.Message() == "worker draining" {
+			(st.Message() == "worker draining" || st.Message() == "worker control disconnected") {
 			if err := s.repository.release(ctx, session); err != nil {
 				return nil, err
 			}

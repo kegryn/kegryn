@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -186,7 +188,8 @@ asyncio.run(run())
 		defer connection.Close()
 		rpcCtx, cancel := context.WithTimeout(ctx, cfg.RequestTimeout)
 		defer cancel()
-		_, err = runtimepb.NewRuntimeServiceClient(connection).GetRuntimeStatus(rpcCtx, &runtimepb.GetRuntimeStatusRequest{})
+		_, err = runtimepb.NewRuntimeServiceClient(connection).
+			GetRuntimeStatus(rpcCtx, &runtimepb.GetRuntimeStatusRequest{})
 		if status.Code(err) != codes.Unavailable {
 			t.Fatalf("expected a TLS connection failure, got %v", err)
 		}
@@ -279,4 +282,159 @@ func issueCertificate(t *testing.T, dir, name string, usage x509.ExtKeyUsage, is
 		}
 	}
 	return testCertificate{certFile: certFile, keyFile: keyFile, cert: cert, key: key}
+}
+
+// probeServer observes the certificate actually used by the Python gRPC channel.
+type probeServer struct {
+	runtimepb.UnimplementedControlPlaneServiceServer
+	version atomic.Int32
+	serial  atomic.Int64
+}
+
+func (s *probeServer) CheckControlPlane(
+	ctx context.Context,
+	req *runtimepb.CheckControlPlaneRequest,
+) (*runtimepb.CheckControlPlaneResponse, error) {
+	p, ok := peer.FromContext(ctx)
+	if !ok || req.ProtocolVersion != runtimepb.ProtocolVersion_PROTOCOL_VERSION_V1 {
+		return nil, status.Error(codes.FailedPrecondition, "unexpected protocol")
+	}
+	leaf := p.AuthInfo.(credentials.TLSInfo).State.PeerCertificates[0]
+	s.serial.Store(leaf.SerialNumber.Int64())
+	return &runtimepb.CheckControlPlaneResponse{ProtocolVersion: runtimepb.ProtocolVersion(s.version.Load())}, nil
+}
+
+func TestPythonControlPlaneRecovery(t *testing.T) {
+	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
+	if python == "" {
+		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
+	}
+	dir := t.TempDir()
+	ca := issueCertificate(t, dir, "ca", x509.ExtKeyUsageAny, testCertificate{})
+	server := issueCertificate(t, dir, "server", x509.ExtKeyUsageServerAuth, ca)
+	runtime := issueCertificate(t, dir, "runtime", x509.ExtKeyUsageServerAuth, ca)
+	client := issueCertificate(t, dir, "client", x509.ExtKeyUsageClientAuth, ca)
+	identity := issueCertificate(t, dir, "python", x509.ExtKeyUsageClientAuth, ca)
+	mount := func(cert testCertificate) {
+		t.Helper()
+		var data []byte
+		for _, path := range []string{cert.certFile, cert.keyFile} {
+			part, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = append(data, part...)
+		}
+		tmp := filepath.Join(dir, "next.pem")
+		if err := os.WriteFile(tmp, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, filepath.Join(dir, "control.pem")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mount(identity)
+	pair, err := tls.LoadX509KeyPair(server.certFile, server.keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.cert)
+	probe := new(probeServer)
+	probe.version.Store(1)
+	start := func(address string) (*grpc.Server, string) {
+		t.Helper()
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		control := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
+			MinVersion:   tls.VersionTLS13,
+			Certificates: []tls.Certificate{pair},
+			ClientCAs:    roots,
+			ClientAuth:   tls.RequireAndVerifyClientCert,
+		})))
+		runtimepb.RegisterControlPlaneServiceServer(control, probe)
+		go func() { _ = control.Serve(listener) }()
+		t.Cleanup(control.Stop)
+		return control, listener.Addr().String()
+	}
+	control, address := start("127.0.0.1:0")
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
+import asyncio, sys
+from pathlib import Path
+from types import SimpleNamespace
+from runtime.bridge.client import ControlPlaneClient
+from runtime.bridge.service import RuntimeService, create_server, server_credentials
+
+async def main():
+    root = Path(sys.argv[1])
+    cert = root / "control.pem"
+    ca = root / "ca.crt"
+    tls = server_credentials(ca, root / "runtime.crt", root / "runtime.key")
+    async with ControlPlaneClient(sys.argv[2], client_certificate=cert, client_key=cert, server_ca=ca) as client:
+        worker = RuntimeService(SimpleNamespace(started=True), SimpleNamespace(providers={}), object(), "relay", client)
+        server, port = await create_server("127.0.0.1:0", tls, servicer=worker)
+        await server.start()
+        print(port, flush=True)
+        await server.wait_for_termination()
+
+asyncio.run(main())
+`, dir, address)
+	cmd.Dir = filepath.Join("..", "..", "..", "..")
+	cmd.Stderr = os.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		_ = cmd.Wait()
+	}()
+	scanner := bufio.NewScanner(stdout)
+	if !scanner.Scan() {
+		t.Fatal("worker exited before serving")
+	}
+	cfg := DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()))
+	cfg.ServerName = runtime.cert.Subject.CommonName
+	cfg.CAFile = ca.certFile
+	cfg.CertFile = client.certFile
+	cfg.KeyFile = client.keyFile
+	connection := openTestClient(t, cfg)
+	var boot string
+	wait := func(ready bool, cert testCertificate) {
+		t.Helper()
+		deadline, stop := context.WithTimeout(ctx, 9*time.Second)
+		defer stop()
+		for deadline.Err() == nil {
+			state, err := connection.GetStatus(deadline)
+			if err == nil && state.Ready() == ready && probe.serial.Load() == cert.cert.SerialNumber.Int64() &&
+				(connection.HealthCheck(deadline) == nil) == ready {
+				if boot != "" && state.InstanceID != boot {
+					t.Fatal("worker restarted")
+				}
+				boot = state.InstanceID
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("worker did not reach ready=%t with expected identity", ready)
+	}
+	wait(true, identity)
+	control.Stop()
+	wait(false, identity)
+	start(address)
+	wait(true, identity)
+	probe.version.Store(99)
+	wait(false, identity)
+	probe.version.Store(1)
+	wait(true, identity)
+	replacement := issueCertificate(t, dir, "replacement", x509.ExtKeyUsageClientAuth, ca)
+	mount(replacement)
+	wait(true, replacement)
 }

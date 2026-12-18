@@ -69,3 +69,58 @@ def test_main_runs_service_on_a_uvloop_loop(monkeypatch: pytest.MonkeyPatch) -> 
     service.main()
 
     assert observed == [uvloop.Loop]
+
+
+def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    class Abort(Exception):
+        pass
+
+    class Context:
+        def auth_context(self):
+            return {"x509_common_name": (b"Kegryn Go runtime client",)}
+
+        async def abort(self, code, message):
+            assert code == grpc.StatusCode.UNAVAILABLE
+            raise Abort(message)
+
+    async def scenario():
+        runtime = SimpleNamespace(started=True, close_session=AsyncMock())
+        worker = RuntimeService(
+            runtime,
+            SimpleNamespace(providers={}),
+            object(),
+            "relay",
+            SimpleNamespace(instance_id="boot"),
+        )
+        worker._health = health.aio.HealthServicer()
+        await worker.update_health()
+        check = health_pb2.HealthCheckRequest(service=service.SERVICE_NAME)
+        assert (
+            await worker._health.Check(check, None)
+        ).status == health_pb2.HealthCheckResponse.NOT_SERVING
+        with pytest.raises(Abort, match="worker control disconnected"):
+            await worker.StartSession(
+                runtime_pb2.StartSessionRequest(
+                    session_id="new",
+                    instance_id="boot",
+                    organization_id="org",
+                    agent_id="agent",
+                    call_id="call",
+                    generation=1,
+                    relay_port=2000,
+                ),
+                Context(),
+            )
+        assert not worker._sessions
+        leg = AsyncMock()
+        worker._sessions["existing"] = service.Admission(1, b"", 2000, leg)
+        await worker.StopSession(
+            runtime_pb2.StopSessionRequest(session_id="existing", generation=1), Context()
+        )
+        leg.close.assert_awaited_once()
+        runtime.close_session.assert_awaited_once_with("existing")
+
+    asyncio.run(scenario())

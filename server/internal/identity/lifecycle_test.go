@@ -116,7 +116,7 @@ func TestLifecycle(t *testing.T) {
 		RegisterRoutes(
 			r,
 			m,
-			middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions, nil)).RequireUser,
+			middleware.NewAuthnMiddleware(authn.NewResolver(m.Sessions.Service, nil)).RequireUser,
 		)
 	})
 	call := func(method, path string, body any, cookie *http.Cookie) *httptest.ResponseRecorder {

@@ -184,7 +184,8 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize identity: %w", err)
 	}
-	authMiddleware := middleware.NewAuthnMiddleware(authn.NewResolver(identityModule.Sessions, tenancyModule.Credentials.Service))
+	resolver := authn.NewResolver(identityModule.Sessions.Service, tenancyModule.Credentials.Service)
+	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 	return &modules{
 		billing:              billingModule,

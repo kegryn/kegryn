@@ -70,41 +70,37 @@ func RevokeAll(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
 
 func (s Service) List(ctx context.Context, current Current) ([]sqlc.ListActiveUserSessionsRow, error) {
 	var rows []sqlc.ListActiveUserSessionsRow
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account Account) error {
 		var err error
-		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{UserID: user.ID})
+		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{UserID: account.User.ID})
 		return err
 	})
 	return rows, err
 }
 
 func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, action string) error {
-	return s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
+	return s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account Account) error {
 		var err error
 		if action == "logout-all" {
-			err = RevokeAll(ctx, q, user.ID)
+			err = RevokeAll(ctx, q, account.User.ID)
 		} else {
-			_, err = q.RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{ID: target, UserID: user.ID})
+			_, err = q.RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{ID: target, UserID: account.User.ID})
 		}
 		if err != nil {
 			return err
 		}
 		return q.AuditIdentity(
 			ctx,
-			sqlc.AuditIdentityParams{UserID: user.ID, Action: "identity." + action},
+			sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity." + action},
 		)
 	})
 }
 
-func (s Service) Current(ctx context.Context, current Current) (sqlc.GetCurrentSessionRow, error) {
-	var row sqlc.GetCurrentSessionRow
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
-		var err error
-		row, err = q.GetCurrentSession(ctx, sqlc.GetCurrentSessionParams{
-			ID:     current.SessionID,
-			UserID: user.ID,
-		})
-		return err
+func (s Service) Current(ctx context.Context, current Current) (sqlc.ResolveUserSessionRow, error) {
+	var row sqlc.ResolveUserSessionRow
+	err := s.Repository.WithCurrent(ctx, current, func(_ *sqlc.Queries, account Account) error {
+		row = account.Session
+		return nil
 	})
 	return row, err
 }

@@ -12,12 +12,17 @@ type Repository struct {
 	DB *pgxpool.Pool
 }
 
+type Account struct {
+	User    sqlc.User
+	Session sqlc.ResolveUserSessionRow
+}
+
 // WithCurrent serializes account changes with password resets and global logout.
 // Recheck the session after acquiring the user lock in case it was revoked.
 func (repo Repository) WithCurrent(
 	ctx context.Context,
 	current Current,
-	fn func(*sqlc.Queries, sqlc.User) error,
+	fn func(*sqlc.Queries, Account) error,
 ) error {
 	return pgx.BeginFunc(ctx, repo.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
@@ -35,6 +40,6 @@ func (repo Repository) WithCurrent(
 		if session.ID != current.SessionID || session.UserID != user.ID {
 			return ErrInvalidSession
 		}
-		return fn(q, user)
+		return fn(q, Account{User: user, Session: session})
 	})
 }

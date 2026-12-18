@@ -54,27 +54,19 @@ func verify(hash, password string) bool {
 }
 
 func Authenticate(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) error {
-	c, err := q.LockUserCredential(ctx, sqlc.LockUserCredentialParams{UserID: id})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	existing, err := lockPassword(ctx, q, id)
+	if err != nil {
 		return err
 	}
-	if !verify(c.PasswordHash, password) || id == uuid.Nil {
+	if !verify(existing, password) || id == uuid.Nil {
 		return ErrInvalidCredentials
 	}
-	if strings.HasPrefix(c.PasswordHash, previous) {
+	if strings.HasPrefix(existing, previous) {
 		h, err := Hash(password)
 		if err != nil {
 			return err
 		}
-		_, err = q.ReplaceUserCredential(
-			ctx,
-			sqlc.ReplaceUserCredentialParams{
-				UserID:               id,
-				ExpectedPasswordHash: c.PasswordHash,
-				PasswordHash:         h,
-			},
-		)
-		return err
+		return save(ctx, q, id, existing, h)
 	}
 	return nil
 }
@@ -84,7 +76,11 @@ func Set(ctx context.Context, q *sqlc.Queries, id uuid.UUID, password string) er
 	if err != nil {
 		return err
 	}
-	return save(ctx, q, id, h)
+	existing, err := lockPassword(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	return save(ctx, q, id, existing, h)
 }
 
 type Service struct {
@@ -94,8 +90,8 @@ type Service struct {
 
 func (s Service) List(ctx context.Context, current sessions.Current) (Methods, error) {
 	methods := Methods{EmailOTP: true}
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
-		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: user.ID})
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+		_, err := q.GetUserCredential(ctx, sqlc.GetUserCredentialParams{UserID: account.User.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -125,21 +121,13 @@ func (s Service) SetPassword(
 	}
 
 	var token string
-	err = s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
-		active, err := q.GetCurrentSession(ctx, sqlc.GetCurrentSessionParams{
-			ID:     current.SessionID,
-			UserID: user.ID,
-		})
+	err = s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+		active := account.Session
+		existing, err := lockPassword(ctx, q, account.User.ID)
 		if err != nil {
 			return err
 		}
-
-		credential, err := q.LockUserCredential(ctx, sqlc.LockUserCredentialParams{UserID: user.ID})
-		missing := errors.Is(err, pgx.ErrNoRows)
-		if err != nil && !missing {
-			return err
-		}
-		if create != missing {
+		if create != (existing == "") {
 			return ErrConflict
 		}
 
@@ -150,21 +138,25 @@ func (s Service) SetPassword(
 				time.Since(active.AuthenticatedAt.Time) > 10*time.Minute {
 				return ErrRecentProofRequired
 			}
-		} else if !verify(credential.PasswordHash, input.CurrentPassword) {
+		} else if !verify(existing, input.CurrentPassword) {
 			return ErrInvalidCredentials
 		}
 
-		if err := Set(ctx, q, user.ID, input.Password); err != nil {
-			return err
-		}
-		if err := sessions.RevokeAll(ctx, q, user.ID); err != nil {
-			return err
-		}
-		token, err = sessions.Issue(ctx, q, user.ID, active.AuthenticationMethod)
+		hash, err := Hash(input.Password)
 		if err != nil {
 			return err
 		}
-		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: user.ID, Action: action})
+		if err := save(ctx, q, account.User.ID, existing, hash); err != nil {
+			return err
+		}
+		if err := sessions.RevokeAll(ctx, q, account.User.ID); err != nil {
+			return err
+		}
+		token, err = sessions.Issue(ctx, q, account.User.ID, active.AuthenticationMethod)
+		if err != nil {
+			return err
+		}
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action})
 	})
 	if err != nil {
 		return "", err

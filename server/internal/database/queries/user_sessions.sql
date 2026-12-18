@@ -12,12 +12,13 @@ WHERE u.id = sqlc.arg(user_id)
 RETURNING *;
 
 -- name: ResolveUserSession :one
-SELECT s.*
+SELECT s.id, s.user_id, s.authentication_method, s.ip_address, s.user_agent,
+       s.authenticated_at, s.last_seen_at, s.expires_at, s.created_at
 FROM user_sessions AS s
 JOIN users AS u ON u.id = s.user_id
 WHERE s.token_hash = sqlc.arg(token_hash)
   AND s.revoked_at IS NULL
-  AND s.expires_at > now()
+  AND s.expires_at > clock_timestamp()
   AND u.disabled_at IS NULL
   AND u.email_verified_at IS NOT NULL;
 
@@ -55,12 +56,3 @@ WHERE user_id = sqlc.arg(user_id)
 -- name: DeleteExpiredUserSessions :execrows
 DELETE FROM user_sessions
 WHERE expires_at <= sqlc.arg(cutoff);
-
--- name: GetCurrentSession :one
-SELECT id, user_id, authentication_method, ip_address, user_agent,
-       authenticated_at, last_seen_at, expires_at, created_at
-FROM user_sessions
-WHERE id = sqlc.arg(id)
-  AND user_id = sqlc.arg(user_id)
-  AND revoked_at IS NULL
-  AND expires_at > clock_timestamp();

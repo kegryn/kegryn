@@ -3,13 +3,6 @@ INSERT INTO auth_flows (id, token_hash, expires_at)
 VALUES (sqlc.arg(id), sqlc.arg(token_hash), sqlc.arg(expires_at))
 RETURNING *;
 
--- name: GetActiveAuthFlow :one
-SELECT *
-FROM auth_flows
-WHERE token_hash = sqlc.arg(token_hash)
-  AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > clock_timestamp();
-
 -- name: LockActiveAuthFlow :one
 SELECT *
 FROM auth_flows

@@ -16,9 +16,9 @@ func RegisterRoutes(router chi.Router, module *Module, requireUser func(http.Han
 	router.Route("/auth", func(r chi.Router) {
 		r.Use(module.Auth.RequireOrigin)
 		authentication.RegisterRoutes(r, module.Auth)
-		challenges.RegisterRoutes(r, module.Challenges)
-		recovery.RegisterRoutes(r, module.Recovery)
-		sessions.RegisterRoutes(r.With(requireUser), module.SessionHandler)
+		challenges.RegisterRoutes(r, module.Auth.Action)
+		recovery.RegisterRoutes(r, module.Auth.Action)
+		sessions.RegisterRoutes(r.With(requireUser), module.Sessions)
 	})
 	router.Route("/users", func(r chi.Router) {
 		r.Use(module.Auth.RequireOrigin, requireUser)

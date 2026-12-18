@@ -37,17 +37,17 @@ func (s Service) Profile(
 	input ProfileInput,
 ) (sqlc.User, error) {
 	var profile sqlc.User
-	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, user sqlc.User) error {
-		profile = user
+	err := s.Repository.WithCurrent(ctx, current, func(q *sqlc.Queries, account sessions.Account) error {
+		profile = account.User
 		if input.Name == nil {
 			return nil
 		}
 		var err error
-		profile, err = rename(ctx, q, user.ID, *input.Name)
+		profile, err = rename(ctx, q, account.User.ID, *input.Name)
 		if err != nil {
 			return err
 		}
-		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: user.ID, Action: "identity.profile"})
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity.profile"})
 	})
 	return profile, err
 }

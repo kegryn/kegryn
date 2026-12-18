@@ -1,8 +1,12 @@
 package recovery
 
-import "github.com/go-chi/chi/v5"
+import (
+	"net/http"
 
-func RegisterRoutes(router chi.Router, handler *Handler) {
-	router.Post("/recovery", handler.Start)
-	router.Post("/recovery/reset", handler.Reset)
+	"github.com/go-chi/chi/v5"
+)
+
+func RegisterRoutes(router chi.Router, action func(string) http.HandlerFunc) {
+	router.Post("/recovery", action("recover"))
+	router.Post("/recovery/reset", action("reset"))
 }

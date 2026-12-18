@@ -80,50 +80,6 @@ func (q *Queries) DeleteExpiredUserSessions(ctx context.Context, arg DeleteExpir
 	return result.RowsAffected(), nil
 }
 
-const getCurrentSession = `-- name: GetCurrentSession :one
-SELECT id, user_id, authentication_method, ip_address, user_agent,
-       authenticated_at, last_seen_at, expires_at, created_at
-FROM user_sessions
-WHERE id = $1
-  AND user_id = $2
-  AND revoked_at IS NULL
-  AND expires_at > clock_timestamp()
-`
-
-type GetCurrentSessionParams struct {
-	ID     uuid.UUID `db:"id" json:"id"`
-	UserID uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-type GetCurrentSessionRow struct {
-	ID                   uuid.UUID          `db:"id" json:"id"`
-	UserID               uuid.UUID          `db:"user_id" json:"user_id"`
-	AuthenticationMethod string             `db:"authentication_method" json:"authentication_method"`
-	IpAddress            *netip.Addr        `db:"ip_address" json:"ip_address"`
-	UserAgent            *string            `db:"user_agent" json:"user_agent"`
-	AuthenticatedAt      pgtype.Timestamptz `db:"authenticated_at" json:"authenticated_at"`
-	LastSeenAt           pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
-	ExpiresAt            pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-func (q *Queries) GetCurrentSession(ctx context.Context, arg GetCurrentSessionParams) (GetCurrentSessionRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentSession, arg.ID, arg.UserID)
-	var i GetCurrentSessionRow
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.AuthenticationMethod,
-		&i.IpAddress,
-		&i.UserAgent,
-		&i.AuthenticatedAt,
-		&i.LastSeenAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const listActiveUserSessions = `-- name: ListActiveUserSessions :many
 SELECT id, user_id, authentication_method, ip_address, user_agent,
        authenticated_at, last_seen_at, expires_at, created_at
@@ -181,12 +137,13 @@ func (q *Queries) ListActiveUserSessions(ctx context.Context, arg ListActiveUser
 }
 
 const resolveUserSession = `-- name: ResolveUserSession :one
-SELECT s.id, s.user_id, s.token_hash, s.authentication_method, s.ip_address, s.user_agent, s.authenticated_at, s.last_seen_at, s.expires_at, s.revoked_at, s.created_at, s.updated_at
+SELECT s.id, s.user_id, s.authentication_method, s.ip_address, s.user_agent,
+       s.authenticated_at, s.last_seen_at, s.expires_at, s.created_at
 FROM user_sessions AS s
 JOIN users AS u ON u.id = s.user_id
 WHERE s.token_hash = $1
   AND s.revoked_at IS NULL
-  AND s.expires_at > now()
+  AND s.expires_at > clock_timestamp()
   AND u.disabled_at IS NULL
   AND u.email_verified_at IS NOT NULL
 `
@@ -195,22 +152,31 @@ type ResolveUserSessionParams struct {
 	TokenHash string `db:"token_hash" json:"token_hash"`
 }
 
-func (q *Queries) ResolveUserSession(ctx context.Context, arg ResolveUserSessionParams) (UserSession, error) {
+type ResolveUserSessionRow struct {
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	UserID               uuid.UUID          `db:"user_id" json:"user_id"`
+	AuthenticationMethod string             `db:"authentication_method" json:"authentication_method"`
+	IpAddress            *netip.Addr        `db:"ip_address" json:"ip_address"`
+	UserAgent            *string            `db:"user_agent" json:"user_agent"`
+	AuthenticatedAt      pgtype.Timestamptz `db:"authenticated_at" json:"authenticated_at"`
+	LastSeenAt           pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
+	ExpiresAt            pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) ResolveUserSession(ctx context.Context, arg ResolveUserSessionParams) (ResolveUserSessionRow, error) {
 	row := q.db.QueryRow(ctx, resolveUserSession, arg.TokenHash)
-	var i UserSession
+	var i ResolveUserSessionRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.TokenHash,
 		&i.AuthenticationMethod,
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.AuthenticatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
-		&i.RevokedAt,
 		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

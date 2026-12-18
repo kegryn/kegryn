@@ -163,39 +163,6 @@ func (q *Queries) DeleteExpiredAuthFlows(ctx context.Context, arg DeleteExpiredA
 	return result.RowsAffected(), nil
 }
 
-const getActiveAuthFlow = `-- name: GetActiveAuthFlow :one
-SELECT id, token_hash, identifier, user_id, state, method, version, verified_at, completed_at, cancelled_at, expires_at, created_at, updated_at
-FROM auth_flows
-WHERE token_hash = $1
-  AND state NOT IN ('completed', 'cancelled')
-  AND expires_at > clock_timestamp()
-`
-
-type GetActiveAuthFlowParams struct {
-	TokenHash string `db:"token_hash" json:"token_hash"`
-}
-
-func (q *Queries) GetActiveAuthFlow(ctx context.Context, arg GetActiveAuthFlowParams) (AuthFlow, error) {
-	row := q.db.QueryRow(ctx, getActiveAuthFlow, arg.TokenHash)
-	var i AuthFlow
-	err := row.Scan(
-		&i.ID,
-		&i.TokenHash,
-		&i.Identifier,
-		&i.UserID,
-		&i.State,
-		&i.Method,
-		&i.Version,
-		&i.VerifiedAt,
-		&i.CompletedAt,
-		&i.CancelledAt,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getCurrentAuthFlow = `-- name: GetCurrentAuthFlow :one
 SELECT f.state, f.version, f.identifier, f.method, f.expires_at,
        EXISTS (

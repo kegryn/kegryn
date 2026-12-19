@@ -225,17 +225,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 }
 
 func newRuntimeClients() ([]*runtimeintegration.Client, error) {
-	const tlsDir = "/run/kegryn/runtime-tls"
-	if _, err := os.Stat(tlsDir); os.IsNotExist(err) {
-		return nil, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("check managed runtime TLS directory: %w", err)
-	}
-
 	addresses := os.Getenv("RUNTIME_ENDPOINTS")
 	if addresses == "" {
-		addresses = "runtime:8090"
+		return nil, nil
 	}
+	token := os.Getenv("RUNTIME_TOKEN")
 	var clients []*runtimeintegration.Client
 	for _, address := range strings.Split(addresses, ",") {
 		address = strings.TrimSpace(address)
@@ -243,11 +237,7 @@ func newRuntimeClients() ([]*runtimeintegration.Client, error) {
 		if err != nil || host == "" || port != "8090" {
 			return clients, fmt.Errorf("invalid runtime endpoint %q", address)
 		}
-		clientConfig := runtimeintegration.DefaultConfig(address)
-		clientConfig.ServerName = "runtime"
-		clientConfig.CAFile = tlsDir + "/ca.crt"
-		clientConfig.CertFile = tlsDir + "/client.pem"
-		clientConfig.KeyFile = clientConfig.CertFile
+		clientConfig := runtimeintegration.DefaultConfig(address, token)
 		client, err := runtimeintegration.New(clientConfig)
 		if err != nil {
 			return clients, err

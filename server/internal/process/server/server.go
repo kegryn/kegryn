@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
+	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -49,37 +52,31 @@ func Run(ctx context.Context) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	controlErr := make(chan error, 1)
+	controlErr := make(chan error, 2)
 	if len(modules.workers) > 0 {
-		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.postgres.Pool(), modules.metrics, modules.billing)
+		runtimeToken := os.Getenv("RUNTIME_TOKEN")
+		controlToken, mediaToken := os.Getenv("SERVER_TOKEN"), os.Getenv("MEDIA_TOKEN")
+		if runtimeToken == controlToken || runtimeToken == mediaToken {
+			return errors.New("runtime service credentials must be distinct")
+		}
+		control, err := transport.New(controlToken, mediaToken, modules.postgres.Pool(), modules.metrics, modules.billing)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
 		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.runtime.Sessions)
-		listener, err := transport.Listen(":8091")
-		if err != nil {
-			return fmt.Errorf("listen control plane: %w", err)
-		}
 		defer func() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			transport.Shutdown(shutdownCtx, control)
 		}()
-		recoveryCtx, stopRecovery := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			job := sessions.NewRecoveryJob(modules.postgres.Pool(), modules.queries)
-			job.Serve(recoveryCtx, func(err error) {
-				logger.Warn(ctx, "runtime recovery failed", "error", err)
-			})
-		}()
-		defer func() {
-			stopRecovery()
-			<-done
-		}()
-		go func() { controlErr <- control.Serve(listener) }()
+		// Bind only the two private interfaces. Never expose gRPC on API or egress networks.
+		for _, address := range []string{runtimeintegration.ControlAddress, runtimeintegration.MediaAddress} {
+			listener, err := net.Listen("tcp", address)
+			if err != nil {
+				return fmt.Errorf("listen control plane: %w", err)
+			}
+			go func() { controlErr <- control.Serve(listener) }()
+		}
 	}
 
 	jobsCtx, stopJobs := context.WithCancel(ctx)
@@ -89,6 +86,16 @@ func Run(ctx context.Context) error {
 		jobs.Wait()
 	}()
 
+	// Reconcile expired holds even if the server restarts without workers.
+	jobs.Go(func() {
+		job := sessions.NewRecoveryJob(modules.postgres.Pool(), modules.queries)
+		job.Serve(jobsCtx, func(err error) {
+			logger.Warn(ctx, "runtime recovery failed", "error", err)
+		})
+	})
+	if len(modules.workers) > 0 {
+		jobs.Go(func() { modules.runtime.Placement.Run(jobsCtx) })
+	}
 	jobs.Go(func() {
 		modules.telephony.Calls.Service.EnforceTraffic(jobsCtx, func(err error) {
 			logger.Warn(ctx, "traffic enforcement failed", "error", err)

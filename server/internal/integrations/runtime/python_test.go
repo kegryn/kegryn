@@ -3,18 +3,14 @@ package runtime
 import (
 	"bufio"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,34 +18,25 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
-func TestPythonRuntimeMTLS(t *testing.T) {
-	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
-	if python == "" {
-		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
-	}
+const testToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-	dir := t.TempDir()
-	ca := issueCertificate(t, dir, "ca", x509.ExtKeyUsageAny, testCertificate{})
-	otherCA := issueCertificate(t, dir, "other-ca", x509.ExtKeyUsageAny, testCertificate{})
-	server := issueCertificate(t, dir, "runtime", x509.ExtKeyUsageServerAuth, ca)
-	client := issueCertificate(t, dir, "client", x509.ExtKeyUsageClientAuth, ca)
-	untrustedClient := issueCertificate(t, dir, "untrusted", x509.ExtKeyUsageClientAuth, otherCA)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+func TestPythonRuntimeAuthentication(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
+	cfg := startPythonWorker(t, ctx, `
 import asyncio
 import sys
-from pathlib import Path
 from opentelemetry import trace
-from runtime.bridge.service import create_server, server_credentials
+from runtime.bridge.service import create_server
 from runtime.adapters import Provider
 from types import SimpleNamespace
 from runtime.adapters.verification import CredentialRejected, ModelUnavailable
+
 
 async def check(key, models):
     assert trace.get_current_span().get_span_context().trace_id == 0x42
@@ -58,48 +45,32 @@ async def check(key, models):
     if models and models != (("llm", "chat"), ("tts", "voice")):
         raise ModelUnavailable
 
+
 async def unexpected(*args):
     raise AssertionError("unselected adapter received a credential")
 
-providers = {f"example-{i}": Provider(stt=object, verify=unexpected) for i in range(100)}
-providers["custom"] = Provider(llm=object, tts=object, verify=check, validates_models=True)
+
+providers = {
+    f"example-{i}": Provider(stt=object, verify=unexpected) for i in range(100)
+}
+providers["custom"] = Provider(
+    llm=object, tts=object, verify=check, validates_models=True
+)
+
 
 async def run():
     server, port = await create_server(
         "127.0.0.1:0",
-        server_credentials(*map(Path, sys.argv[1:])),
+        sys.argv[1],
         composer=SimpleNamespace(providers=providers),
     )
     await server.start()
     print(port, flush=True)
     await server.wait_for_termination()
 
+
 asyncio.run(run())
-`, ca.certFile, server.certFile, server.keyFile)
-	cmd.Dir = filepath.Join("..", "..", "..", "..")
-	cmd.Stderr = os.Stderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		cancel()
-		_ = cmd.Wait()
-	}()
-	scanner := bufio.NewScanner(stdout)
-	if !scanner.Scan() {
-		t.Fatalf("Python runtime exited before listening: %v", scanner.Err())
-	}
-	port, err := strconv.Atoi(scanner.Text())
-	if err != nil || port < 1 {
-		t.Fatalf("invalid Python runtime port %q", scanner.Text())
-	}
-	cfg := DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()))
-	cfg.CAFile, cfg.ServerName = ca.certFile, "runtime"
-	cfg.CertFile, cfg.KeyFile = client.certFile, client.keyFile
+`, testToken)
 	cfg.RequestTimeout = 3 * time.Second
 
 	t.Run("valid client", func(t *testing.T) {
@@ -116,17 +87,8 @@ asyncio.run(run())
 		}
 	})
 
-	t.Run("registry requires control identity", func(t *testing.T) {
-		if _, err := openTestClient(t, cfg).ListProviders(ctx); status.Code(err) != codes.PermissionDenied {
-			t.Fatalf("unexpected registry access: %v", err)
-		}
-	})
-
 	t.Run("provisioning through registered adapters", func(t *testing.T) {
-		control := issueCertificate(t, dir, "Kegryn Go runtime client", x509.ExtKeyUsageClientAuth, ca)
-		config := cfg
-		config.CertFile, config.KeyFile = control.certFile, control.keyFile
-		c := openTestClient(t, config)
+		c := openTestClient(t, cfg)
 		catalog, err := c.ListProviders(ctx)
 		if err != nil || len(catalog.GetProviders()) != 101 {
 			t.Fatalf("catalog: %v", err)
@@ -142,8 +104,16 @@ asyncio.run(run())
 			{"custom", "fixture", nil, runtimepb.VerificationResponse_RESULT_VERIFIED},
 			{"custom", "invalid", nil, runtimepb.VerificationResponse_RESULT_CREDENTIAL_REJECTED},
 			{"missing", "fixture", nil, runtimepb.VerificationResponse_RESULT_UNSUPPORTED},
-			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}}, runtimepb.VerificationResponse_RESULT_VERIFIED},
-			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}}, runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE},
+			{
+				"custom", "fixture",
+				[]*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}},
+				runtimepb.VerificationResponse_RESULT_VERIFIED,
+			},
+			{
+				"custom", "fixture",
+				[]*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}},
+				runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE,
+			},
 		} {
 			result, err := c.CheckProvider(traced, tc.name, tc.key, tc.models)
 			if err != nil || result.GetResult() != tc.want {
@@ -152,70 +122,54 @@ asyncio.run(run())
 		}
 	})
 
-	for _, test := range []struct {
-		name   string
-		change func(*Config)
-	}{
-		{"wrong server name", func(cfg *Config) { cfg.ServerName = "other" }},
-		{"untrusted server CA", func(cfg *Config) { cfg.CAFile = otherCA.certFile }},
-		{"untrusted client CA", func(cfg *Config) {
-			cfg.CertFile, cfg.KeyFile = untrustedClient.certFile, untrustedClient.keyFile
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			bad := cfg
-			test.change(&bad)
-			_, err := openTestClient(t, bad).GetStatus(ctx)
-			if status.Code(err) != codes.Unavailable {
-				t.Fatalf("expected a TLS connection failure, got %v", err)
-			}
-		})
+	conn, err := grpc.NewClient(cfg.Address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer conn.Close()
+	rpc := runtimepb.NewRuntimeServiceClient(conn)
+	for _, md := range []metadata.MD{
+		{}, {"authorization": {"Bearer " + strings.Repeat("b", 64)}}, {"authorization": {"Bearer " + testToken, "Bearer " + testToken}},
+	} {
+		bad := metadata.NewOutgoingContext(ctx, md)
+		if _, err := rpc.ListProviders(bad, &runtimepb.ListProvidersRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("registry: %v", err)
+		}
+		if _, err := rpc.StartSession(bad, &runtimepb.StartSessionRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("start: %v", err)
+		}
+		if _, err := rpc.StopSession(bad, &runtimepb.StopSessionRequest{}); status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("stop: %v", err)
+		}
+	}
+}
 
-	t.Run("missing client certificate", func(t *testing.T) {
-		roots := x509.NewCertPool()
-		roots.AddCert(ca.cert)
-		connection, err := grpc.NewClient(cfg.Address, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
-			MinVersion: tls.VersionTLS13,
-			RootCAs:    roots,
-			ServerName: cfg.ServerName,
-		})))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer connection.Close()
-		rpcCtx, cancel := context.WithTimeout(ctx, cfg.RequestTimeout)
-		defer cancel()
-		_, err = runtimepb.NewRuntimeServiceClient(connection).GetRuntimeStatus(rpcCtx, &runtimepb.GetRuntimeStatusRequest{})
-		if status.Code(err) != codes.Unavailable {
-			t.Fatalf("expected a TLS connection failure, got %v", err)
-		}
-	})
-
-	t.Run("reloads mounted credentials", func(t *testing.T) {
-		pending := openTestClient(t, cfg)
-		renewed := filepath.Join(dir, "renewed")
-		if err := os.Mkdir(renewed, 0700); err != nil {
-			t.Fatal(err)
-		}
-		server := issueCertificate(t, renewed, "runtime", x509.ExtKeyUsageServerAuth, otherCA)
-		client := issueCertificate(t, renewed, "client", x509.ExtKeyUsageClientAuth, otherCA)
-		for target, source := range map[string]string{
-			cfg.CAFile:                        otherCA.certFile,
-			cfg.CertFile:                      client.certFile,
-			cfg.KeyFile:                       client.keyFile,
-			filepath.Join(dir, "runtime.crt"): server.certFile,
-			filepath.Join(dir, "runtime.key"): server.keyFile,
-		} {
-			if err := os.Rename(source, target); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := pending.GetStatus(ctx); err != nil {
-			t.Fatalf("reloaded credentials failed against the running Python server: %v", err)
-		}
-	})
-
+func startPythonWorker(t *testing.T, ctx context.Context, script string, arg string) Config {
+	t.Helper()
+	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
+	if python == "" {
+		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
+	}
+	cmd := exec.CommandContext(ctx, python, "-u", "-c", script, arg)
+	cmd.Dir = filepath.Join("..", "..", "..", "..")
+	cmd.Stderr = os.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Wait() })
+	scanner := bufio.NewScanner(stdout)
+	if !scanner.Scan() {
+		t.Fatalf("Python runtime exited before listening: %v", scanner.Err())
+	}
+	port, err := strconv.Atoi(scanner.Text())
+	if err != nil || port < 1 || port > 65535 {
+		t.Fatalf("invalid Python runtime port %q", scanner.Text())
+	}
+	return DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()), testToken)
 }
 
 func openTestClient(t *testing.T, cfg Config) *Client {
@@ -228,55 +182,110 @@ func openTestClient(t *testing.T, cfg Config) *Client {
 	return client
 }
 
-type testCertificate struct {
-	certFile string
-	keyFile  string
-	cert     *x509.Certificate
-	key      *ecdsa.PrivateKey
+type probeServer struct {
+	runtimepb.UnimplementedControlPlaneServiceServer
+	version atomic.Int32
 }
 
-func issueCertificate(t *testing.T, dir, name string, usage x509.ExtKeyUsage, issuer testCertificate) testCertificate {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+func (s *probeServer) CheckControlPlane(
+	ctx context.Context,
+	req *runtimepb.CheckControlPlaneRequest,
+) (*runtimepb.CheckControlPlaneResponse, error) {
+	values := metadata.ValueFromIncomingContext(ctx, "authorization")
+	if len(values) != 1 || values[0] != "Bearer "+strings.Repeat("b", 64) {
+		return nil, status.Error(codes.Unauthenticated, "missing control credential")
 	}
-	now := time.Now()
-	template := &x509.Certificate{
-		Subject:               pkix.Name{CommonName: name},
-		NotBefore:             now.Add(-time.Minute),
-		NotAfter:              now.Add(time.Hour),
-		BasicConstraintsValid: true,
-		KeyUsage:              x509.KeyUsageDigitalSignature,
-		IsCA:                  issuer.cert == nil,
+	if req.ProtocolVersion != runtimepb.ProtocolVersion_PROTOCOL_VERSION_V1 {
+		return nil, status.Error(codes.FailedPrecondition, "unexpected protocol")
 	}
-	if template.IsCA {
-		template.KeyUsage |= x509.KeyUsageCertSign
-		issuer.cert, issuer.key = template, key
-	} else {
-		template.ExtKeyUsage = []x509.ExtKeyUsage{usage}
-		template.DNSNames = []string{name}
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, issuer.cert, &key.PublicKey, issuer.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	certFile, keyFile := filepath.Join(dir, name+".crt"), filepath.Join(dir, name+".key")
-	for path, block := range map[string]*pem.Block{
-		certFile: {Type: "CERTIFICATE", Bytes: der},
-		keyFile:  {Type: "PRIVATE KEY", Bytes: keyDER},
-	} {
-		if err := os.WriteFile(path, pem.EncodeToMemory(block), 0600); err != nil {
+	return &runtimepb.CheckControlPlaneResponse{ProtocolVersion: runtimepb.ProtocolVersion(s.version.Load())}, nil
+}
+
+func TestPythonControlPlaneRecovery(t *testing.T) {
+	probe := new(probeServer)
+	probe.version.Store(1)
+	start := func(address string) (*grpc.Server, string) {
+		t.Helper()
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
 			t.Fatal(err)
 		}
+		control := grpc.NewServer()
+		runtimepb.RegisterControlPlaneServiceServer(control, probe)
+		go func() { _ = control.Serve(listener) }()
+		t.Cleanup(control.Stop)
+		return control, listener.Addr().String()
 	}
-	return testCertificate{certFile: certFile, keyFile: keyFile, cert: cert, key: key}
+	control, address := start("127.0.0.1:0")
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	cfg := startPythonWorker(t, ctx, `
+import asyncio
+import sys
+from types import SimpleNamespace
+from runtime.bridge.client import ControlPlaneClient
+from runtime.bridge.service import RuntimeService, create_server
+
+
+async def main():
+    async with ControlPlaneClient(sys.argv[1], token="b" * 64) as client:
+        worker = RuntimeService(
+            SimpleNamespace(started=True),
+            SimpleNamespace(providers={}),
+            object(),
+            "relay",
+            client,
+        )
+        server, port = await create_server("127.0.0.1:0", "a" * 64, servicer=worker)
+        await server.start()
+        print(port, flush=True)
+        await server.wait_for_termination()
+
+
+asyncio.run(main())
+`, address)
+	connection := openTestClient(t, cfg)
+	var boot string
+	wait := func(ready bool) {
+		t.Helper()
+		deadline, stop := context.WithTimeout(ctx, 9*time.Second)
+		defer stop()
+		for deadline.Err() == nil {
+			state, err := connection.GetStatus(deadline)
+			if err == nil && state.Ready() == ready &&
+				(connection.HealthCheck(deadline) == nil) == ready {
+				if boot != "" && state.InstanceID != boot {
+					t.Fatal("worker restarted")
+				}
+				boot = state.InstanceID
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("worker did not reach ready=%t with expected identity", ready)
+	}
+	wait(true)
+	control.Stop()
+	wait(false)
+	start(address)
+	wait(true)
+	probe.version.Store(99)
+	wait(false)
+	probe.version.Store(1)
+	wait(true)
+}
+
+func TestPrivateRuntimeDestination(t *testing.T) {
+	dial := privateDialer(netip.MustParsePrefix("172.30.7.0/24"))
+	for _, address := range []string{"172.30.8.2:8090", "192.0.2.1:8090"} {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		conn, err := dial(ctx, address)
+		cancel()
+		if conn != nil {
+			conn.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), "outside private gRPC network") {
+			t.Fatalf("destination %s: %v", address, err)
+		}
+	}
 }

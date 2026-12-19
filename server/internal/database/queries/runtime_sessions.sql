@@ -52,6 +52,11 @@ WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
   AND runtime_sessions.generation = sqlc.arg(generation)
   AND runtime_sessions.runtime_instance_id = sqlc.arg(runtime_instance_id)
   AND runtime_sessions.state = 'starting'
+  AND EXISTS (
+      SELECT 1 FROM runtime_instances i
+      WHERE i.id = runtime_sessions.runtime_instance_id
+        AND i.status IN ('registered', 'draining')
+  )
   AND runtime_sessions.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
@@ -66,17 +71,23 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND generation = sqlc.arg(generation)
   AND runtime_instance_id = sqlc.arg(runtime_instance_id)
   AND state IN ('starting', 'active')
+  AND updated_at > statement_timestamp() - interval '30 seconds'
 RETURNING *;
 
 -- name: CompleteRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'completed',
-    ended_at = statement_timestamp()
-WHERE organization_id = sqlc.arg(organization_id)
-  AND id = sqlc.arg(id)
+    -- Stop retries and worker cleanup must not extend billable time.
+    ended_at = GREATEST(started_at, LEAST(updated_at, (
+        SELECT c.ended_at FROM calls c
+        WHERE c.id = runtime_sessions.call_id
+          AND c.organization_id = runtime_sessions.organization_id
+    )))
+WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
+  AND runtime_sessions.id = sqlc.arg(id)
   AND generation = sqlc.arg(generation)
   AND runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND state = 'stopping'
+  AND runtime_sessions.state = 'stopping'
 RETURNING *;
 
 -- name: ReleaseRejectedAdmission :one
@@ -109,14 +120,16 @@ LIMIT sqlc.arg(batch_size);
 UPDATE runtime_sessions AS s
 SET generation = s.generation + 1,
     state = CASE
-        WHEN s.state = 'stopping' AND c.state = 'completed' THEN 'completed'
+        WHEN s.state = 'stopping' THEN 'completed'
         WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
         ELSE 'failed'
     END,
     -- A lost worker proves usage only through its last heartbeat.
-    ended_at = CASE WHEN s.updated_at < statement_timestamp() - interval '30 seconds'
-        THEN GREATEST(s.started_at, s.updated_at)
-        ELSE statement_timestamp() END
+    ended_at = GREATEST(s.started_at, LEAST(c.ended_at, CASE
+        WHEN s.state = 'stopping' OR s.updated_at < statement_timestamp() - interval '30 seconds'
+            THEN s.updated_at
+        ELSE statement_timestamp()
+    END))
 FROM calls AS c
 WHERE s.id = sqlc.arg(id)
   AND s.organization_id = sqlc.arg(organization_id)
@@ -224,3 +237,21 @@ SELECT COUNT(DISTINCT call_id)
 FROM runtime_sessions
 WHERE organization_id = sqlc.arg(organization_id)
   AND state IN ('starting', 'active', 'stopping');
+
+-- name: RuntimeAssignmentState :one
+SELECT s.organization_id, s.state
+FROM runtime_sessions s
+JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
+JOIN runtime_instances i ON i.id = s.runtime_instance_id
+WHERE s.id = sqlc.arg(session_id)
+  AND s.generation = sqlc.arg(generation)
+  AND s.runtime_instance_id = sqlc.arg(instance_id)::uuid
+  AND i.status IN ('registered', 'draining')
+  AND s.state IN ('starting', 'active')
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
+  AND (
+      c.state IN ('answered', 'active')
+      OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+  )
+  AND traffic_live(s.organization_id, s.call_id);

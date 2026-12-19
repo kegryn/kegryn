@@ -125,14 +125,7 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 		)
 		// A concurrent retry may have activated this exact assignment.
 		if errors.Is(err, pgx.ErrNoRows) {
-			current, readErr := r.Get(ctx, s.OrganizationID, s.ID)
-			if readErr != nil {
-				return readErr
-			}
-			if current.State == "active" && current.Generation == s.Generation &&
-				current.RuntimeInstanceID == s.RuntimeInstanceID {
-				return nil
-			}
+			return r.confirmActive(ctx, s)
 		}
 	case (from == "active" || from == "starting") && to == "stopping":
 		_, err = transition(
@@ -164,6 +157,23 @@ func (r *Repository) Transition(ctx context.Context, s Session, from, to string)
 		return ErrConflict
 	}
 	return conflict(err)
+}
+
+func (r *Repository) confirmActive(ctx context.Context, s Session) error {
+	org, id, instance, err := identifiers(s)
+	if err != nil {
+		return err
+	}
+	assignment, err := r.queries.RuntimeAssignmentState(ctx, sqlc.RuntimeAssignmentStateParams{
+		SessionID: id, InstanceID: instance, Generation: s.Generation,
+	})
+	if err != nil {
+		return conflict(err)
+	}
+	if assignment.OrganizationID != org || assignment.State != "active" {
+		return ErrConflict
+	}
+	return nil
 }
 
 func identifiers(s Session) (org, id, instance uuid.UUID, err error) {
@@ -254,6 +264,15 @@ func Renew(ctx context.Context, db Database, p sqlc.RenewRuntimeSessionParams) e
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
 	row, err := q.RenewRuntimeSession(ctx, p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The worker may probe before the start acknowledgement reaches Go.
+		// Never advance a starting lease or treat a concurrent activation as a fence.
+		_, checkErr := q.RuntimeAssignmentState(ctx, sqlc.RuntimeAssignmentStateParams(p))
+		if checkErr != nil {
+			return checkErr
+		}
+		return ErrActivating
+	}
 	if err != nil {
 		return err
 	}

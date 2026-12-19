@@ -179,6 +179,8 @@ type BillingReplay struct {
 type BillingReservation struct {
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
 	CallID          uuid.UUID          `db:"call_id" json:"call_id"`
+	SessionID       uuid.UUID          `db:"session_id" json:"session_id"`
+	Generation      int64              `db:"generation" json:"generation"`
 	MonthlyMicros   int64              `db:"monthly_micros" json:"monthly_micros"`
 	PrepaidMicros   int64              `db:"prepaid_micros" json:"prepaid_micros"`
 	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`

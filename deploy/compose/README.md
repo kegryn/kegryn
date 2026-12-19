@@ -19,7 +19,8 @@ chmod 444 "$secret"
 
 1. Replace the password, encryption key and AUTH_HMAC_KEYS (use openssl rand -hex 32)
    in `.env`. Set `FRONTEND_URL` to your Console origin.
-2. Set `SILERO_VAD_FILE` and `RUNTIME_PROVIDERS_FILE` to the absolute paths
+2. Configure the [private gRPC credentials](operations.md#private-grpc-credentials).
+   Set `SILERO_VAD_FILE` and `RUNTIME_PROVIDERS_FILE` to the absolute paths
    of the [voice files](voice.md#runtime-files).
 3. Set `RTPENGINE_ADVERTISED_IP` and `TURN_EXTERNAL_IP`. Install the
    [OpenSIPS and Coturn certificates](operations.md#certificates) and create

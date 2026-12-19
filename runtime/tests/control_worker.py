@@ -2,7 +2,6 @@
 
 import os
 import sys
-from pathlib import Path
 
 import tldextract
 import uvloop
@@ -10,7 +9,7 @@ from runtime.agent import Agent, AgentConfig
 from runtime.audio.streaming import AudioInput
 from runtime.bootstrap import telephony_audio
 from runtime.bridge.client import ControlPlaneClient
-from runtime.bridge.service import RuntimeService, create_server, server_credentials
+from runtime.bridge.service import RuntimeService, create_server
 from runtime.pipeline.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.privacy.analyzer import PresidioAnalyzer
@@ -69,25 +68,17 @@ class Composer:
 async def main():
     # Use the packaged suffix snapshot so Presidio never downloads data in tests.
     tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
-    root = Path(sys.argv[1])
-    identity = str(root / "control-client.pem")
     source = AudioInput(telephony_audio() if os.getenv("VOICE_TEST_PCMU") else Detector())
     runtime = Runtime()
     runtime.attach_audio_input(source)
-    credentials = server_credentials(
-        root / "python-ca.crt", root / "server.pem", root / "server.pem"
-    )
     async with (
         runtime,
-        ControlPlaneClient(
-            sys.argv[2],
-            client_certificate=identity,
-            client_key=identity,
-            server_ca=str(root / "python-ca.crt"),
-        ) as control,
+        ControlPlaneClient(sys.argv[1], token=os.environ["SERVER_TOKEN"]) as control,
     ):
         service = RuntimeService(runtime, Composer(control), source, "127.0.0.1", control)
-        server, port = await create_server("127.0.0.1:0", credentials, servicer=service)
+        server, port = await create_server(
+            "127.0.0.1:0", os.environ["RUNTIME_TOKEN"], servicer=service
+        )
         await server.start()
         print(port, flush=True)
         await server.wait_for_termination()

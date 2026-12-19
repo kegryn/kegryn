@@ -63,7 +63,12 @@ type sessionEvent struct {
 }
 
 func publish(ctx context.Context, tx pgx.Tx, row sqlc.RuntimeSession, generation int64) error {
-	if err := admission.Transition(ctx, tx, row); err != nil {
+	ownerGeneration := generation
+	if row.State == "pending" && row.Generation > 1 {
+		// Rejection announces the next generation but releases the previous hold.
+		ownerGeneration--
+	}
+	if err := admission.Transition(ctx, tx, row, ownerGeneration); err != nil {
 		return err
 	}
 	q := sqlc.New(tx)

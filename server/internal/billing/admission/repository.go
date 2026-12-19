@@ -39,6 +39,8 @@ func reserve(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, charged int6
 	return sqlc.New(tx).CreateBillingReservation(ctx, sqlc.CreateBillingReservationParams{
 		OrganizationID:  s.OrganizationID,
 		CallID:          s.CallID,
+		SessionID:       s.ID,
+		Generation:      s.Generation,
 		UnitPriceMicros: plan.RuntimeSecondMicros,
 		ChargedSeconds:  charged,
 		MonthlyMicros:   m,

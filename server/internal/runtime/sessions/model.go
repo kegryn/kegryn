@@ -2,6 +2,7 @@ package sessions
 
 import "errors"
 
+var ErrActivating = errors.New("activation pending")
 var ErrConflict = errors.New("session state or generation conflict")
 
 type Session struct {

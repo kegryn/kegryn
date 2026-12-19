@@ -16,7 +16,7 @@ import (
 const leaseSeconds = 30
 
 // Transition runs in the session transaction, including rejection and recovery.
-func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
+func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, ownerGeneration int64) error {
 	switch s.State {
 	case "starting":
 		if err := commitRuntime(ctx, sqlc.New(tx), s); err != nil {
@@ -34,6 +34,8 @@ func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
 			return nil
 		}
 	}
+	// Fencing advances the stored generation before releasing the old hold.
+	s.Generation = ownerGeneration
 	return settle(ctx, tx, s, true)
 }
 
@@ -50,7 +52,10 @@ func Renew(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
 
 func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) error {
 	q := sqlc.New(tx)
-	h, err := q.TakeBillingReservation(ctx, sqlc.TakeBillingReservationParams{OrganizationID: s.OrganizationID, CallID: s.CallID})
+	h, err := q.TakeBillingReservation(ctx, sqlc.TakeBillingReservationParams{
+		OrganizationID: s.OrganizationID, CallID: s.CallID,
+		SessionID: s.ID, Generation: s.Generation,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if final {
 			return nil

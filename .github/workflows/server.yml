@@ -83,6 +83,9 @@ jobs:
       - name: Prepare voice runtime fixtures
         run: |
           cp .env.example .env
+          for name in RUNTIME_TOKEN SERVER_TOKEN MEDIA_TOKEN; do
+            echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          done
           echo "PADDLE_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> .env
           python -m pip download --no-deps --only-binary=:all: silero-vad==6.3 -d "$RUNNER_TEMP"
           unzip -p "$RUNNER_TEMP"/silero_vad-6.3-*.whl silero_vad/data/silero_vad.onnx > "$RUNNER_TEMP/silero.onnx"
@@ -95,6 +98,25 @@ jobs:
           GRAFANA_PASSWORD: ci-placeholder
         run: docker compose --env-file .env -f deploy/compose/docker.yaml -f deploy/compose/observability.yaml config -q
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml build server
-      - run: docker compose --env-file .env -f deploy/compose/docker.yaml up --build --wait --wait-timeout 90 runtime
+      - name: Reject an unauthenticated container on the private bridge
+        run: |
+          compose=(docker compose --env-file .env -f deploy/compose/docker.yaml)
+          # The isolated worker stays unready until a Go control plane is present.
+          "${compose[@]}" up --build -d runtime
+          image=$("${compose[@]}" images -q runtime)
+          docker run --rm -i --network kegryn_runtime_control --entrypoint python "$image" - <<'PYTHON'
+          import grpc
+          from kegryn.runtime import runtime_pb2 as pb, runtime_pb2_grpc as rpc
+
+          with grpc.insecure_channel("runtime-private:8090", options=(("grpc.enable_http_proxy", 0),)) as channel:
+              grpc.channel_ready_future(channel).result(timeout=90)
+              try:
+                  rpc.RuntimeServiceStub(channel).StartSession(pb.StartSessionRequest(), timeout=3)
+              except grpc.RpcError as error:
+                  if error.code() != grpc.StatusCode.UNAUTHENTICATED:
+                      raise
+              else:
+                  raise AssertionError("unauthenticated admission")
+          PYTHON
       - if: always()
         run: docker compose --env-file .env -f deploy/compose/docker.yaml down --volumes

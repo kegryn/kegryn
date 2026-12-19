@@ -30,11 +30,21 @@ Compose mounts the OpenSIPS certificate directory read-only. Supply the carrier
 CA bundle before startup, even when using the system trust roots. Renew these
 files on the host. Keep the TURN secret in its private parent directory.
 
-The `runtime-pki` service issues separate mTLS identities for Go, Python, the
-health probe and the signaling adapter. It checks hourly and renews 90-day
-service certificates with 30 days remaining. Preserve `runtime_ca`,
-`runtime_client_tls`, `runtime_python_tls` and `runtime_media_tls` across upgrades.
-If the CA key is lost, reissue all dependent identities together.
+## Private gRPC credentials
+
+Generate three independent values with `openssl rand -hex 32` and supply them
+through the Compose environment. Keep them out of source control and logs.
+
+| Variable | Caller | Receiver |
+| --- | --- | --- |
+| `RUNTIME_TOKEN` | API | Python worker |
+| `SERVER_TOKEN` | Python worker | API |
+| `MEDIA_TOKEN` | Signaling adapter | API |
+
+Drain calls and recreate the affected services together when rotating a token.
+The private bridges carry plaintext bearer tokens and provider credentials.
+Use only on one trusted Docker host. Keep untrusted containers off both
+control networks and use encrypted transport for any cross-host deployment.
 
 ## Coturn override
 

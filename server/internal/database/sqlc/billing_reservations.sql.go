@@ -33,6 +33,8 @@ const createBillingReservation = `-- name: CreateBillingReservation :exec
 INSERT INTO billing_reservations (
     organization_id,
     call_id,
+    session_id,
+    generation,
     monthly_micros,
     prepaid_micros,
     expires_at,
@@ -48,13 +50,17 @@ VALUES (
     $5,
     $6,
     $7,
-    $8
+    $8,
+    $9,
+    $10
 )
 `
 
 type CreateBillingReservationParams struct {
 	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
 	CallID          uuid.UUID          `db:"call_id" json:"call_id"`
+	SessionID       uuid.UUID          `db:"session_id" json:"session_id"`
+	Generation      int64              `db:"generation" json:"generation"`
 	MonthlyMicros   int64              `db:"monthly_micros" json:"monthly_micros"`
 	PrepaidMicros   int64              `db:"prepaid_micros" json:"prepaid_micros"`
 	ExpiresAt       pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
@@ -67,6 +73,8 @@ func (q *Queries) CreateBillingReservation(ctx context.Context, arg CreateBillin
 	_, err := q.db.Exec(ctx, createBillingReservation,
 		arg.OrganizationID,
 		arg.CallID,
+		arg.SessionID,
+		arg.Generation,
 		arg.MonthlyMicros,
 		arg.PrepaidMicros,
 		arg.ExpiresAt,
@@ -92,20 +100,31 @@ const takeBillingReservation = `-- name: TakeBillingReservation :one
 DELETE FROM billing_reservations
 WHERE organization_id = $1
   AND call_id = $2
-RETURNING organization_id, call_id, monthly_micros, prepaid_micros, expires_at, unit_price_micros, charged_seconds, grant_end
+  AND session_id = $3
+  AND generation = $4
+RETURNING organization_id, call_id, session_id, generation, monthly_micros, prepaid_micros, expires_at, unit_price_micros, charged_seconds, grant_end
 `
 
 type TakeBillingReservationParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	CallID         uuid.UUID `db:"call_id" json:"call_id"`
+	SessionID      uuid.UUID `db:"session_id" json:"session_id"`
+	Generation     int64     `db:"generation" json:"generation"`
 }
 
 func (q *Queries) TakeBillingReservation(ctx context.Context, arg TakeBillingReservationParams) (BillingReservation, error) {
-	row := q.db.QueryRow(ctx, takeBillingReservation, arg.OrganizationID, arg.CallID)
+	row := q.db.QueryRow(ctx, takeBillingReservation,
+		arg.OrganizationID,
+		arg.CallID,
+		arg.SessionID,
+		arg.Generation,
+	)
 	var i BillingReservation
 	err := row.Scan(
 		&i.OrganizationID,
 		&i.CallID,
+		&i.SessionID,
+		&i.Generation,
 		&i.MonthlyMicros,
 		&i.PrepaidMicros,
 		&i.ExpiresAt,

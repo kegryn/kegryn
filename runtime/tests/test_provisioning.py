@@ -24,7 +24,6 @@ def test_catalog_is_metadata_only() -> None:
     }
     service = RuntimeService(composer=SimpleNamespace(providers=providers))
     context = Mock()
-    context.auth_context.return_value = {"x509_common_name": [b"Kegryn Go runtime client"]}
 
     async def run() -> None:
         response = await service.ListProviders(pb.ListProvidersRequest(), context)

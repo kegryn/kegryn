@@ -6,7 +6,6 @@ import hashlib
 import json
 from collections.abc import Mapping
 from datetime import UTC
-from pathlib import Path
 from uuid import uuid4
 
 import grpc
@@ -14,6 +13,9 @@ from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from ..pipeline.contracts import ToolAuthorization
 from ..telemetry.rpc import control_call
+from .interceptors import ControlAuthentication
+
+PROTOCOL_VERSION = runtime_pb2.PROTOCOL_VERSION_V1
 
 
 def canonical(arguments: Mapping[str, object]) -> bytes:
@@ -27,31 +29,24 @@ class BridgeError(RuntimeError):
 
 
 class ControlPlaneClient:
-    """Requests per-invocation authorization from the Go control plane over mTLS gRPC."""
+    """Requests per-invocation authorization from the Go control plane over private gRPC."""
 
     def __init__(
         self,
         target: str,
         *,
-        client_certificate: str,
-        client_key: str,
-        server_ca: str,
+        token: str,
         timeout: float = 2.0,
     ) -> None:
-        credentials = grpc.ssl_channel_credentials(
-            root_certificates=Path(server_ca).read_bytes(),
-            private_key=Path(client_key).read_bytes(),
-            certificate_chain=Path(client_certificate).read_bytes(),
-        )
-        self._channel = grpc.aio.secure_channel(
+        self._channel = grpc.aio.insecure_channel(
             target,
-            credentials,
+            interceptors=[ControlAuthentication(token)],
             options=(
                 ("grpc.enable_http_proxy", 0),
-                ("grpc.ssl_target_name_override", "server"),
-                ("grpc.keepalive_time_ms", 30_000),
-                ("grpc.keepalive_timeout_ms", 10_000),
-                ("grpc.keepalive_permit_without_calls", 1),
+                ("grpc.enable_retries", 0),
+                ("grpc.initial_reconnect_backoff_ms", 250),
+                ("grpc.min_reconnect_backoff_ms", 500),
+                ("grpc.max_reconnect_backoff_ms", 5000),
                 ("grpc.max_receive_message_length", 1024 * 1024),
                 ("grpc.max_send_message_length", 1024 * 1024),
             ),
@@ -60,6 +55,16 @@ class ControlPlaneClient:
         self._timeout = timeout
         self._closed = False
         self.instance_id = str(uuid4())
+
+    async def check(self) -> None:
+        response = await control_call(
+            "CheckControlPlane",
+            self._stub.CheckControlPlane,
+            runtime_pb2.CheckControlPlaneRequest(protocol_version=PROTOCOL_VERSION),
+            deadline_seconds=self._timeout,
+        )
+        if response.protocol_version != PROTOCOL_VERSION:
+            raise BridgeError("incompatible control-plane protocol")
 
     async def authorize_tool(
         self,

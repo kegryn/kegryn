@@ -59,7 +59,23 @@ message VerificationResponse {
   Result result = 1;
 }
 
+// Increment only for incompatible changes to the runtime protocol.
+enum ProtocolVersion {
+  PROTOCOL_VERSION_UNSPECIFIED = 0;
+  PROTOCOL_VERSION_V1 = 1;
+}
+
+message CheckControlPlaneRequest {
+  ProtocolVersion protocol_version = 1;
+}
+
+message CheckControlPlaneResponse {
+  ProtocolVersion protocol_version = 1;
+}
+
 service ControlPlaneService {
+  // Authenticated, read-only readiness probe. Never allocates a session.
+  rpc CheckControlPlane(CheckControlPlaneRequest) returns (CheckControlPlaneResponse);
   rpc ExecuteTool(ExecuteToolRequest) returns (ExecuteToolResponse);
   rpc RenewSession(RenewSessionRequest) returns (RenewSessionResponse);
   // Authorizes one tool operation for a specific call, agent, and task.
@@ -96,8 +112,15 @@ message GetRuntimeStatusResponse {
   // False until an agent, provider adapters, and a pipeline are composed.
   bool runtime_configured = 1;
 
-  // False until the RTP/media-to-runtime audio bridge is implemented.
+  // Local media configuration is separate from control-plane connectivity.
   bool media_bridge_configured = 2;
+  bool control_plane_connected = 6;
+  ProtocolVersion protocol_version = 7;
+
+  // Pending starts hold slots until they activate or finish rollback.
+  uint32 active_sessions = 8;
+  uint32 pending_sessions = 9;
+  uint32 max_sessions = 10;
 }
 
 message StartSessionRequest {
@@ -130,7 +153,7 @@ message ModelReference {
   string provider = 1;
   string model = 2;
   string credential_ref = 3;
-  // Private mTLS only. Never persist this field in agent metadata.
+  // Authenticated private bridge only. Never persist this field in agent metadata.
   string credential = 4;
 }
 

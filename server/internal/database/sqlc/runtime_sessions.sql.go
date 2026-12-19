@@ -21,6 +21,11 @@ WHERE runtime_sessions.organization_id = $1
   AND runtime_sessions.generation = $3
   AND runtime_sessions.runtime_instance_id = $4
   AND runtime_sessions.state = 'starting'
+  AND EXISTS (
+      SELECT 1 FROM runtime_instances i
+      WHERE i.id = runtime_sessions.runtime_instance_id
+        AND i.status IN ('registered', 'draining')
+  )
   AND runtime_sessions.updated_at > statement_timestamp() - interval '30 seconds'
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
@@ -165,12 +170,17 @@ func (q *Queries) CancelPendingSession(ctx context.Context, arg CancelPendingSes
 const completeRuntimeSession = `-- name: CompleteRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'completed',
-    ended_at = statement_timestamp()
-WHERE organization_id = $1
-  AND id = $2
+    -- Stop retries and worker cleanup must not extend billable time.
+    ended_at = GREATEST(started_at, LEAST(updated_at, (
+        SELECT c.ended_at FROM calls c
+        WHERE c.id = runtime_sessions.call_id
+          AND c.organization_id = runtime_sessions.organization_id
+    )))
+WHERE runtime_sessions.organization_id = $1
+  AND runtime_sessions.id = $2
   AND generation = $3
   AND runtime_instance_id = $4
-  AND state = 'stopping'
+  AND runtime_sessions.state = 'stopping'
 RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
@@ -379,14 +389,16 @@ const fenceOrphanedRuntimeSession = `-- name: FenceOrphanedRuntimeSession :one
 UPDATE runtime_sessions AS s
 SET generation = s.generation + 1,
     state = CASE
-        WHEN s.state = 'stopping' AND c.state = 'completed' THEN 'completed'
+        WHEN s.state = 'stopping' THEN 'completed'
         WHEN c.state IN ('completed', 'failed', 'cancelled') THEN 'cancelled'
         ELSE 'failed'
     END,
     -- A lost worker proves usage only through its last heartbeat.
-    ended_at = CASE WHEN s.updated_at < statement_timestamp() - interval '30 seconds'
-        THEN GREATEST(s.started_at, s.updated_at)
-        ELSE statement_timestamp() END
+    ended_at = GREATEST(s.started_at, LEAST(c.ended_at, CASE
+        WHEN s.state = 'stopping' OR s.updated_at < statement_timestamp() - interval '30 seconds'
+            THEN s.updated_at
+        ELSE statement_timestamp()
+    END))
 FROM calls AS c
 WHERE s.id = $1
   AND s.organization_id = $2
@@ -689,6 +701,43 @@ func (q *Queries) RenewRuntimeSession(ctx context.Context, arg RenewRuntimeSessi
 	return i, err
 }
 
+const runtimeAssignmentState = `-- name: RuntimeAssignmentState :one
+SELECT s.organization_id, s.state
+FROM runtime_sessions s
+JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
+JOIN runtime_instances i ON i.id = s.runtime_instance_id
+WHERE s.id = $1
+  AND s.generation = $2
+  AND s.runtime_instance_id = $3::uuid
+  AND i.status IN ('registered', 'draining')
+  AND s.state IN ('starting', 'active')
+  AND s.updated_at > statement_timestamp() - interval '30 seconds'
+  AND c.ended_at IS NULL
+  AND (
+      c.state IN ('answered', 'active')
+      OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+  )
+  AND traffic_live(s.organization_id, s.call_id)
+`
+
+type RuntimeAssignmentStateParams struct {
+	SessionID  uuid.UUID `db:"session_id" json:"session_id"`
+	Generation int64     `db:"generation" json:"generation"`
+	InstanceID uuid.UUID `db:"instance_id" json:"instance_id"`
+}
+
+type RuntimeAssignmentStateRow struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	State          string    `db:"state" json:"state"`
+}
+
+func (q *Queries) RuntimeAssignmentState(ctx context.Context, arg RuntimeAssignmentStateParams) (RuntimeAssignmentStateRow, error) {
+	row := q.db.QueryRow(ctx, runtimeAssignmentState, arg.SessionID, arg.Generation, arg.InstanceID)
+	var i RuntimeAssignmentStateRow
+	err := row.Scan(&i.OrganizationID, &i.State)
+	return i, err
+}
+
 const stopRuntimeSession = `-- name: StopRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'stopping'
@@ -697,6 +746,7 @@ WHERE organization_id = $1
   AND generation = $3
   AND runtime_instance_id = $4
   AND state IN ('starting', 'active')
+  AND updated_at > statement_timestamp() - interval '30 seconds'
 RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 

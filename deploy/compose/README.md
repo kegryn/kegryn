@@ -46,4 +46,5 @@ database, apply the [migrations](../../server/migrations/) in order before provi
 
 - [Voice](voice.md) — configure providers, route a call and manage agent tools.
 - [Operations](operations.md) — check ports, certificates, health and shutdown.
+- [Single-machine deployment](operations.md#single-machine-deployment) — size private workers and configure database backups.
 - [Recordings](recordings.md) — configure private storage and rotate credentials.

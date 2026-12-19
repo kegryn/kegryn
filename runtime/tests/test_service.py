@@ -313,3 +313,39 @@ def test_media_waits_for_committed_activation_and_stops_on_fence():
         assert not worker._sessions
 
     asyncio.run(scenario())
+
+
+def test_watchdog_replaces_wedged_event_loop():
+    import subprocess
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import asyncio
+import time
+from runtime.bridge.health import watchdog
+
+async def run():
+    with watchdog(timeout=.1):
+        time.sleep(3)
+
+asyncio.run(run())
+""",
+        ],
+        timeout=10,
+        capture_output=True,
+    )
+    assert result.returncode == 1
+    assert b"event loop unresponsive" in result.stderr
+
+
+def test_watchdog_stops_with_healthy_loop():
+    from runtime.bridge.health import watchdog
+
+    async def run():
+        with watchdog(timeout=2):
+            await asyncio.sleep(0)
+
+    asyncio.run(run())

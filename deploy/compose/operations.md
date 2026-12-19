@@ -143,3 +143,87 @@ normal traffic. Run `make observability-check` with Python 3 and the
 [overlay](observability.yaml) on PATH. Recreate the changed monitoring
 services after validation and repeat the scrape check. To roll back, restore
 the previous configuration and recreate those services without deleting volumes.
+
+## Single-machine deployment
+
+Use Linux with Docker Compose 2.24.4 or newer, cgroup v2 and enforced CPU,
+memory and swap limits. Check `docker info` for resource warnings. Run the
+planner directly on the host. It reserves three logical CPUs and 7 GiB
+for Linux and the base services, plus one CPU and 3.5 GiB for monitoring.
+Each worker gets a one-CPU ceiling and 1.5 GiB. These are budgets, not
+dedicated cores. The planner caps the count at 100 for private addressing.
+The other services share CPU time. Leave disk space for PostgreSQL, up to
+24 GiB of JetStream data, Valkey persistence, logs, telemetry and backups.
+
+With the monitoring overlay enabled and the setup prerequisites in place,
+generate the host file before starting the project.
+
+```sh
+python3 deploy/compose/host.py --monitoring --workers 2 > host.local.yaml.new &&
+  mv host.local.yaml.new host.local.yaml
+host_compose() {
+  docker compose --env-file .env -f deploy/compose/docker.yaml -f turn.local.yaml \
+    -f deploy/compose/observability.yaml -f host.local.yaml "$@"
+}
+host_compose config -q
+host_compose up -d --build
+host_compose ps
+host_compose exec prometheus promtool query instant http://localhost:9090 \
+  'up{component="runtime"}'
+```
+
+Omit both `--monitoring` and the observability file for the base stack.
+The optional worker count is an upper bound. Keep the same files for every
+operation. Each worker has a private control alias and a separate session
+budget. The generated endpoint list overrides `RUNTIME_ENDPOINTS`.
+Avoid Compose replica scaling since it would share a single control alias.
+Before removing workers, suspend new traffic, wait for active calls to end
+and stop the old topology. Recreate the project with the new file.
+
+At 90% host CPU or memory pressure, workers pause new admissions. Memory
+pressure uses the higher of host RAM usage excluding available memory and
+container working set relative to its limit. Recovery requires three healthy
+samples including CPU below 70% and memory below 80%. Inspect
+`runtime_host_cpu_percent`, `runtime_memory_pressure_percent` and
+`runtime_admission_paused`. A blocked Python loop exits after a missed
+60-second watchdog deadline so Docker can restart the process. This can
+interrupt calls. Control-plane outages use reconnect backoff. Docker health
+failures alone do not restart containers.
+
+## PostgreSQL backups
+
+The optional systemd timer assumes a root-owned, trusted checkout and
+environment file under `/opt/kegryn`, a system Docker daemon, and the
+default Compose project and bundled PostgreSQL service. Review paths before
+installing. Use a private encrypted filesystem for backups. These archives
+contain sensitive database records. Audio remains in customer storage.
+
+```sh
+sudo install -d -m 700 /var/backups/kegryn
+sudo install -m 644 deploy/compose/kegryn-backup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start kegryn-backup.service
+sudo systemctl enable --now kegryn-backup.timer
+sudo systemctl list-timers kegryn-backup.timer
+```
+
+The job publishes a mode-0600 custom archive after reading it through
+`pg_restore`. It prunes matching archives older than seven full days after
+success. Monitor failed units and archive age. Keep independent encrypted
+off-machine copies and escrow the encryption keys and configuration separately.
+A local archive alone cannot recover a lost machine. The job excludes
+cluster roles, Valkey, JetStream and externally configured databases.
+
+For a restore drill, point the shell function at an isolated recovery stack
+with the same PostgreSQL version and role. Use a fresh database name and
+set `ARCHIVE` to the chosen archive. Never direct the drill at production.
+
+```sh
+host_compose exec -T postgres sh -ec 'createdb -U "$POSTGRES_USER" kegryn_restore'
+host_compose exec -T postgres sh -ec \
+  'pg_restore --single-transaction --exit-on-error -U "$POSTGRES_USER" -d kegryn_restore' < "$ARCHIVE"
+host_compose exec -T postgres sh -ec \
+  'psql -X -U "$POSTGRES_USER" -d kegryn_restore -c "SELECT count(*) FROM outbox_events"'
+```
+
+Verify application reads and reconcile queued work and billing before cutover.

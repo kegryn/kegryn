@@ -1,0 +1,11 @@
+[Unit]
+Description=Archive and verify the Kegryn PostgreSQL database
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kegryn
+ExecStart=/opt/kegryn/deploy/compose/backup.sh /var/backups/kegryn
+UMask=0077
+TimeoutStartSec=2h

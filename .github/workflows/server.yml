@@ -93,6 +93,10 @@ jobs:
           echo "SILERO_VAD_FILE=$RUNNER_TEMP/silero.onnx" >> "$GITHUB_ENV"
           echo "RUNTIME_PROVIDERS_FILE=$RUNNER_TEMP/providers.json" >> "$GITHUB_ENV"
       - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q
+      - name: Verify single-host worker isolation and resource limits
+        env:
+          GRAFANA_PASSWORD: ci-placeholder
+        run: python -m unittest deploy.compose.test_host
       - name: Validate observability overlay
         env:
           GRAFANA_PASSWORD: ci-placeholder

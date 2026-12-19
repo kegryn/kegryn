@@ -8,7 +8,6 @@ import logging
 import os
 import random
 import signal
-import socket
 import sys
 from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
@@ -33,12 +32,10 @@ from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
-from .interceptors import ServiceAuthentication, bearer
+from .health import CONTROL_HOST, SERVICE_NAME, private_address, probe, watchdog
+from .interceptors import ServiceAuthentication
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
-CONTROL_HOST = "172.30.7.2"
-GRPC_PORT = 8090
-SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
 @dataclass
@@ -471,16 +468,6 @@ async def create_server(
     return server, port
 
 
-def private_address() -> str:
-    # A UDP route lookup selects this replica's private interface without sending data.
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
-        route.connect((CONTROL_HOST, 8091))
-        host = route.getsockname()[0]
-    if not host.startswith("172.30.7."):
-        raise RuntimeError("private runtime network unavailable")
-    return f"{host}:{GRPC_PORT}"
-
-
 async def serve() -> None:
     """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
     async with AsyncExitStack() as stack:
@@ -526,7 +513,8 @@ async def run_server(
     await server.start()
     LOGGER.info("runtime gRPC server listening on port %s", port)
     try:
-        await stop.wait()
+        with watchdog():
+            await stop.wait()
         if service:
             await service.drain(60)
     finally:
@@ -546,20 +534,6 @@ def main() -> None:
         uvloop.run(serve())
     else:
         asyncio.run(serve())
-
-
-def probe() -> None:
-    metadata = (("authorization", bearer(os.environ["RUNTIME_TOKEN"])),)
-    with grpc.insecure_channel(
-        private_address(),
-        options=(("grpc.enable_http_proxy", 0),),
-    ) as channel:
-        health_stub = health_pb2_grpc.HealthStub(channel)
-        response = health_stub.Check(
-            health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2, metadata=metadata
-        )
-        if response.status != health_pb2.HealthCheckResponse.SERVING:
-            raise SystemExit("runtime is not ready")
 
 
 if __name__ == "__main__":

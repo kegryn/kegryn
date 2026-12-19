@@ -3,8 +3,13 @@ name: kegryn
 services:
     # Public HTTP entry point. Caddy alone publishes web ports.
     caddy:
+        cpus: "1"
+        mem_limit: 256m
+        memswap_limit: 256m
+        stop_grace_period: 60s
         image: caddy:2.11-alpine
         restart: unless-stopped
+        logging: {driver: local}
         cap_add:
             - NET_ADMIN
         depends_on:
@@ -24,11 +29,17 @@ services:
 
     # Kegryn API/control plane. Uses outbound egress to reach configured providers.
     server:
+        cpus: "2"
+        mem_limit: 768m
+        memswap_limit: 768m
+        stop_grace_period: 60s
+        init: true
         build:
             context: ../..
             dockerfile: server/Dockerfile
             target: runtime
         restart: unless-stopped
+        logging: {driver: local}
         depends_on:
             postgres:
                 condition: service_healthy
@@ -58,6 +69,8 @@ services:
             RELOOP_KEY: ${RELOOP_KEY:?RELOOP_KEY is required}
             RELOOP_FROM: ${RELOOP_FROM:?RELOOP_FROM is required}
             RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime-private:8090}
+            VALKEY_ADDRESS: valkey:6379
+            NATS_URL: nats://nats:4222
             RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
             SERVER_TOKEN: ${SERVER_TOKEN:?required}
             MEDIA_TOKEN: ${MEDIA_TOKEN:?required}
@@ -66,7 +79,7 @@ services:
         secrets:
             - turn_shared_secret
         healthcheck:
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+            test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8080/healthz"]
             interval: 5s
             timeout: 3s
             retries: 5
@@ -82,12 +95,18 @@ services:
 
     # Background jobs, including recording uploads to organization storage.
     worker:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
+        init: true
         build:
             context: ../..
             dockerfile: server/Dockerfile
             target: runtime
         command: ["/kegryn/worker"]
         restart: unless-stopped
+        logging: {driver: local}
         depends_on:
             postgres:
                 condition: service_healthy
@@ -119,14 +138,20 @@ services:
 
     # Python voice runtime. Private protobuf gRPC control API and outbound provider access.
     runtime:
+        cpus: "1"
+        mem_limit: 1536m
+        memswap_limit: 1536m
         stop_grace_period: 90s
         build:
             context: ../..
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
+        logging: {driver: local}
         environment:
             RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
             SERVER_TOKEN: ${SERVER_TOKEN:?required}
+            OPENBLAS_NUM_THREADS: "1"
+            OMP_NUM_THREADS: "1"
             RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-32}
             RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
             RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-QQ}
@@ -145,7 +170,8 @@ services:
             - ${SILERO_VAD_FILE:?Silero ONNX file required}:/run/models/silero.onnx:ro
             - ${RUNTIME_PROVIDERS_FILE:?Provider secret file required}:/run/secrets/runtime-providers.json:ro
         healthcheck:
-            test: ["CMD", "python", "-m", "runtime.bridge.service", "--probe"]
+            start_period: 60s
+            test: ["CMD", "python", "-m", "runtime.bridge.health"]
             interval: 5s
             timeout: 3s
             retries: 5
@@ -157,8 +183,26 @@ services:
 
     # Private data stores. No host-published ports.
     postgres:
+        cpus: "2"
+        mem_limit: 1536m
+        memswap_limit: 1536m
+        stop_grace_period: 60s
         image: postgres:19-alpine
+        shm_size: 256m
+        command:
+            - postgres
+            - -c
+            - shared_buffers=384MB
+            - -c
+            - work_mem=2MB
+            - -c
+            - maintenance_work_mem=64MB
+            - -c
+            - effective_cache_size=1GB
+            - -c
+            - max_parallel_workers_per_gather=1
         restart: unless-stopped
+        logging: {driver: local}
         environment:
             POSTGRES_USER: ${POSTGRES_USER:-kegryn}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -178,9 +222,14 @@ services:
             - data
 
     valkey:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         image: valkey/valkey:9.2-alpine
         restart: unless-stopped
-        command: ["valkey-server", "--appendonly", "yes"]
+        logging: {driver: local}
+        command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "224mb", "--maxmemory-policy", "noeviction"]
         volumes:
             - valkeydata:/data
         healthcheck:
@@ -193,13 +242,19 @@ services:
 
     # Private event transport. NATS ports are not published to the host.
     nats:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         image: nats:2.15-alpine
         restart: unless-stopped
-        command: ["-js", "-sd", "/data/jetstream", "-m", "8222"]
+        logging: {driver: local}
+        command: ["-c", "/etc/nats/kegryn.conf"]
         volumes:
+            - ./nats.conf:/etc/nats/kegryn.conf:ro
             - natsdata:/data/jetstream
         healthcheck:
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+            test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8222/healthz"]
             interval: 5s
             timeout: 5s
             retries: 5
@@ -208,10 +263,15 @@ services:
 
     # BYOC SIP edge. OpenSIPS accepts inbound carrier traffic and routes authorized outbound calls.
     opensips:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         build:
             context: ../../containers/opensips
             dockerfile: Dockerfile
         restart: unless-stopped
+        logging: {driver: local}
         depends_on:
             rtpengine:
                 condition: service_started
@@ -234,12 +294,17 @@ services:
             data:
 
     voice-signaling:
+        cpus: "1"
+        mem_limit: 256m
+        memswap_limit: 256m
+        stop_grace_period: 60s
         build:
             context: ../..
             dockerfile: server/Dockerfile
             target: runtime
         command: ["/kegryn/voice-signaling"]
         restart: unless-stopped
+        logging: {driver: local}
         network_mode: "service:opensips"
         depends_on:
             opensips:
@@ -251,10 +316,15 @@ services:
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:
+        cpus: "2"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         build:
             context: ../../containers/rtpengine
             dockerfile: Dockerfile
         restart: unless-stopped
+        logging: {driver: local}
         environment:
             RTPENGINE_PUBLIC_IP: ${RTPENGINE_ADVERTISED_IP:-}
         ports:
@@ -269,10 +339,15 @@ services:
 
     # TURN service. The TURN auth realm is platform-scoped, never carrier-scoped.
     coturn:
+        cpus: "1"
+        mem_limit: 256m
+        memswap_limit: 256m
+        stop_grace_period: 60s
         build:
             context: ../../containers/coturn
             dockerfile: Dockerfile
         restart: unless-stopped
+        logging: {driver: local}
         environment:
             TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
         secrets:

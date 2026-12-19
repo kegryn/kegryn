@@ -213,6 +213,7 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from runtime.audio.codecs import decode_g711
     from runtime.bootstrap import telephony_audio
+    from runtime.config import WorkerConfig
 
     if not os.getenv("SILERO_VAD_MODEL") or not os.getenv("VOICE_TEST_PCMU"):
         pytest.skip("set SILERO_VAD_MODEL and VOICE_TEST_PCMU to run the audio benchmark")
@@ -224,7 +225,7 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("RUNTIME_INPUT_RATE", str(rate))
         monkeypatch.delenv("RUNTIME_SOXR_QUALITY", raising=False)
         monkeypatch.setenv("RUNTIME_VAD_CONCURRENCY", "4")
-        source = telephony_audio()
+        source = telephony_audio(WorkerConfig.from_env())
         batches: list[float] = []
         first = None
         try:

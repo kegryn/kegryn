@@ -4,7 +4,8 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-from runtime.audio.streaming import AudioChunkResult, AudioIngress, AudioInput
+from runtime.audio.ingress import AudioIngress, AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, ControlFrame
 from runtime.telemetry.metrics import MetricRegistry

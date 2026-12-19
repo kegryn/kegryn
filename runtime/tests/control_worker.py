@@ -5,10 +5,11 @@ import sys
 
 import uvloop
 from runtime.agent import Agent, AgentConfig
-from runtime.audio.streaming import AudioInput
+from runtime.audio.ingress import AudioInput
 from runtime.bootstrap import telephony_audio
 from runtime.bridge.client import ControlPlaneClient
 from runtime.bridge.service import RuntimeService, create_server
+from runtime.config import WorkerConfig
 from runtime.pipeline.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
 from runtime.privacy.analyzer import PresidioAnalyzer
@@ -65,7 +66,9 @@ class Composer:
 
 
 async def main():
-    source = AudioInput(telephony_audio() if os.getenv("VOICE_TEST_PCMU") else Detector())
+    source = AudioInput(
+        telephony_audio(WorkerConfig.from_env()) if os.getenv("VOICE_TEST_PCMU") else Detector()
+    )
     runtime = Runtime()
     runtime.attach_audio_input(source)
     async with (

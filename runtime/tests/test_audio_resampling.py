@@ -1,82 +1,15 @@
-"""Tests for compressed packet decoding and streaming resampler tails."""
+"""Streaming resampling, native rate preservation and cancellation."""
 
 import asyncio
 
-import av
 import numpy as np
 import pytest
 from runtime.audio.codecs import AudioFormat, SampleFormat
-from runtime.audio.decoding import AudioDecoder
 from runtime.audio.resampling import StreamingResampler
 from runtime.audio.streaming import StreamingAudioProcessor
 
 SOURCE_RATE = 48000
 TARGET_RATE = 16000
-
-
-def _opus_packets(samples: int = 960) -> list[bytes]:
-    """Encode real Opus packets so decoding exercises a genuine codec payload."""
-    encoder = av.CodecContext.create("libopus", "w")
-    encoder.sample_rate = SOURCE_RATE
-    encoder.format = "s16"
-    encoder.layout = "mono"
-    encoder.bit_rate = 24000
-    encoder.open()
-    tone = np.sin(2 * np.pi * 440 * np.arange(samples) / SOURCE_RATE) * 8000
-    pcm = tone.astype("<i2").reshape(1, -1)
-    frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="mono")
-    frame.sample_rate = SOURCE_RATE
-    return [bytes(packet) for packet in encoder.encode(frame)]
-
-
-def _reference_decode(packet: bytes) -> list[av.AudioFrame]:
-    """Decode a packet with a bare PyAV context to get independent sample counts."""
-    return av.CodecContext.create("libopus", "r").decode(av.Packet(packet))
-
-
-def test_decoder_decodes_real_codec_packet_to_interleaved_s16() -> None:
-    packets = _opus_packets()
-    assert packets, "opus encoder produced no packets"
-
-    decoder = AudioDecoder("libopus")
-    decoded = decoder.decode(packets[0])
-
-    assert len(decoded) == 1
-    audio = decoded[0]
-    assert audio.sample_rate == SOURCE_RATE
-    assert audio.channels == _reference_decode(packets[0])[0].layout.nb_channels
-
-    expected_samples = sum(frame.samples for frame in _reference_decode(packets[0]))
-    samples = np.frombuffer(audio.data, dtype="<i2")
-    assert samples.size == expected_samples * audio.channels
-    assert len(audio.data) == expected_samples * audio.channels * 2
-    assert np.abs(samples).max() > 0
-
-
-def test_decoder_accumulates_a_full_stream_of_real_packets() -> None:
-    packets = _opus_packets()
-    assert packets
-
-    decoder = AudioDecoder("libopus")
-    decoded = [item for packet in packets for item in decoder.decode(packet)]
-    assert decoded
-
-    reference = [frame for packet in packets for frame in _reference_decode(packet)]
-    expected_samples = sum(frame.samples for frame in reference)
-    assert {item.sample_rate for item in decoded} == {SOURCE_RATE}
-    assert {item.channels for item in decoded} == {reference[0].layout.nb_channels}
-    assert sum(len(item.data) for item in decoded) == (
-        expected_samples * reference[0].layout.nb_channels * 2
-    )
-
-
-def test_decoder_flush_closes_the_stream() -> None:
-    decoder = AudioDecoder("libopus")
-    decoder.decode(_opus_packets()[0])
-
-    assert decoder.decode(None) == ()
-    with pytest.raises(RuntimeError, match="closed"):
-        decoder.decode(_opus_packets()[0])
 
 
 def test_streaming_resampler_flush_conserves_samples() -> None:

@@ -8,6 +8,10 @@ from enum import StrEnum
 import numpy as np
 from numpy.typing import NDArray
 
+TELEPHONY_RATE = 8000
+PACKET_MS = 20
+PACKET_SAMPLES = TELEPHONY_RATE * PACKET_MS // 1000
+
 
 class SampleFormat(StrEnum):
     """Supported PCM sample encodings."""
@@ -61,7 +65,7 @@ def decode_pcm(
     if audio_format.sample_format is SampleFormat.PCM_S16LE:
         raw = np.frombuffer(data, dtype="<i2")
         out = scratch[: raw.size] if scratch is not None and raw.size <= scratch.size else None
-        samples = np.multiply(raw, 1.0 / 32768.0, dtype=np.float32, out=out)
+        samples: FloatAudio = np.multiply(raw, 1.0 / 32768.0, dtype=np.float32, out=out)
     elif audio_format.sample_format is SampleFormat.PCM_F32LE:
         samples = np.frombuffer(data, dtype="<f4").astype(np.float32, copy=True)
         if not np.isfinite(samples).all():
@@ -72,6 +76,12 @@ def decode_pcm(
         raise ValueError(f"unsupported sample format: {audio_format.sample_format}")
 
     return samples.reshape(-1, audio_format.channels)
+
+
+def _pcm16(samples: FloatAudio) -> NDArray[np.int16]:
+    scaled = np.clip(samples, -1.0, 1.0)
+    scaled *= 32767.0
+    return np.rint(scaled, out=scaled).astype("<i2")
 
 
 def encode_pcm(samples: FloatAudio, audio_format: AudioFormat) -> bytes:
@@ -86,12 +96,10 @@ def encode_pcm(samples: FloatAudio, audio_format: AudioFormat) -> bytes:
     if not np.isfinite(audio).all():
         raise ValueError("audio contains non-finite samples")
 
-    clipped = np.clip(audio, -1.0, 1.0)
     if audio_format.sample_format is SampleFormat.PCM_S16LE:
-        clipped *= 32767.0
-        encoded = np.rint(clipped, out=clipped).astype("<i2")
+        encoded = _pcm16(audio)
     elif audio_format.sample_format is SampleFormat.PCM_F32LE:
-        encoded = clipped.astype("<f4", copy=False)
+        encoded = np.clip(audio, -1.0, 1.0).astype("<f4", copy=False)
     else:
         raise ValueError(f"unsupported sample format: {audio_format.sample_format}")
     return encoded.tobytes()
@@ -118,7 +126,10 @@ def _pcmu_table() -> NDArray[np.uint8]:
     magnitude = np.minimum(np.abs(samples), 32635) + 132
     exponent = np.frexp(magnitude)[1] - 8
     mantissa = (magnitude >> (exponent + 3)) & 15
-    return (~(np.where(samples < 0, 128, 0) | (exponent << 4) | mantissa)).astype(np.uint8)
+    codes: NDArray[np.uint8] = (
+        ~(np.where(samples < 0, 128, 0) | (exponent << 4) | mantissa)
+    ).astype(np.uint8)
+    return codes
 
 
 _G711 = {pt: _g711_table(pt) for pt in (0, 8)}
@@ -132,4 +143,11 @@ def decode_g711(payload: bytes, payload_type: int) -> bytes:
 
 
 def encode_pcmu(pcm: bytes) -> bytes:
-    return _PCMU[np.frombuffer(pcm, dtype="<u2")].tobytes()
+    indices: NDArray[np.uint16] = np.frombuffer(pcm, dtype="<u2")
+    return _PCMU[indices].tobytes()
+
+
+def encode_pcmu_samples(samples: FloatAudio) -> bytes:
+    """Quantize normalized mono resampler output directly into PCMU."""
+    indices: NDArray[np.uint16] = _pcm16(samples).view("<u2")
+    return _PCMU[indices].tobytes()

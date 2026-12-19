@@ -21,9 +21,10 @@ from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from ..adapters.verification import CredentialRejected, ModelUnavailable, Selections
 from ..agent import AgentComposer
+from ..audio.ingress import AudioInput
 from ..audio.rtp import MediaLeg
-from ..audio.streaming import AudioInput
 from ..bootstrap import build
+from ..config import WorkerConfig
 from ..execution import supervise
 from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
@@ -63,7 +64,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         relay: str = "",
         control: ControlPlaneClient | None = None,
         *,
-        max_sessions: int = 32,
+        max_sessions: int = WorkerConfig.max_sessions,
     ) -> None:
         self._runtime = runtime
         self._metrics = runtime.metrics if runtime else MetricRegistry()
@@ -477,7 +478,8 @@ async def serve() -> None:
             control = await stack.enter_async_context(
                 ControlPlaneClient(f"{CONTROL_HOST}:8091", token=control_token)
             )
-            runtime, composer, source = build(control, stack, metrics)
+            settings = WorkerConfig.from_env()
+            runtime, composer, source = build(control, stack, metrics, settings)
             await stack.enter_async_context(runtime)
             service = RuntimeService(
                 runtime,
@@ -485,7 +487,7 @@ async def serve() -> None:
                 source,
                 os.environ["RTPENGINE_MEDIA_HOST"],
                 control,
-                max_sessions=int(os.environ.get("RUNTIME_MAX_SESSIONS", "32")),
+                max_sessions=settings.max_sessions,
             )
             stack.push_async_callback(service.close)
         else:

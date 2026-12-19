@@ -6,8 +6,9 @@ from unittest.mock import Mock
 
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.codecs import decode_g711
+from runtime.audio.ingress import AudioInput
 from runtime.audio.rtp import MediaLeg, RTPPacket
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline

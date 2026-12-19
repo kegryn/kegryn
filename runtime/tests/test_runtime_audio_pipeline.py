@@ -4,7 +4,8 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from runtime.agent import Agent, AgentConfig
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.ingress import AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline

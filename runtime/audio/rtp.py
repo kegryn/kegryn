@@ -13,9 +13,20 @@ import numpy as np
 from ..execution import supervise
 from ..pipeline.contracts import AudioFrame
 from ..telemetry.metrics import MetricRegistry
-from .codecs import AudioFormat, decode_g711, decode_pcm, encode_pcm, encode_pcmu
+from .codecs import (
+    PACKET_MS,
+    PACKET_SAMPLES,
+    TELEPHONY_RATE,
+    AudioFormat,
+    decode_g711,
+    decode_pcm,
+    encode_pcmu,
+    encode_pcmu_samples,
+)
+from .ingress import AudioInput
 from .resampling import StreamingResampler
-from .streaming import AudioInput
+
+_SILENCE = bytes(PACKET_SAMPLES * 2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +193,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         except ValueError:
             self._received["malformed"].increment()
             return
-        if packet.payload_type != 0 or len(packet.payload) != 160:
+        if packet.payload_type != 0 or len(packet.payload) != PACKET_SAMPLES:
             self._received["unsupported"].increment()
             return
         if self.remote_ssrc is None:
@@ -202,7 +213,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         loop = asyncio.get_running_loop()
         deadline = loop.time()
         while True:
-            deadline = max(deadline + 0.020, loop.time())
+            deadline = max(deadline + PACKET_MS / 1000, loop.time())
             await asyncio.sleep(deadline - loop.time())
             if loop.time() >= self._lease_until:
                 continue
@@ -210,7 +221,7 @@ class MediaLeg(asyncio.DatagramProtocol):
             if self.buffer.started:
                 if packet is None:
                     self._gaps.increment()
-                pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
+                pcm = decode_g711(packet.payload, 0) if packet else _SILENCE
                 if not self.source.try_submit(
                     self.session_id, pcm, playing=not self.outgoing.empty()
                 ):
@@ -224,7 +235,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 )
                 self._sent.increment()
                 self.seq = (self.seq + 1) & 65535
-            self.timestamp = (self.timestamp + 160) & 0xFFFFFFFF
+            self.timestamp = (self.timestamp + PACKET_SAMPLES) & 0xFFFFFFFF
 
     async def output(self, frame: AudioFrame) -> None:
         if frame.session_id != self.session_id or frame.channels != 1:
@@ -234,7 +245,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         if not frame.data:
             return
         if self._resampler is None:
-            self._resampler = StreamingResampler(frame.sample_rate, 8000, quality="LQ")
+            self._resampler = StreamingResampler(frame.sample_rate, TELEPHONY_RATE, quality="LQ")
         elif self._resampler.input_rate != frame.sample_rate:
             raise ValueError("sample rate changed during a response")
         await self._write(self._resampler, frame.data, final=False)
@@ -252,24 +263,24 @@ class MediaLeg(asyncio.DatagramProtocol):
             else np.empty(0, dtype=np.float32)
         )
         converted = stream.process(samples, final=final)
-        return encode_pcmu(encode_pcm(converted, AudioFormat(8000)))
+        return encode_pcmu_samples(converted)
 
     async def _write(self, stream: StreamingResampler, data: bytes, *, final: bool) -> None:
         if self._writer is not None:
             raise RuntimeError("concurrent writes on one media leg")
         self._writer = asyncio.current_task()
         try:
-            if stream.input_rate == 8000:
+            if stream.input_rate == TELEPHONY_RATE:
                 converted = encode_pcmu(data)
             else:
                 converted = await self.source.output_pool.run(self._convert, stream, data, final)
             payload = self._pending + converted
             if final:
-                payload += b"\xff" * (-len(payload) % 160)
-            complete = len(payload) // 160 * 160
+                payload += b"\xff" * (-len(payload) % PACKET_SAMPLES)
+            complete = len(payload) - len(payload) % PACKET_SAMPLES
             self._pending = payload[complete:]
-            for start in range(0, complete, 160):
-                await self.outgoing.put(payload[start : start + 160])
+            for start in range(0, complete, PACKET_SAMPLES):
+                await self.outgoing.put(payload[start : start + PACKET_SAMPLES])
             if final:
                 self._resampler = None
         except BaseException:

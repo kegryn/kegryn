@@ -18,8 +18,7 @@ class OpenAISpeechRecognizer:
 
     OpenAI's transcription endpoint accepts a completed audio file. Although
     transcript events are streamed back, incoming audio is uploaded as one
-    bounded recording. This adapter intentionally implements the buffered
-    SpeechRecognizer contract, not StreamingSpeechRecognizer.
+    bounded recording. Live voice sessions use the streaming STT adapters.
     """
 
     _MAX_AUDIO_BYTES = 25 * 1024 * 1024

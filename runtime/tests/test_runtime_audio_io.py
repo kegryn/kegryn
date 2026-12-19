@@ -4,7 +4,8 @@ import asyncio
 
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.codecs import AudioFormat, SampleFormat
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.ingress import AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, Frame, PipelineContext, Processor
 from runtime.pipeline.tts import AudioOutputProcessor

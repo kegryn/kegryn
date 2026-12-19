@@ -13,8 +13,8 @@ from typing import cast
 from ..pipeline.contracts import (
     Frame,
     PipelineContext,
+    Processor,
     TextFrame,
-    TextProcessor,
     ToolCallFrame,
     ToolResultFrame,
 )
@@ -35,7 +35,7 @@ class PrivacyProcessingError(RuntimeError):
     """Raised when a transcript cannot be safely anonymized."""
 
 
-class PIIAnonymizationProcessor(TextProcessor):
+class PIIAnonymizationProcessor(Processor):
     """Run one complete privacy boundary on an exclusive analyzer pair."""
 
     MAX_TEXT = 32768
@@ -145,9 +145,8 @@ class PIIAnonymizationProcessor(TextProcessor):
             return (replace(frame, arguments=await self.payload(frame.arguments)),)
         if isinstance(frame, ToolResultFrame):
             return (replace(frame, result=await self.payload(frame.result)),)
-        return await super().process(frame, context)
-
-    async def process_text(self, frame: TextFrame, context: PipelineContext) -> Sequence[Frame]:
+        if not isinstance(frame, TextFrame):
+            return (frame,)
         if not frame.is_final:
             return ()
         return (replace(frame, text=await self.sanitize(frame.text)),)

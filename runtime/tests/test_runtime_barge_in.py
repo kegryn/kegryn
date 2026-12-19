@@ -122,7 +122,8 @@ class FrameRecorder(Processor):
 def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.streaming import AudioChunkResult, AudioInput
+        from runtime.audio.ingress import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
 
         class AudioSource:
@@ -169,7 +170,8 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
 def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.streaming import AudioChunkResult, AudioInput
+        from runtime.audio.ingress import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
 
         class VADSource:

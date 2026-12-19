@@ -4,7 +4,8 @@ import asyncio
 
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.codecs import AudioFormat, SampleFormat
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.ingress import AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, Frame, PipelineContext, Processor
 from runtime.pipeline.tts import AudioOutputProcessor
@@ -15,7 +16,7 @@ from runtime.runtime import Runtime
 class FakeAudioProcessor:
     source_format = AudioFormat(48000, 2, SampleFormat.PCM_S16LE)
 
-    def __init__(self, vad: tuple[VADResult, ...] = ()) -> None:
+    def __init__(self, vad: tuple[VADResult, ...] = (VADResult(0.99, True),) * 3) -> None:
         self.vad = vad
         self.processed: list[tuple[str, bytes]] = []
         self.removed: list[str] = []
@@ -24,7 +25,7 @@ class FakeAudioProcessor:
     async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
         self.processed.append((session_id, data))
         return AudioChunkResult(
-            pcm=b"normalized-pcm",
+            pcm=b"x" * 3072,
             sample_rate=16000,
             channels=1,
             vad=self.vad,
@@ -85,7 +86,7 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
         assert delivered[0].data == b"generated-audio"
         assert processor.processed == [("call-audio", b"microphone-pcm")]
         assert delivered[0].sample_rate == 24000
-        assert session.last_sequence == 0
+        assert session.last_sequence == 1
         assert (
             runtime.metrics.counter(
                 "runtime_frames_processed_total", {"frame_type": "AudioFrame"}
@@ -220,7 +221,7 @@ def test_blocked_call_does_not_stall_other_calls_or_leak_audio_on_reuse() -> Non
             await source.submit("slow", b"slow")
             await asyncio.wait_for(blocked.wait(), 1)
             assert source.try_submit("slow", b"queued")
-            assert not source.try_submit("slow", b"overflow")
+            assert source.try_submit("slow", b"overflow")
             waiting = asyncio.create_task(source.submit("slow", b"waiting"))
             assert source.try_submit("other", b"speech")
             await asyncio.wait_for(delivered.wait(), 1)
@@ -236,5 +237,64 @@ def test_blocked_call_does_not_stall_other_calls_or_leak_audio_on_reuse() -> Non
             assert processor.processed == [("other", b"speech"), ("slow", b"fresh")]
         finally:
             await runtime.close()
+
+    asyncio.run(scenario())
+
+
+def test_live_overflow_retains_fresh_audio_and_balances_join():
+    async def scenario():
+        source = AudioInput(FakeAudioProcessor(), max_queue_size=2)
+        queue = source.open_session("call")
+        for data in (b"old", b"middle", b"new"):
+            assert source.try_submit("call", data)
+        assert source.discarded_count == source.backpressure_count == 1
+        assert source.queue_depth == 2
+        for expected in (b"middle", b"new"):
+            assert (await queue.get()).data == expected
+            queue.chunks.task_done()
+        await asyncio.wait_for(source.join(), 1)
+        assert source.queue_depth == 0
+
+    asyncio.run(scenario())
+
+
+def test_expired_live_chunk_never_reaches_processor(monkeypatch):
+    async def scenario():
+        processor = FakeAudioProcessor()
+        source = AudioInput(processor)
+        runtime = Runtime()
+        runtime.attach_audio_input(source)
+        agent = Agent(AgentConfig(agent_id="agent", name="Audio"))
+        await runtime.register_agent(agent, Pipeline((AudioTransform(),)))
+        async with runtime:
+            await runtime.create_session("call", agent.agent_id)
+            monkeypatch.setattr(source, "LIVE_MAX_AGE", 0)
+            assert source.try_submit("call", b"stale")
+            await asyncio.wait_for(source.join(), 1)
+            assert not processor.processed
+            assert source.discarded_count == 1
+
+    asyncio.run(scenario())
+
+
+def test_saturated_live_queue_recovers_headroom():
+    async def scenario():
+        source = AudioInput(FakeAudioProcessor(), max_queue_size=8)
+        queue = source.open_session("call")
+        for i in range(9):
+            assert source.try_submit("call", bytes([i]))
+        assert source.pressure == 5 / 8
+        for i in range(4, 9):
+            assert (await queue.get()).data == bytes([i])
+            queue.chunks.task_done()
+        await asyncio.wait_for(source.join(), 1)
+        assert source.discarded_count == 4
+        for _ in range(8):
+            await source.submit("call", b"recording")
+        assert not source.try_submit("call", b"live")
+        assert (await queue.get()).data == b"recording"
+        queue.chunks.task_done()
+        source.close_session("call")
+        await asyncio.wait_for(queue.chunks.join(), 1)
 
     asyncio.run(scenario())

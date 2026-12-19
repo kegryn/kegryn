@@ -6,8 +6,9 @@ from unittest.mock import Mock
 
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.codecs import decode_g711
+from runtime.audio.ingress import AudioInput
 from runtime.audio.rtp import MediaLeg, RTPPacket
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
@@ -18,10 +19,10 @@ class Detector:
     async def process(self, sid, data):
         speech = any(data)
         return AudioChunkResult(
-            pcm=data,
+            pcm=data.ljust(1024 * (3 if speech else 10), bytes(1)),
             sample_rate=16000,
             channels=1,
-            vad=(VADResult(float(speech), speech),) * (1 if speech else 16),
+            vad=(VADResult(float(speech), speech),) * (3 if speech else 10),
         )
 
     async def close(self):
@@ -37,7 +38,7 @@ class Detector:
 class Providers:
     async def stream_transcribe(self, audio, **kwargs):
         chunks = [chunk async for chunk in audio]
-        assert chunks[0] == decode_g711(bytes(160), 0)
+        assert chunks[0] == decode_g711(bytes(160), 0).ljust(3072, bytes(1))
         yield TranscriptEvent(text="hello", is_final=True)
 
     async def generate(self, prompt, **kwargs):
@@ -104,7 +105,8 @@ def test_packetization_is_independent_of_provider_chunk_size() -> None:
     import numpy as np
 
     async def render(size: int) -> bytes:
-        leg = MediaLeg("call", Mock(spec=AudioInput))
+        source = AudioInput(Detector())
+        leg = MediaLeg("call", source)
         audio = (np.sin(np.arange(2400) * 0.1) * 15000).astype("<i2")
         for offset in range(0, len(audio), size):
             await leg.output(
@@ -112,6 +114,7 @@ def test_packetization_is_independent_of_provider_chunk_size() -> None:
             )
         await leg.finish("call")
         await leg.finish("call")
+        await source.close()
         assert leg.outgoing.qsize() == 5
         return b"".join(leg.outgoing.get_nowait() for _ in range(5))
 
@@ -128,7 +131,8 @@ def test_final_padding_and_barge_in_reset() -> None:
     from runtime.audio.codecs import encode_pcmu
 
     async def scenario() -> None:
-        leg = MediaLeg("call", Mock(spec=AudioInput))
+        source = AudioInput(Detector())
+        leg = MediaLeg("call", source)
         pcm = b"\x00\x40"
         await leg.output(AudioFrame("call", 0, pcm * 640, 24000, 1))
         await leg.flush("call")
@@ -145,6 +149,8 @@ def test_final_padding_and_barge_in_reset() -> None:
         await leg.flush("call")
         await leg.finish("call")
         assert leg.outgoing.empty()
+
+        await source.close()
 
     asyncio.run(scenario())
 
@@ -214,3 +220,66 @@ def test_closing_one_pipeline_keeps_worker_control_connected():
         control.close.assert_not_awaited()
 
     asyncio.run(scenario())
+
+
+def test_media_close_joins_blocked_writer_and_playout():
+    async def scenario():
+        leg = MediaLeg("call", Mock(spec=AudioInput))
+        leg.transport = Mock()
+        leg.task = asyncio.create_task(leg._play())
+        leg.outgoing = asyncio.Queue(1)
+        leg.outgoing.put_nowait(bytes(160))
+        leg.buffer.push(RTPPacket(1, 160, 42, 0, bytes(160)))
+        writer = asyncio.create_task(leg.output(AudioFrame("call", 0, bytes(320), 8000, 1)))
+        await asyncio.sleep(0)
+        assert not writer.done()
+        await leg.close()
+        assert leg.task.done() and writer.cancelled()
+        assert not leg.buffer.packets
+        await leg.outgoing.join()
+        leg.transport.close.assert_called_once()
+
+    asyncio.run(asyncio.wait_for(scenario(), 1))
+
+
+def test_udp_resumes_after_silence_without_endless_synthetic_audio():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        frames = asyncio.Queue()
+        source = Mock(spec=AudioInput)
+
+        def submit(sid, pcm, *, playing):
+            frames.put_nowait(pcm)
+            return True
+
+        source.try_submit.side_effect = submit
+        leg = MediaLeg("call", source)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay:
+            relay.bind(("127.0.0.1", 0))
+            port = await leg.open("127.0.0.1", relay.getsockname()[1])
+            leg.confirm_lease(loop.time() + 10)
+            try:
+
+                def send(first):
+                    for seq in range(first, first + 3):
+                        packet = RTPPacket(seq, seq * 160, 42, 0, bytes(160))
+                        relay.sendto(packet.encode(), ("127.0.0.1", port))
+
+                send(0)
+                for _ in range(3):
+                    assert any(await frames.get())
+                for _ in range(32):
+                    assert await frames.get() == bytes(320)
+                await asyncio.sleep(0.12)
+                assert frames.empty()
+                send(3)
+                for _ in range(3):
+                    assert any(await frames.get())
+                source.try_submit.side_effect = None
+                source.try_submit.return_value = False
+                send(6)
+                await asyncio.wait_for(leg.task, 1)
+            finally:
+                await leg.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 4))

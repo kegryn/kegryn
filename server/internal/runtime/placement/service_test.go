@@ -38,6 +38,7 @@ func TestCandidates(t *testing.T) {
 		want   int
 	}{
 		{"unknown capacity", func(s *integration.Status) { s.MaxSessions = 0 }, 0},
+		{"paused", func(s *integration.Status) { s.AdmissionPaused = true }, 0},
 		{"full", func(s *integration.Status) { s.ActiveSessions = 127; s.PendingSessions = 1 }, 0},
 		{"ready", func(*integration.Status) {}, 1},
 		{"missing runtime", func(s *integration.Status) { s.RuntimeConfigured = false }, 0},
@@ -148,4 +149,25 @@ func TestProjectedCapacity(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestPlacementAccountsForCPU(t *testing.T) {
+	hot, idle := readyWorker(10, 1), readyWorker(10, 3)
+	hot.CPUPercent, idle.CPUPercent = 85, 10
+	s := NewService([]*probe{hot, idle})
+	s.refresh(t.Context())
+	if chosen, _ := s.reserve(nil); chosen != idle {
+		t.Fatal("expected worker with more CPU headroom")
+	}
+}
+
+func TestPausedWorkerStillOwnsExistingCalls(t *testing.T) {
+	worker := readyWorker(10, 5)
+	worker.AdmissionPaused = true
+	s := NewService([]*probe{worker})
+	s.refresh(t.Context())
+	owner, err := s.Owner(t.Context(), uuid.MustParse(worker.InstanceID))
+	if err != nil || owner != worker || !s.Ready() {
+		t.Fatal("admission pause must preserve health and owner routing")
+	}
 }

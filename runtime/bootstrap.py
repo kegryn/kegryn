@@ -2,15 +2,16 @@
 
 import asyncio
 import json
-import os
 from contextlib import AsyncExitStack
 from pathlib import Path
 
 from .agent import AgentComposer
-from .audio.codecs import AudioFormat
-from .audio.streaming import AudioInput, StreamingAudioProcessor
+from .audio.codecs import TELEPHONY_RATE, AudioFormat
+from .audio.ingress import AudioInput
+from .audio.streaming import StreamingAudioProcessor
 from .audio.vad import SileroVAD
 from .bridge.client import ControlPlaneClient
+from .config import WorkerConfig
 from .pipeline.contracts import AudioFrame
 from .privacy.analyzer import PresidioAnalyzer
 from .privacy.anonymizer import PresidioAnonymizer
@@ -34,31 +35,41 @@ async def unbound(frame: AudioFrame) -> None:
     raise RuntimeError("unbound media output")
 
 
-def telephony_audio() -> StreamingAudioProcessor:
+def telephony_audio(
+    settings: WorkerConfig, metrics: MetricRegistry | None = None
+) -> StreamingAudioProcessor:
     """PCMU arrives at 8 kHz. Convert only when STT requires 16 kHz."""
     vad = SileroVAD(
-        os.environ["SILERO_VAD_MODEL"],
-        max_concurrency=int(os.getenv("RUNTIME_VAD_CONCURRENCY", "4")),
+        settings.model_path,
+        metrics=metrics,
+        threshold=settings.vad_threshold,
+        max_concurrency=settings.vad_concurrency,
     )
     return StreamingAudioProcessor(
         vad,
-        source_format=AudioFormat(8000),
-        target_sample_rate=int(os.getenv("RUNTIME_INPUT_RATE", "8000")),
-        quality=os.getenv("RUNTIME_SOXR_QUALITY", "HQ"),
+        metrics=metrics,
+        source_format=AudioFormat(TELEPHONY_RATE),
+        target_sample_rate=settings.input_rate,
+        quality=settings.soxr_quality,
     )
 
 
 def build(
-    control: ControlPlaneClient, stack: AsyncExitStack, metrics: MetricRegistry
+    control: ControlPlaneClient,
+    stack: AsyncExitStack,
+    metrics: MetricRegistry,
+    settings: WorkerConfig,
 ) -> tuple[Runtime, AgentComposer, AudioInput]:
     runtime = Runtime(metrics=metrics, tracer=PipelineTracer())
-    source = AudioInput(telephony_audio())
+    source = AudioInput(telephony_audio(settings, metrics), speech=settings.speech)
     runtime.attach_audio_input(source)
-    workers = int(os.getenv("RUNTIME_PRIVACY_CONCURRENCY", "2"))
-    if not 1 <= workers <= 8:
-        raise ValueError("Presidio concurrency must be between 1 and 8")
     config = PrivacyConfig()
-    pairs = [(PresidioAnalyzer(config), PresidioAnonymizer(config)) for _ in range(workers)]
-    privacy = PIIAnonymizationProcessor(*pairs[0], *pairs[1:])
+    pairs = [
+        (PresidioAnalyzer(config), PresidioAnonymizer(config))
+        for _ in range(settings.privacy_concurrency)
+    ]
+    privacy = PIIAnonymizationProcessor(
+        *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms, metrics=metrics
+    )
     stack.push_async_callback(privacy.shutdown)
     return runtime, AgentComposer(resolve, unbound, privacy, control), source

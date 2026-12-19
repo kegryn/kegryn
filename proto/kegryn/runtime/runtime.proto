@@ -121,6 +121,8 @@ message GetRuntimeStatusResponse {
   uint32 active_sessions = 8;
   uint32 pending_sessions = 9;
   uint32 max_sessions = 10;
+  uint32 cpu_percent = 11;
+  bool admission_paused = 12;
 }
 
 message StartSessionRequest {

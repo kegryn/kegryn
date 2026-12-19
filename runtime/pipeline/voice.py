@@ -175,14 +175,14 @@ def build_voice_pipeline(
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
     tools = (
-        ToolInvocationProcessor(tool_authorizer, tool_gateway)
+        ToolInvocationProcessor(tool_authorizer, tool_gateway, privacy=privacy_processor)
         if tool_authorizer is not None and tool_gateway is not None
         else None
     )
     stages: tuple[Processor | None, ...] = (
         STTProcessor(recognizer),
         privacy_processor,
-        LLMGenerationProcessor(model),
+        LLMGenerationProcessor(model, privacy=privacy_processor),
         tools,
         TTSProcessor(synthesizer),
         AudioOutputProcessor(output),

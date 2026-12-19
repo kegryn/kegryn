@@ -122,14 +122,15 @@ class FrameRecorder(Processor):
 def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.streaming import AudioChunkResult, AudioInput
+        from runtime.audio.ingress import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
 
         class AudioSource:
             source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
 
             async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
-                return AudioChunkResult(data, 16000, 1, (VADResult(0.99, True),) * 2)
+                return AudioChunkResult(b"s" * 5120, 16000, 1, (VADResult(0.99, True),) * 5)
 
             async def flush(self, session_id: str) -> AudioChunkResult | None:
                 return None
@@ -169,7 +170,8 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
 def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.streaming import AudioChunkResult, AudioInput
+        from runtime.audio.ingress import AudioInput
+        from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
 
         class VADSource:
@@ -177,10 +179,10 @@ def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None
 
             async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
                 return AudioChunkResult(
-                    pcm=data,
+                    pcm=b"s" * 5120,
                     sample_rate=16000,
                     channels=1,
-                    vad=(VADResult(0.99, True),),
+                    vad=(VADResult(0.99, True),) * 5,
                 )
 
             async def flush(self, session_id: str) -> AudioChunkResult | None:

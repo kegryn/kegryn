@@ -24,6 +24,17 @@ class PrivacyConfig:
         "US_BANK_NUMBER",
         "URL",
         "IP_ADDRESS",
+        "LOCATION",
+        "US_SSN",
+        "US_ITIN",
+        "US_PASSPORT",
+        "US_DRIVER_LICENSE",
+        "UK_NHS",
+        "MEDICAL_LICENSE",
+        "MAC_ADDRESS",
+        "CRYPTO",
+        "SPOKEN_NUMBER",
+        "CREDENTIAL",
     )
 
     def __post_init__(self) -> None:

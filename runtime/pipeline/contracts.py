@@ -116,27 +116,6 @@ class Processor(ABC):
         """Release resources owned by this processor."""
 
 
-class TextProcessor(Processor):
-    """Processes text frames while passing other frame types through."""
-
-    async def process(
-        self,
-        frame: Frame,
-        context: PipelineContext,
-    ) -> Sequence[Frame]:
-        if not isinstance(frame, TextFrame):
-            return (frame,)
-        return await self.process_text(frame, context)
-
-    @abstractmethod
-    async def process_text(
-        self,
-        frame: TextFrame,
-        context: PipelineContext,
-    ) -> Sequence[Frame]:
-        """Process a text frame."""
-
-
 @dataclass(frozen=True, slots=True)
 class TranscriptEvent:
     """Partial or finalized speech recognition result."""
@@ -210,19 +189,6 @@ class SessionCloseable(Protocol):
         """Release resources associated with one session."""
 
 
-class SpeechRecognizer(Protocol):
-    """Converts a completed user utterance into text."""
-
-    async def transcribe(
-        self,
-        audio: bytes,
-        *,
-        sample_rate: int,
-        channels: int,
-    ) -> str:
-        """Transcribe one buffered utterance."""
-
-
 class StreamingSpeechRecognizer(Protocol):
     """Consumes live audio chunks and emits transcript events."""
 
@@ -262,13 +228,6 @@ class StreamingLanguageModel(Protocol):
         messages: Sequence[ModelMessage] = (),
     ) -> AsyncIterator[TextDelta | ToolCallEvent]:
         """Stream text deltas and provider-neutral tool calls."""
-
-
-class InterruptibleAudioOutput(Protocol):
-    """Audio sink that can discard buffered playback on barge-in."""
-
-    async def flush(self, session_id: str) -> None:
-        """Stop and discard queued audio for one session."""
 
 
 class SpeechSynthesizer(Protocol):

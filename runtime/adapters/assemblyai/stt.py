@@ -6,9 +6,9 @@ import json
 from collections.abc import AsyncIterator
 
 from websockets.asyncio.client import connect
-from websockets.exceptions import WebSocketException
+from websockets.exceptions import ConnectionClosed, WebSocketException
 
-from ..common import ProviderError, stream_websocket_audio
+from ..common import ProviderDisconnected, ProviderError, stream_websocket_audio
 from ..events import TranscriptEvent
 from .client import AssemblyAIConfig
 
@@ -60,7 +60,9 @@ class AssemblyAISpeechRecognizer:
                             break
                         elif event.get("error"):
                             raise ProviderError("AssemblyAI rejected the audio stream")
-        except (WebSocketException, OSError, json.JSONDecodeError) as error:
+        except (ConnectionClosed, OSError) as error:
+            raise ProviderDisconnected("transcription stream disconnected") from error
+        except (WebSocketException, json.JSONDecodeError) as error:
             raise ProviderError("AssemblyAI streaming transcription failed") from error
 
     async def transcribe(

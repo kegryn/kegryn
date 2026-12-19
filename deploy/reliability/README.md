@@ -29,6 +29,108 @@ one call and check runtime RTP accepted packets, playout gaps, session cleanup
 and usage before increasing the rate. The script stops after 300 seconds.
 Loopback echo totals do not apply to an agent answering a call.
 
+## Continuous loopback voice benchmark
+
+Use Linux, the runtime development environment, generated bindings and the
+pinned dual-rate Silero model. This test runs local UDP media legs and real
+Silero and Presidio instances. It creates runtime sessions directly, bypassing
+SIP, Go admission, lease renewal, billing and external services. No provider
+keys are needed. Use one synthetic utterance with no internal turn breaks.
+
+```sh
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export SILERO_VAD_MODEL=/path/to/silero_vad.onnx
+export VOICE_TEST_PCMU=/tmp/kegryn-speech.pcmu
+ffmpeg -loglevel error -f lavfi \
+  -i "flite=text='Hello there. Can you tell me the time please?':voice=kal" \
+  -ar 8000 -ac 1 -f mulaw "$VOICE_TEST_PCMU"
+benchmark() {
+  RUNTIME_MAX_SESSIONS=50 runtime/.venv/bin/python deploy/reliability/voice_benchmark.py "$@"
+}
+for calls in 2 10 32 50; do benchmark --calls "$calls"; done
+benchmark --calls 250 --workers 5
+benchmark --calls 2 --turns 4 --faults
+benchmark --calls 10 --turns 12
+```
+
+The test-only capacity override permits 50 sessions per worker. The default
+worker limit is 32. Processes synchronize after initialization and send every
+call the same speech at the same time. Each cycle sends the recording through
+the last packet with absolute PCM amplitude above 300, followed by two seconds
+of continuous PCMU silence. Increase `--turns` for a longer soak. The example
+fixture takes about 5.18 seconds per turn. Workers record CPU time as a
+percentage of one core, sampled resident memory in KiB at turn boundaries,
+Linux peak RSS and sampled maximum input queue depth. The generator shares
+each worker's event loop and CPU. A late tick is over 20 ms behind schedule.
+
+Latency runs from sending the last speech packet to receiving the first
+non-silent response packet over loopback. The simulated providers wait 50 ms
+at STT completion, 100 ms for text generation and 50 ms for synthesis. Each
+reply is one packet. Percentiles pool individual replies received within
+the two-second pause. Always inspect reply counts and unmatched responses
+alongside latency. Replies are matched by time window. Under extreme overload,
+a reply can slip into the next window. Repeat with `--turns 1` to remove this
+ambiguity. Playout gap counts include synthetic silence during the final drain.
+
+Each run prints one JSON report and exits with status 1 if packets or replies
+are missing, replies fall outside their windows, or unexpected ingress
+errors or discards occur. Inspect `late_ticks` and `event_loop_stalls` even
+when `complete` is true. Completion is a delivery check, not a latency SLO.
+
+Fault mode disconnects the first STT stream before a transcript, fails the
+second generation and fails synthesis on the third turn. Expect one recovered
+first reply, two suppressed replies and a successful fourth reply per call.
+
+## Synchronized capacity checks
+
+On five clock-synchronized Linux hosts use the same build, model, recording
+and future Unix second in `START`. Allow time for all workers to initialize.
+Run the first command on each host, collecting the resulting reports under
+distinct filenames. Run the second on the machine collecting the reports.
+
+```sh
+benchmark --calls 50 --turns 700 --start-at "$START" > host-1.json
+benchmark --calls 250 --merge host-{1,2,3,4,5}.json
+```
+
+This sends about an hour of continuous audio per call. The merge checks
+the fixture digest, turn count, fault mode, start times within 250 ms of
+the target and distinct run-scoped Linux boot ID hashes. Verify host inventory
+separately since virtualized boot IDs can differ on one physical machine.
+Review each host's latency, memory trend and failures independently.
+These are synchronized loopback loads. They bypass Go placement, admission,
+cross-host media transport and external providers.
+
+## Worker pressure
+
+Go ranks eligible workers by projected session utilization plus CPU usage
+as a fraction of the worker's CPU budget. Python samples once per second.
+New starts pause at 90% CPU, 75% aggregate audio queue occupancy, a 100 ms
+sampling delay or a privacy timeout. Admission resumes after three consecutive
+samples below 70% CPU, 25% occupancy and 50 ms delay with no new timeout.
+Existing sessions and idempotent retries remain available. Monitor
+`runtime_cpu_percent`, `runtime_admission_paused` and
+`runtime_privacy_timeouts_total`. Linux cgroup v2 CPU usage includes other
+processes in the same group. Without it the worker samples process CPU.
+
+## Live conversation latency
+
+The opt-in live test sends the WAV recording to Deepgram and uses OpenAI for
+generation and speech synthesis. Use an authorized synthetic single-turn
+recording and staging provider credentials. These requests can incur charges.
+Set `KEGRYN_ACCEPTANCE_WAV` to a 16 kHz mono PCM16 WAV ending with at least
+500 ms of silence, `KEGRYN_SILERO_MODEL` to the pinned model, and configure
+`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `KEGRYN_OPENAI_LLM_MODEL` and
+`KEGRYN_OPENAI_TTS_MODEL`.
+
+```sh
+runtime/.venv/bin/python -m pytest -s -rs runtime/tests/test_live_provider_acceptance.py
+```
+
+The test paces input at 20 ms and measures from the last speech chunk to
+the first nonzero synthesized frame after privacy processing. This includes
+provider waits and excludes carrier transport and RTP playout.
+
 ## Worker soak
 
 Use the Python runtime environment with generated bindings. Sample a running

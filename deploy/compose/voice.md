@@ -87,9 +87,31 @@ Configure the [private gRPC credentials](operations.md#private-grpc-credentials)
 | `RUNTIME_MAX_SESSIONS` | `32` | Per Python worker, including pending starts and sessions still closing. Tune with load tests for your hardware. |
 | `RUNTIME_ENDPOINTS` | `runtime-private:8090` | Comma-separated worker addresses |
 | `RUNTIME_INPUT_RATE` | 8000 | Use 16000 for providers requiring 16 kHz PCM |
-| `RUNTIME_SOXR_QUALITY` | HQ | Input resampling quality from QQ to VHQ |
+| `RUNTIME_SOXR_QUALITY` | QQ | 8 to 16 kHz input only. QQ uses cubic interpolation for low latency. LQ, MQ, HQ and VHQ add filter buffering. Native 8 kHz bypasses conversion. |
 | `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, 1–64 |
+| `RUNTIME_VAD_THRESHOLD` | 0.5 | Silero speech probability threshold, strictly between 0 and 1 |
+| `RUNTIME_VAD_MIN_SPEECH_MS` | 96 | Consecutive speech to open a turn, 32–512 ms |
+| `RUNTIME_VAD_BARGE_IN_MS` | 160 | Minimum consecutive speech during generation or playback, 32–512 ms |
+| `RUNTIME_VAD_PRE_ROLL_MS` | 160 | Audio retained before speech begins, 0–500 ms |
+| `RUNTIME_VAD_MIN_SILENCE_MS` | 320 | Silence after short answers, 96 ms up to the configured maximum |
+| `RUNTIME_VAD_MAX_SILENCE_MS` | 512 | Maximum silence after sustained speech, up to 512 ms |
+| `RUNTIME_PRIVACY_TIMEOUT_MS` | 500 | Per privacy check including admission, 1–10000 ms |
 | `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Presidio threads, 1–8, each with its own spaCy model |
+
+Silero evaluates 32 ms windows. Speech and silence durations round up to whole windows.
+During playback the larger of the two speech thresholds applies. Each 160 ms of
+voiced audio adds 32 ms to the silence allowance until it reaches the maximum.
+Resumed speech resets the silence count. Pre-roll is sample accurate.
+
+Each worker uses separate pools for Silero, input conversion and output conversion.
+Each conversion pool runs up to two jobs. Silero yields after eight windows so other
+calls can run. Cancelled jobs retain their slot until the native function returns.
+
+Watch `runtime_executor_active`, `runtime_executor_wait_seconds` and
+`runtime_executor_backpressure_total` by pool. The worker samples
+`runtime_event_loop_lag_seconds` every 100 ms and increments
+`runtime_event_loop_stalls_total` for samples delayed by at least 20 ms.
+`runtime_task_failures_total` groups background failures by task type.
 
 Each worker needs an address reachable on the control and media networks.
 Sessions stay on the original worker boot. Workers accept new calls until draining begins.
@@ -97,6 +119,16 @@ Sessions stay on the original worker boot. Workers accept new calls until draini
 Build the image from the repository root with
 `docker build -f runtime/Dockerfile -t kegryn/runtime .`. For an HTTPS proxy
 with a custom CA, add `--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem`.
+
+## Runtime privacy
+
+The worker checks final English transcripts before model requests, nested tool
+arguments before authorization and execution, and tool results before continuation.
+It checks complete model replies before synthesis and history. This buffers streaming
+text until the final event to catch secrets split across deltas. The first audio
+packet can therefore arrive later. A failed or timed-out check withholds the payload.
+The STT provider receives the original audio. Redaction is heuristic and does
+not cover agent configuration or provider protocol identifiers.
 
 ## Conversation lifetime
 

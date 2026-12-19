@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from time import monotonic
 
 from .agent import Agent
-from .audio.streaming import AudioIngress, AudioInput
+from .audio.ingress import AudioIngress, AudioInput
 from .pipeline.contracts import AudioOutput, ControlFrame, Frame
 from .pipeline.voice import Pipeline
 from .session import RuntimeSession

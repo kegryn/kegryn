@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import numpy as np
-import soxr
-from numpy.typing import NDArray
+import soxr  # type: ignore[import-untyped]
 
-FloatAudio = NDArray[np.float32]
+from .codecs import FloatAudio
+
+SOXR_QUALITIES = frozenset({"QQ", "LQ", "MQ", "HQ", "VHQ"})
 
 
 class StreamingResampler:
@@ -21,14 +22,13 @@ class StreamingResampler:
         self.output_rate = output_rate
         self.channels = channels
         self.quality = quality
-        self._stream = self._new_stream()
         self._closed = False
-
-    def _new_stream(self):
-        if self.input_rate == self.output_rate:
-            return None
-        return soxr.ResampleStream(
-            self.input_rate, self.output_rate, self.channels, dtype="float32", quality=self.quality
+        self._stream = (
+            None
+            if input_rate == output_rate
+            else soxr.ResampleStream(
+                input_rate, output_rate, channels, dtype="float32", quality=quality
+            )
         )
 
     def process(self, samples: FloatAudio, *, final: bool = False) -> FloatAudio:
@@ -51,8 +51,3 @@ class StreamingResampler:
             raise ValueError("resampler produced non-finite audio")
         # Band-limited interpolation can overshoot full scale on valid PCM.
         return np.clip(output, -1.0, 1.0, out=output)
-
-    def reset(self) -> None:
-        """Discard filter history and make this resampler usable again."""
-        self._stream = self._new_stream()
-        self._closed = False

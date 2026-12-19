@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
 
+from ..adapters.common import ProviderDisconnected
 from .contracts import (
     AsyncCloseable,
     AudioFrame,
@@ -56,14 +57,18 @@ class STTProcessor(Processor):
         self._max_utterance_bytes = max_utterance_bytes
         self._max_pending_chunks = max_pending_chunks
         self._utterances: dict[str, _Utterance] = {}
+        self._failed_turns: set[str] = set()
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         session_id = context.session_id
         if isinstance(frame, AudioFrame):
+            if session_id in self._failed_turns:
+                return ()
             utterance = self._utterances.get(session_id)
             if utterance is None:
                 utterance = _Utterance(
-                    audio=asyncio.Queue(maxsize=self._max_pending_chunks),
+                    # Reserve a slot for the end marker even under backpressure.
+                    audio=asyncio.Queue(maxsize=self._max_pending_chunks + 1),
                     sample_rate=frame.sample_rate,
                     channels=frame.channels,
                 )
@@ -79,23 +84,26 @@ class STTProcessor(Processor):
             if utterance.channels != frame.channels:
                 await self._discard_utterance(session_id)
                 raise ValueError("channel count changed during a user utterance")
-            if utterance.task is not None and utterance.task.done():
-                await utterance.task
-                raise RuntimeError("STT provider stream ended before the user turn ended")
-            utterance.size += len(frame.data)
-            if utterance.size > self._max_utterance_bytes:
+            try:
+                if utterance.task is not None and utterance.task.done():
+                    await utterance.task
+                    raise RuntimeError("STT provider ended before turn completion")
+                utterance.size += len(frame.data)
+                if utterance.size > self._max_utterance_bytes:
+                    raise ValueError("user utterance exceeds configured size limit")
+                if frame.data:
+                    if utterance.audio.qsize() >= self._max_pending_chunks:
+                        raise BufferError("STT provider fell behind live audio")
+                    utterance.audio.put_nowait(frame.data)
+            except Exception:
+                # Do not interpret the tail of a broken command as a new command.
+                self._failed_turns.add(session_id)
                 await self._discard_utterance(session_id)
-                raise ValueError("user utterance exceeds configured size limit")
-            if frame.data:
-                try:
-                    async with asyncio.timeout(5):
-                        await utterance.audio.put(frame.data)
-                except TimeoutError:
-                    await self._discard_utterance(session_id)
-                    raise
+                raise
             return ()
 
         if isinstance(frame, ControlFrame) and frame.action == "user_turn_ended":
+            self._failed_turns.discard(session_id)
             utterance = self._utterances.pop(session_id, None)
             if utterance is None:
                 return (frame,)
@@ -104,21 +112,13 @@ class STTProcessor(Processor):
             outcome = "success"
             try:
                 async with asyncio.timeout(10):
-                    await utterance.audio.put(None)
+                    utterance.audio.put_nowait(None)
                     if utterance.task is not None:
                         await utterance.task
                 transcript = self._final_transcript(utterance.events)
-            except asyncio.CancelledError:
-                outcome = "cancelled"
-                if utterance.task is not None and not utterance.task.done():
-                    utterance.task.cancel()
-                    await asyncio.gather(utterance.task, return_exceptions=True)
-                raise
-            except Exception:
-                if utterance.task is not None and not utterance.task.done():
-                    utterance.task.cancel()
-                    await asyncio.gather(utterance.task, return_exceptions=True)
-                outcome = "error"
+            except (asyncio.CancelledError, Exception) as error:
+                outcome = "cancelled" if isinstance(error, asyncio.CancelledError) else "error"
+                await self._stop_stream(utterance)
                 raise
             finally:
                 if context.metrics is not None:
@@ -145,21 +145,54 @@ class STTProcessor(Processor):
         return (frame,)
 
     async def _consume_stream(self, utterance: _Utterance) -> None:
-        async def audio_chunks() -> AsyncIterator[bytes]:
+        # One reconnect is safe only while we can reproduce the entire prefix.
+        # Never replay a finished turn, provider results, or arbitrarily old audio.
+        rate = utterance.sample_rate or 16000
+        channels = utterance.channels or 1
+        retry_window = 0.32
+        limit = int(rate * channels * 2 * retry_window)
+        prefix = bytearray()
+        started = monotonic()
+        ended = False
+
+        async def audio_chunks(replay: bool) -> AsyncIterator[bytes]:
+            nonlocal ended
+            if replay and prefix:
+                yield bytes(prefix)
             while True:
                 chunk = await utterance.audio.get()
                 if chunk is None:
+                    ended = True
                     return
+                if not replay and utterance.size <= limit and not utterance.events:
+                    prefix.extend(chunk)
+                elif prefix:
+                    prefix.clear()
                 yield chunk
 
-        stream = self._recognizer.stream_transcribe(
-            audio_chunks(),
-            sample_rate=utterance.sample_rate or 16000,
-            channels=utterance.channels or 1,
-        )
-        async with aclosing(stream):
-            async for event in stream:
-                utterance.events.append(event)
+        for attempt in range(2):
+            stream = self._recognizer.stream_transcribe(
+                audio_chunks(bool(attempt)), sample_rate=rate, channels=channels
+            )
+            try:
+                async with aclosing(stream):
+                    async for event in stream:
+                        utterance.events.append(event)
+                if not ended:
+                    raise ConnectionError("STT provider closed before end of audio")
+                return
+            except (OSError, ProviderDisconnected):
+                if (
+                    attempt
+                    or ended
+                    or utterance.events
+                    or utterance.size > limit
+                    or monotonic() - started >= retry_window
+                ):
+                    raise
+                await asyncio.sleep(0.05)
+                if monotonic() - started >= retry_window:
+                    raise
 
     @staticmethod
     def _final_transcript(events: list[TranscriptEvent]) -> str:
@@ -183,18 +216,25 @@ class STTProcessor(Processor):
 
     async def _discard_utterance(self, session_id: str) -> None:
         utterance = self._utterances.pop(session_id, None)
-        if utterance is None or utterance.task is None:
+        if utterance is not None:
+            await self._stop_stream(utterance)
+
+    @staticmethod
+    async def _stop_stream(utterance: _Utterance) -> None:
+        if utterance.task is None:
             return
         if not utterance.task.done():
             utterance.task.cancel()
         await asyncio.gather(utterance.task, return_exceptions=True)
 
     async def on_session_end(self, session_id: str) -> None:
+        self._failed_turns.discard(session_id)
         await self._discard_utterance(session_id)
         if hasattr(self._recognizer, "close_session"):
             await cast(SessionCloseable, self._recognizer).close_session(session_id)
 
     async def close(self) -> None:
+        self._failed_turns.clear()
         sessions = tuple(self._utterances)
         await asyncio.gather(
             *(self._discard_utterance(session_id) for session_id in sessions),

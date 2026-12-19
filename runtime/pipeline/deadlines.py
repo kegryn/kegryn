@@ -1,12 +1,12 @@
 """Deadlines cover provider waits only, excluding downstream backpressure."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 
 
 async def bounded_stream[T](
     open_stream: Callable[[], AsyncIterator[T]], *, retry_first: bool = False, seconds: float = 15
-) -> AsyncIterator[T]:
+) -> AsyncGenerator[T]:
     """Retry one first-event timeout only for explicitly replayable requests."""
     for attempt in range(2):
         stream = open_stream()

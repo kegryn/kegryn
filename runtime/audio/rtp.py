@@ -10,11 +10,23 @@ from struct import pack, unpack_from
 
 import numpy as np
 
+from ..execution import supervise
 from ..pipeline.contracts import AudioFrame
 from ..telemetry.metrics import MetricRegistry
-from .codecs import AudioFormat, decode_g711, decode_pcm, encode_pcm, encode_pcmu
+from .codecs import (
+    PACKET_MS,
+    PACKET_SAMPLES,
+    TELEPHONY_RATE,
+    AudioFormat,
+    decode_g711,
+    decode_pcm,
+    encode_pcmu,
+    encode_pcmu_samples,
+)
+from .ingress import AudioInput
 from .resampling import StreamingResampler
-from .streaming import AudioInput
+
+_SILENCE = bytes(PACKET_SAMPLES * 2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,19 +77,31 @@ class JitterBuffer:
         self.expected: int | None = None
         self.packets: dict[int, RTPPacket] = {}
         self.started = False
+        self._empty_ticks = 0
+        self._missing = 0
 
     def push(self, packet: RTPPacket) -> bool:
         if self.expected is None:
             self.expected = packet.sequence
         distance = (packet.sequence - self.expected) & 65535
-        if self.window <= distance < 32768:
+        # With no packets queued, the sender may have suppressed silence.
+        # Account for lost packets already concealed without advancing past
+        # a sender that paused its sequence counter.
+        if distance >= 32768:
+            return False
+        if not self.packets and self._empty_ticks:
+            covered = min(distance, self._empty_ticks) if self.started else distance
+            self.expected = (self.expected + covered) & 65535
+            distance -= covered
+            self._empty_ticks = 0
+        if distance >= self.window:
             self.packets.clear()
             self.expected = packet.sequence
             self.started = False
-            distance = 0
-        if distance >= self.window:
+            self._missing = self._empty_ticks = 0
+        if packet.sequence in self.packets:
             return False
-        self.packets.setdefault(packet.sequence, packet)
+        self.packets[packet.sequence] = packet
         return True
 
     def pop(self) -> RTPPacket | None:
@@ -85,9 +109,28 @@ class JitterBuffer:
             return None
         if not self.started:
             if len(self.packets) < self.depth:
+                if self.packets:
+                    self._empty_ticks += 1
+                    if self._empty_ticks >= min(self.window, 32):
+                        # Retire the entire incomplete burst, including wraparound.
+                        last = max((seq - self.expected) & 65535 for seq in self.packets)
+                        self.expected = (self.expected + last + 1) & 65535
+                        self.packets.clear()
                 return None
+            self._empty_ticks = 0
             self.started = True
         packet = self.packets.pop(self.expected, None)
+        if packet is not None:
+            self._missing = 0
+        else:
+            self._missing += 1
+            # 32 PCMU frames give the 512 ms VAD silence threshold time to
+            # elapse. Then rebuffer instead of streaming silence indefinitely.
+            if not self.packets:
+                self._empty_ticks = min(self._empty_ticks + 1, self.window)
+                if self._missing > 32:
+                    self.started = False
+                return None
         self.expected = (self.expected + 1) & 65535
         return packet
 
@@ -100,6 +143,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         self.source = source
         self.buffer = JitterBuffer()
         registry = metrics or MetricRegistry()
+        self._metrics = registry
         self._received = {
             outcome: registry.counter("runtime_rtp_received_total", {"outcome": outcome})
             for outcome in (
@@ -138,7 +182,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         )
         self.last_packet = loop.time()
         self.local_host = str(self.transport.get_extra_info("sockname")[0])
-        self.task = asyncio.create_task(self._play())
+        self.task = supervise(self._play(), "rtp-playout", self._metrics)
         return int(self.transport.get_extra_info("sockname")[1])
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
@@ -149,7 +193,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         except ValueError:
             self._received["malformed"].increment()
             return
-        if packet.payload_type != 0 or len(packet.payload) != 160:
+        if packet.payload_type != 0 or len(packet.payload) != PACKET_SAMPLES:
             self._received["unsupported"].increment()
             return
         if self.remote_ssrc is None:
@@ -157,9 +201,10 @@ class MediaLeg(asyncio.DatagramProtocol):
         if self.remote_ssrc != packet.ssrc:
             self._received["unexpected_source"].increment()
             return
-        duplicate = packet.sequence in self.buffer.packets
-        if self.buffer.push(packet):
-            self._received["duplicate" if duplicate else "accepted"].increment()
+        if packet.sequence in self.buffer.packets:
+            self._received["duplicate"].increment()
+        elif self.buffer.push(packet):
+            self._received["accepted"].increment()
             self.last_packet = asyncio.get_running_loop().time()
         else:
             self._received["late"].increment()
@@ -168,7 +213,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         loop = asyncio.get_running_loop()
         deadline = loop.time()
         while True:
-            deadline = max(deadline + 0.020, loop.time())
+            deadline = max(deadline + PACKET_MS / 1000, loop.time())
             await asyncio.sleep(deadline - loop.time())
             if loop.time() >= self._lease_until:
                 continue
@@ -176,8 +221,12 @@ class MediaLeg(asyncio.DatagramProtocol):
             if self.buffer.started:
                 if packet is None:
                     self._gaps.increment()
-                pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
-                self.source.try_submit(self.session_id, pcm)
+                pcm = decode_g711(packet.payload, 0) if packet else _SILENCE
+                if not self.source.try_submit(
+                    self.session_id, pcm, playing=not self.outgoing.empty()
+                ):
+                    # The ingress consumer has exited. Wake the lease monitor.
+                    return
             if not self.outgoing.empty():
                 payload = self.outgoing.get_nowait()
                 self.outgoing.task_done()
@@ -186,7 +235,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 )
                 self._sent.increment()
                 self.seq = (self.seq + 1) & 65535
-            self.timestamp = (self.timestamp + 160) & 0xFFFFFFFF
+            self.timestamp = (self.timestamp + PACKET_SAMPLES) & 0xFFFFFFFF
 
     async def output(self, frame: AudioFrame) -> None:
         if frame.session_id != self.session_id or frame.channels != 1:
@@ -196,7 +245,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         if not frame.data:
             return
         if self._resampler is None:
-            self._resampler = StreamingResampler(frame.sample_rate, 8000)
+            self._resampler = StreamingResampler(frame.sample_rate, TELEPHONY_RATE, quality="LQ")
         elif self._resampler.input_rate != frame.sample_rate:
             raise ValueError("sample rate changed during a response")
         await self._write(self._resampler, frame.data, final=False)
@@ -208,29 +257,30 @@ class MediaLeg(asyncio.DatagramProtocol):
 
     @staticmethod
     def _convert(stream: StreamingResampler, data: bytes, final: bool) -> bytes:
-        if stream.input_rate == 8000:
-            return encode_pcmu(data)
         samples = (
             decode_pcm(data, AudioFormat(stream.input_rate))
             if data
             else np.empty(0, dtype=np.float32)
         )
         converted = stream.process(samples, final=final)
-        return encode_pcmu(encode_pcm(converted, AudioFormat(8000)))
+        return encode_pcmu_samples(converted)
 
     async def _write(self, stream: StreamingResampler, data: bytes, *, final: bool) -> None:
         if self._writer is not None:
             raise RuntimeError("concurrent writes on one media leg")
         self._writer = asyncio.current_task()
         try:
-            converted = await asyncio.to_thread(self._convert, stream, data, final)
+            if stream.input_rate == TELEPHONY_RATE:
+                converted = encode_pcmu(data)
+            else:
+                converted = await self.source.output_pool.run(self._convert, stream, data, final)
             payload = self._pending + converted
             if final:
-                payload += b"\xff" * (-len(payload) % 160)
-            complete = len(payload) // 160 * 160
+                payload += b"\xff" * (-len(payload) % PACKET_SAMPLES)
+            complete = len(payload) - len(payload) % PACKET_SAMPLES
             self._pending = payload[complete:]
-            for start in range(0, complete, 160):
-                await self.outgoing.put(payload[start : start + 160])
+            for start in range(0, complete, PACKET_SAMPLES):
+                await self.outgoing.put(payload[start : start + PACKET_SAMPLES])
             if final:
                 self._resampler = None
         except BaseException:
@@ -253,7 +303,11 @@ class MediaLeg(asyncio.DatagramProtocol):
                 self.outgoing.task_done()
 
     async def close(self) -> None:
-        await self.flush(self.session_id)
+        self.confirm_lease(0)
         self.transport.close()
         self.task.cancel()
-        await asyncio.gather(self.task, return_exceptions=True)
+        try:
+            await self.flush(self.session_id)
+        finally:
+            await asyncio.gather(self.task, return_exceptions=True)
+            self.buffer.packets.clear()

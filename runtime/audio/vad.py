@@ -11,15 +11,18 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import onnxruntime as ort
-from numpy.typing import NDArray
+import onnxruntime as ort  # type: ignore[import-untyped]
+
+from ..execution import NativePool
+from ..telemetry.metrics import MetricRegistry
+from .codecs import FloatAudio
 
 # silero-vad 6.3 wheel, silero_vad/data/silero_vad.onnx (dual-rate).
 SILERO_VERSION = "6.3"
 SILERO_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
 
-FloatAudio = NDArray[np.float32]
-VAD_WINDOW_SAMPLES = {8000: 256, 16000: 512}
+WINDOW_MS = 32
+VAD_WINDOW_SAMPLES = {rate: rate * WINDOW_MS // 1000 for rate in (8000, 16000)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,9 +36,8 @@ class VADResult:
 @dataclass(slots=True)
 class _VADState:
     sample_rate: int
+    history: FloatAudio
     recurrent: FloatAudio = field(default_factory=lambda: np.zeros((2, 1, 128), dtype=np.float32))
-    context: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
-    pending: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -54,12 +56,12 @@ class SileroVAD:
         threshold: float = 0.5,
         providers: list[str] | None = None,
         max_concurrency: int = 4,
+        metrics: MetricRegistry | None = None,
     ) -> None:
         if not 0.0 < threshold < 1.0:
             raise ValueError("threshold must be between 0 and 1")
         if not 1 <= max_concurrency <= 64:
             raise ValueError("Silero concurrency must be between 1 and 64")
-        self._slots = asyncio.BoundedSemaphore(max_concurrency)
         path = Path(model_path)
         if not path.is_file():
             raise FileNotFoundError(f"Silero VAD model not found: {path}")
@@ -89,6 +91,7 @@ class SileroVAD:
                 or not np.isfinite(recurrent).all()
             ):
                 raise ValueError(f"invalid Silero output at {rate} Hz")
+        self._pool = NativePool("silero", max_concurrency, metrics)
         logging.getLogger(__name__).info(
             "Validated Silero VAD %s sha256=%s", SILERO_VERSION, SILERO_SHA256
         )
@@ -97,11 +100,13 @@ class SileroVAD:
         if not session_id:
             raise ValueError("session_id must not be empty")
         async with self._states_lock:
+            if self._pool.closed:
+                raise RuntimeError("inference pool closed")
             state = self._states.get(session_id)
             if state is None:
                 state = _VADState(
                     sample_rate=sample_rate,
-                    context=np.zeros(self._CONTEXT[sample_rate], dtype=np.float32),
+                    history=np.zeros(self._CONTEXT[sample_rate], dtype=np.float32),
                 )
                 self._states[session_id] = state
             elif state.sample_rate != sample_rate:
@@ -113,9 +118,7 @@ class SileroVAD:
     ) -> list[VADResult]:
         """Consume arbitrary-sized mono chunks and evaluate complete model windows.
 
-        Every complete window in the chunk is prepared up front and scored inside a
-        single worker-thread hop, instead of handing each 32 ms window to the
-        executor separately. The model is recurrent and only produces one
+        Score consecutive windows in bounded batches. The model is recurrent and only produces one
         probability per input row, so the windows still run one ONNX inference at
         a time, in order, sharing this session's state.
         """
@@ -124,32 +127,37 @@ class SileroVAD:
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if audio.size == 0:
             return []
-        if not np.isfinite(audio).all() or np.any(np.abs(audio) > 1.0):
+        if not (-1.0 <= audio.min() and audio.max() <= 1.0):
             raise ValueError("VAD input must contain finite normalized samples in [-1, 1]")
         state = await self._state_for(session_id, sample_rate)
         async with state.lock:
-            state.pending = np.concatenate((state.pending, audio))
+            # Commit buffered samples together with inference so a failed
+            # batch cannot shift the PCM boundaries tracked by SpeechTurn.
+            # One owned array per batch. Adjacent windows overlap by the
+            # context length and remain safe if the caller reuses its PCM.
+            batch = np.concatenate((state.history, audio))
             window, context_size = VAD_WINDOW_SAMPLES[sample_rate], self._CONTEXT[sample_rate]
-            model_inputs: list[FloatAudio] = []
-            while state.pending.size >= window:
-                chunk = state.pending[:window]
-                state.pending = state.pending[window:]
-                model_inputs.append(np.concatenate((state.context, chunk)).astype(np.float32))
-                state.context = chunk[-context_size:].copy()
-            if not model_inputs:
+            complete = (batch.size - context_size) // window * window
+            if not complete:
+                state.history = batch
                 return []
-            await self._slots.acquire()
-            job = asyncio.create_task(
-                asyncio.to_thread(self._score_windows, model_inputs, state.recurrent, sample_rate)
-            )
-            job.add_done_callback(self._release_slot)
-            probabilities, state.recurrent = await asyncio.shield(job)
-            return [VADResult(value, value >= self.threshold) for value in probabilities]
-
-    def _release_slot(self, job: asyncio.Task[tuple[list[float], FloatAudio]]) -> None:
-        self._slots.release()
-        if not job.cancelled():
-            job.exception()
+            # Yield capacity after at most 256 ms of speech. Commit recurrent
+            # state only once every slice of this chunk has succeeded.
+            recurrent = state.recurrent
+            results: list[VADResult] = []
+            quantum = 8 * window
+            for offset in range(0, complete, quantum):
+                inputs = [
+                    batch[start : start + context_size + window]
+                    for start in range(offset, min(complete, offset + quantum), window)
+                ]
+                probabilities, recurrent = await self._pool.run(
+                    self._score_windows, inputs, recurrent, sample_rate
+                )
+                results.extend(VADResult(value, value >= self.threshold) for value in probabilities)
+            state.recurrent = recurrent
+            state.history = batch[complete:].copy()
+            return results
 
     def _score_windows(
         self, model_inputs: Sequence[FloatAudio], recurrent: FloatAudio, sample_rate: int
@@ -184,28 +192,4 @@ class SileroVAD:
     async def close(self) -> None:
         async with self._states_lock:
             self._states.clear()
-
-
-@dataclass(slots=True)
-class SpeechTurn:
-    """Accumulate Silero windows on the audio clock for one call."""
-
-    samples: int = 0
-    silence: int = 0
-
-    @property
-    def active(self) -> bool:
-        return self.samples > 0
-
-    def advance(self, detection: VADResult, sample_rate: int) -> float | None:
-        """Return the duration when 500 ms of consecutive silence ends speech."""
-        if not detection.is_speech and not self.active:
-            return None
-        window = VAD_WINDOW_SAMPLES[sample_rate]
-        self.samples += window
-        self.silence = 0 if detection.is_speech else self.silence + window
-        if self.silence < sample_rate // 2:
-            return None
-        duration = self.samples / sample_rate
-        self.samples = self.silence = 0
-        return duration
+        await self._pool.close()

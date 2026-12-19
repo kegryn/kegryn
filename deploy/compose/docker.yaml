@@ -251,7 +251,7 @@ services:
         logging: {driver: local}
         command: ["-c", "/etc/nats/kegryn.conf"]
         volumes:
-            - ./nats.conf:/etc/nats/kegryn.conf:ro
+            - ../../containers/nats/nats.conf:/etc/nats/kegryn.conf:ro
             - natsdata:/data/jetstream
         healthcheck:
             test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8222/healthz"]

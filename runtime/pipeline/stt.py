@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
 
-from ..adapters.common import ProviderError
+from ..adapters.common import ProviderDisconnected
 from .contracts import (
     AsyncCloseable,
     AudioFrame,
@@ -149,7 +149,8 @@ class STTProcessor(Processor):
         # Never replay a finished turn, provider results, or arbitrarily old audio.
         rate = utterance.sample_rate or 16000
         channels = utterance.channels or 1
-        limit = rate * channels * 2 * 320 // 1000
+        retry_window = 0.32
+        limit = int(rate * channels * 2 * retry_window)
         prefix = bytearray()
         started = monotonic()
         ended = False
@@ -163,8 +164,10 @@ class STTProcessor(Processor):
                 if chunk is None:
                     ended = True
                     return
-                if not replay and len(prefix) + len(chunk) <= limit:
+                if not replay and utterance.size <= limit and not utterance.events:
                     prefix.extend(chunk)
+                elif prefix:
+                    prefix.clear()
                 yield chunk
 
         for attempt in range(2):
@@ -178,17 +181,17 @@ class STTProcessor(Processor):
                 if not ended:
                     raise ConnectionError("STT provider closed before end of audio")
                 return
-            except (OSError, ProviderError):
+            except (OSError, ProviderDisconnected):
                 if (
                     attempt
                     or ended
                     or utterance.events
                     or utterance.size > limit
-                    or monotonic() - started >= 0.32
+                    or monotonic() - started >= retry_window
                 ):
                     raise
                 await asyncio.sleep(0.05)
-                if monotonic() - started >= 0.32:
+                if monotonic() - started >= retry_window:
                     raise
 
     @staticmethod

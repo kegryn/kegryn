@@ -214,3 +214,57 @@ def test_closing_one_pipeline_keeps_worker_control_connected():
         control.close.assert_not_awaited()
 
     asyncio.run(scenario())
+
+
+def test_media_close_joins_blocked_writer_and_playout():
+    async def scenario():
+        leg = MediaLeg("call", Mock(spec=AudioInput))
+        leg.transport = Mock()
+        leg.task = asyncio.create_task(leg._play())
+        leg.outgoing = asyncio.Queue(1)
+        leg.outgoing.put_nowait(bytes(160))
+        leg.buffer.push(RTPPacket(1, 160, 42, 0, bytes(160)))
+        writer = asyncio.create_task(leg.output(AudioFrame("call", 0, bytes(320), 8000, 1)))
+        await asyncio.sleep(0)
+        assert not writer.done()
+        await leg.close()
+        assert leg.task.done() and writer.cancelled()
+        assert not leg.buffer.packets
+        await leg.outgoing.join()
+        leg.transport.close.assert_called_once()
+
+    asyncio.run(asyncio.wait_for(scenario(), 1))
+
+
+def test_udp_resumes_after_silence_without_endless_synthetic_audio():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        frames = asyncio.Queue()
+        source = Mock(spec=AudioInput)
+        source.try_submit.side_effect = lambda sid, pcm: frames.put_nowait(pcm)
+        leg = MediaLeg("call", source)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay:
+            relay.bind(("127.0.0.1", 0))
+            port = await leg.open("127.0.0.1", relay.getsockname()[1])
+            leg.confirm_lease(loop.time() + 10)
+            try:
+
+                def send(first):
+                    for seq in range(first, first + 3):
+                        packet = RTPPacket(seq, seq * 160, 42, 0, bytes(160))
+                        relay.sendto(packet.encode(), ("127.0.0.1", port))
+
+                send(0)
+                for _ in range(3):
+                    assert any(await frames.get())
+                for _ in range(32):
+                    assert await frames.get() == bytes(320)
+                await asyncio.sleep(0.12)
+                assert frames.empty()
+                send(3)
+                for _ in range(3):
+                    assert any(await frames.get())
+            finally:
+                await leg.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 4))

@@ -399,10 +399,13 @@ def test_stt_reconnects_once_with_complete_short_prefix():
 def test_stt_premature_end_drops_broken_turn_and_recovers():
     async def scenario():
         calls = []
+        disconnected = asyncio.Event()
 
         class Recognizer:
             async def stream_transcribe(self, audio, **kwargs):
                 calls.append(1)
+                if len(calls) == 2:
+                    disconnected.set()
                 if len(calls) <= 2:
                     return
                 assert [item async for item in audio] == [b"fresh"]
@@ -411,7 +414,7 @@ def test_stt_premature_end_drops_broken_turn_and_recovers():
         processor = STTProcessor(Recognizer())
         ctx = PipelineContext("call", "agent")
         await processor.process(AudioFrame("call", 0, b"start", 8000, 1), ctx)
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(disconnected.wait(), 1)
         try:
             await processor.process(AudioFrame("call", 1, b"middle", 8000, 1), ctx)
         except ConnectionError:
@@ -457,3 +460,28 @@ def test_stt_backpressure_cancels_wedged_provider():
         await processor.close()
 
     asyncio.run(asyncio.wait_for(scenario(), 1))
+
+
+def test_stt_disconnect_after_transcript_never_replays_or_emits_fragment():
+    async def scenario():
+        calls = []
+
+        class Recognizer:
+            async def stream_transcribe(self, audio, **kwargs):
+                calls.append(1)
+                await anext(audio)
+                yield TranscriptEvent("transfer", is_final=True)
+                raise ConnectionError("provider disconnected")
+
+        processor = STTProcessor(Recognizer())
+        ctx = PipelineContext("call", "agent")
+        await processor.process(AudioFrame("call", 0, b"speech", 8000, 1), ctx)
+        try:
+            await processor.process(ControlFrame("call", 1, "user_turn_ended"), ctx)
+        except ConnectionError:
+            assert len(calls) == 1
+        else:
+            raise AssertionError("fragment was accepted")
+        await processor.close()
+
+    asyncio.run(scenario())

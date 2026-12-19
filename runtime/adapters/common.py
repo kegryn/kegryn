@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from websockets.exceptions import ConnectionClosed
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
@@ -17,6 +18,10 @@ if TYPE_CHECKING:
 
 class ProviderError(RuntimeError):
     """A provider request or streaming session failed."""
+
+
+class ProviderDisconnected(ProviderError):
+    """A transport failure interrupted a live stream."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,4 +117,9 @@ async def stream_websocket_audio(
             sender.cancel()
         (result,) = await asyncio.gather(sender, return_exceptions=True)
         if isinstance(result, Exception):
-            raise ProviderError(f"{provider} audio source or sender failed") from result
+            failure = (
+                ProviderDisconnected
+                if isinstance(result, (ConnectionClosed, OSError))
+                else ProviderError
+            )
+            raise failure(f"{provider} audio source or sender failed") from result

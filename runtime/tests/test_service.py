@@ -12,15 +12,9 @@ from runtime.bridge.service import RuntimeService
 
 
 async def assert_runtime_status_is_available() -> None:
-    server = grpc.aio.server()
-    runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(RuntimeService(), server)
-    health_servicer = health.aio.HealthServicer()
-    health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
-    await health_servicer.set(
-        service.SERVICE_NAME,
-        health_pb2.HealthCheckResponse.NOT_SERVING,
-    )
-    port = server.add_insecure_port("127.0.0.1:0")
+    token = "a" * 64
+    server, port = await service.create_server("127.0.0.1:0", token)
+    metadata = (("authorization", f"Bearer {token}"),)
     assert port > 0
 
     await server.start()
@@ -30,11 +24,18 @@ async def assert_runtime_status_is_available() -> None:
             response = await stub.GetRuntimeStatus(
                 runtime_pb2.GetRuntimeStatusRequest(),
                 timeout=2,
+                metadata=metadata,
             )
             health_stub = health_pb2_grpc.HealthStub(channel)
+            with pytest.raises(grpc.aio.AioRpcError) as rejected:
+                await health_stub.Check(
+                    health_pb2.HealthCheckRequest(service=service.SERVICE_NAME), timeout=2
+                )
+            assert rejected.value.code() == grpc.StatusCode.UNAUTHENTICATED
             health_response = await health_stub.Check(
                 health_pb2.HealthCheckRequest(service=service.SERVICE_NAME),
                 timeout=2,
+                metadata=metadata,
             )
         assert response.runtime_configured is False
         assert response.media_bridge_configured is False
@@ -79,9 +80,6 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
         pass
 
     class Context:
-        def auth_context(self):
-            return {"x509_common_name": (b"Kegryn Go runtime client",)}
-
         async def abort(self, code, message):
             assert code == grpc.StatusCode.UNAVAILABLE
             raise Abort(message)
@@ -138,7 +136,6 @@ def test_concurrent_admission_and_drain(monkeypatch):
 
     async def scenario():
         context = SimpleNamespace(
-            auth_context=lambda: {"x509_common_name": (b"Kegryn Go runtime client",)},
             abort=abort,
         )
         entered = asyncio.Event()

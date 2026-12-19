@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 	"os/signal"
 	"syscall"
 
@@ -16,11 +17,8 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	cfg := integration.DefaultConfig("server:8091")
-	cfg.ServerName = "server"
-	cfg.CertFile = "/run/media/controller.pem"
-	cfg.KeyFile = cfg.CertFile
-	cfg.CAFile = "/run/media/ca.crt"
+	cfg := integration.DefaultConfig("172.30.8.2:8091")
+	cfg.Token = os.Getenv("MEDIA_SERVICE_TOKEN")
 	conn, err := integration.NewMediaController(cfg)
 	if err != nil {
 		log.Fatal(err)

@@ -153,7 +153,7 @@ message ModelReference {
   string provider = 1;
   string model = 2;
   string credential_ref = 3;
-  // Private mTLS only. Never persist this field in agent metadata.
+  // Authenticated private bridge only. Never persist this field in agent metadata.
   string credential = 4;
 }
 

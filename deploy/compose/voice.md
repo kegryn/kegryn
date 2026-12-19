@@ -53,7 +53,7 @@ and execution. Each token is valid once for ten seconds.
 
 The [signaling adapter](../../server/cmd/voice-signaling/main.go) shares the
 OpenSIPS network namespace and listens on UDP `127.0.0.1:5070`. It forwards
-offers and dialog events to Go over mTLS on `server:8091`. RTPengine exchanges
+offers and dialog events to Go on the private signaling interface `172.30.8.2:8091`. RTPengine exchanges
 20 ms mono 8 kHz PCMU audio directly with Python.
 
 ACK activates the call and BYE ends it. Signaling heartbeats expire after
@@ -80,10 +80,12 @@ or zero for sessions that never activated.
 
 ## Runtime settings
 
+Configure the [private gRPC credentials](operations.md#private-grpc-credentials) before startup.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `RUNTIME_MAX_SESSIONS` | `32` | Per Python worker, including pending starts and sessions still closing. Tune with load tests for your hardware. |
-| `RUNTIME_ENDPOINTS` | `runtime:8090` | Comma-separated worker addresses |
+| `RUNTIME_ENDPOINTS` | `runtime-private:8090` | Comma-separated worker addresses |
 | `RUNTIME_INPUT_RATE` | 8000 | Use 16000 for providers requiring 16 kHz PCM |
 | `RUNTIME_SOXR_QUALITY` | HQ | Input resampling quality from QQ to VHQ |
 | `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, 1–64 |

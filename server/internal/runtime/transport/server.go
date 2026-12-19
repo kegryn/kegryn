@@ -2,60 +2,30 @@ package transport
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"net"
-	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
-// New constructs the private control-plane listener. TLS material is reloaded
-// on each handshake so renewed managed certificates are used on reconnect.
-func New(caFile, identityFile string, db *pgxpool.Pool, registry *metrics.Registry, payments *billing.Module) (*grpc.Server, error) {
-	load := func() (*tls.Config, error) {
-		ca, err := os.ReadFile(caFile)
-		if err != nil {
-			return nil, err
-		}
-		roots := x509.NewCertPool()
-		if !roots.AppendCertsFromPEM(ca) {
-			return nil, errors.New("invalid runtime CA")
-		}
-		pair, err := tls.LoadX509KeyPair(identityFile, identityFile)
-		if err != nil {
-			return nil, err
-		}
-		return &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			Certificates: []tls.Certificate{pair},
-			ClientCAs:    roots,
-			ClientAuth:   tls.RequireAndVerifyClientCert,
-			NextProtos:   []string{"h2"},
-		}, nil
-	}
-	cfg, err := load()
-	if err != nil {
-		return nil, err
-	}
-	cfg.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
-		return load()
+// New authenticates the runtime and signaling adapter independently.
+func New(control, media string, db *pgxpool.Pool, registry *metrics.Registry, payments *billing.Module) (*grpc.Server, error) {
+	if !integration.ValidToken(control) || !integration.ValidToken(media) || control == media {
+		return nil, errors.New("distinct control and media service tokens required")
 	}
 	server := grpc.NewServer(
-		grpc.Creds(credentials.NewTLS(cfg)),
 		grpc.MaxRecvMsgSize(1024*1024),
 		grpc.MaxSendMsgSize(1024*1024),
-		grpc.ChainUnaryInterceptor(observability.UnaryServer(registry), authenticate),
+		grpc.ChainUnaryInterceptor(authenticate(control, media), observability.UnaryServer(registry)),
 	)
 	queries := sqlc.New(db)
 	if db == nil || payments == nil {

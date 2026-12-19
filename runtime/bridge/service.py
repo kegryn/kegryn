@@ -8,11 +8,10 @@ import logging
 import os
 import random
 import signal
+import socket
 import sys
 from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
-from pathlib import Path
-from threading import Lock
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
@@ -31,11 +30,11 @@ from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
+from .interceptors import ServiceAuthentication, bearer
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
-TLS_DIR = Path("/run/kegryn/runtime-tls")
+CONTROL_HOST = "172.30.7.2"
 GRPC_PORT = 8090
-RUNTIME_ADDRESS = f"runtime:{GRPC_PORT}"
 SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
@@ -239,13 +238,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
         await asyncio.gather(*(finish(sid) for sid in self._pending | self._sessions.keys()))
 
-    async def _require_control_client(self, context: grpc.aio.ServicerContext) -> None:
-        names = context.auth_context().get("x509_common_name", ())
-        if tuple(names) != (b"Kegryn Go runtime client",):
-            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control client required")
-
     async def ListProviders(self, request, context):
-        await self._require_control_client(context)
         return runtime_pb2.ListProvidersResponse(
             providers=[
                 runtime_pb2.Provider(
@@ -259,11 +252,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         )
 
     async def VerifyCredential(self, request, context):
-        await self._require_control_client(context)
         return await self._verify(request.provider, request.credential, (), context)
 
     async def ValidateModel(self, request, context):
-        await self._require_control_client(context)
         if not request.models:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "models required")
         models = tuple((item.role, item.model) for item in request.models)
@@ -300,7 +291,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         return response(result=response.RESULT_VERIFIED)
 
     async def StartSession(self, request, context):
-        await self._require_control_client(context)
         if not all(
             (
                 request.session_id,
@@ -388,7 +378,6 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         )
 
     async def StopSession(self, request, context):
-        await self._require_control_client(context)
         if not request.session_id or not request.generation:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "session identity required")
         if self._runtime is None:
@@ -413,22 +402,20 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
 async def create_server(
     address: str,
-    credentials: grpc.ServerCredentials,
+    token: str,
     runtime: Runtime | None = None,
     composer: AgentComposer | None = None,
     servicer: RuntimeService | None = None,
     metrics: MetricRegistry | None = None,
 ) -> tuple[grpc.aio.Server, int]:
-    """Register the runtime and its readiness service on an mTLS listener."""
+    """Register the runtime and its readiness service on a private listener."""
     servicer = servicer or RuntimeService(runtime, composer)
     server = grpc.aio.server(
         interceptors=[
-            RuntimeInterceptor(metrics or (runtime.metrics if runtime else MetricRegistry()))
+            ServiceAuthentication(token),
+            RuntimeInterceptor(metrics or (runtime.metrics if runtime else MetricRegistry())),
         ],
         options=(
-            # Periodically re-handshake so long-lived clients pick up renewed certificates.
-            ("grpc.max_connection_age_ms", 3_600_000),
-            ("grpc.max_connection_age_grace_ms", 15_000),
             ("grpc.max_receive_message_length", 1024 * 1024),
             ("grpc.max_send_message_length", 1024 * 1024),
         ),
@@ -439,62 +426,34 @@ async def create_server(
     servicer._health = health_servicer
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
     await servicer.update_health()
-    port = server.add_secure_port(address, credentials)
+    port = server.add_insecure_port(address)
     if servicer._control:
         servicer._monitor = asyncio.create_task(servicer._monitor_control(), name="control-health")
     return server, port
 
 
-def server_credentials(
-    ca_file: Path = TLS_DIR / "ca.crt",
-    cert_file: Path = TLS_DIR / "server.pem",
-    key_file: Path = TLS_DIR / "server.pem",
-) -> grpc.ServerCredentials:
-    def read_material() -> tuple[bytes, bytes, bytes]:
-        cert = cert_file.read_bytes()
-        key = cert if key_file == cert_file else key_file.read_bytes()
-        return ca_file.read_bytes(), cert, key
-
-    current = read_material()
-    lock = Lock()
-
-    def fetch_configuration() -> grpc.ServerCertificateConfiguration | None:
-        nonlocal current
-        with lock:
-            try:
-                material = read_material()
-            except OSError:
-                LOGGER.exception("Failed to read renewed runtime TLS credentials")
-                return None
-            if material == current:
-                return None
-            ca, cert, key = material
-            updated = grpc.ssl_server_certificate_configuration([(key, cert)], ca)
-            current = material
-            return updated
-
-    ca, cert, key = current
-    return grpc.dynamic_ssl_server_credentials(
-        grpc.ssl_server_certificate_configuration([(key, cert)], ca),
-        fetch_configuration,
-        require_client_authentication=True,
-    )
+def private_address() -> str:
+    # A UDP route lookup selects this replica's private interface without sending data.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+        route.connect((CONTROL_HOST, 8091))
+        host = route.getsockname()[0]
+    if not host.startswith("172.30.7."):
+        raise RuntimeError("private runtime network unavailable")
+    return f"{host}:{GRPC_PORT}"
 
 
 async def serve() -> None:
     """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
     async with AsyncExitStack() as stack:
+        token = os.environ["RUNTIME_SERVICE_TOKEN"]
+        control_token = os.environ["CONTROL_PLANE_SERVICE_TOKEN"]
+        if token == control_token:
+            raise ValueError("runtime and control credentials must differ")
         metrics = MetricRegistry()
         await stack.enter_async_context(export(metrics))
         if os.getenv("SILERO_VAD_MODEL") and os.getenv("RTPENGINE_MEDIA_HOST"):
-            identity = str(TLS_DIR / "control-client.pem")
             control = await stack.enter_async_context(
-                ControlPlaneClient(
-                    "server:8091",
-                    client_certificate=identity,
-                    client_key=identity,
-                    server_ca=str(TLS_DIR / "ca.crt"),
-                )
+                ControlPlaneClient(f"{CONTROL_HOST}:8091", token=control_token)
             )
             runtime, composer, source = build(control, stack, metrics)
             await stack.enter_async_context(runtime)
@@ -510,7 +469,7 @@ async def serve() -> None:
         else:
             service = RuntimeService()
         server, port = await create_server(
-            f"0.0.0.0:{GRPC_PORT}", server_credentials(), servicer=service, metrics=metrics
+            private_address(), token, servicer=service, metrics=metrics
         )
         await run_server(server, port, service)
 
@@ -550,20 +509,15 @@ def main() -> None:
 
 
 def probe() -> None:
-    ca = (TLS_DIR / "ca.crt").read_bytes()
-    identity = (TLS_DIR / "probe.pem").read_bytes()
-    credentials = grpc.ssl_channel_credentials(
-        root_certificates=ca,
-        certificate_chain=identity,
-        private_key=identity,
-    )
-    with grpc.secure_channel(
-        RUNTIME_ADDRESS,
-        credentials,
+    metadata = (("authorization", bearer(os.environ["RUNTIME_SERVICE_TOKEN"])),)
+    with grpc.insecure_channel(
+        private_address(),
         options=(("grpc.enable_http_proxy", 0),),
     ) as channel:
         health_stub = health_pb2_grpc.HealthStub(channel)
-        response = health_stub.Check(health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2)
+        response = health_stub.Check(
+            health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2, metadata=metadata
+        )
         if response.status != health_pb2.HealthCheckResponse.SERVING:
             raise SystemExit("runtime is not ready")
 

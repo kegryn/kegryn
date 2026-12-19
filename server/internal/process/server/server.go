@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -49,24 +50,31 @@ func Run(ctx context.Context) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	controlErr := make(chan error, 1)
+	controlErr := make(chan error, 2)
 	if len(modules.workers) > 0 {
-		const tlsDir = "/run/kegryn/runtime-tls"
-		control, err := transport.New(tlsDir+"/ca.crt", tlsDir+"/control-server.pem", modules.postgres.Pool(), modules.metrics, modules.billing)
+		runtimeToken := os.Getenv("RUNTIME_SERVICE_TOKEN")
+		controlToken, mediaToken := os.Getenv("CONTROL_PLANE_SERVICE_TOKEN"), os.Getenv("MEDIA_SERVICE_TOKEN")
+		if runtimeToken == controlToken || runtimeToken == mediaToken {
+			return errors.New("runtime service credentials must be distinct")
+		}
+		control, err := transport.New(controlToken, mediaToken, modules.postgres.Pool(), modules.metrics, modules.billing)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}
 		transport.RegisterMedia(control, modules.postgres.Pool(), modules.queries, modules.runtime.Sessions)
-		listener, err := transport.Listen(":8091")
-		if err != nil {
-			return fmt.Errorf("listen control plane: %w", err)
-		}
 		defer func() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			transport.Shutdown(shutdownCtx, control)
 		}()
-		go func() { controlErr <- control.Serve(listener) }()
+		// Bind only the two private interfaces. Never expose gRPC on API or egress networks.
+		for _, address := range []string{"172.30.7.2:8091", "172.30.8.2:8091"} {
+			listener, err := transport.Listen(address)
+			if err != nil {
+				return fmt.Errorf("listen control plane: %w", err)
+			}
+			go func() { controlErr <- control.Serve(listener) }()
+		}
 	}
 
 	jobsCtx, stopJobs := context.WithCancel(ctx)

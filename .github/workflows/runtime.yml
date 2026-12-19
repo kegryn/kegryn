@@ -44,7 +44,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - name: Test Go and Python runtime over mTLS
+      - name: Test Go and Python runtime over authenticated private gRPC
         working-directory: server
         env:
           KEGRYN_RUNTIME_TEST_PYTHON: ${{ github.workspace }}/runtime/.venv/bin/python

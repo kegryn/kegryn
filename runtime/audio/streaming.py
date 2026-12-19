@@ -138,6 +138,7 @@ class StreamingAudioProcessor:
 class AudioInputChunk:
     session_id: str
     data: bytes
+    expires_at: float | None = None
 
 
 class AudioQueue:
@@ -179,6 +180,9 @@ class AudioQueue:
 
 class AudioInput:
     """Route audio to one bounded FIFO per admitted call."""
+
+    # The default live queue holds 32 frames of 20 ms each.
+    LIVE_MAX_AGE = 0.64
 
     def __init__(self, processor: StreamingAudioProcessor, *, max_queue_size: int = 32) -> None:
         if max_queue_size <= 0:
@@ -250,10 +254,15 @@ class AudioInput:
         queue = self._target(session_id, data)
         if queue is None:
             return False
+        chunk = AudioInputChunk(session_id, data, monotonic() + self.LIVE_MAX_AGE)
         if queue.chunks.full():
+            # Replace the oldest frame without briefly waking join() at zero.
+            queue.chunks.get_nowait()
+            queue.chunks.put_nowait(chunk)
+            queue.chunks.task_done()
             self._discarded.increment()
-            return False
-        queue.put_nowait(AudioInputChunk(session_id, data))
+            return True
+        queue.put_nowait(chunk)
         return True
 
     async def close(self) -> int:
@@ -318,10 +327,16 @@ class AudioIngress:
                 chunk = await queue.get()
                 deferred = False
                 try:
+                    if chunk.expires_at is not None and monotonic() >= chunk.expires_at:
+                        self._discarded.increment()
+                        continue
                     playing = response is not None and not response.done()
                     turns = await self._process_chunk(chunk, turn, playing)
                     if turns:
                         # Keep VAD running while the pipeline generates a response.
+                        if response is not None and not response.done():
+                            response.cancel()
+                            await asyncio.gather(response, return_exceptions=True)
                         response = asyncio.create_task(self._respond(chunk.session_id, turns))
                         response.add_done_callback(lambda _: queue.chunks.task_done())
                         deferred = True
@@ -409,11 +424,18 @@ class AudioIngress:
         # Keep scoring silence during a response without blocking on its pipeline.
         if playing and not turn.active and not completed_turns:
             return 0
-        await self._send_audio(session_id, result)
-        if completed_turns:
-            tail = await self._input.processor.flush(session_id)
-            if tail is not None:
-                await self._send_audio(session_id, tail)
+        try:
+            await self._send_audio(session_id, result)
+            if completed_turns:
+                tail = await self._input.processor.flush(session_id)
+                if tail is not None:
+                    await self._send_audio(session_id, tail)
+        except Exception as error:
+            if not completed_turns:
+                raise
+            # Deliver the boundary even if the last frame failed, so STT
+            # can release the failed turn before the next caller utterance.
+            self._record_failure(session_id, error)
         return completed_turns
 
     async def _send_audio(self, session_id: str, result: AudioChunkResult) -> None:

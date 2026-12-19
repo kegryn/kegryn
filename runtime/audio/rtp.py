@@ -65,19 +65,31 @@ class JitterBuffer:
         self.expected: int | None = None
         self.packets: dict[int, RTPPacket] = {}
         self.started = False
+        self._empty_ticks = 0
+        self._missing = 0
 
     def push(self, packet: RTPPacket) -> bool:
         if self.expected is None:
             self.expected = packet.sequence
         distance = (packet.sequence - self.expected) & 65535
-        if self.window <= distance < 32768:
+        # With no packets queued, the sender may have suppressed silence.
+        # Account for lost packets already concealed without advancing past
+        # a sender that paused its sequence counter.
+        if distance >= 32768:
+            return False
+        if not self.packets and self._empty_ticks:
+            covered = min(distance, self._empty_ticks) if self.started else distance
+            self.expected = (self.expected + covered) & 65535
+            distance -= covered
+            self._empty_ticks = 0
+        if distance >= self.window:
             self.packets.clear()
             self.expected = packet.sequence
             self.started = False
-            distance = 0
-        if distance >= self.window:
+            self._missing = self._empty_ticks = 0
+        if packet.sequence in self.packets:
             return False
-        self.packets.setdefault(packet.sequence, packet)
+        self.packets[packet.sequence] = packet
         return True
 
     def pop(self) -> RTPPacket | None:
@@ -85,9 +97,28 @@ class JitterBuffer:
             return None
         if not self.started:
             if len(self.packets) < self.depth:
+                if self.packets:
+                    self._empty_ticks += 1
+                    if self._empty_ticks >= min(self.window, 32):
+                        # Retire the entire incomplete burst, including wraparound.
+                        last = max((seq - self.expected) & 65535 for seq in self.packets)
+                        self.expected = (self.expected + last + 1) & 65535
+                        self.packets.clear()
                 return None
+            self._empty_ticks = 0
             self.started = True
         packet = self.packets.pop(self.expected, None)
+        if packet is not None:
+            self._missing = 0
+        else:
+            self._missing += 1
+            # 32 PCMU frames give the 512 ms VAD silence threshold time to
+            # elapse. Then rebuffer instead of streaming silence indefinitely.
+            if not self.packets:
+                self._empty_ticks = min(self._empty_ticks + 1, self.window)
+                if self._missing > 32:
+                    self.started = False
+                return None
         self.expected = (self.expected + 1) & 65535
         return packet
 
@@ -157,9 +188,10 @@ class MediaLeg(asyncio.DatagramProtocol):
         if self.remote_ssrc != packet.ssrc:
             self._received["unexpected_source"].increment()
             return
-        duplicate = packet.sequence in self.buffer.packets
-        if self.buffer.push(packet):
-            self._received["duplicate" if duplicate else "accepted"].increment()
+        if packet.sequence in self.buffer.packets:
+            self._received["duplicate"].increment()
+        elif self.buffer.push(packet):
+            self._received["accepted"].increment()
             self.last_packet = asyncio.get_running_loop().time()
         else:
             self._received["late"].increment()
@@ -253,7 +285,11 @@ class MediaLeg(asyncio.DatagramProtocol):
                 self.outgoing.task_done()
 
     async def close(self) -> None:
-        await self.flush(self.session_id)
+        self.confirm_lease(0)
         self.transport.close()
         self.task.cancel()
-        await asyncio.gather(self.task, return_exceptions=True)
+        try:
+            await self.flush(self.session_id)
+        finally:
+            await asyncio.gather(self.task, return_exceptions=True)
+            self.buffer.packets.clear()

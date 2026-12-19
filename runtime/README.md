@@ -33,4 +33,4 @@ uv run --locked --project runtime ruff check runtime
 uv run --locked --project runtime ruff format --check runtime
 ```
 
-See the [runtime service configuration](../deploy/compose/docker.yaml) for model and provider file mounts.
+See the [runtime service configuration](../deploy/compose/compose.yaml) for model and provider file mounts.

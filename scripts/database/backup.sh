@@ -14,7 +14,7 @@ postgres() {
     if [ "${mode}" = "--local" ]; then
         "$@"
     else
-        docker compose --env-file .env -f deploy/compose/docker.yaml exec -T postgres "$@"
+        docker compose --env-file .env -f deploy/compose/compose.yaml exec -T postgres "$@"
     fi
 }
 postgres sh -ec 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$tmp"

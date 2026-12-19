@@ -3,7 +3,7 @@
 from argparse import Namespace
 from types import SimpleNamespace
 
-from deploy.reliability.voice_benchmark import match_replies, summarize
+from scripts.benchmarks.voice_benchmark import match_replies, summarize
 
 
 def test_duplicate_late_and_early_packets_do_not_fill_missing_turns():
@@ -51,7 +51,7 @@ def test_fault_mode_requires_successful_recovery():
 
 def test_synchronized_reports_require_distinct_hosts_and_aligned_workers():
     import pytest
-    from deploy.reliability.voice_benchmark import merge_hosts
+    from scripts.benchmarks.voice_benchmark import merge_hosts
 
     a = dict(
         host_id="a",

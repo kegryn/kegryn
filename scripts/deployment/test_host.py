@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from deploy.compose.host import overlay, worker_count
+from scripts.deployment.host import overlay, worker_count
 
 
 class HostTest(unittest.TestCase):
@@ -24,7 +24,7 @@ class HostTest(unittest.TestCase):
                 "--env-file",
                 os.getenv("COMPOSE_ENV_FILE", ".env"),
                 "-f",
-                "deploy/compose/docker.yaml",
+                "deploy/compose/compose.yaml",
             ]
             if monitoring:
                 command.extend(["-f", "deploy/compose/observability.yaml"])

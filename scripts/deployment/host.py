@@ -24,7 +24,7 @@ def overlay(count: int, monitoring: bool) -> str:
         service = "runtime" if index == 1 else f"runtime-{index}"
         lines.append(f"    {service}:")
         if index > 1:
-            lines.append("        extends: {file: docker.yaml, service: runtime}")
+            lines.append("        extends: {file: compose.yaml, service: runtime}")
         # Stop the media workers before shutting down the control plane.
         lines.extend(
             [

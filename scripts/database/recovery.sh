@@ -25,7 +25,7 @@ VALUES ('runtime.usage.recorded','runtime_session',gen_random_uuid(),'{"duration
 INSERT INTO processed_events(consumer_name,event_id,metadata)
 SELECT 'usage',id,payload FROM outbox_events;
 SQL
-backup=$(realpath "$(dirname "$0")/../compose/backup.sh")
+backup=$(realpath "$(dirname "$0")/backup.sh")
 snapshot=$(POSTGRES_USER=drill POSTGRES_DB=source_db "$backup" "$root/archives" --local)
 [[ $(stat -c %a "$snapshot") == 600 ]]
 if POSTGRES_USER=drill POSTGRES_DB=missing_db "$backup" "$root/archives" --local 2>"$root/expected-error"; then

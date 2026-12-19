@@ -1,4 +1,4 @@
-# Overlay for docker.yaml. Docker forwards stdout without granting Alloy socket access.
+# Overlay for compose.yaml. Docker forwards stdout without granting Alloy socket access.
 x-logging: &logging
     driver: syslog
     options:

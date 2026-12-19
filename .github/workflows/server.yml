@@ -92,19 +92,19 @@ jobs:
           echo '{}' > "$RUNNER_TEMP/providers.json"
           echo "SILERO_VAD_FILE=$RUNNER_TEMP/silero.onnx" >> "$GITHUB_ENV"
           echo "RUNTIME_PROVIDERS_FILE=$RUNNER_TEMP/providers.json" >> "$GITHUB_ENV"
-      - run: docker compose --env-file .env -f deploy/compose/docker.yaml config -q
+      - run: docker compose --env-file .env -f deploy/compose/compose.yaml config -q
       - name: Verify single-host worker isolation and resource limits
         env:
           GRAFANA_PASSWORD: ci-placeholder
-        run: python -m unittest deploy.compose.test_host
+        run: python -m unittest scripts.deployment.test_host
       - name: Validate observability overlay
         env:
           GRAFANA_PASSWORD: ci-placeholder
-        run: docker compose --env-file .env -f deploy/compose/docker.yaml -f deploy/compose/observability.yaml config -q
-      - run: docker compose --env-file .env -f deploy/compose/docker.yaml build server
+        run: docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/observability.yaml config -q
+      - run: docker compose --env-file .env -f deploy/compose/compose.yaml build server
       - name: Reject an unauthenticated container on the private bridge
         run: |
-          compose=(docker compose --env-file .env -f deploy/compose/docker.yaml)
+          compose=(docker compose --env-file .env -f deploy/compose/compose.yaml)
           # The isolated worker stays unready until a Go control plane is present.
           "${compose[@]}" up --build -d runtime
           image=$("${compose[@]}" images -q runtime)
@@ -123,4 +123,4 @@ jobs:
                   raise AssertionError("unauthenticated admission")
           PYTHON
       - if: always()
-        run: docker compose --env-file .env -f deploy/compose/docker.yaml down --volumes
+        run: docker compose --env-file .env -f deploy/compose/compose.yaml down --volumes

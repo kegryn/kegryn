@@ -14,7 +14,7 @@ sipp -sn uas -i 127.0.0.1 -p 5090 -mi 127.0.0.1 -mp 33000 -rtp_echo -m 100 -time
 ```
 
 ```sh
-CALLS=100 CPS=10 CONCURRENT=25 deploy/reliability/load.sh
+CALLS=100 CPS=10 CONCURRENT=25 scripts/benchmarks/load.sh
 ```
 
 Expect 100 successful dialogs with no failed calls and 10,000 packets on
@@ -45,7 +45,7 @@ ffmpeg -loglevel error -f lavfi \
   -i "flite=text='Hello there. Can you tell me the time please?':voice=kal" \
   -ar 8000 -ac 1 -f mulaw "$VOICE_TEST_PCMU"
 benchmark() {
-  RUNTIME_MAX_SESSIONS=50 runtime/.venv/bin/python deploy/reliability/voice_benchmark.py "$@"
+  RUNTIME_MAX_SESSIONS=50 runtime/.venv/bin/python scripts/benchmarks/voice_benchmark.py "$@"
 }
 for calls in 2 10 32 50; do benchmark --calls "$calls"; done
 benchmark --calls 250 --workers 5
@@ -140,9 +140,9 @@ ten turns each. It exercises history eviction without network provider calls.
 For media and model profiling use an actual worker with the staging workload.
 
 ```sh
-PYTHONPATH=. SOAK_SECONDS=86520 runtime/.venv/bin/python deploy/reliability/soak.py &
+PYTHONPATH=. SOAK_SECONDS=86520 runtime/.venv/bin/python scripts/benchmarks/soak.py &
 worker=$!
-python3 deploy/reliability/worker_profile.py "$worker" --seconds 86400 --interval 10 > worker.csv
+python3 scripts/benchmarks/worker_profile.py "$worker" --seconds 86400 --interval 10 > worker.csv
 wait "$worker"
 ```
 
@@ -169,7 +169,7 @@ exceeds 100 ms for five minutes. The existing stall alert checks sample count.
 - With OTLP tracing enabled, follow a sampled StartSession trace from Go
   through Python processor spans and back to control RPCs. Check the trace ID
   across the asynchronous media handoff. Audio packet spans are suppressed.
-- Run `deploy/reliability/recovery.sh` as a non-root user with PostgreSQL
+- Run `scripts/database/recovery.sh` as a non-root user with PostgreSQL
   server and client tools on PATH. The script creates an isolated socket-only
   cluster under /tmp, loads the outbox migration and a synthetic receipt,
   takes a logical dump, stops the cluster abruptly and restarts it. It verifies

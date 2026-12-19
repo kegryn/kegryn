@@ -24,6 +24,7 @@ from ..agent import AgentComposer
 from ..audio.ingress import AudioInput
 from ..audio.rtp import MediaLeg
 from ..bootstrap import build
+from ..capacity import Capacity
 from ..config import WorkerConfig
 from ..execution import supervise
 from ..registry import DEFAULT_PROVIDERS
@@ -76,6 +77,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._relay = relay
         self._control = control
         self._connected = False
+        self._capacity = Capacity(self._metrics)
+        self._sampler: asyncio.Task[None] | None = None
         self._monitor: asyncio.Task[None] | None = None
         if not 1 <= max_sessions <= 0xFFFFFFFF:
             raise ValueError("RUNTIME_MAX_SESSIONS must be a positive uint32")
@@ -121,6 +124,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             active_sessions=len(self._sessions),
             pending_sessions=len(self._pending),
             max_sessions=self._max_sessions,
+            cpu_percent=self._capacity.cpu_percent,
+            admission_paused=self._capacity.paused,
         )
 
     def _ready(self) -> bool:
@@ -244,6 +249,10 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
 
     async def close(self) -> None:
         self._draining = True
+        if self._sampler:
+            self._sampler.cancel()
+            await asyncio.gather(self._sampler, return_exceptions=True)
+            self._sampler = None
         if self._monitor:
             self._monitor.cancel()
             await asyncio.gather(self._monitor, return_exceptions=True)
@@ -351,7 +360,10 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             if not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             # A single event loop owns both registries. No await between check and reservation.
-            if len(self._pending) + len(self._sessions) >= self._max_sessions:
+            if (
+                self._capacity.paused
+                or len(self._pending) + len(self._sessions) >= self._max_sessions
+            ):
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker at capacity")
             self._pending.add(sid)
             self._idle.clear()
@@ -451,6 +463,10 @@ async def create_server(
     if servicer._control:
         servicer._monitor = supervise(
             servicer._monitor_control(), "control-health", servicer._metrics
+        )
+    if isinstance(servicer._source, AudioInput):
+        servicer._sampler = supervise(
+            servicer._capacity.monitor(servicer._source), "capacity", servicer._metrics
         )
     return server, port
 

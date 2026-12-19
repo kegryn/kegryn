@@ -81,6 +81,38 @@ Fault mode disconnects the first STT stream before a transcript, fails the
 second generation and fails synthesis on the third turn. Expect one recovered
 first reply, two suppressed replies and a successful fourth reply per call.
 
+## Synchronized capacity checks
+
+On five clock-synchronized Linux hosts use the same build, model, recording
+and future Unix second in `START`. Allow time for all workers to initialize.
+Run the first command on each host, collecting the resulting reports under
+distinct filenames. Run the second on the machine collecting the reports.
+
+```sh
+benchmark --calls 50 --turns 700 --start-at "$START" > host-1.json
+benchmark --calls 250 --merge host-{1,2,3,4,5}.json
+```
+
+This sends about an hour of continuous audio per call. The merge checks
+the fixture digest, turn count, fault mode, start times within 250 ms of
+the target and distinct run-scoped Linux boot ID hashes. Verify host inventory
+separately since virtualized boot IDs can differ on one physical machine.
+Review each host's latency, memory trend and failures independently.
+These are synchronized loopback loads. They bypass Go placement, admission,
+cross-host media transport and external providers.
+
+## Worker pressure
+
+Go ranks eligible workers by projected session utilization plus CPU usage
+as a fraction of the worker's CPU budget. Python samples once per second.
+New starts pause at 90% CPU, 75% aggregate audio queue occupancy, a 100 ms
+sampling delay or a privacy timeout. Admission resumes after three consecutive
+samples below 70% CPU, 25% occupancy and 50 ms delay with no new timeout.
+Existing sessions and idempotent retries remain available. Monitor
+`runtime_cpu_percent`, `runtime_admission_paused` and
+`runtime_privacy_timeouts_total`. Linux cgroup v2 CPU usage includes other
+processes in the same group. Without it the worker samples process CPU.
+
 ## Live conversation latency
 
 The opt-in live test sends the WAV recording to Deepgram and uses OpenAI for

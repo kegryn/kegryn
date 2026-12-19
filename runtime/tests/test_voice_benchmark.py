@@ -47,3 +47,34 @@ def test_fault_mode_requires_successful_recovery():
     )
     assert summarize(args, [({}, counts, [100, 120], [1, 0, 0, 1])])["complete"]
     assert not summarize(args, [({}, counts, [100], [1, 0, 0, 0])])["complete"]
+
+
+def test_synchronized_reports_require_distinct_hosts_and_aligned_workers():
+    import pytest
+    from deploy.reliability.voice_benchmark import merge_hosts
+
+    a = dict(
+        host_id="a",
+        calls=50,
+        workers=1,
+        turns=1,
+        faults=False,
+        start_at=100,
+        audio_sha256="fixture",
+        profiles=[dict(started_at=100.1)],
+        replies_per_turn=[50],
+        latency_ms={"p95": 800},
+        rtp_playout_gaps=0,
+        complete=True,
+    )
+    b = dict(a, host_id="b")
+    assert merge_hosts([a, b], 100)["replies_per_turn"] == [100]
+    assert not merge_hosts([a, dict(b, complete=False)], 100)["complete"]
+    for invalid in [
+        a,
+        dict(b, start_at=101),
+        dict(b, audio_sha256="other"),
+        dict(b, profiles=[dict(started_at=101)]),
+    ]:
+        with pytest.raises(ValueError):
+            merge_hosts([a, invalid], 100)

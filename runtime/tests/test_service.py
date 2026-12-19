@@ -155,7 +155,7 @@ def test_concurrent_admission_and_drain(monkeypatch):
 
         runtime = SimpleNamespace(
             started=True,
-            metrics=object(),
+            metrics=service.MetricRegistry(),
             create_session=AsyncMock(
                 return_value=SimpleNamespace(context=SimpleNamespace(metadata={}))
             ),
@@ -197,6 +197,14 @@ def test_concurrent_admission_and_drain(monkeypatch):
                 runtime_pb2.StopSessionRequest(session_id=sid, generation=1), context
             )
 
+        worker._capacity.sample(0.92, 0, 0)
+        assert worker._status().admission_paused and worker._status().cpu_percent == 92
+        with pytest.raises(Rejected) as rejected:
+            await start("busy")
+        assert rejected.value.args[0] == grpc.StatusCode.RESOURCE_EXHAUSTED
+        composer.compose.assert_not_awaited()
+        for _ in range(3):
+            worker._capacity.sample(0.5, 0, 0)
         cancelled = asyncio.create_task(start("slow"))
         await entered.wait()
         cancelled.cancel()

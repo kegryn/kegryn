@@ -69,7 +69,7 @@ def build(
         for _ in range(settings.privacy_concurrency)
     ]
     privacy = PIIAnonymizationProcessor(
-        *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms
+        *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms, metrics=metrics
     )
     stack.push_async_callback(privacy.shutdown)
     return runtime, AgentComposer(resolve, unbound, privacy, control), source

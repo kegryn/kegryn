@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import multiprocessing
@@ -153,6 +154,11 @@ async def exercise(args):
             await runtime.set_audio_output(sid, leg.output, flush=leg.flush, finish=leg.finish)
             calls.append((call, transport, (HOST, port), leg))
         barrier.wait(timeout=120)
+        if args.start_at:
+            await asyncio.sleep(max(0, args.start_at - time.time()))
+        started_at = time.time()
+        if args.start_at and abs(started_at - args.start_at) > 0.25:
+            raise RuntimeError("worker missed synchronized start by more than 250 ms")
         for _, _, _, leg in calls:
             leg.confirm_lease(loop.time() + args.turns * cycle * TICK + 30)
         monitor = asyncio.create_task(monitor_loop(metrics))
@@ -208,6 +214,7 @@ async def exercise(args):
         counters["unmatched_replies"] = unmatched
         profile = dict(
             pid=os.getpid(),
+            started_at=started_at,
             failures=failures.counts,
             seconds=round(elapsed, 2),
             cpu_percent=round(100 * (time.process_time() - cpu) / elapsed, 1),
@@ -278,13 +285,51 @@ def summarize(args, results):
     )
 
 
+def merge_hosts(reports, calls):
+    """Check synchronized Linux hosts without treating processes as machines."""
+    if len(reports) < 2 or sum(r["calls"] for r in reports) != calls:
+        raise ValueError("expected at least two hosts and the requested call count")
+    first = reports[0]
+    if not first.get("start_at") or len({r["host_id"] for r in reports}) != len(reports):
+        raise ValueError("synchronized reports from distinct hosts required")
+    for report in reports:
+        if any(report[k] != first[k] for k in ("start_at", "turns", "faults", "audio_sha256")):
+            raise ValueError("incompatible benchmark runs")
+        if len(report["profiles"]) != report["workers"] or any(
+            abs(profile["started_at"] - first["start_at"]) > 0.25 for profile in report["profiles"]
+        ):
+            raise ValueError("missing worker or start outside tolerance")
+    return dict(
+        calls=calls,
+        hosts=len(reports),
+        workers=sum(r["workers"] for r in reports),
+        replies_per_turn=np.sum([r["replies_per_turn"] for r in reports], axis=0).tolist(),
+        host_latency_ms={r["host_id"]: r["latency_ms"] for r in reports},
+        rtp_playout_gaps=sum(r["rtp_playout_gaps"] for r in reports),
+        complete=all(r["complete"] for r in reports),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--calls", type=int, required=True)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--turns", type=int, default=2)
     parser.add_argument("--faults", action="store_true")
+    parser.add_argument("--start-at", type=int, help="shared Unix start second")
+    parser.add_argument("--merge", nargs="+", type=Path, help="synchronized host reports")
     args = parser.parse_args()
+    if args.merge:
+        try:
+            combined = merge_hosts(
+                [json.loads(path.read_text()) for path in args.merge], args.calls
+            )
+        except (KeyError, TypeError, ValueError, OSError) as error:
+            parser.error(str(error))
+        print(json.dumps(combined))
+        raise SystemExit(0 if combined["complete"] else 1)
+    if args.start_at is not None and args.start_at <= time.time():
+        parser.error("choose a future start time")
     if min(args.calls, args.workers, args.turns) < 1 or args.calls % args.workers:
         parser.error("positive counts and equal call distribution required")
     if args.faults and args.turns < 4:
@@ -295,6 +340,12 @@ def main():
     ) as pool:
         results = list(pool.map(worker, [args] * args.workers))
     report = summarize(args, results)
+    if args.start_at:
+        boot = Path("/proc/sys/kernel/random/boot_id").read_bytes()
+        report["host_id"] = hashlib.sha256(str(args.start_at).encode() + boot).hexdigest()[:24]
+        report["audio_sha256"] = hashlib.sha256(
+            Path(os.environ["VOICE_TEST_PCMU"]).read_bytes()
+        ).hexdigest()
     print(json.dumps(report))
     if not report["complete"]:
         raise SystemExit(1)

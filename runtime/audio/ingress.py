@@ -32,6 +32,7 @@ class AudioQueue:
         self.depth = depth
         self.space = asyncio.Event()
         self.closed = False
+        self.reliable = 0
 
     async def put(self, chunk: AudioInputChunk) -> None:
         while self.chunks.full() and not self.closed:
@@ -43,10 +44,12 @@ class AudioQueue:
 
     def put_nowait(self, chunk: AudioInputChunk) -> None:
         self.chunks.put_nowait(chunk)
+        self.reliable += int(chunk.expires_at is None)
         self.depth.add(1)
 
     async def get(self) -> AudioInputChunk:
         chunk = await self.chunks.get()
+        self.reliable -= int(chunk.expires_at is None)
         self.depth.add(-1)
         self.space.set()
         return chunk
@@ -56,6 +59,7 @@ class AudioQueue:
         for _ in range(count):
             self.chunks.get_nowait()
             self.chunks.task_done()
+        self.reliable = 0
         self.depth.add(-count)
         self.space.set()
         return count
@@ -123,6 +127,10 @@ class AudioInput:
     def queue_depth(self) -> int:
         return int(self._depth.value)
 
+    @property
+    def pressure(self) -> float:
+        return self.queue_depth / (self._capacity * max(1, len(self._queues)))
+
     def _target(self, session_id: str, data: bytes) -> AudioQueue | None:
         if not session_id or not data:
             raise ValueError("session_id and audio data must not be empty")
@@ -149,11 +157,22 @@ class AudioInput:
             return False
         chunk = AudioInputChunk(session_id, data, monotonic() + self.LIVE_MAX_AGE, playing)
         if queue.chunks.full():
-            # Replace the oldest frame without briefly waking join() at zero.
-            queue.chunks.get_nowait()
-            queue.chunks.put_nowait(chunk)
-            queue.chunks.task_done()
-            self._discarded.increment()
+            if queue.reliable:
+                # Never evict a producer's awaited submission.
+                self._discarded.increment()
+                return False
+            # Restore headroom in one burst. Enqueue before task_done so a
+            # capacity-one queue cannot wake join() while a frame remains.
+            count = max(1, self._capacity // 2)
+            for _ in range(count):
+                queue.chunks.get_nowait()
+            queue.put_nowait(chunk)
+            for _ in range(count):
+                queue.chunks.task_done()
+            queue.depth.add(-count)
+            if not queue.chunks.full():
+                queue.space.set()
+            self._discarded.increment(count)
             return True
         queue.put_nowait(chunk)
         return True

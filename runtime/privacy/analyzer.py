@@ -1,7 +1,7 @@
 """Presidio-backed detection of sensitive transcript entities."""
 
 from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, RecognizerResult
-from presidio_analyzer.nlp_engine import NlpEngineProvider
+from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngineProvider
 
 from .config import PrivacyConfig
 
@@ -73,13 +73,27 @@ class PresidioAnalyzer:
                 )
             )
 
-    def analyze(self, text: str) -> list[RecognizerResult]:
+    def analyze(
+        self, text: str, *, artifacts: NlpArtifacts | None = None
+    ) -> list[RecognizerResult]:
         """Return configured PII detections for one transcript."""
         if not text:
             return []
         return self._engine.analyze(
             text=text,
             language=self._config.language,
+            nlp_artifacts=artifacts,
             entities=list(self._config.entities),
             score_threshold=self._config.score_threshold,
         )
+
+    def analyze_batch(self, texts: list[str]) -> list[list[RecognizerResult]]:
+        """Batch only spaCy inference. Each document keeps its own offsets and context."""
+        language = self._config.language
+        documents = self._engine.nlp_engine.process_batch(texts, language, batch_size=len(texts))
+        results = []
+        for original, (text, artifacts) in zip(texts, documents, strict=True):
+            if original != text:
+                raise ValueError("unexpected NLP document order")
+            results.append(self.analyze(text, artifacts=artifacts))
+        return results

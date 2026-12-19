@@ -275,3 +275,26 @@ def test_expired_live_chunk_never_reaches_processor(monkeypatch):
             assert source.discarded_count == 1
 
     asyncio.run(scenario())
+
+
+def test_saturated_live_queue_recovers_headroom():
+    async def scenario():
+        source = AudioInput(FakeAudioProcessor(), max_queue_size=8)
+        queue = source.open_session("call")
+        for i in range(9):
+            assert source.try_submit("call", bytes([i]))
+        assert source.pressure == 5 / 8
+        for i in range(4, 9):
+            assert (await queue.get()).data == bytes([i])
+            queue.chunks.task_done()
+        await asyncio.wait_for(source.join(), 1)
+        assert source.discarded_count == 4
+        for _ in range(8):
+            await source.submit("call", b"recording")
+        assert not source.try_submit("call", b"live")
+        assert (await queue.get()).data == b"recording"
+        queue.chunks.task_done()
+        source.close_session("call")
+        await asyncio.wait_for(queue.chunks.join(), 1)
+
+    asyncio.run(scenario())

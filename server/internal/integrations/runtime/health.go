@@ -15,6 +15,8 @@ type Status struct {
 	ActiveSessions        uint32
 	PendingSessions       uint32
 	MaxSessions           uint32
+	CPUPercent            uint32
+	AdmissionPaused       bool
 	Draining              bool
 	InstanceID            string
 	RuntimeConfigured     bool
@@ -47,6 +49,8 @@ func (c *Client) GetStatus(ctx context.Context) (Status, error) {
 		ActiveSessions:        response.GetActiveSessions(),
 		PendingSessions:       response.GetPendingSessions(),
 		MaxSessions:           response.GetMaxSessions(),
+		CPUPercent:            response.GetCpuPercent(),
+		AdmissionPaused:       response.GetAdmissionPaused(),
 		Draining:              response.GetDraining(),
 		InstanceID:            response.GetInstanceId(),
 		RuntimeConfigured:     response.GetRuntimeConfigured(),

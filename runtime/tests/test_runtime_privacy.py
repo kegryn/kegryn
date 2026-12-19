@@ -119,6 +119,7 @@ def test_cancelled_inference_keeps_its_worker_until_native_completion() -> None:
             Mock(wraps=BlockingAnalyzer(0)),
             Mock(wraps=FakeAnonymizer()),
             (Mock(wraps=BlockingAnalyzer(1)), Mock(wraps=FakeAnonymizer())),
+            batch_size=1,
         )
 
         async def run(sid: str) -> None:
@@ -170,6 +171,7 @@ def test_deadline_covers_admission_and_keeps_busy_worker_reserved():
                 assert text not in str(error.value)
                 assert processor._available.empty()
             assert analyzer.inputs == ["private first"]
+            assert not processor._pending
             release.set()
             assert await processor.sanitize("ready") == "ready"
         finally:
@@ -374,5 +376,43 @@ def test_payload_limits_and_non_sensitive_values(engines):
                 await privacy.sanitize("a" * (privacy.MAX_TEXT + 1))
         finally:
             await privacy.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_batched_results_preserve_document_isolation(engines):
+    async def scenario():
+        analyzer, anonymizer = engines
+        texts = [f"item {i} contact agent{i}@example.org" for i in range(12)]
+        expected = [anonymizer.anonymize(t, analyzer.analyze(t)) for t in texts]
+        assert all("@" not in t for t in expected)
+        processor = PIIAnonymizationProcessor(*engines)
+        try:
+            assert await asyncio.gather(*map(processor.sanitize, texts)) == expected
+        finally:
+            await processor.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_incomplete_batch_withholds_every_result():
+    class Incomplete(FakeAnalyzer):
+        def analyze_batch(self, texts):
+            return [[]]
+
+    async def scenario():
+        processor = PIIAnonymizationProcessor(Incomplete(), FakeAnonymizer())
+        try:
+            results = await asyncio.gather(
+                processor.sanitize("secret one"),
+                processor.sanitize("secret two"),
+                return_exceptions=True,
+            )
+            assert all(
+                isinstance(r, PrivacyProcessingError) and "secret" not in str(r) for r in results
+            )
+            assert await processor.sanitize("ready") == "ready"
+        finally:
+            await processor.shutdown()
 
     asyncio.run(scenario())

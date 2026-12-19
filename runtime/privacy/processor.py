@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from functools import partial
 from time import monotonic
 from typing import cast
 
@@ -18,6 +20,7 @@ from ..pipeline.contracts import (
     ToolCallFrame,
     ToolResultFrame,
 )
+from ..telemetry.metrics import MetricRegistry
 from .analyzer import PresidioAnalyzer
 from .anonymizer import PresidioAnonymizer
 
@@ -46,9 +49,18 @@ class PIIAnonymizationProcessor(Processor):
         anonymizer: PresidioAnonymizer,
         *additional: tuple[PresidioAnalyzer, PresidioAnonymizer],
         timeout_ms: int = 500,
+        batch_size: int = 8,
+        metrics: MetricRegistry | None = None,
     ) -> None:
         if not 1 <= timeout_ms <= 10000:
             raise ValueError("privacy timeout must be between 1 and 10000 ms")
+        if not 1 <= batch_size <= 32:
+            raise ValueError("privacy batch size must be between 1 and 32")
+        self._batch_size = batch_size
+        self._timeouts = (metrics or MetricRegistry()).counter("runtime_privacy_timeouts_total")
+        self._pending: OrderedDict[asyncio.Future[str], str] = OrderedDict()
+        self._scheduled: asyncio.Handle | None = None
+        self._closed = False
         self._timeout = timeout_ms / 1000
         pairs = ((analyzer, anonymizer), *additional)
         self._available: asyncio.Queue[tuple[PresidioAnalyzer, PresidioAnonymizer]] = asyncio.Queue(
@@ -60,7 +72,69 @@ class PIIAnonymizationProcessor(Processor):
 
     async def shutdown(self) -> None:
         """The service owns this executor across all agent pipelines."""
+        self._closed = True
+        if self._scheduled:
+            self._scheduled.cancel()
+        while self._pending:
+            future, _ = self._pending.popitem(last=False)
+            if not future.done():
+                future.set_exception(PrivacyProcessingError("privacy processor closed"))
         await asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True)
+
+    def _schedule(self) -> None:
+        if self._pending and not self._available.empty() and self._scheduled is None:
+            self._scheduled = asyncio.get_running_loop().call_soon(self._dispatch)
+
+    def _dispatch(self) -> None:
+        self._scheduled = None
+        while self._pending and not self._available.empty():
+            batch = []
+            while self._pending and len(batch) < self._batch_size:
+                future, text = self._pending.popitem(last=False)
+                if not future.done():
+                    batch.append((text, future))
+            if not batch:
+                break
+            pair = self._available.get_nowait()
+            self._available.task_done()
+            try:
+                job = asyncio.get_running_loop().run_in_executor(
+                    self._executor, self._redact_batch, *pair, [text for text, _ in batch]
+                )
+            except Exception:
+                self._available.put_nowait(pair)
+                for _, future in batch:
+                    future.set_exception(PrivacyProcessingError("privacy unavailable"))
+                continue
+            job.add_done_callback(partial(self._complete, pair, [f for _, f in batch]))
+
+    @staticmethod
+    def _redact_batch(
+        analyzer: PresidioAnalyzer, anonymizer: PresidioAnonymizer, texts: list[str]
+    ) -> list[str]:
+        results = analyzer.analyze_batch(texts) if len(texts) > 1 else [analyzer.analyze(texts[0])]
+        return [
+            anonymizer.anonymize(text, spans) for text, spans in zip(texts, results, strict=True)
+        ]
+
+    def _complete(
+        self,
+        pair: tuple[PresidioAnalyzer, PresidioAnonymizer],
+        futures: list[asyncio.Future[str]],
+        job: asyncio.Future[list[str]],
+    ) -> None:
+        self._available.put_nowait(pair)
+        self._schedule()
+        try:
+            results = job.result()
+        except (Exception, asyncio.CancelledError):
+            for future in futures:
+                if not future.done():
+                    future.set_exception(PrivacyProcessingError("privacy batch failed"))
+            return
+        for future, result in zip(futures, results, strict=True):
+            if not future.done():
+                future.set_result(result)
 
     async def sanitize(self, text: str) -> str:
         return cast(str, await self._checked(text))
@@ -70,8 +144,24 @@ class PIIAnonymizationProcessor(Processor):
 
     async def _checked(self, value: object) -> object:
         try:
+            if self._closed:
+                raise PrivacyProcessingError("privacy processor closed")
             async with asyncio.timeout(self._timeout):
+                if isinstance(value, str) and 0 < len(value) <= 1024:
+                    if len(self._pending) >= 512:
+                        raise PrivacyProcessingError("privacy queue full")
+                    future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+                    self._pending[future] = value
+                    self._schedule()
+                    try:
+                        return await future
+                    finally:
+                        # Drop expired transcripts even if all engines are blocked.
+                        self._pending.pop(future, None)
                 return await self._sanitize(value, monotonic() + self._timeout)
+        except TimeoutError:
+            self._timeouts.increment()
+            raise PrivacyProcessingError("privacy deadline exceeded, content withheld") from None
         except Exception:
             raise PrivacyProcessingError("privacy check failed, content withheld") from None
 
@@ -134,6 +224,7 @@ class PIIAnonymizationProcessor(Processor):
         def release(done: asyncio.Future[object]) -> None:
             # Cancellation of a caller cannot stop native NLP already running.
             self._available.put_nowait(pair)
+            self._schedule()
             if not done.cancelled():
                 done.exception()
 

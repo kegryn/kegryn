@@ -33,9 +33,8 @@ class VADResult:
 @dataclass(slots=True)
 class _VADState:
     sample_rate: int
+    history: FloatAudio
     recurrent: FloatAudio = field(default_factory=lambda: np.zeros((2, 1, 128), dtype=np.float32))
-    context: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
-    pending: FloatAudio = field(default_factory=lambda: np.zeros((0,), dtype=np.float32))
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -101,7 +100,7 @@ class SileroVAD:
             if state is None:
                 state = _VADState(
                     sample_rate=sample_rate,
-                    context=np.zeros(self._CONTEXT[sample_rate], dtype=np.float32),
+                    history=np.zeros(self._CONTEXT[sample_rate], dtype=np.float32),
                 )
                 self._states[session_id] = state
             elif state.sample_rate != sample_rate:
@@ -124,31 +123,30 @@ class SileroVAD:
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if audio.size == 0:
             return []
-        if not np.isfinite(audio).all() or np.any(np.abs(audio) > 1.0):
+        if not (-1.0 <= audio.min() and audio.max() <= 1.0):
             raise ValueError("VAD input must contain finite normalized samples in [-1, 1]")
         state = await self._state_for(session_id, sample_rate)
         async with state.lock:
             # Commit buffered samples together with inference so a failed
             # batch cannot shift the PCM boundaries tracked by SpeechTurn.
-            pending = np.concatenate((state.pending, audio))
-            context = state.context
+            # One owned array per batch. Adjacent windows overlap by the
+            # context length and remain safe if the caller reuses its PCM.
+            batch = np.concatenate((state.history, audio))
             window, context_size = VAD_WINDOW_SAMPLES[sample_rate], self._CONTEXT[sample_rate]
-            model_inputs: list[FloatAudio] = []
-            while pending.size >= window:
-                chunk = pending[:window]
-                pending = pending[window:]
-                model_inputs.append(np.concatenate((context, chunk)).astype(np.float32))
-                context = chunk[-context_size:].copy()
-            if not model_inputs:
-                state.pending = pending
+            complete = (batch.size - context_size) // window * window
+            if not complete:
+                state.history = batch
                 return []
+            model_inputs = [
+                batch[start : start + context_size + window] for start in range(0, complete, window)
+            ]
             await self._slots.acquire()
             job = asyncio.create_task(
                 asyncio.to_thread(self._score_windows, model_inputs, state.recurrent, sample_rate)
             )
             job.add_done_callback(self._release_slot)
             probabilities, state.recurrent = await asyncio.shield(job)
-            state.pending, state.context = pending.copy(), context
+            state.history = batch[complete:].copy()
             return [VADResult(value, value >= self.threshold) for value in probabilities]
 
     def _release_slot(self, job: asyncio.Task[tuple[list[float], FloatAudio]]) -> None:

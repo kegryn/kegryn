@@ -228,7 +228,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         if not frame.data:
             return
         if self._resampler is None:
-            self._resampler = StreamingResampler(frame.sample_rate, 8000)
+            self._resampler = StreamingResampler(frame.sample_rate, 8000, quality="LQ")
         elif self._resampler.input_rate != frame.sample_rate:
             raise ValueError("sample rate changed during a response")
         await self._write(self._resampler, frame.data, final=False)
@@ -240,8 +240,6 @@ class MediaLeg(asyncio.DatagramProtocol):
 
     @staticmethod
     def _convert(stream: StreamingResampler, data: bytes, final: bool) -> bytes:
-        if stream.input_rate == 8000:
-            return encode_pcmu(data)
         samples = (
             decode_pcm(data, AudioFormat(stream.input_rate))
             if data
@@ -255,7 +253,10 @@ class MediaLeg(asyncio.DatagramProtocol):
             raise RuntimeError("concurrent writes on one media leg")
         self._writer = asyncio.current_task()
         try:
-            converted = await asyncio.to_thread(self._convert, stream, data, final)
+            if stream.input_rate == 8000:
+                converted = encode_pcmu(data)
+            else:
+                converted = await asyncio.to_thread(self._convert, stream, data, final)
             payload = self._pending + converted
             if final:
                 payload += b"\xff" * (-len(payload) % 160)

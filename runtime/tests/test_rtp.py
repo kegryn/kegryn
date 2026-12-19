@@ -76,3 +76,18 @@ def test_incomplete_startup_burst_expires():
     for seq in range(1, 4):
         assert buffer.push(RTPPacket(seq, 0, 1, 0, bytes(160)))
     assert buffer.pop().sequence == 1
+
+
+def test_g711_tables_match_original_codec_for_every_input() -> None:
+    import hashlib
+
+    import numpy as np
+
+    codes = bytes(range(256))
+    pcm = np.arange(-32768, 32768, dtype="<i2").tobytes()
+    for output, expected in [
+        (decode_g711(codes, 0), "3dab54339e520bb2c924826e3b72a917a2b612e9fd12fc867500f1d983a75827"),
+        (decode_g711(codes, 8), "e04788d110e58ff8c70c93b8480190d973e3b67876b6119abbaec766cc75c174"),
+        (encode_pcmu(pcm), "5ee7cf5f273f842d2234121e4cb0c98d6b20a99ac29026f94e05b36955b195be"),
+    ]:
+        assert hashlib.sha256(output).hexdigest() == expected

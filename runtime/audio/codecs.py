@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import struct
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -43,7 +42,12 @@ class AudioFormat:
 FloatAudio = NDArray[np.float32]
 
 
-def decode_pcm(data: bytes | bytearray | memoryview, audio_format: AudioFormat) -> FloatAudio:
+def decode_pcm(
+    data: bytes | bytearray | memoryview,
+    audio_format: AudioFormat,
+    *,
+    scratch: FloatAudio | None = None,
+) -> FloatAudio:
     """Decode interleaved PCM bytes into normalized float32 samples.
 
     The returned array has shape (frames, channels). Input must contain complete
@@ -55,8 +59,9 @@ def decode_pcm(data: bytes | bytearray | memoryview, audio_format: AudioFormat) 
         raise ValueError("audio payload ends with an incomplete sample frame")
 
     if audio_format.sample_format is SampleFormat.PCM_S16LE:
-        samples = np.frombuffer(data, dtype="<i2").astype(np.float32)
-        samples *= 1.0 / 32768.0
+        raw = np.frombuffer(data, dtype="<i2")
+        out = scratch[: raw.size] if scratch is not None and raw.size <= scratch.size else None
+        samples = np.multiply(raw, 1.0 / 32768.0, dtype=np.float32, out=out)
     elif audio_format.sample_format is SampleFormat.PCM_F32LE:
         samples = np.frombuffer(data, dtype="<f4").astype(np.float32, copy=True)
         if not np.isfinite(samples).all():
@@ -83,7 +88,8 @@ def encode_pcm(samples: FloatAudio, audio_format: AudioFormat) -> bytes:
 
     clipped = np.clip(audio, -1.0, 1.0)
     if audio_format.sample_format is SampleFormat.PCM_S16LE:
-        encoded = np.rint(clipped * 32767.0).astype("<i2")
+        clipped *= 32767.0
+        encoded = np.rint(clipped, out=clipped).astype("<i2")
     elif audio_format.sample_format is SampleFormat.PCM_F32LE:
         encoded = clipped.astype("<f4", copy=False)
     else:
@@ -91,33 +97,39 @@ def encode_pcm(samples: FloatAudio, audio_format: AudioFormat) -> bytes:
     return encoded.tobytes()
 
 
+def _g711_table(payload_type: int) -> NDArray[np.int16]:
+    values = np.arange(256, dtype=np.int32)
+    if payload_type == 0:
+        code = values ^ 255
+        magnitude = (((code & 15) << 3) + 132) << ((code >> 4) & 7)
+        samples = np.where(code & 128, 132 - magnitude, magnitude - 132)
+    else:
+        code = values ^ 85
+        segment = (code >> 4) & 7
+        magnitude = ((code & 15) << 4) + np.where(segment == 0, 8, 264)
+        magnitude <<= np.maximum(segment - 1, 0)
+        samples = np.where(code & 128, magnitude, -magnitude)
+    return samples.astype("<i2")
+
+
+def _pcmu_table() -> NDArray[np.uint8]:
+    # Index by the unsigned bit pattern of each signed PCM16 sample.
+    samples = np.arange(65536, dtype=np.uint16).view(np.int16).astype(np.int32)
+    magnitude = np.minimum(np.abs(samples), 32635) + 132
+    exponent = np.frexp(magnitude)[1] - 8
+    mantissa = (magnitude >> (exponent + 3)) & 15
+    return (~(np.where(samples < 0, 128, 0) | (exponent << 4) | mantissa)).astype(np.uint8)
+
+
+_G711 = {pt: _g711_table(pt) for pt in (0, 8)}
+_PCMU = _pcmu_table()
+
+
 def decode_g711(payload: bytes, payload_type: int) -> bytes:
-    samples = []
-    for value in payload:
-        if payload_type == 0:
-            u = (~value) & 255
-            magnitude = (((u & 15) << 3) + 132) << ((u >> 4) & 7)
-            sample = 132 - magnitude if u & 128 else magnitude - 132
-        elif payload_type == 8:
-            a = value ^ 85
-            segment = (a >> 4) & 7
-            magnitude = (a & 15) << 4
-            magnitude += 8 if segment == 0 else 264
-            if segment > 1:
-                magnitude <<= segment - 1
-            sample = magnitude if a & 128 else -magnitude
-        else:
-            raise ValueError("unsupported RTP codec")
-        samples.append(sample)
-    return struct.pack("<" + "h" * len(samples), *samples)
+    if payload_type not in _G711:
+        raise ValueError("unsupported RTP codec")
+    return _G711[payload_type][np.frombuffer(payload, dtype=np.uint8)].tobytes()
 
 
 def encode_pcmu(pcm: bytes) -> bytes:
-    result = bytearray()
-    for (sample,) in struct.iter_unpack("<h", pcm):
-        sign = 128 if sample < 0 else 0
-        magnitude = min(abs(sample), 32635) + 132
-        exponent = max(0, magnitude.bit_length() - 8)
-        mantissa = (magnitude >> (exponent + 3)) & 15
-        result.append((~(sign | (exponent << 4) | mantissa)) & 255)
-    return bytes(result)
+    return _PCMU[np.frombuffer(pcm, dtype="<u2")].tobytes()

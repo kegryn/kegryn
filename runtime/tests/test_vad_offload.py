@@ -216,7 +216,7 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def measure(rate: int) -> None:
         monkeypatch.setenv("RUNTIME_INPUT_RATE", str(rate))
-        monkeypatch.setenv("RUNTIME_SOXR_QUALITY", "HQ")
+        monkeypatch.delenv("RUNTIME_SOXR_QUALITY", raising=False)
         monkeypatch.setenv("RUNTIME_VAD_CONCURRENCY", "4")
         source = telephony_audio()
         batches: list[float] = []
@@ -234,7 +234,7 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
                 f"{rate} Hz, first VAD packet {first}, "
                 f"32-call batch p95 {np.percentile(batches, 95):.2f} ms"
             )
-            assert first is not None and first <= (2 if rate == 8000 else 6)
+            assert first is not None and first == 2
         finally:
             await source.close()
 

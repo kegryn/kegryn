@@ -87,7 +87,7 @@ Configure the [private gRPC credentials](operations.md#private-grpc-credentials)
 | `RUNTIME_MAX_SESSIONS` | `32` | Per Python worker, including pending starts and sessions still closing. Tune with load tests for your hardware. |
 | `RUNTIME_ENDPOINTS` | `runtime-private:8090` | Comma-separated worker addresses |
 | `RUNTIME_INPUT_RATE` | 8000 | Use 16000 for providers requiring 16 kHz PCM |
-| `RUNTIME_SOXR_QUALITY` | HQ | Input resampling quality from QQ to VHQ |
+| `RUNTIME_SOXR_QUALITY` | QQ | 8 to 16 kHz input only. QQ uses cubic interpolation for low latency. LQ, MQ, HQ and VHQ add filter buffering. Native 8 kHz bypasses conversion. |
 | `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, 1–64 |
 | `RUNTIME_VAD_THRESHOLD` | 0.5 | Silero speech probability threshold, strictly between 0 and 1 |
 | `RUNTIME_VAD_MIN_SPEECH_MS` | 96 | Consecutive speech to open a turn, 32–512 ms |

@@ -12,7 +12,7 @@ import numpy as np
 
 from ..pipeline.contracts import AudioFrame, ControlFrame
 from ..telemetry.metrics import Gauge, MetricRegistry
-from .codecs import AudioFormat, SampleFormat, decode_pcm, encode_pcm
+from .codecs import AudioFormat, decode_pcm, encode_pcm
 from .resampling import StreamingResampler
 from .vad import VAD_WINDOW_SAMPLES, SileroVAD, SpeechConfig, SpeechTurn, VADResult
 
@@ -29,9 +29,9 @@ class AudioChunkResult:
 
 @dataclass(slots=True)
 class _StreamState:
-    source_format: AudioFormat
     resampler: StreamingResampler
     lock: asyncio.Lock
+    scratch: np.ndarray
 
 
 class StreamingAudioProcessor:
@@ -42,32 +42,37 @@ class StreamingAudioProcessor:
         vad: SileroVAD,
         *,
         source_format: AudioFormat | None = None,
-        target_sample_rate: int = 16000,
+        target_sample_rate: int | None = None,
         quality: str = "HQ",
     ) -> None:
+        self.source_format = source_format or AudioFormat(16000)
+        if target_sample_rate is None:
+            rate = self.source_format.sample_rate
+            target_sample_rate = rate if rate in VAD_WINDOW_SAMPLES else 16000
         if target_sample_rate not in VAD_WINDOW_SAMPLES:
             raise ValueError("target_sample_rate must be 8000 or 16000")
         if quality not in {"QQ", "LQ", "MQ", "HQ", "VHQ"}:
             raise ValueError("invalid soxr resampling quality")
         self.quality = quality
         self.vad = vad
-        self.source_format = source_format or AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
         self.target_sample_rate = target_sample_rate
+        self.output_format = AudioFormat(target_sample_rate)
         self._streams: dict[str, _StreamState] = {}
         self._lock = asyncio.Lock()
+
+    def _new_resampler(self) -> StreamingResampler:
+        return StreamingResampler(
+            self.source_format.sample_rate, self.target_sample_rate, quality=self.quality
+        )
 
     async def _get_stream(self, session_id: str) -> _StreamState:
         async with self._lock:
             current = self._streams.get(session_id)
             if current is None:
                 current = _StreamState(
-                    self.source_format,
-                    StreamingResampler(
-                        self.source_format.sample_rate,
-                        self.target_sample_rate,
-                        quality=self.quality,
-                    ),
+                    self._new_resampler(),
                     asyncio.Lock(),
+                    np.empty(320, dtype=np.float32),
                 )
                 self._streams[session_id] = current
             return current
@@ -79,23 +84,33 @@ class StreamingAudioProcessor:
             raise ValueError("audio chunk exceeds 1 MiB limit")
         state = await self._get_stream(session_id)
         async with state.lock:
-            decoded = decode_pcm(data, state.source_format)
+            decoded = decode_pcm(data, self.source_format, scratch=state.scratch)
             mono = (
-                decoded.mean(axis=1, keepdims=True)
-                if state.source_format.channels == 2
-                else decoded
+                decoded.mean(axis=1, keepdims=True) if self.source_format.channels == 2 else decoded
             )
-            if state.source_format.sample_rate == self.target_sample_rate:
+            if self.source_format.sample_rate == self.target_sample_rate:
                 resampled = mono
+            elif self.source_format.sample_rate == 8000 and mono.size <= 160:
+                # One bounded phone packet. Never hand shared scratch to a worker.
+                resampled = state.resampler.process(mono)
             else:
-                resampled = await asyncio.to_thread(state.resampler.process, mono)
+                if np.shares_memory(mono, state.scratch):
+                    mono = mono.copy()
+                try:
+                    resampled = await asyncio.to_thread(state.resampler.process, mono)
+                except asyncio.CancelledError:
+                    # The native worker can outlive this lock. Retire its filter.
+                    state.resampler = self._new_resampler()
+                    raise
             detections = await self.vad.process(
                 session_id, resampled[:, 0], self.target_sample_rate
             )
-            output_format = AudioFormat(self.target_sample_rate, 1, SampleFormat.PCM_S16LE)
-            return AudioChunkResult(
-                encode_pcm(resampled, output_format), self.target_sample_rate, 1, tuple(detections)
+            pcm = (
+                data
+                if self.source_format == self.output_format and isinstance(data, bytes)
+                else encode_pcm(resampled, self.output_format)
             )
+            return AudioChunkResult(pcm, self.target_sample_rate, 1, tuple(detections))
 
     async def flush(self, session_id: str) -> AudioChunkResult | None:
         """Emit the resampler tail for a finished turn and start a fresh stream.
@@ -110,15 +125,19 @@ class StreamingAudioProcessor:
             return None
 
         async with state.lock:
+            if self.source_format.sample_rate == self.target_sample_rate:
+                return None
+            stream = state.resampler
+            state.resampler = self._new_resampler()
             tail = await asyncio.to_thread(
-                state.resampler.process, np.zeros((0, 1), dtype=np.float32), final=True
+                stream.process, np.empty((0, 1), dtype=np.float32), final=True
             )
-            state.resampler.reset()
 
         if tail.size == 0:
             return None
-        output_format = AudioFormat(self.target_sample_rate, 1, SampleFormat.PCM_S16LE)
-        return AudioChunkResult(encode_pcm(tail, output_format), self.target_sample_rate, 1, ())
+        return AudioChunkResult(
+            encode_pcm(tail, self.output_format), self.target_sample_rate, 1, ()
+        )
 
     async def remove_session(self, session_id: str) -> None:
         async with self._lock:

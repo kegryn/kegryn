@@ -45,7 +45,7 @@ def telephony_audio() -> StreamingAudioProcessor:
         vad,
         source_format=AudioFormat(8000),
         target_sample_rate=int(os.getenv("RUNTIME_INPUT_RATE", "8000")),
-        quality=os.getenv("RUNTIME_SOXR_QUALITY", "HQ"),
+        quality=os.getenv("RUNTIME_SOXR_QUALITY", "QQ"),
     )
 
 

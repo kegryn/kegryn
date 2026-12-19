@@ -159,7 +159,9 @@ def test_pcmu_resampling_overshoot_is_clipped_before_vad() -> None:
 
     async def scenario() -> None:
         vad = PeakVAD()
-        processor = StreamingAudioProcessor(vad, source_format=AudioFormat(8000))  # type: ignore[arg-type]
+        processor = StreamingAudioProcessor(
+            vad, source_format=AudioFormat(8000), target_sample_rate=16000
+        )  # type: ignore[arg-type]
         packet = decode_g711(bytes([255] * 40 + [128] * 40 + [255] * 40 + [0] * 40), 0)
         for _ in range(12):
             await processor.process("call", packet)
@@ -197,3 +199,66 @@ def test_resampling_latency_by_quality() -> None:
         print(f"{quality} first output after {first * 20} ms of buffered input")
         assert first <= 5
         assert sum(counts) + len(stream.process(samples[:0], final=True)) == 32000
+
+
+@pytest.mark.parametrize("rate", [8000, 16000])
+def test_native_pcm_is_bit_exact_and_scratch_is_per_call(rate: int) -> None:
+    async def scenario() -> None:
+        processor = StreamingAudioProcessor(_RecordingVAD(), source_format=AudioFormat(rate))
+        packet = np.array([-32768, -1, 0, 32767] * 40, dtype="<i2").tobytes()
+        result = await processor.process("a", packet)
+        assert result.sample_rate == rate
+        assert result.pcm is packet
+        scratch = processor._streams["a"].scratch
+        await processor.process("a", bytes(len(packet)))
+        await processor.process("b", packet)
+        assert processor._streams["a"].scratch is scratch
+        assert not np.shares_memory(scratch, processor._streams["b"].scratch)
+        assert result.pcm == packet
+        await processor.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("flush", [False, True])
+def test_cancelled_resampler_cannot_touch_next_packet(monkeypatch, flush: bool) -> None:
+    import threading
+
+    async def scenario() -> None:
+        processor = StreamingAudioProcessor(
+            _RecordingVAD(), source_format=AudioFormat(8000), target_sample_rate=16000, quality="QQ"
+        )
+        packet = np.full(240, 1000, dtype="<i2").tobytes()
+        await processor.process("call", packet)
+        retired = processor._streams["call"].resampler
+        started = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        snapshots = []
+
+        def blocked(samples, *, final=False):
+            snapshots.append(samples.copy())
+            loop.call_soon_threadsafe(started.set)
+            release.wait(3)
+            snapshots.append(samples.copy())
+            return samples
+
+        monkeypatch.setattr(retired, "process", blocked)
+        task = asyncio.create_task(
+            processor.flush("call") if flush else processor.process("call", packet)
+        )
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 1)
+            assert processor._streams["call"].resampler is not retired
+            result = await processor.process("call", bytes(320))
+            assert result.pcm and not any(result.pcm)
+        finally:
+            release.set()
+            await processor.close()
+        return snapshots
+
+    before, after = asyncio.run(scenario())
+    np.testing.assert_array_equal(before, after)

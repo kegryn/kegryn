@@ -67,7 +67,9 @@ class Composer:
 
 async def main():
     source = AudioInput(
-        telephony_audio(WorkerConfig.from_env()) if os.getenv("VOICE_TEST_PCMU") else Detector()
+        telephony_audio(WorkerConfig.from_env(model_path=os.environ["SILERO_VAD_FILE"]))
+        if os.getenv("VOICE_TEST_PCMU")
+        else Detector()
     )
     runtime = Runtime()
     runtime.attach_audio_input(source)

@@ -112,7 +112,7 @@ def rss():
 
 async def exercise(args):
     failures = FailureCounts()
-    settings = WorkerConfig.from_env()
+    settings = WorkerConfig.from_env(model_path=os.environ["SILERO_VAD_FILE"])
     if args.calls // args.workers > settings.max_sessions:
         raise ValueError("requested calls exceed RUNTIME_MAX_SESSIONS per worker")
     frames = recording()

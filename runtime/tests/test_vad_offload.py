@@ -206,7 +206,7 @@ def test_silero_limits_native_jobs_across_cancelled_calls() -> None:
     asyncio.run(scenario())
 
 
-def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_concurrent_telephony_latency() -> None:
     """Optional local benchmark with the production model and a PCMU recording."""
     import os
     from time import perf_counter
@@ -215,17 +215,16 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
     from runtime.bootstrap import telephony_audio
     from runtime.config import WorkerConfig
 
-    if not os.getenv("SILERO_VAD_MODEL") or not os.getenv("VOICE_TEST_PCMU"):
-        pytest.skip("set SILERO_VAD_MODEL and VOICE_TEST_PCMU to run the audio benchmark")
+    if not os.getenv("SILERO_VAD_FILE") or not os.getenv("VOICE_TEST_PCMU"):
+        pytest.skip("set SILERO_VAD_FILE and VOICE_TEST_PCMU to run the audio benchmark")
     data = Path(os.environ["VOICE_TEST_PCMU"]).read_bytes()
     assert data
     data = (data * (16000 // len(data) + 1))[:16000]
 
     async def measure(rate: int) -> None:
-        monkeypatch.setenv("RUNTIME_INPUT_RATE", str(rate))
-        monkeypatch.delenv("RUNTIME_SOXR_QUALITY", raising=False)
-        monkeypatch.setenv("RUNTIME_VAD_CONCURRENCY", "4")
-        source = telephony_audio(WorkerConfig.from_env())
+        source = telephony_audio(
+            WorkerConfig(model_path=os.environ["SILERO_VAD_FILE"], input_rate=rate)
+        )
         batches: list[float] = []
         first = None
         try:

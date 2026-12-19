@@ -39,7 +39,7 @@ keys are needed. Use one synthetic utterance with no internal turn breaks.
 
 ```sh
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-export SILERO_VAD_MODEL=/path/to/silero_vad.onnx
+export SILERO_VAD_FILE=/path/to/silero_vad.onnx
 export VOICE_TEST_PCMU=/tmp/kegryn-speech.pcmu
 ffmpeg -loglevel error -f lavfi \
   -i "flite=text='Hello there. Can you tell me the time please?':voice=kal" \

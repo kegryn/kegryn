@@ -477,7 +477,7 @@ async def serve() -> None:
             raise ValueError("runtime and control credentials must differ")
         metrics = MetricRegistry()
         await stack.enter_async_context(export(metrics))
-        if os.getenv("SILERO_VAD_MODEL") and os.getenv("RTPENGINE_MEDIA_HOST"):
+        if os.getenv("RTPENGINE_MEDIA_HOST"):
             control = await stack.enter_async_context(
                 ControlPlaneClient(f"{CONTROL_HOST}:8091", token=control_token)
             )

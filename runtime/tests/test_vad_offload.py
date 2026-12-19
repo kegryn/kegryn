@@ -240,3 +240,26 @@ def test_concurrent_telephony_latency(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for rate in (8000, 16000):
         asyncio.run(measure(rate))
+
+
+def test_failed_batch_preserves_partial_audio(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        session = _FakeSession()
+        vad = _vad(session)
+        prefix = np.full(100, 0.5, dtype=np.float32)
+        tail = np.zeros(_WINDOW - 100, dtype=np.float32)
+        assert await vad.process("call", prefix) == []
+
+        def fail(*args):
+            raise RuntimeError("inference failed")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(vad, "_score_windows", fail)
+            with pytest.raises(RuntimeError, match="inference failed"):
+                await vad.process("call", np.ones(_WINDOW + 10, dtype=np.float32))
+
+        assert len(await vad.process("call", tail)) == 1
+        assert np.array_equal(session.inputs[-1][0, _CONTEXT:], np.concatenate((prefix, tail)))
+        assert not session.inputs[-1][0, :_CONTEXT].any()
+
+    asyncio.run(scenario())

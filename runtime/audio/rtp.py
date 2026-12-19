@@ -209,7 +209,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 if packet is None:
                     self._gaps.increment()
                 pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
-                self.source.try_submit(self.session_id, pcm)
+                self.source.try_submit(self.session_id, pcm, playing=not self.outgoing.empty())
             if not self.outgoing.empty():
                 payload = self.outgoing.get_nowait()
                 self.outgoing.task_done()

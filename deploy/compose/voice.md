@@ -89,7 +89,18 @@ Configure the [private gRPC credentials](operations.md#private-grpc-credentials)
 | `RUNTIME_INPUT_RATE` | 8000 | Use 16000 for providers requiring 16 kHz PCM |
 | `RUNTIME_SOXR_QUALITY` | HQ | Input resampling quality from QQ to VHQ |
 | `RUNTIME_VAD_CONCURRENCY` | 4 | Concurrent ONNX batches per process, 1–64 |
+| `RUNTIME_VAD_THRESHOLD` | 0.5 | Silero speech probability threshold, strictly between 0 and 1 |
+| `RUNTIME_VAD_MIN_SPEECH_MS` | 96 | Consecutive speech to open a turn, 32–512 ms |
+| `RUNTIME_VAD_BARGE_IN_MS` | 160 | Minimum consecutive speech during generation or playback, 32–512 ms |
+| `RUNTIME_VAD_PRE_ROLL_MS` | 160 | Audio retained before speech begins, 0–500 ms |
+| `RUNTIME_VAD_MIN_SILENCE_MS` | 320 | Silence after short answers, 96 ms up to the configured maximum |
+| `RUNTIME_VAD_MAX_SILENCE_MS` | 512 | Maximum silence after sustained speech, up to 512 ms |
 | `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Presidio threads, 1–8, each with its own spaCy model |
+
+Silero evaluates 32 ms windows. Speech and silence durations round up to whole windows.
+During playback the larger of the two speech thresholds applies. Each 160 ms of
+voiced audio adds 32 ms to the silence allowance until it reaches the maximum.
+Resumed speech resets the silence count. Pre-roll is sample accurate.
 
 Each worker needs an address reachable on the control and media networks.
 Sessions stay on the original worker boot. Workers accept new calls until draining begins.

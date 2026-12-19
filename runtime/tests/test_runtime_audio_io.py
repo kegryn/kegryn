@@ -15,7 +15,7 @@ from runtime.runtime import Runtime
 class FakeAudioProcessor:
     source_format = AudioFormat(48000, 2, SampleFormat.PCM_S16LE)
 
-    def __init__(self, vad: tuple[VADResult, ...] = ()) -> None:
+    def __init__(self, vad: tuple[VADResult, ...] = (VADResult(0.99, True),) * 3) -> None:
         self.vad = vad
         self.processed: list[tuple[str, bytes]] = []
         self.removed: list[str] = []
@@ -24,7 +24,7 @@ class FakeAudioProcessor:
     async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
         self.processed.append((session_id, data))
         return AudioChunkResult(
-            pcm=b"normalized-pcm",
+            pcm=b"x" * 3072,
             sample_rate=16000,
             channels=1,
             vad=self.vad,
@@ -85,7 +85,7 @@ def test_runtime_routes_audio_ingress_through_session_pipeline_and_output() -> N
         assert delivered[0].data == b"generated-audio"
         assert processor.processed == [("call-audio", b"microphone-pcm")]
         assert delivered[0].sample_rate == 24000
-        assert session.last_sequence == 0
+        assert session.last_sequence == 1
         assert (
             runtime.metrics.counter(
                 "runtime_frames_processed_total", {"frame_type": "AudioFrame"}

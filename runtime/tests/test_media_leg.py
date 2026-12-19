@@ -18,10 +18,10 @@ class Detector:
     async def process(self, sid, data):
         speech = any(data)
         return AudioChunkResult(
-            pcm=data,
+            pcm=data.ljust(1024 * (3 if speech else 10), bytes(1)),
             sample_rate=16000,
             channels=1,
-            vad=(VADResult(float(speech), speech),) * (1 if speech else 16),
+            vad=(VADResult(float(speech), speech),) * (3 if speech else 10),
         )
 
     async def close(self):
@@ -37,7 +37,7 @@ class Detector:
 class Providers:
     async def stream_transcribe(self, audio, **kwargs):
         chunks = [chunk async for chunk in audio]
-        assert chunks[0] == decode_g711(bytes(160), 0)
+        assert chunks[0] == decode_g711(bytes(160), 0).ljust(3072, bytes(1))
         yield TranscriptEvent(text="hello", is_final=True)
 
     async def generate(self, prompt, **kwargs):
@@ -241,7 +241,7 @@ def test_udp_resumes_after_silence_without_endless_synthetic_audio():
         loop = asyncio.get_running_loop()
         frames = asyncio.Queue()
         source = Mock(spec=AudioInput)
-        source.try_submit.side_effect = lambda sid, pcm: frames.put_nowait(pcm)
+        source.try_submit.side_effect = lambda sid, pcm, *, playing: frames.put_nowait(pcm)
         leg = MediaLeg("call", source)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay:
             relay.bind(("127.0.0.1", 0))

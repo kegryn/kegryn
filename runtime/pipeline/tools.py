@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from time import monotonic
 from typing import Protocol
 
+from ..privacy.processor import PIIAnonymizationProcessor
 from .contracts import (
     Frame,
     PipelineContext,
@@ -58,9 +59,16 @@ class ToolGateway(Protocol):
 class ToolInvocationProcessor(Processor):
     """Authorize each invocation through clients owned by the worker."""
 
-    def __init__(self, authorizer: ToolAuthorizer, gateway: ToolGateway) -> None:
+    def __init__(
+        self,
+        authorizer: ToolAuthorizer,
+        gateway: ToolGateway,
+        *,
+        privacy: PIIAnonymizationProcessor | None = None,
+    ) -> None:
         self._authorizer = authorizer
         self._gateway = gateway
+        self._privacy = privacy
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if not isinstance(frame, ToolCallFrame):
@@ -121,7 +129,7 @@ class ToolInvocationProcessor(Processor):
                 sequence=frame.sequence,
                 task_id=frame.task_id,
                 tool_name=frame.tool_name,
-                result=result,
+                result=await self._privacy.payload(result) if self._privacy else result,
                 provider_call_id=frame.provider_call_id,
             ),
         )

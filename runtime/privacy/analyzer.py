@@ -1,9 +1,39 @@
 """Presidio-backed detection of sensitive transcript entities."""
 
-from presidio_analyzer import AnalyzerEngine, RecognizerResult
+from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, RecognizerResult
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 
 from .config import PrivacyConfig
+
+# Keep offsets in the original transcript, including punctuation inserted by STT.
+_DIGIT = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)"
+_SEPARATOR = r"[\s,./()-]*"
+_PATTERNS = {
+    "EMAIL_ADDRESS": (
+        r"[\w.!#$%&'*+/=?^_`{|}~-]+@[\w-]+(?:\.[\w-]+)+",
+        r"\b[\w.+-]+(?:\s+(?:dot|dash|underscore|plus)\s+[\w-]+)*"
+        r"(?:\s+at\s+|\s*@\s*)[\w-]+(?:(?:\s+dot\s+|\.)[\w-]+)+\b",
+    ),
+    "SPOKEN_NUMBER": (
+        rf"(?<!\w)(?:(?:double|triple)\s+)?{_DIGIT}"
+        rf"(?:{_SEPARATOR}(?:(?:double|triple)\s+)?{_DIGIT}){{5,}}(?!\w)",
+        r"\b(?:social security|ssn|account number|routing number|card number|"
+        r"date of birth|passport number|phone number|mobile number)\b[\s:=]+[^\r\n]+",
+    ),
+    "LOCATION": (r"\b(?:home|billing|shipping|postal|street) address\b[\s:=]+[^\r\n]+",),
+    "CREDENTIAL": (
+        r"\b(?:password|passphrase|passcode|pin|otp|cvv|cvc|security code|"
+        r"verification code|one[ -]time (?:password|code|pin)|api[ _-]?(?:key|secret)|"
+        r"(?:access|refresh|auth|session)[ _-]?token|client[ _-]?secret|authorization)"
+        r"""["']?\s*(?:[:=]|\bis\b|\bwas\b|\s)\s*[^\r\n]+""",
+        r"\b(?:token|secret|code|pwd|passwd|cookie|session[ _-]?id)"
+        r"""["']?\s*(?:[:=]|\bis\b)\s*[^\r\n]+""",
+        r"\b(?:bearer|basic)\s+[a-z0-9._~+/=-]{6,}",
+        r"\b(?:lm_org_|sk[-_]|pk_live_|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)[\w-]{10,}",
+        r"\beyJ[\w-]+\.[\w-]+\.[\w-]+",
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*",
+    ),
+}
 
 
 class PresidioAnalyzer:
@@ -27,6 +57,21 @@ class PresidioAnalyzer:
             nlp_engine=nlp_engine,
             supported_languages=[config.language],
         )
+
+        # The stock email validator fetches the public suffix list. Match
+        # locally, including private domains, with no network dependency.
+        self._engine.registry.remove_recognizer("EmailRecognizer")
+        for entity, expressions in _PATTERNS.items():
+            self._engine.registry.add_recognizer(
+                PatternRecognizer(
+                    name=f"Kegryn{entity}",
+                    supported_language=config.language,
+                    supported_entity=entity,
+                    patterns=[
+                        Pattern(f"{entity}_{i}", expr, 1.0) for i, expr in enumerate(expressions)
+                    ],
+                )
+            )
 
     def analyze(self, text: str) -> list[RecognizerResult]:
         """Return configured PII detections for one transcript."""

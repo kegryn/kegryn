@@ -95,6 +95,7 @@ Configure the [private gRPC credentials](operations.md#private-grpc-credentials)
 | `RUNTIME_VAD_PRE_ROLL_MS` | 160 | Audio retained before speech begins, 0–500 ms |
 | `RUNTIME_VAD_MIN_SILENCE_MS` | 320 | Silence after short answers, 96 ms up to the configured maximum |
 | `RUNTIME_VAD_MAX_SILENCE_MS` | 512 | Maximum silence after sustained speech, up to 512 ms |
+| `RUNTIME_PRIVACY_TIMEOUT_MS` | 500 | Per privacy check including admission, 1–10000 ms |
 | `RUNTIME_PRIVACY_CONCURRENCY` | 2 | Presidio threads, 1–8, each with its own spaCy model |
 
 Silero evaluates 32 ms windows. Speech and silence durations round up to whole windows.
@@ -118,6 +119,16 @@ Sessions stay on the original worker boot. Workers accept new calls until draini
 Build the image from the repository root with
 `docker build -f runtime/Dockerfile -t kegryn/runtime .`. For an HTTPS proxy
 with a custom CA, add `--secret id=ca_bundle,src=/path/to/combined-ca-bundle.pem`.
+
+## Runtime privacy
+
+The worker checks final English transcripts before model requests, nested tool
+arguments before authorization and execution, and tool results before continuation.
+It checks complete model replies before synthesis and history. This buffers streaming
+text until the final event to catch secrets split across deltas. The first audio
+packet can therefore arrive later. A failed or timed-out check withholds the payload.
+The STT provider receives the original audio. Redaction is heuristic and does
+not cover agent configuration or provider protocol identifiers.
 
 ## Conversation lifetime
 

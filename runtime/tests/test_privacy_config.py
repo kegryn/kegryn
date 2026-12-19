@@ -7,7 +7,7 @@ from runtime.privacy.config import PrivacyConfig
 def test_privacy_config_defaults_include_network_identifiers() -> None:
     config = PrivacyConfig()
 
-    assert config.entities == (
+    assert {
         "CREDIT_CARD",
         "EMAIL_ADDRESS",
         "IBAN_CODE",
@@ -16,7 +16,11 @@ def test_privacy_config_defaults_include_network_identifiers() -> None:
         "US_BANK_NUMBER",
         "URL",
         "IP_ADDRESS",
-    )
+        "CREDENTIAL",
+        "SPOKEN_NUMBER",
+        "US_SSN",
+        "LOCATION",
+    } <= set(config.entities)
     assert config.redaction_text == "<{entity_type}>"
     assert config.anonymizer_operator == "replace"
 

@@ -69,6 +69,8 @@ def build(
         raise ValueError("Presidio concurrency must be between 1 and 8")
     config = PrivacyConfig()
     pairs = [(PresidioAnalyzer(config), PresidioAnonymizer(config)) for _ in range(workers)]
-    privacy = PIIAnonymizationProcessor(*pairs[0], *pairs[1:])
+    privacy = PIIAnonymizationProcessor(
+        *pairs[0], *pairs[1:], timeout_ms=int(os.getenv("RUNTIME_PRIVACY_TIMEOUT_MS", "500"))
+    )
     stack.push_async_callback(privacy.shutdown)
     return runtime, AgentComposer(resolve, unbound, privacy, control), source

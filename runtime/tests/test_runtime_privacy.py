@@ -46,6 +46,7 @@ def test_processor_anonymizes_final_user_transcript() -> None:
         assert result[0].sequence == frame.sequence
         assert result[0].role == "user"
         assert analyzer.inputs == [frame.text]
+        await processor.shutdown()
 
     asyncio.run(scenario())
 
@@ -57,15 +58,16 @@ def test_processor_anonymizes_final_user_transcript() -> None:
         TextFrame("session-1", 2, "assistant response", is_final=True, role="assistant"),
     ],
 )
-def test_processor_leaves_non_final_or_assistant_text_unchanged(frame: TextFrame) -> None:
+def test_processor_withholds_partials_and_checks_assistant_text(frame: TextFrame) -> None:
     async def scenario() -> None:
         analyzer = FakeAnalyzer()
         processor = PIIAnonymizationProcessor(analyzer, FakeAnonymizer())  # type: ignore[arg-type]
 
         result = await processor.process(frame, PipelineContext("session-1", "agent-1"))
 
-        assert result == (frame,)
-        assert analyzer.inputs == []
+        assert result == ((frame,) if frame.is_final else ())
+        assert analyzer.inputs == ([frame.text] if frame.is_final else [])
+        await processor.shutdown()
 
     asyncio.run(scenario())
 
@@ -86,6 +88,7 @@ def test_processor_withholds_transcript_when_analyzer_fails() -> None:
 
         with pytest.raises(PrivacyProcessingError):
             await processor.process(frame, PipelineContext("session-1", "agent-1"))
+        await processor.shutdown()
 
     asyncio.run(scenario())
 
@@ -142,5 +145,234 @@ def test_cancelled_inference_keeps_its_worker_until_native_completion() -> None:
         finally:
             release.set()
             await processor.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_deadline_covers_admission_and_keeps_busy_worker_reserved():
+    import threading
+
+    class SlowAnalyzer(FakeAnalyzer):
+        def analyze(self, text):
+            self.inputs.append(text)
+            release.wait(3)
+            return []
+
+    release = threading.Event()
+
+    async def scenario():
+        analyzer = SlowAnalyzer()
+        processor = PIIAnonymizationProcessor(analyzer, FakeAnonymizer(), timeout_ms=50)
+        try:
+            for text in ("private first", "private queued"):
+                with pytest.raises(PrivacyProcessingError) as error:
+                    await asyncio.wait_for(processor.sanitize(text), 1)
+                assert text not in str(error.value)
+                assert processor._available.empty()
+            assert analyzer.inputs == ["private first"]
+            release.set()
+            assert await processor.sanitize("ready") == "ready"
+        finally:
+            release.set()
+            await processor.shutdown()
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture(scope="module")
+def engines():
+    from runtime.privacy import PresidioAnalyzer, PresidioAnonymizer, PrivacyConfig
+
+    config = PrivacyConfig()
+    return PresidioAnalyzer(config), PresidioAnonymizer(config)
+
+
+@pytest.mark.parametrize(
+    ("text", "private"),
+    [
+        ("Reach me at jane dot smith at example dot com", "jane"),
+        ("mail hello@acme.internal", "hello"),
+        ("one two three, four five six seven", "four"),
+        ("My phone number is double five three two eight", "five"),
+        ("My PIN is nine eight one two", "nine"),
+        ("my password is orange boat!", "orange"),
+        ("Authorization: Bearer synthetic.opaque_token", "synthetic"),
+        ("sk-test0123456789abcdefgh", "test012345"),
+        ("lm_org_abcdefgh_abcdefghijklmnopqrstuvwxyz0123456789abcdefg", "lm_org_"),
+        ("eyJheader.eyJpayload.signature", "signature"),
+        ("123-45-6789", "6789"),
+        ("4111 1111 1111 1111", "4111"),
+        ("my verification code is 9217", "9217"),
+        ("My code is four five one two", "five"),
+        ("token=opaque-value", "opaque"),
+        ("talk to jane dot smith @ example dot com", "jane"),
+        ("email jane at example.com", "jane"),
+        ("home address is 12 Alpine Road", "alpine"),
+    ],
+)
+def test_presidio_leakage(engines, text, private):
+    analyzer, anonymizer = engines
+    result = anonymizer.anonymize(text, analyzer.analyze(text))
+    assert private not in result.lower()
+
+
+def test_privacy_boundaries_include_tool_continuations_and_split_tts(engines, caplog):
+    from datetime import UTC, datetime, timedelta
+
+    from runtime.pipeline.contracts import (
+        AudioFrame,
+        ControlFrame,
+        TextDelta,
+        ToolAuthorization,
+        ToolCallEvent,
+        ToolDefinition,
+        TranscriptEvent,
+    )
+    from runtime.pipeline.voice import build_voice_pipeline
+    from runtime.telemetry.metrics import MetricRegistry
+    from runtime.telemetry.tracing import Tracer
+
+    async def scenario():
+        privacy = PIIAnonymizationProcessor(*engines)
+        seen = []
+        spoken = []
+
+        class Providers:
+            async def stream_transcribe(self, audio, **kwargs):
+                assert [part async for part in audio]
+                yield TranscriptEvent("temporary private draft", False)
+                yield TranscriptEvent("Please email jane dot doe", True)
+                yield TranscriptEvent("at example dot com", True)
+
+            async def stream_generate(self, prompt, **kwargs):
+                seen.append((prompt, kwargs["messages"]))
+                if len(seen) == 1:
+                    yield ToolCallEvent(
+                        "call-1",
+                        "lookup",
+                        {"query": "john@example.org", "nested": [{"apiKey": "private-key"}]},
+                    )
+                    yield TextDelta("", True)
+                else:
+                    yield TextDelta("Your pass")
+                    yield TextDelta("word is moon")
+                    yield TextDelta("light.", True)
+
+            async def authorize_tool(self, **kwargs):
+                seen.append(kwargs["arguments"])
+                return ToolAuthorization("internal-only", datetime.now(UTC) + timedelta(seconds=15))
+
+            async def execute(self, **kwargs):
+                seen.append(kwargs["arguments"])
+                return {
+                    "result": [
+                        {"access_token": "private-result", "pin": 4321, "note": "amy@example.org"}
+                    ]
+                }
+
+            async def synthesize(self, text, *, session_id, sequence):
+                spoken.append(text)
+                return AudioFrame(session_id, sequence, bytes(320), 8000, 1)
+
+        async def output(frame):
+            pass
+
+        providers = Providers()
+        pipeline = build_voice_pipeline(
+            providers,
+            providers,
+            providers,
+            output,
+            privacy_processor=privacy,
+            tool_authorizer=providers,
+            tool_gateway=providers,
+        )
+        metrics = MetricRegistry()
+        spans = []
+        tracer = Tracer(spans.append)
+        pipeline.configure_telemetry(metrics, tracer)
+        context = PipelineContext("session", "agent", metrics=metrics)
+        context.metadata["agent_tools"] = (ToolDefinition("lookup", "lookup", "read", {}),)
+        try:
+            await pipeline.process(AudioFrame("session", 0, bytes(320), 8000, 1), context)
+            await pipeline.process(ControlFrame("session", 1, "user_turn_ended"), context)
+            assert "<EMAIL_ADDRESS>" in seen[0][0]
+            assert len(seen) == 4
+            assert seen[1] == seen[2]
+            assert seen[1]["nested"][0]["apiKey"] == "<CREDENTIAL>"
+            assert context.history and spoken
+            assert "<CREDENTIAL>" in "".join(spoken)
+            data = repr(
+                (
+                    seen,
+                    spoken,
+                    context.history,
+                    metrics.snapshot(),
+                    [(s.name, s.attributes, s.error_type) for s in spans],
+                    caplog.text,
+                )
+            ).lower()
+            for secret in (
+                "temporary private draft",
+                "jane",
+                "john@",
+                "amy@",
+                "private-key",
+                "private-result",
+                "4321",
+                "moonlight",
+                "internal-only",
+            ):
+                assert secret not in data
+        finally:
+            await pipeline.close()
+            await privacy.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_privacy_failure_does_not_emit_streamed_prefix_or_commit_history():
+    from runtime.pipeline.contracts import TextDelta
+    from runtime.pipeline.voice import build_voice_pipeline
+
+    class RejectReply(FakeAnalyzer):
+        def analyze(self, text):
+            if "confidential" in text:
+                raise ValueError(text)
+            return []
+
+    class Model:
+        async def stream_generate(self, *args, **kwargs):
+            yield TextDelta("First sentence. ")
+            yield TextDelta("confidential", True)
+
+    async def scenario():
+        processor = PIIAnonymizationProcessor(RejectReply(), FakeAnonymizer())
+        context = PipelineContext("sid", "agent")
+        pipeline = build_voice_pipeline(None, Model(), None, None, privacy_processor=processor)
+        try:
+            with pytest.raises(PrivacyProcessingError) as error:
+                await pipeline.process(TextFrame("sid", 1, "hello", True), context)
+            assert "confidential" not in str(error.value)
+            assert not context.history
+        finally:
+            await pipeline.close()
+            await processor.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_payload_limits_and_non_sensitive_values(engines):
+    async def scenario():
+        privacy = PIIAnonymizationProcessor(*engines)
+        try:
+            values = {"state": "active", "options": [None, True, 3, "please call back"]}
+            assert await privacy.payload(values) == values
+            with pytest.raises(PrivacyProcessingError):
+                await privacy.payload({"private@example.com": "data"})
+            with pytest.raises(PrivacyProcessingError):
+                await privacy.sanitize("a" * (privacy.MAX_TEXT + 1))
+        finally:
+            await privacy.shutdown()
 
     asyncio.run(scenario())

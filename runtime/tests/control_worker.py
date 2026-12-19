@@ -3,7 +3,6 @@
 import os
 import sys
 
-import tldextract
 import uvloop
 from runtime.agent import Agent, AgentConfig
 from runtime.audio.streaming import AudioInput
@@ -66,8 +65,6 @@ class Composer:
 
 
 async def main():
-    # Use the packaged suffix snapshot so Presidio never downloads data in tests.
-    tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
     source = AudioInput(telephony_audio() if os.getenv("VOICE_TEST_PCMU") else Detector())
     runtime = Runtime()
     runtime.attach_audio_input(source)

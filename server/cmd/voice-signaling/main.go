@@ -18,7 +18,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	cfg := integration.DefaultConfig("172.30.8.2:8091")
-	cfg.Token = os.Getenv("MEDIA_SERVICE_TOKEN")
+	cfg.Token = os.Getenv("MEDIA_TOKEN")
 	conn, err := integration.NewMediaController(cfg)
 	if err != nil {
 		log.Fatal(err)

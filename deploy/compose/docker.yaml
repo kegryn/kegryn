@@ -58,9 +58,9 @@ services:
             RELOOP_KEY: ${RELOOP_KEY:?RELOOP_KEY is required}
             RELOOP_FROM: ${RELOOP_FROM:?RELOOP_FROM is required}
             RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime-private:8090}
-            RUNTIME_SERVICE_TOKEN: ${RUNTIME_SERVICE_TOKEN:?required}
-            CONTROL_PLANE_SERVICE_TOKEN: ${CONTROL_PLANE_SERVICE_TOKEN:?required}
-            MEDIA_SERVICE_TOKEN: ${MEDIA_SERVICE_TOKEN:?required}
+            RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
+            SERVER_TOKEN: ${SERVER_TOKEN:?required}
+            MEDIA_TOKEN: ${MEDIA_TOKEN:?required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
             TURN_AUTH_SECRET_FILE: /run/secrets/turn_shared_secret
         secrets:
@@ -125,8 +125,8 @@ services:
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
         environment:
-            RUNTIME_SERVICE_TOKEN: ${RUNTIME_SERVICE_TOKEN:?required}
-            CONTROL_PLANE_SERVICE_TOKEN: ${CONTROL_PLANE_SERVICE_TOKEN:?required}
+            RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
+            SERVER_TOKEN: ${SERVER_TOKEN:?required}
             RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-32}
             RUNTIME_INPUT_RATE: ${RUNTIME_INPUT_RATE:-8000}
             RUNTIME_SOXR_QUALITY: ${RUNTIME_SOXR_QUALITY:-HQ}
@@ -240,7 +240,7 @@ services:
             server:
                 condition: service_healthy
         environment:
-            MEDIA_SERVICE_TOKEN: ${MEDIA_SERVICE_TOKEN:?required}
+            MEDIA_TOKEN: ${MEDIA_TOKEN:?required}
 
     # Media relay. Control address and media range are fixed container defaults.
     rtpengine:

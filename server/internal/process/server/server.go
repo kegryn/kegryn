@@ -52,8 +52,8 @@ func Run(ctx context.Context) error {
 
 	controlErr := make(chan error, 2)
 	if len(modules.workers) > 0 {
-		runtimeToken := os.Getenv("RUNTIME_SERVICE_TOKEN")
-		controlToken, mediaToken := os.Getenv("CONTROL_PLANE_SERVICE_TOKEN"), os.Getenv("MEDIA_SERVICE_TOKEN")
+		runtimeToken := os.Getenv("RUNTIME_TOKEN")
+		controlToken, mediaToken := os.Getenv("SERVER_TOKEN"), os.Getenv("MEDIA_TOKEN")
 		if runtimeToken == controlToken || runtimeToken == mediaToken {
 			return errors.New("runtime service credentials must be distinct")
 		}

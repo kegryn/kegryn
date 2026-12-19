@@ -37,9 +37,9 @@ through the Compose environment. Keep them out of source control and logs.
 
 | Variable | Caller | Receiver |
 | --- | --- | --- |
-| `RUNTIME_SERVICE_TOKEN` | API | Python worker |
-| `CONTROL_PLANE_SERVICE_TOKEN` | Python worker | API |
-| `MEDIA_SERVICE_TOKEN` | Signaling adapter | API |
+| `RUNTIME_TOKEN` | API | Python worker |
+| `SERVER_TOKEN` | Python worker | API |
+| `MEDIA_TOKEN` | Signaling adapter | API |
 
 Drain calls and recreate the affected services together when rotating a token.
 The private bridges carry plaintext bearer tokens and provider credentials.

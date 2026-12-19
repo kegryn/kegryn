@@ -83,7 +83,7 @@ jobs:
       - name: Prepare voice runtime fixtures
         run: |
           cp .env.example .env
-          for name in RUNTIME_SERVICE_TOKEN CONTROL_PLANE_SERVICE_TOKEN MEDIA_SERVICE_TOKEN; do
+          for name in RUNTIME_TOKEN SERVER_TOKEN MEDIA_TOKEN; do
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
           echo "PADDLE_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> .env

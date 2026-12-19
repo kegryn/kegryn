@@ -73,11 +73,11 @@ async def main():
     runtime.attach_audio_input(source)
     async with (
         runtime,
-        ControlPlaneClient(sys.argv[1], token=os.environ["CONTROL_PLANE_SERVICE_TOKEN"]) as control,
+        ControlPlaneClient(sys.argv[1], token=os.environ["SERVER_TOKEN"]) as control,
     ):
         service = RuntimeService(runtime, Composer(control), source, "127.0.0.1", control)
         server, port = await create_server(
-            "127.0.0.1:0", os.environ["RUNTIME_SERVICE_TOKEN"], servicer=service
+            "127.0.0.1:0", os.environ["RUNTIME_TOKEN"], servicer=service
         )
         await server.start()
         print(port, flush=True)

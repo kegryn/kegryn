@@ -237,7 +237,7 @@ func newRuntimeClients() ([]*runtimeintegration.Client, error) {
 			return clients, fmt.Errorf("invalid runtime endpoint %q", address)
 		}
 		clientConfig := runtimeintegration.DefaultConfig(address)
-		clientConfig.Token = os.Getenv("RUNTIME_SERVICE_TOKEN")
+		clientConfig.Token = os.Getenv("RUNTIME_TOKEN")
 		client, err := runtimeintegration.New(clientConfig)
 		if err != nil {
 			return clients, err

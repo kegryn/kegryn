@@ -445,8 +445,8 @@ def private_address() -> str:
 async def serve() -> None:
     """Run the gRPC server until SIGINT/SIGTERM and shut down cleanly."""
     async with AsyncExitStack() as stack:
-        token = os.environ["RUNTIME_SERVICE_TOKEN"]
-        control_token = os.environ["CONTROL_PLANE_SERVICE_TOKEN"]
+        token = os.environ["RUNTIME_TOKEN"]
+        control_token = os.environ["SERVER_TOKEN"]
         if token == control_token:
             raise ValueError("runtime and control credentials must differ")
         metrics = MetricRegistry()
@@ -509,7 +509,7 @@ def main() -> None:
 
 
 def probe() -> None:
-    metadata = (("authorization", bearer(os.environ["RUNTIME_SERVICE_TOKEN"])),)
+    metadata = (("authorization", bearer(os.environ["RUNTIME_TOKEN"])),)
     with grpc.insecure_channel(
         private_address(),
         options=(("grpc.enable_http_proxy", 0),),

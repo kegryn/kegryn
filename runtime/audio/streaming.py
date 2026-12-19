@@ -10,6 +10,7 @@ from time import monotonic
 
 import numpy as np
 
+from ..execution import NativePool, supervise
 from ..pipeline.contracts import AudioFrame, ControlFrame
 from ..telemetry.metrics import Gauge, MetricRegistry
 from .codecs import AudioFormat, decode_pcm, encode_pcm
@@ -44,6 +45,7 @@ class StreamingAudioProcessor:
         source_format: AudioFormat | None = None,
         target_sample_rate: int | None = None,
         quality: str = "HQ",
+        metrics: MetricRegistry | None = None,
     ) -> None:
         self.source_format = source_format or AudioFormat(16000)
         if target_sample_rate is None:
@@ -53,10 +55,12 @@ class StreamingAudioProcessor:
             raise ValueError("target_sample_rate must be 8000 or 16000")
         if quality not in {"QQ", "LQ", "MQ", "HQ", "VHQ"}:
             raise ValueError("invalid soxr resampling quality")
+        self._pool = NativePool("audio_input", 2, metrics)
         self.quality = quality
         self.vad = vad
         self.target_sample_rate = target_sample_rate
         self.output_format = AudioFormat(target_sample_rate)
+        self._closed = False
         self._streams: dict[str, _StreamState] = {}
         self._lock = asyncio.Lock()
 
@@ -67,6 +71,8 @@ class StreamingAudioProcessor:
 
     async def _get_stream(self, session_id: str) -> _StreamState:
         async with self._lock:
+            if self._closed:
+                raise RuntimeError("audio processor closed")
             current = self._streams.get(session_id)
             if current is None:
                 current = _StreamState(
@@ -97,7 +103,7 @@ class StreamingAudioProcessor:
                 if np.shares_memory(mono, state.scratch):
                     mono = mono.copy()
                 try:
-                    resampled = await asyncio.to_thread(state.resampler.process, mono)
+                    resampled = await self._pool.run(state.resampler.process, mono)
                 except asyncio.CancelledError:
                     # The native worker can outlive this lock. Retire its filter.
                     state.resampler = self._new_resampler()
@@ -129,7 +135,7 @@ class StreamingAudioProcessor:
                 return None
             stream = state.resampler
             state.resampler = self._new_resampler()
-            tail = await asyncio.to_thread(
+            tail = await self._pool.run(
                 stream.process, np.empty((0, 1), dtype=np.float32), final=True
             )
 
@@ -147,10 +153,11 @@ class StreamingAudioProcessor:
 
     async def close(self) -> None:
         async with self._lock:
+            self._closed = True
             session_ids = tuple(self._streams)
             self._streams.clear()
         await asyncio.gather(*(self.vad.reset(item) for item in session_ids))
-        await self.vad.close()
+        await asyncio.gather(self._pool.close(), self.vad.close())
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,10 +225,12 @@ class AudioInput:
         self._capacity = max_queue_size
         self._configure_metrics(MetricRegistry())
         self._queues: dict[str, AudioQueue] = {}
+        self._output: NativePool | None = None
         self._bound = False
         self._closed = False
 
     def _configure_metrics(self, metrics: MetricRegistry) -> None:
+        self._metrics = metrics
         self._depth = metrics.gauge("runtime_audio_queue_depth")
         self._backpressure = metrics.counter("runtime_audio_backpressure_events_total")
         self._discarded = metrics.counter("runtime_audio_discarded_chunks_total")
@@ -292,11 +301,22 @@ class AudioInput:
         queue.put_nowait(chunk)
         return True
 
+    @property
+    def output_pool(self) -> NativePool:
+        if self._closed:
+            raise RuntimeError("audio input is closed")
+        if self._output is None:
+            self._output = NativePool("audio_output", 2, self._metrics)
+        return self._output
+
     async def close(self) -> int:
         self._closed = True
         for queue in self._queues.values():
             queue.closed = True
-        return self.discard_pending()
+        discarded = self.discard_pending()
+        if self._output is not None:
+            await self._output.close()
+        return discarded
 
     def discard_pending(self) -> int:
         discarded = sum(q.discard() for q in self._queues.values())
@@ -325,6 +345,7 @@ class AudioIngress:
         process_next_frame: ProcessNextFrame,
         interrupt_session: Callable[[str], Awaitable[object]],
     ) -> None:
+        self._metrics = metrics
         audio_input.bind_sessions(metrics)
         self._input = audio_input
         self._session_active = session_active
@@ -343,7 +364,15 @@ class AudioIngress:
 
     def add_session(self, session_id: str) -> None:
         queue = self._input.open_session(session_id)
-        self._tasks[session_id] = asyncio.create_task(self._run(queue), name=f"audio-{session_id}")
+        task = supervise(self._run(queue), "audio-ingress", self._metrics)
+        self._tasks[session_id] = task
+
+        def finished(done: asyncio.Task[None]) -> None:
+            if self._tasks.get(session_id) is done:
+                self._tasks.pop(session_id)
+                self._input.close_session(session_id)
+
+        task.add_done_callback(finished)
 
     async def _run(self, queue: AudioQueue) -> None:
         """Consume raw chunks until the owning runtime cancels this task."""

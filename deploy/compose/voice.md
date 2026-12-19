@@ -102,6 +102,16 @@ During playback the larger of the two speech thresholds applies. Each 160 ms of
 voiced audio adds 32 ms to the silence allowance until it reaches the maximum.
 Resumed speech resets the silence count. Pre-roll is sample accurate.
 
+Each worker uses separate pools for Silero, input conversion and output conversion.
+Each conversion pool runs up to two jobs. Silero yields after eight windows so other
+calls can run. Cancelled jobs retain their slot until the native function returns.
+
+Watch `runtime_executor_active`, `runtime_executor_wait_seconds` and
+`runtime_executor_backpressure_total` by pool. The worker samples
+`runtime_event_loop_lag_seconds` every 100 ms and increments
+`runtime_event_loop_stalls_total` for samples delayed by at least 20 ms.
+`runtime_task_failures_total` groups background failures by task type.
+
 Each worker needs an address reachable on the control and media networks.
 Sessions stay on the original worker boot. Workers accept new calls until draining begins.
 

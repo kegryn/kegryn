@@ -10,6 +10,7 @@ from struct import pack, unpack_from
 
 import numpy as np
 
+from ..execution import supervise
 from ..pipeline.contracts import AudioFrame
 from ..telemetry.metrics import MetricRegistry
 from .codecs import AudioFormat, decode_g711, decode_pcm, encode_pcm, encode_pcmu
@@ -131,6 +132,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         self.source = source
         self.buffer = JitterBuffer()
         registry = metrics or MetricRegistry()
+        self._metrics = registry
         self._received = {
             outcome: registry.counter("runtime_rtp_received_total", {"outcome": outcome})
             for outcome in (
@@ -169,7 +171,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         )
         self.last_packet = loop.time()
         self.local_host = str(self.transport.get_extra_info("sockname")[0])
-        self.task = asyncio.create_task(self._play())
+        self.task = supervise(self._play(), "rtp-playout", self._metrics)
         return int(self.transport.get_extra_info("sockname")[1])
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
@@ -209,7 +211,11 @@ class MediaLeg(asyncio.DatagramProtocol):
                 if packet is None:
                     self._gaps.increment()
                 pcm = decode_g711(packet.payload, 0) if packet else bytes(320)
-                self.source.try_submit(self.session_id, pcm, playing=not self.outgoing.empty())
+                if not self.source.try_submit(
+                    self.session_id, pcm, playing=not self.outgoing.empty()
+                ):
+                    # The ingress consumer has exited. Wake the lease monitor.
+                    return
             if not self.outgoing.empty():
                 payload = self.outgoing.get_nowait()
                 self.outgoing.task_done()
@@ -256,7 +262,7 @@ class MediaLeg(asyncio.DatagramProtocol):
             if stream.input_rate == 8000:
                 converted = encode_pcmu(data)
             else:
-                converted = await asyncio.to_thread(self._convert, stream, data, final)
+                converted = await self.source.output_pool.run(self._convert, stream, data, final)
             payload = self._pending + converted
             if final:
                 payload += b"\xff" * (-len(payload) % 160)

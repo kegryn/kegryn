@@ -24,6 +24,7 @@ from ..agent import AgentComposer
 from ..audio.rtp import MediaLeg
 from ..audio.streaming import AudioInput
 from ..bootstrap import build
+from ..execution import supervise
 from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
 from ..telemetry.export import export
@@ -65,6 +66,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         max_sessions: int = 32,
     ) -> None:
         self._runtime = runtime
+        self._metrics = runtime.metrics if runtime else MetricRegistry()
         self.instance_id = control.instance_id if control is not None else str(uuid4())
         self._composer = composer
         self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
@@ -80,6 +82,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._pending: set[str] = set()
         self._stopped: dict[str, int] = {}
+        self._expiry: dict[str, asyncio.TimerHandle] = {}
         self._sessions: dict[str, Admission] = {}
         self._draining = False
         self._idle = asyncio.Event()
@@ -212,8 +215,12 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         if admission.closing is None:
             if admission.monitor and admission.monitor is not asyncio.current_task():
                 admission.monitor.cancel()
-            admission.closing = asyncio.create_task(self._release(sid, admission))
+            admission.closing = supervise(
+                self._release(sid, admission), "session-release", self._metrics
+            )
         # A lost StopSession response must not cancel cleanup or free the slot early.
+        if admission.monitor and admission.monitor is not asyncio.current_task():
+            await asyncio.gather(admission.monitor, return_exceptions=True)
         await asyncio.shield(admission.closing)
 
     async def _release(self, sid: str, admission: Admission) -> None:
@@ -228,7 +235,11 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             self._check_idle()
             # Fence delayed starts and acknowledge repeated stops without retaining media.
             self._stopped[sid] = admission.generation
-            asyncio.get_running_loop().call_later(300, self._stopped.pop, sid, None)
+            self._expiry[sid] = asyncio.get_running_loop().call_later(300, self._forget, sid)
+
+    def _forget(self, sid: str) -> None:
+        self._stopped.pop(sid, None)
+        self._expiry.pop(sid, None)
 
     async def close(self) -> None:
         self._draining = True
@@ -242,7 +253,16 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 if admission := self._sessions.get(sid):
                     await self._stop(sid, admission)
 
-        await asyncio.gather(*(finish(sid) for sid in self._pending | self._sessions.keys()))
+        results = await asyncio.gather(
+            *(finish(sid) for sid in self._pending | self._sessions.keys()), return_exceptions=True
+        )
+        for timer in self._expiry.values():
+            timer.cancel()
+        self._expiry.clear()
+        self._stopped.clear()
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            raise BaseExceptionGroup("session cleanup failed", failures)
 
     async def ListProviders(self, request, context):
         return runtime_pb2.ListProvidersResponse(
@@ -371,8 +391,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             )
             admission = Admission(request.generation, digest, port, leg)
             self._sessions[sid] = admission
-            admission.monitor = asyncio.create_task(
-                self._watch(sid, request.instance_id, admission)
+            admission.monitor = supervise(
+                self._watch(sid, request.instance_id, admission), "lease-monitor", self._metrics
             )
             rollback.pop_all()
         return admission.response()
@@ -428,7 +448,9 @@ async def create_server(
     await servicer.update_health()
     port = server.add_insecure_port(address)
     if servicer._control:
-        servicer._monitor = asyncio.create_task(servicer._monitor_control(), name="control-health")
+        servicer._monitor = supervise(
+            servicer._monitor_control(), "control-health", servicer._metrics
+        )
     return server, port
 
 

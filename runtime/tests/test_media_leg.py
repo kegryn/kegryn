@@ -104,7 +104,8 @@ def test_packetization_is_independent_of_provider_chunk_size() -> None:
     import numpy as np
 
     async def render(size: int) -> bytes:
-        leg = MediaLeg("call", Mock(spec=AudioInput))
+        source = AudioInput(Detector())
+        leg = MediaLeg("call", source)
         audio = (np.sin(np.arange(2400) * 0.1) * 15000).astype("<i2")
         for offset in range(0, len(audio), size):
             await leg.output(
@@ -112,6 +113,7 @@ def test_packetization_is_independent_of_provider_chunk_size() -> None:
             )
         await leg.finish("call")
         await leg.finish("call")
+        await source.close()
         assert leg.outgoing.qsize() == 5
         return b"".join(leg.outgoing.get_nowait() for _ in range(5))
 
@@ -128,7 +130,8 @@ def test_final_padding_and_barge_in_reset() -> None:
     from runtime.audio.codecs import encode_pcmu
 
     async def scenario() -> None:
-        leg = MediaLeg("call", Mock(spec=AudioInput))
+        source = AudioInput(Detector())
+        leg = MediaLeg("call", source)
         pcm = b"\x00\x40"
         await leg.output(AudioFrame("call", 0, pcm * 640, 24000, 1))
         await leg.flush("call")
@@ -145,6 +148,8 @@ def test_final_padding_and_barge_in_reset() -> None:
         await leg.flush("call")
         await leg.finish("call")
         assert leg.outgoing.empty()
+
+        await source.close()
 
     asyncio.run(scenario())
 
@@ -241,7 +246,12 @@ def test_udp_resumes_after_silence_without_endless_synthetic_audio():
         loop = asyncio.get_running_loop()
         frames = asyncio.Queue()
         source = Mock(spec=AudioInput)
-        source.try_submit.side_effect = lambda sid, pcm, *, playing: frames.put_nowait(pcm)
+
+        def submit(sid, pcm, *, playing):
+            frames.put_nowait(pcm)
+            return True
+
+        source.try_submit.side_effect = submit
         leg = MediaLeg("call", source)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay:
             relay.bind(("127.0.0.1", 0))
@@ -264,6 +274,10 @@ def test_udp_resumes_after_silence_without_endless_synthetic_audio():
                 send(3)
                 for _ in range(3):
                     assert any(await frames.get())
+                source.try_submit.side_effect = None
+                source.try_submit.return_value = False
+                send(6)
+                await asyncio.wait_for(leg.task, 1)
             finally:
                 await leg.close()
 

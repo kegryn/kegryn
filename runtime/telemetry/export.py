@@ -3,7 +3,7 @@
 import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
@@ -19,6 +19,7 @@ from prometheus_client.core import (
     Metric,
 )
 
+from ..execution import supervise
 from .metrics import HistogramSnapshot, MetricRegistry
 
 
@@ -56,11 +57,15 @@ class RuntimeCollector:
 
 async def monitor_loop(metrics: MetricRegistry) -> None:
     lag = metrics.histogram("runtime_event_loop_lag_seconds")
+    stalls = metrics.counter("runtime_event_loop_stalls_total")
     loop = asyncio.get_running_loop()
     while True:
-        deadline = loop.time() + 1
-        await asyncio.sleep(1)
-        lag.observe(max(0, loop.time() - deadline))
+        deadline = loop.time() + 0.1
+        await asyncio.sleep(0.1)
+        delay = max(0, loop.time() - deadline)
+        lag.observe(delay)
+        if delay >= 0.020:
+            stalls.increment()
 
 
 @asynccontextmanager
@@ -89,13 +94,12 @@ async def export(metrics: MetricRegistry) -> AsyncIterator[None]:
             ProcessCollector(registry=registry)
             registry.register(RuntimeCollector(metrics))
             server, thread = start_http_server(int(port), registry=registry)
-            monitor = asyncio.create_task(monitor_loop(metrics))
+        monitor = supervise(monitor_loop(metrics), "loop-lag", metrics)
         yield
     finally:
         if monitor:
             monitor.cancel()
-            with suppress(asyncio.CancelledError):
-                await monitor
+            await asyncio.gather(monitor, return_exceptions=True)
         if server:
             await asyncio.to_thread(server.shutdown)
             server.server_close()

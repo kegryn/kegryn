@@ -8,6 +8,7 @@ import onnxruntime as ort
 import pytest
 from runtime.audio import vad as vad_module
 from runtime.audio.vad import SileroVAD
+from runtime.execution import NativePool
 
 _WINDOW = 512
 _CONTEXT = 64
@@ -38,10 +39,10 @@ class _FakeSession:
         ]
 
 
-def _vad(session: _FakeSession) -> SileroVAD:
+def _vad(session: _FakeSession, workers: int = 4) -> SileroVAD:
     vad = SileroVAD.__new__(SileroVAD)
     vad._session = session
-    vad._slots = asyncio.BoundedSemaphore(4)
+    vad._pool = NativePool("silero", workers)
     vad.threshold = 0.5
     vad._states = {}
     vad._states_lock = asyncio.Lock()
@@ -50,13 +51,13 @@ def _vad(session: _FakeSession) -> SileroVAD:
 
 def _count_worker_hops(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     hops: list[int] = []
-    real_to_thread = asyncio.to_thread
+    real_run = NativePool.run
 
-    async def counting_to_thread(func, *args, **kwargs):  # type: ignore[no-untyped-def]
+    async def counting_run(func, *args, **kwargs):  # type: ignore[no-untyped-def]
         hops.append(1)
-        return await real_to_thread(func, *args, **kwargs)
+        return await real_run(func, *args, **kwargs)
 
-    monkeypatch.setattr(asyncio, "to_thread", counting_to_thread)
+    monkeypatch.setattr(NativePool, "run", counting_run)
     return hops
 
 
@@ -77,6 +78,10 @@ def test_chunk_windows_are_scored_in_one_worker_hop(monkeypatch: pytest.MonkeyPa
         assert [item.is_speech for item in results] == [False, False, False, False, True, True]
         # Recurrent state is carried from the last window of the chunk, not reset per window.
         assert np.allclose(session.states[-1], np.full((2, 1, 128), 5.0, dtype=np.float32))
+        await vad.close()
+        with pytest.raises(RuntimeError, match="closed"):
+            await vad.process("late", audio[:1])
+        assert not vad._states
 
     asyncio.run(scenario())
 
@@ -98,6 +103,7 @@ def test_windows_carry_previous_window_as_context(monkeypatch: pytest.MonkeyPatc
         assert np.allclose(session.inputs[0][0, :_CONTEXT], 0.0)
         assert np.allclose(session.inputs[1][0], np.concatenate((first[-_CONTEXT:], second)))
         assert np.allclose(session.inputs[2][0], np.concatenate((second[-_CONTEXT:], third)))
+        await vad.close()
 
     asyncio.run(scenario())
 
@@ -126,6 +132,7 @@ def test_partial_window_is_buffered_for_the_next_chunk(monkeypatch: pytest.Monke
         tail = await vad.process("call", rng.uniform(-0.5, 0.5, 1).astype(np.float32))
         assert len(tail) == 1
         assert hops == [1, 1]
+        await vad.close()
 
     asyncio.run(scenario())
 
@@ -177,8 +184,7 @@ def test_silero_limits_native_jobs_across_cancelled_calls() -> None:
                 return super().run(outputs, feed)
 
         session = BlockingSession()
-        vad = _vad(session)
-        vad._slots = asyncio.BoundedSemaphore(1)
+        vad = _vad(session, 1)
         samples = np.zeros(_WINDOW, dtype=np.float32)
         first = asyncio.create_task(vad.process("a", samples))
         try:
@@ -188,7 +194,7 @@ def test_silero_limits_native_jobs_across_cancelled_calls() -> None:
                 await first
             second = asyncio.create_task(vad.process("b", samples))
             await asyncio.sleep(0)
-            assert vad._slots.locked() and not second.done()
+            assert vad._pool._slots.locked() and not second.done()
             release.set()
             await asyncio.wait_for(second, 1)
             assert len(session.inputs) == 2
@@ -261,5 +267,42 @@ def test_failed_batch_preserves_partial_audio(monkeypatch: pytest.MonkeyPatch) -
         assert len(await vad.process("call", tail)) == 1
         assert np.array_equal(session.inputs[-1][0, _CONTEXT:], np.concatenate((prefix, tail)))
         assert not session.inputs[-1][0, :_CONTEXT].any()
+        await vad.close()
+
+    asyncio.run(scenario())
+
+
+def test_large_inference_yields_to_waiting_call() -> None:
+    import threading
+
+    async def scenario() -> None:
+        started = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        class SlowFirst(_FakeSession):
+            def run(self, outputs, feed):
+                if not self.inputs:
+                    loop.call_soon_threadsafe(started.set)
+                    assert release.wait(3)
+                return super().run(outputs, feed)
+
+        session = SlowFirst()
+        vad = _vad(session, 1)
+        try:
+            long = asyncio.create_task(
+                vad.process("long", np.zeros(16 * _WINDOW, dtype=np.float32))
+            )
+            await asyncio.wait_for(started.wait(), 1)
+            short = asyncio.create_task(vad.process("short", np.ones(_WINDOW, dtype=np.float32)))
+            await asyncio.sleep(0)
+            release.set()
+            await asyncio.wait_for(asyncio.gather(long, short), 2)
+            assert session.inputs[8][0, -1] == 1
+            assert not session.states[8].any()
+            assert np.all(session.states[9] == 8)
+        finally:
+            release.set()
+            await vad.close()
 
     asyncio.run(scenario())

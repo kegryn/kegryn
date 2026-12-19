@@ -85,7 +85,9 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
             raise Abort(message)
 
     async def scenario():
-        runtime = SimpleNamespace(started=True, close_session=AsyncMock())
+        runtime = SimpleNamespace(
+            started=True, metrics=service.MetricRegistry(), close_session=AsyncMock()
+        )
         worker = RuntimeService(
             runtime,
             SimpleNamespace(providers={}),
@@ -120,6 +122,10 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
         )
         leg.close.assert_awaited_once()
         runtime.close_session.assert_awaited_once_with("existing")
+        expiry = worker._expiry["existing"]
+        await worker.close()
+        assert expiry.cancelled()
+        assert not worker._stopped and not worker._expiry
 
     asyncio.run(scenario())
 

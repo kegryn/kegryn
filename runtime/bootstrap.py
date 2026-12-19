@@ -34,15 +34,17 @@ async def unbound(frame: AudioFrame) -> None:
     raise RuntimeError("unbound media output")
 
 
-def telephony_audio() -> StreamingAudioProcessor:
+def telephony_audio(metrics: MetricRegistry | None = None) -> StreamingAudioProcessor:
     """PCMU arrives at 8 kHz. Convert only when STT requires 16 kHz."""
     vad = SileroVAD(
         os.environ["SILERO_VAD_MODEL"],
+        metrics=metrics,
         threshold=float(os.getenv("RUNTIME_VAD_THRESHOLD", "0.5")),
         max_concurrency=int(os.getenv("RUNTIME_VAD_CONCURRENCY", "4")),
     )
     return StreamingAudioProcessor(
         vad,
+        metrics=metrics,
         source_format=AudioFormat(8000),
         target_sample_rate=int(os.getenv("RUNTIME_INPUT_RATE", "8000")),
         quality=os.getenv("RUNTIME_SOXR_QUALITY", "QQ"),
@@ -60,7 +62,7 @@ def build(
         min_silence_ms=int(os.getenv("RUNTIME_VAD_MIN_SILENCE_MS", "320")),
         max_silence_ms=int(os.getenv("RUNTIME_VAD_MAX_SILENCE_MS", "512")),
     )
-    source = AudioInput(telephony_audio(), speech=speech)
+    source = AudioInput(telephony_audio(metrics), speech=speech)
     runtime.attach_audio_input(source)
     workers = int(os.getenv("RUNTIME_PRIVACY_CONCURRENCY", "2"))
     if not 1 <= workers <= 8:

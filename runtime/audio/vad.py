@@ -14,6 +14,9 @@ import numpy as np
 import onnxruntime as ort
 from numpy.typing import NDArray
 
+from ..execution import NativePool
+from ..telemetry.metrics import MetricRegistry
+
 # silero-vad 6.3 wheel, silero_vad/data/silero_vad.onnx (dual-rate).
 SILERO_VERSION = "6.3"
 SILERO_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
@@ -53,12 +56,12 @@ class SileroVAD:
         threshold: float = 0.5,
         providers: list[str] | None = None,
         max_concurrency: int = 4,
+        metrics: MetricRegistry | None = None,
     ) -> None:
         if not 0.0 < threshold < 1.0:
             raise ValueError("threshold must be between 0 and 1")
         if not 1 <= max_concurrency <= 64:
             raise ValueError("Silero concurrency must be between 1 and 64")
-        self._slots = asyncio.BoundedSemaphore(max_concurrency)
         path = Path(model_path)
         if not path.is_file():
             raise FileNotFoundError(f"Silero VAD model not found: {path}")
@@ -88,6 +91,7 @@ class SileroVAD:
                 or not np.isfinite(recurrent).all()
             ):
                 raise ValueError(f"invalid Silero output at {rate} Hz")
+        self._pool = NativePool("silero", max_concurrency, metrics)
         logging.getLogger(__name__).info(
             "Validated Silero VAD %s sha256=%s", SILERO_VERSION, SILERO_SHA256
         )
@@ -96,6 +100,8 @@ class SileroVAD:
         if not session_id:
             raise ValueError("session_id must not be empty")
         async with self._states_lock:
+            if self._pool.closed:
+                raise RuntimeError("inference pool closed")
             state = self._states.get(session_id)
             if state is None:
                 state = _VADState(
@@ -112,9 +118,7 @@ class SileroVAD:
     ) -> list[VADResult]:
         """Consume arbitrary-sized mono chunks and evaluate complete model windows.
 
-        Every complete window in the chunk is prepared up front and scored inside a
-        single worker-thread hop, instead of handing each 32 ms window to the
-        executor separately. The model is recurrent and only produces one
+        Score consecutive windows in bounded batches. The model is recurrent and only produces one
         probability per input row, so the windows still run one ONNX inference at
         a time, in order, sharing this session's state.
         """
@@ -137,22 +141,23 @@ class SileroVAD:
             if not complete:
                 state.history = batch
                 return []
-            model_inputs = [
-                batch[start : start + context_size + window] for start in range(0, complete, window)
-            ]
-            await self._slots.acquire()
-            job = asyncio.create_task(
-                asyncio.to_thread(self._score_windows, model_inputs, state.recurrent, sample_rate)
-            )
-            job.add_done_callback(self._release_slot)
-            probabilities, state.recurrent = await asyncio.shield(job)
+            # Yield capacity after at most 256 ms of speech. Commit recurrent
+            # state only once every slice of this chunk has succeeded.
+            recurrent = state.recurrent
+            results = []
+            quantum = 8 * window
+            for offset in range(0, complete, quantum):
+                inputs = [
+                    batch[start : start + context_size + window]
+                    for start in range(offset, min(complete, offset + quantum), window)
+                ]
+                probabilities, recurrent = await self._pool.run(
+                    self._score_windows, inputs, recurrent, sample_rate
+                )
+                results.extend(VADResult(value, value >= self.threshold) for value in probabilities)
+            state.recurrent = recurrent
             state.history = batch[complete:].copy()
-            return [VADResult(value, value >= self.threshold) for value in probabilities]
-
-    def _release_slot(self, job: asyncio.Task[tuple[list[float], FloatAudio]]) -> None:
-        self._slots.release()
-        if not job.cancelled():
-            job.exception()
+            return results
 
     def _score_windows(
         self, model_inputs: Sequence[FloatAudio], recurrent: FloatAudio, sample_rate: int
@@ -187,6 +192,7 @@ class SileroVAD:
     async def close(self) -> None:
         async with self._states_lock:
             self._states.clear()
+        await self._pool.close()
 
 
 @dataclass(frozen=True, slots=True)

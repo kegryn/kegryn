@@ -29,3 +29,12 @@ def test_float_pcm_rejects_out_of_range_samples() -> None:
     audio_format = AudioFormat(16000, 1, SampleFormat.PCM_F32LE)
     with pytest.raises(ValueError, match="normalized"):
         decode_pcm(np.asarray([1.5], dtype="<f4").tobytes(), audio_format)
+
+
+def test_direct_pcmu_output_matches_pcm16_conversion() -> None:
+    from runtime.audio.codecs import encode_pcmu, encode_pcmu_samples
+
+    samples = np.linspace(-1.1, 1.1, 131073, dtype=np.float32).reshape(-1, 1)
+    expected = encode_pcmu(encode_pcm(samples, AudioFormat(8000)))
+    assert encode_pcmu_samples(samples) == expected
+    assert encode_pcmu_samples(samples[:0]) == b""

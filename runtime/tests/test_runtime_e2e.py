@@ -368,3 +368,120 @@ def test_stt_processor_records_provider_request_metrics() -> None:
         await processor.close()
 
     asyncio.run(scenario())
+
+
+def test_stt_reconnects_once_with_complete_short_prefix():
+    async def scenario():
+        attempts = []
+
+        class Recognizer:
+            async def stream_transcribe(self, audio, **kwargs):
+                chunks = []
+                attempts.append(chunks)
+                async for chunk in audio:
+                    chunks.append(chunk)
+                    if len(attempts) == 1:
+                        raise ConnectionError("disconnected")
+                yield TranscriptEvent("recovered", is_final=True)
+
+        processor = STTProcessor(Recognizer())
+        context = PipelineContext("call", "agent")
+        for seq, data in enumerate((b"first", b"second")):
+            await processor.process(AudioFrame("call", seq, data, 8000, 1), context)
+        result = await processor.process(ControlFrame("call", 2, "user_turn_ended"), context)
+        assert attempts == [[b"first"], [b"first", b"second"]]
+        assert result[0].text == "recovered"
+        await processor.close()
+
+    asyncio.run(scenario())
+
+
+def test_stt_premature_end_drops_broken_turn_and_recovers():
+    async def scenario():
+        calls = []
+        disconnected = asyncio.Event()
+
+        class Recognizer:
+            async def stream_transcribe(self, audio, **kwargs):
+                calls.append(1)
+                if len(calls) == 2:
+                    disconnected.set()
+                if len(calls) <= 2:
+                    return
+                assert [item async for item in audio] == [b"fresh"]
+                yield TranscriptEvent("ok", is_final=True)
+
+        processor = STTProcessor(Recognizer())
+        ctx = PipelineContext("call", "agent")
+        await processor.process(AudioFrame("call", 0, b"start", 8000, 1), ctx)
+        await asyncio.wait_for(disconnected.wait(), 1)
+        try:
+            await processor.process(AudioFrame("call", 1, b"middle", 8000, 1), ctx)
+        except ConnectionError:
+            pass
+        else:
+            raise AssertionError("early EOF not detected")
+        await processor.process(AudioFrame("call", 2, b"tail", 8000, 1), ctx)
+        end = ControlFrame("call", 3, "user_turn_ended")
+        assert await processor.process(end, ctx) == (end,)
+        await processor.process(AudioFrame("call", 4, b"fresh", 8000, 1), ctx)
+        result = await processor.process(ControlFrame("call", 5, "user_turn_ended"), ctx)
+        assert result[0].text == "ok" and len(calls) == 3
+        await processor.close()
+
+    asyncio.run(scenario())
+
+
+def test_stt_backpressure_cancels_wedged_provider():
+    async def scenario():
+        entered = asyncio.Event()
+        closed = asyncio.Event()
+
+        class Recognizer:
+            async def stream_transcribe(self, audio, **kwargs):
+                try:
+                    entered.set()
+                    await asyncio.Future()
+                    yield TranscriptEvent("unreachable", is_final=True)
+                finally:
+                    closed.set()
+
+        processor = STTProcessor(Recognizer(), max_pending_chunks=1)
+        ctx = PipelineContext("call", "agent")
+        await processor.process(AudioFrame("call", 0, b"first", 8000, 1), ctx)
+        await entered.wait()
+        try:
+            await processor.process(AudioFrame("call", 1, b"overflow", 8000, 1), ctx)
+        except BufferError:
+            assert closed.is_set()
+        else:
+            raise AssertionError("queue overflow went unreported")
+        await processor.on_session_end("call")
+        await processor.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 1))
+
+
+def test_stt_disconnect_after_transcript_never_replays_or_emits_fragment():
+    async def scenario():
+        calls = []
+
+        class Recognizer:
+            async def stream_transcribe(self, audio, **kwargs):
+                calls.append(1)
+                await anext(audio)
+                yield TranscriptEvent("transfer", is_final=True)
+                raise ConnectionError("provider disconnected")
+
+        processor = STTProcessor(Recognizer())
+        ctx = PipelineContext("call", "agent")
+        await processor.process(AudioFrame("call", 0, b"speech", 8000, 1), ctx)
+        try:
+            await processor.process(ControlFrame("call", 1, "user_turn_ended"), ctx)
+        except ConnectionError:
+            assert len(calls) == 1
+        else:
+            raise AssertionError("fragment was accepted")
+        await processor.close()
+
+    asyncio.run(scenario())

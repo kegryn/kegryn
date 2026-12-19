@@ -10,6 +10,7 @@ from dataclasses import asdict
 from time import monotonic
 from typing import cast
 
+from ..privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
 from .contracts import (
     AsyncCloseable,
     ControlFrame,
@@ -34,10 +35,17 @@ from .deadlines import bounded_stream
 class LLMGenerationProcessor(Processor):
     """Generate in the session lane and resume after each completed tool batch."""
 
-    def __init__(self, model: LanguageModel, *, max_tool_rounds: int = 5) -> None:
+    def __init__(
+        self,
+        model: LanguageModel,
+        *,
+        max_tool_rounds: int = 5,
+        privacy: PIIAnonymizationProcessor | None = None,
+    ) -> None:
         if max_tool_rounds < 1:
             raise ValueError("max_tool_rounds must be positive")
         self._model = model
+        self._privacy = privacy
         self._max_tool_rounds = max_tool_rounds
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
@@ -109,16 +117,19 @@ class LLMGenerationProcessor(Processor):
             for index, call in enumerate(calls):
                 definition = definitions.get(call.name)
                 if definition is None:
-                    raise RuntimeError(f"language model requested unconfigured tool {call.name!r}")
+                    raise RuntimeError("language model requested an unconfigured tool")
                 task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
                 provider_call_id = call.call_id or task_id
+                arguments = (
+                    await self._privacy.payload(call.arguments) if self._privacy else call.arguments
+                )
                 tool_frame = ToolCallFrame(
                     session_id=frame.session_id,
                     sequence=frame.sequence,
                     task_id=task_id,
                     tool_name=definition.name,
                     operation=definition.operation,
-                    arguments=call.arguments,
+                    arguments=arguments,
                     provider_call_id=provider_call_id,
                 )
                 downstream = await emitter(tool_frame)
@@ -136,7 +147,7 @@ class LLMGenerationProcessor(Processor):
                     ModelToolCall(
                         call_id=provider_call_id,
                         name=definition.name,
-                        arguments=call.arguments,
+                        arguments=arguments,
                     )
                 )
                 results.append(result)
@@ -183,6 +194,8 @@ class LLMGenerationProcessor(Processor):
                     session_id=context.session_id,
                     agent_id=context.agent_id,
                 )
+            if self._privacy:
+                response = await self._privacy.sanitize(response)
             if response.strip():
                 await emitter(
                     TextFrame(
@@ -197,6 +210,7 @@ class LLMGenerationProcessor(Processor):
 
         model = cast(StreamingLanguageModel, self._model)
         text_parts: list[str] = []
+        text_size = 0
         calls: list[ToolCallEvent] = []
 
         def open_stream() -> AsyncIterator[TextDelta | ToolCallEvent]:
@@ -229,15 +243,17 @@ class LLMGenerationProcessor(Processor):
                         if first_output_at is None:
                             first_output_at = monotonic()
                         text_parts.append(event.text)
-                        await emitter(
-                            TextFrame(
-                                session_id=frame.session_id,
-                                sequence=frame.sequence,
-                                text=event.text,
-                                is_final=False,
-                                role="assistant",
-                            ),
-                        )
+                        if self._privacy:
+                            # A credential may span arbitrary provider deltas.
+                            text_size += len(event.text)
+                            if text_size > self._privacy.MAX_TEXT:
+                                raise PrivacyProcessingError("model reply exceeds privacy limit")
+                        else:
+                            await emitter(
+                                TextFrame(
+                                    frame.session_id, frame.sequence, event.text, False, "assistant"
+                                )
+                            )
                     if event.is_final:
                         break
                 else:
@@ -261,17 +277,20 @@ class LLMGenerationProcessor(Processor):
                     context.metrics.histogram(
                         "runtime_provider_time_to_first_output_seconds", labels
                     ).observe(first_output_at - generation_started)
+        text = "".join(text_parts)
+        if self._privacy and text:
+            text = await self._privacy.sanitize(text)
         if not calls:
             await emitter(
                 TextFrame(
                     session_id=frame.session_id,
                     sequence=frame.sequence,
-                    text="",
+                    text=text if self._privacy else "",
                     is_final=True,
                     role="assistant",
                 ),
             )
-        return "".join(text_parts), tuple(calls)
+        return text, tuple(calls)
 
     async def on_session_end(self, session_id: str) -> None:
         return None

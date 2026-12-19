@@ -85,7 +85,9 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
             raise Abort(message)
 
     async def scenario():
-        runtime = SimpleNamespace(started=True, close_session=AsyncMock())
+        runtime = SimpleNamespace(
+            started=True, metrics=service.MetricRegistry(), close_session=AsyncMock()
+        )
         worker = RuntimeService(
             runtime,
             SimpleNamespace(providers={}),
@@ -120,6 +122,10 @@ def test_unverified_control_blocks_admission_and_preserves_teardown() -> None:
         )
         leg.close.assert_awaited_once()
         runtime.close_session.assert_awaited_once_with("existing")
+        expiry = worker._expiry["existing"]
+        await worker.close()
+        assert expiry.cancelled()
+        assert not worker._stopped and not worker._expiry
 
     asyncio.run(scenario())
 
@@ -149,7 +155,7 @@ def test_concurrent_admission_and_drain(monkeypatch):
 
         runtime = SimpleNamespace(
             started=True,
-            metrics=object(),
+            metrics=service.MetricRegistry(),
             create_session=AsyncMock(
                 return_value=SimpleNamespace(context=SimpleNamespace(metadata={}))
             ),
@@ -191,6 +197,14 @@ def test_concurrent_admission_and_drain(monkeypatch):
                 runtime_pb2.StopSessionRequest(session_id=sid, generation=1), context
             )
 
+        worker._capacity.sample(0.92, 0, 0)
+        assert worker._status().admission_paused and worker._status().cpu_percent == 92
+        with pytest.raises(Rejected) as rejected:
+            await start("busy")
+        assert rejected.value.args[0] == grpc.StatusCode.RESOURCE_EXHAUSTED
+        composer.compose.assert_not_awaited()
+        for _ in range(3):
+            worker._capacity.sample(0.5, 0, 0)
         cancelled = asyncio.create_task(start("slow"))
         await entered.wait()
         cancelled.cancel()
@@ -299,3 +313,39 @@ def test_media_waits_for_committed_activation_and_stops_on_fence():
         assert not worker._sessions
 
     asyncio.run(scenario())
+
+
+def test_watchdog_replaces_wedged_event_loop():
+    import subprocess
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import asyncio
+import time
+from runtime.bridge.health import watchdog
+
+async def run():
+    with watchdog(timeout=.1):
+        time.sleep(3)
+
+asyncio.run(run())
+""",
+        ],
+        timeout=10,
+        capture_output=True,
+    )
+    assert result.returncode == 1
+    assert b"event loop unresponsive" in result.stderr
+
+
+def test_watchdog_stops_with_healthy_loop():
+    from runtime.bridge.health import watchdog
+
+    async def run():
+        with watchdog(timeout=2):
+            await asyncio.sleep(0)
+
+    asyncio.run(run())

@@ -4,7 +4,8 @@ import asyncio
 from collections.abc import Callable
 
 import pytest
-from runtime.audio.streaming import AudioChunkResult, AudioIngress, AudioInput
+from runtime.audio.ingress import AudioIngress, AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, ControlFrame
 from runtime.telemetry.metrics import MetricRegistry
@@ -13,18 +14,18 @@ from runtime.telemetry.metrics import MetricRegistry
 class FakeAudioProcessor:
     async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
         if data == b"speech":
-            detections = (VADResult(0.99, True),)
+            detections = (VADResult(0.99, True),) * 3
         else:
-            detections = tuple(VADResult(0.01, False) for _ in range(16))
+            detections = tuple(VADResult(0.01, False) for _ in range(10))
         return AudioChunkResult(
-            pcm=data,
+            pcm=(b"s" if data == b"speech" else b"q") * (1024 * len(detections)),
             sample_rate=16000,
             channels=1,
             vad=detections,
         )
 
     async def flush(self, session_id: str) -> AudioChunkResult | None:
-        return AudioChunkResult(b"tail", 16000, 1, ())
+        raise AssertionError("resampler must remain continuous across turns")
 
     async def remove_session(self, session_id: str) -> None:
         return None
@@ -72,15 +73,14 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
         await asyncio.wait_for(audio_input.join(), 1)
         await ingress.stop_accepting()
 
-        assert metrics.counter("runtime_vad_windows_total").value == 17
-        assert metrics.counter("runtime_vad_speech_windows_total").value == 1
+        assert metrics.counter("runtime_vad_windows_total").value == 13
+        assert metrics.counter("runtime_vad_speech_windows_total").value == 3
         assert metrics.counter("runtime_turn_interruptions_total").value == 1
         assert metrics.histogram("runtime_turn_duration_seconds").snapshot().count == 1
         assert events == [
             "interrupt",
-            "speech",
-            "silence",
-            "tail",
+            "s" * 3072,
+            "q" * 10240,
             "user_turn_ended",
         ]
 
@@ -136,7 +136,7 @@ def test_speech_start_interrupt_is_admitted_before_ingress_audio() -> None:
         assert isinstance(frames[0], ControlFrame)
         assert frames[0].action == "user_turn_started"
         assert isinstance(frames[1], AudioFrame)
-        assert frames[1].data == b"speech"
+        assert frames[1].data == b"s" * 3072
 
         await ingress.close()
 

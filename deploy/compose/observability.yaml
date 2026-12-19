@@ -1,4 +1,4 @@
-# Overlay for docker.yaml. Docker forwards stdout without granting Alloy socket access.
+# Overlay for compose.yaml. Docker forwards stdout without granting Alloy socket access.
 x-logging: &logging
     driver: syslog
     options:
@@ -23,6 +23,9 @@ services:
         <<: *telemetry
 
     runtime:
+        networks:
+            telemetry:
+                aliases: [voice-metrics]
         <<: *telemetry
         environment:
             <<: *tracing
@@ -31,12 +34,17 @@ services:
             APP_ENV: ${APP_ENV:-production}
 
     prometheus:
+        cpus: "1"
+        mem_limit: 768m
+        memswap_limit: 768m
+        stop_grace_period: 60s
         image: prom/prometheus:v3.15.0
         restart: unless-stopped
         command:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time=15d
+            - --storage.tsdb.retention.size=4GB
         healthcheck:
             test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
             interval: 30s
@@ -51,6 +59,10 @@ services:
         networks: [monitoring, telemetry]
 
     alertmanager:
+        cpus: "0.5"
+        mem_limit: 128m
+        memswap_limit: 128m
+        stop_grace_period: 60s
         image: prom/alertmanager:v0.34.1
         restart: unless-stopped
         command:
@@ -62,6 +74,10 @@ services:
         networks: [monitoring]
 
     loki:
+        cpus: "1"
+        mem_limit: 768m
+        memswap_limit: 768m
+        stop_grace_period: 60s
         image: grafana/loki:3.7.8
         restart: unless-stopped
         command: ["-config.file=/etc/loki/loki.yml"]
@@ -71,6 +87,10 @@ services:
         networks: [monitoring]
 
     tempo:
+        cpus: "1"
+        mem_limit: 768m
+        memswap_limit: 768m
+        stop_grace_period: 60s
         image: grafana/tempo:2.9.0
         restart: unless-stopped
         command: ["-config.file=/etc/tempo/tempo.yml"]
@@ -80,6 +100,10 @@ services:
         networks: [monitoring]
 
     alloy:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         image: grafana/alloy:v1.11.2
         restart: unless-stopped
         command:
@@ -96,6 +120,10 @@ services:
         networks: [monitoring, telemetry]
 
     grafana:
+        cpus: "1"
+        mem_limit: 512m
+        memswap_limit: 512m
+        stop_grace_period: 60s
         image: grafana/grafana:12.2.0
         restart: unless-stopped
         environment:

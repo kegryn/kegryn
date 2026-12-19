@@ -4,7 +4,8 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from runtime.agent import Agent, AgentConfig
-from runtime.audio.streaming import AudioChunkResult, AudioInput
+from runtime.audio.ingress import AudioInput
+from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
 from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
 from runtime.pipeline.voice import build_voice_pipeline
@@ -13,17 +14,22 @@ from runtime.runtime import Runtime
 
 class FakeStreamingAudioProcessor:
     def __init__(self) -> None:
+        self.after_noise = asyncio.Event()
         self.calls: list[tuple[str, bytes]] = []
 
     async def process(self, session_id: str, data: bytes) -> AudioChunkResult:
+        if self.calls and self.calls[-1][1] == b"noise":
+            self.after_noise.set()
         self.calls.append((session_id, data))
         detections = (
-            (VADResult(0.99, True),)
+            (VADResult(0.99, True),) * 5
             if data == b"speech"
-            else tuple(VADResult(0.01, False) for _ in range(16))
+            else tuple(VADResult(0.01, False) for _ in range(11))
         )
+        if data == b"noise":
+            detections = (VADResult(0.99, True),) * 4
         return AudioChunkResult(
-            pcm=data,
+            pcm=(b"s" if data == b"speech" else b"q") * (1024 * len(detections)),
             sample_rate=16000,
             channels=1,
             vad=detections,
@@ -50,7 +56,8 @@ class FakeRecognizer:
         assert sample_rate == 16000
         assert channels == 1
         chunks = [chunk async for chunk in audio]
-        assert b"".join(chunks) == b"speechsilence"
+        turn = b"s" * 5120 + b"q" * 11264
+        assert b"".join(chunks) in (turn, b"q" * 5120 + turn)
         yield TranscriptEvent(
             text="What is the weather?",
             is_final=True,
@@ -111,8 +118,8 @@ def test_runtime_audio_ingress_uses_one_vad_pass_and_returns_audio() -> None:
             assert len(delivered) == 1
             assert delivered[0].data == b"assistant-audio"
             assert delivered[0].sample_rate == 24000
-            assert runtime.metrics.counter("runtime_vad_windows_total").value == 17
-            assert runtime.metrics.counter("runtime_vad_speech_windows_total").value == 1
+            assert runtime.metrics.counter("runtime_vad_windows_total").value == 16
+            assert runtime.metrics.counter("runtime_vad_speech_windows_total").value == 5
             assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value == 2
         finally:
             await runtime.close()
@@ -139,7 +146,8 @@ def test_microphone_speech_interrupts_turn_response_and_next_turn_completes() ->
         async def output(frame: AudioFrame) -> None:
             delivered.append(frame.data)
 
-        source = AudioInput(FakeStreamingAudioProcessor())  # type: ignore[arg-type]
+        processor = FakeStreamingAudioProcessor()
+        source = AudioInput(processor)  # type: ignore[arg-type]
         runtime = Runtime()
         runtime.attach_audio_input(source)
         agent = Agent(AgentConfig(agent_id="agent-1", name="Test agent"))
@@ -152,7 +160,10 @@ def test_microphone_speech_interrupts_turn_response_and_next_turn_completes() ->
             await source.submit("call-1", b"speech")
             await source.submit("call-1", b"silence")
             await asyncio.wait_for(started.wait(), 1)
+            await source.submit("call-1", b"noise")
             await source.submit("call-1", b"silence")
+            await asyncio.wait_for(processor.after_noise.wait(), 1)
+            assert not cancelled.is_set()
             await source.submit("call-1", b"speech")
             await asyncio.wait_for(cancelled.wait(), 1)
             await source.submit("call-1", b"silence")

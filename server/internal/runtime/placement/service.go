@@ -38,14 +38,14 @@ func (s *Service) Ready() bool {
 	return false
 }
 
-// reserve chooses the lowest projected utilization. Rotate ties and charge
+// reserve weights projected session utilization and CPU equally. Rotate ties and charge
 // in-flight starts by boot ID, even when two endpoints point at one worker.
 func (s *Service) reserve(seen map[uuid.UUID]bool) (Worker, uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	best := -1
-	var load, capacity uint64
+	var bestScore float64
 	for offset := range s.workers {
 		i := (s.next + offset) % len(s.workers)
 		w := s.workers[i]
@@ -54,11 +54,12 @@ func (s *Service) reserve(seen map[uuid.UUID]bool) (Worker, uuid.UUID) {
 		}
 		limit := uint64(w.status.MaxSessions)
 		used := uint64(w.status.ActiveSessions) + uint64(w.status.PendingSessions) + s.pending[w.id]
-		if used >= limit {
+		if used >= limit || w.status.AdmissionPaused {
 			continue
 		}
-		if best < 0 || (used+1)*capacity < load*limit {
-			best, load, capacity = i, used+1, limit
+		score := float64(used+1)/float64(limit) + float64(w.status.CPUPercent)/100
+		if best < 0 || score < bestScore {
+			best, bestScore = i, score
 		}
 	}
 	if best < 0 {

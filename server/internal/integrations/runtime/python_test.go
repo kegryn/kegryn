@@ -225,12 +225,13 @@ import sys
 from types import SimpleNamespace
 from runtime.bridge.client import ControlPlaneClient
 from runtime.bridge.service import RuntimeService, create_server
+from runtime.telemetry.metrics import MetricRegistry
 
 
 async def main():
     async with ControlPlaneClient(sys.argv[1], token="b" * 64) as client:
         worker = RuntimeService(
-            SimpleNamespace(started=True),
+            SimpleNamespace(started=True, metrics=MetricRegistry()),
             SimpleNamespace(providers={}),
             object(),
             "relay",

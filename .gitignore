@@ -67,3 +67,6 @@ __pycache__/
 
 # Generated React Email artifacts
 /server/internal/platform/email/templates/
+
+/host.local.yaml
+/host.local.yaml.new

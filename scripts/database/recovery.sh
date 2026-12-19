@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable, socket-only PostgreSQL cluster. Never use the operator's target.
 set -euo pipefail
-migration=$(realpath "$(dirname "$0")/../../server/migrations/008_create_outbox.sql")
+migration=$(realpath "$(dirname "$0")/../../server/migrations/013_create_outbox.sql")
 root=$(mktemp -d /tmp/kegryn-drill.XXXXXXXX)
 cleanup() {
     if [[ -f "$root/data/postmaster.pid" ]]; then
@@ -25,12 +25,19 @@ VALUES ('runtime.usage.recorded','runtime_session',gen_random_uuid(),'{"duration
 INSERT INTO processed_events(consumer_name,event_id,metadata)
 SELECT 'usage',id,payload FROM outbox_events;
 SQL
-pg_dump -Fc -d source_db -f "$root/snapshot"
+backup=$(realpath "$(dirname "$0")/backup.sh")
+snapshot=$(POSTGRES_USER=drill POSTGRES_DB=source_db "$backup" "$root/archives" --local)
+[[ $(stat -c %a "$snapshot") == 600 ]]
+if POSTGRES_USER=drill POSTGRES_DB=missing_db "$backup" "$root/archives" --local 2>"$root/expected-error"; then
+    echo "backup unexpectedly succeeded on missing database" >&2
+    exit 1
+fi
+[[ $(find "$root/archives" -name '*.dump' | wc -l) == 1 ]]
 # Abrupt shutdown of this drill's disposable cluster only.
 pg_ctl -D "$root/data" -m immediate -w stop
 start
 createdb restored_db
-pg_restore --exit-on-error --single-transaction -d restored_db "$root/snapshot"
+pg_restore --exit-on-error --single-transaction -d restored_db "$snapshot"
 for database in source_db restored_db; do
     psql -X -v ON_ERROR_STOP=1 -d "$database" <<'SQL'
 DO $$

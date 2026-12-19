@@ -8,7 +8,6 @@ import logging
 import os
 import random
 import signal
-import socket
 import sys
 from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
@@ -21,21 +20,22 @@ from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
 from ..adapters.verification import CredentialRejected, ModelUnavailable, Selections
 from ..agent import AgentComposer
+from ..audio.ingress import AudioInput
 from ..audio.rtp import MediaLeg
-from ..audio.streaming import AudioInput
 from ..bootstrap import build
+from ..capacity import Capacity
+from ..config import WorkerConfig
+from ..execution import supervise
 from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
 from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
-from .interceptors import ServiceAuthentication, bearer
+from .health import CONTROL_HOST, SERVICE_NAME, private_address, probe, watchdog
+from .interceptors import ServiceAuthentication
 
 LOGGER = logging.getLogger("kegryn.runtime.service")
-CONTROL_HOST = "172.30.7.2"
-GRPC_PORT = 8090
-SERVICE_NAME = "kegryn.runtime.RuntimeService"
 
 
 @dataclass
@@ -62,9 +62,10 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         relay: str = "",
         control: ControlPlaneClient | None = None,
         *,
-        max_sessions: int = 32,
+        max_sessions: int = WorkerConfig.max_sessions,
     ) -> None:
         self._runtime = runtime
+        self._metrics = runtime.metrics if runtime else MetricRegistry()
         self.instance_id = control.instance_id if control is not None else str(uuid4())
         self._composer = composer
         self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
@@ -73,6 +74,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._relay = relay
         self._control = control
         self._connected = False
+        self._capacity = Capacity(self._metrics)
+        self._sampler: asyncio.Task[None] | None = None
         self._monitor: asyncio.Task[None] | None = None
         if not 1 <= max_sessions <= 0xFFFFFFFF:
             raise ValueError("RUNTIME_MAX_SESSIONS must be a positive uint32")
@@ -80,6 +83,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._pending: set[str] = set()
         self._stopped: dict[str, int] = {}
+        self._expiry: dict[str, asyncio.TimerHandle] = {}
         self._sessions: dict[str, Admission] = {}
         self._draining = False
         self._idle = asyncio.Event()
@@ -117,6 +121,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             active_sessions=len(self._sessions),
             pending_sessions=len(self._pending),
             max_sessions=self._max_sessions,
+            cpu_percent=self._capacity.cpu_percent,
+            admission_paused=self._capacity.paused,
         )
 
     def _ready(self) -> bool:
@@ -212,8 +218,12 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         if admission.closing is None:
             if admission.monitor and admission.monitor is not asyncio.current_task():
                 admission.monitor.cancel()
-            admission.closing = asyncio.create_task(self._release(sid, admission))
+            admission.closing = supervise(
+                self._release(sid, admission), "session-release", self._metrics
+            )
         # A lost StopSession response must not cancel cleanup or free the slot early.
+        if admission.monitor and admission.monitor is not asyncio.current_task():
+            await asyncio.gather(admission.monitor, return_exceptions=True)
         await asyncio.shield(admission.closing)
 
     async def _release(self, sid: str, admission: Admission) -> None:
@@ -228,10 +238,18 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             self._check_idle()
             # Fence delayed starts and acknowledge repeated stops without retaining media.
             self._stopped[sid] = admission.generation
-            asyncio.get_running_loop().call_later(300, self._stopped.pop, sid, None)
+            self._expiry[sid] = asyncio.get_running_loop().call_later(300, self._forget, sid)
+
+    def _forget(self, sid: str) -> None:
+        self._stopped.pop(sid, None)
+        self._expiry.pop(sid, None)
 
     async def close(self) -> None:
         self._draining = True
+        if self._sampler:
+            self._sampler.cancel()
+            await asyncio.gather(self._sampler, return_exceptions=True)
+            self._sampler = None
         if self._monitor:
             self._monitor.cancel()
             await asyncio.gather(self._monitor, return_exceptions=True)
@@ -242,7 +260,16 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 if admission := self._sessions.get(sid):
                     await self._stop(sid, admission)
 
-        await asyncio.gather(*(finish(sid) for sid in self._pending | self._sessions.keys()))
+        results = await asyncio.gather(
+            *(finish(sid) for sid in self._pending | self._sessions.keys()), return_exceptions=True
+        )
+        for timer in self._expiry.values():
+            timer.cancel()
+        self._expiry.clear()
+        self._stopped.clear()
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            raise BaseExceptionGroup("session cleanup failed", failures)
 
     async def ListProviders(self, request, context):
         return runtime_pb2.ListProvidersResponse(
@@ -330,7 +357,10 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             if not request.HasField("agent"):
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "agent composition unavailable")
             # A single event loop owns both registries. No await between check and reservation.
-            if len(self._pending) + len(self._sessions) >= self._max_sessions:
+            if (
+                self._capacity.paused
+                or len(self._pending) + len(self._sessions) >= self._max_sessions
+            ):
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "worker at capacity")
             self._pending.add(sid)
             self._idle.clear()
@@ -371,8 +401,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             )
             admission = Admission(request.generation, digest, port, leg)
             self._sessions[sid] = admission
-            admission.monitor = asyncio.create_task(
-                self._watch(sid, request.instance_id, admission)
+            admission.monitor = supervise(
+                self._watch(sid, request.instance_id, admission), "lease-monitor", self._metrics
             )
             rollback.pop_all()
         return admission.response()
@@ -428,18 +458,14 @@ async def create_server(
     await servicer.update_health()
     port = server.add_insecure_port(address)
     if servicer._control:
-        servicer._monitor = asyncio.create_task(servicer._monitor_control(), name="control-health")
+        servicer._monitor = supervise(
+            servicer._monitor_control(), "control-health", servicer._metrics
+        )
+    if isinstance(servicer._source, AudioInput):
+        servicer._sampler = supervise(
+            servicer._capacity.monitor(servicer._source), "capacity", servicer._metrics
+        )
     return server, port
-
-
-def private_address() -> str:
-    # A UDP route lookup selects this replica's private interface without sending data.
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
-        route.connect((CONTROL_HOST, 8091))
-        host = route.getsockname()[0]
-    if not host.startswith("172.30.7."):
-        raise RuntimeError("private runtime network unavailable")
-    return f"{host}:{GRPC_PORT}"
 
 
 async def serve() -> None:
@@ -451,11 +477,12 @@ async def serve() -> None:
             raise ValueError("runtime and control credentials must differ")
         metrics = MetricRegistry()
         await stack.enter_async_context(export(metrics))
-        if os.getenv("SILERO_VAD_MODEL") and os.getenv("RTPENGINE_MEDIA_HOST"):
+        if os.getenv("RTPENGINE_MEDIA_HOST"):
             control = await stack.enter_async_context(
                 ControlPlaneClient(f"{CONTROL_HOST}:8091", token=control_token)
             )
-            runtime, composer, source = build(control, stack, metrics)
+            settings = WorkerConfig.from_env()
+            runtime, composer, source = build(control, stack, metrics, settings)
             await stack.enter_async_context(runtime)
             service = RuntimeService(
                 runtime,
@@ -463,7 +490,7 @@ async def serve() -> None:
                 source,
                 os.environ["RTPENGINE_MEDIA_HOST"],
                 control,
-                max_sessions=int(os.environ.get("RUNTIME_MAX_SESSIONS", "32")),
+                max_sessions=settings.max_sessions,
             )
             stack.push_async_callback(service.close)
         else:
@@ -486,7 +513,8 @@ async def run_server(
     await server.start()
     LOGGER.info("runtime gRPC server listening on port %s", port)
     try:
-        await stop.wait()
+        with watchdog():
+            await stop.wait()
         if service:
             await service.drain(60)
     finally:
@@ -506,20 +534,6 @@ def main() -> None:
         uvloop.run(serve())
     else:
         asyncio.run(serve())
-
-
-def probe() -> None:
-    metadata = (("authorization", bearer(os.environ["RUNTIME_TOKEN"])),)
-    with grpc.insecure_channel(
-        private_address(),
-        options=(("grpc.enable_http_proxy", 0),),
-    ) as channel:
-        health_stub = health_pb2_grpc.HealthStub(channel)
-        response = health_stub.Check(
-            health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2, metadata=metadata
-        )
-        if response.status != health_pb2.HealthCheckResponse.SERVING:
-            raise SystemExit("runtime is not ready")
 
 
 if __name__ == "__main__":

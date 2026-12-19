@@ -90,8 +90,8 @@ func (c *Client) StopSession(ctx context.Context, req *runtimepb.StopSessionRequ
 func (c *Client) Endpoint() string { return c.endpoint }
 
 // NewMediaController dials Go using the signaling adapter's dedicated identity.
-func NewMediaController(cfg Config) (*grpc.ClientConn, error) {
-	return dial(cfg, netip.MustParsePrefix("172.30.8.2/32"))
+func NewMediaController(token string) (*grpc.ClientConn, error) {
+	return dial(DefaultConfig(MediaAddress, token), netip.MustParsePrefix(MediaHost+"/32"))
 }
 
 // Check the resolved destination before connecting. Never send credentials
@@ -104,14 +104,19 @@ func privateDialer(subnet netip.Prefix) func(context.Context, string) (net.Conn,
 		}
 		return nil
 	}}
-	return func(ctx context.Context, address string) (net.Conn, error) { return d.DialContext(ctx, "tcp", address) }
+	return func(ctx context.Context, address string) (net.Conn, error) {
+		return d.DialContext(ctx, "tcp", address)
+	}
 }
 
 func dial(cfg Config, subnet netip.Prefix) (*grpc.ClientConn, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	authenticate := func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	authenticate := func(
+		ctx context.Context, method string, req, reply any,
+		cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption,
+	) error {
 		md, _ := metadata.FromOutgoingContext(ctx)
 		if md == nil {
 			md = metadata.MD{}
@@ -131,7 +136,6 @@ func dial(cfg Config, subnet netip.Prefix) (*grpc.ClientConn, error) {
 			},
 			MinConnectTimeout: 2 * time.Second,
 		}),
-		// Only status probes can be replayed. Preserve ambiguous start/stop outcomes.
 		grpc.WithDisableServiceConfig(),
 		grpc.WithDefaultServiceConfig(statusRetryPolicy),
 		grpc.WithChainUnaryInterceptor(authenticate, observability.UnaryClient),

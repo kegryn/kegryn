@@ -3,7 +3,6 @@ package transport
 import (
 	"context"
 	"errors"
-	"net"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
@@ -18,7 +17,12 @@ import (
 )
 
 // New authenticates the runtime and signaling adapter independently.
-func New(control, media string, db *pgxpool.Pool, registry *metrics.Registry, payments *billing.Module) (*grpc.Server, error) {
+func New(
+	control, media string,
+	db *pgxpool.Pool,
+	registry *metrics.Registry,
+	payments *billing.Module,
+) (*grpc.Server, error) {
 	if !integration.ValidToken(control) || !integration.ValidToken(media) || control == media {
 		return nil, errors.New("distinct control and media service tokens required")
 	}
@@ -56,9 +60,4 @@ func Shutdown(ctx context.Context, server *grpc.Server) {
 		server.Stop()
 		<-done
 	}
-}
-
-// Listen binds the private control-plane port.
-func Listen(address string) (net.Listener, error) {
-	return net.Listen("tcp", address)
 }

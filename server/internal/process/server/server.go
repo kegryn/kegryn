@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"sync"
 	"time"
 
+	runtimeintegration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
@@ -68,8 +70,8 @@ func Run(ctx context.Context) error {
 			transport.Shutdown(shutdownCtx, control)
 		}()
 		// Bind only the two private interfaces. Never expose gRPC on API or egress networks.
-		for _, address := range []string{"172.30.7.2:8091", "172.30.8.2:8091"} {
-			listener, err := transport.Listen(address)
+		for _, address := range []string{runtimeintegration.ControlAddress, runtimeintegration.MediaAddress} {
+			listener, err := net.Listen("tcp", address)
 			if err != nil {
 				return fmt.Errorf("listen control plane: %w", err)
 			}

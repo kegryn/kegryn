@@ -26,14 +26,9 @@ import (
 const testToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func TestPythonRuntimeAuthentication(t *testing.T) {
-	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
-	if python == "" {
-		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
+	cfg := startPythonWorker(t, ctx, `
 import asyncio
 import sys
 from opentelemetry import trace
@@ -42,6 +37,7 @@ from runtime.adapters import Provider
 from types import SimpleNamespace
 from runtime.adapters.verification import CredentialRejected, ModelUnavailable
 
+
 async def check(key, models):
     assert trace.get_current_span().get_span_context().trace_id == 0x42
     if key != "fixture":
@@ -49,11 +45,18 @@ async def check(key, models):
     if models and models != (("llm", "chat"), ("tts", "voice")):
         raise ModelUnavailable
 
+
 async def unexpected(*args):
     raise AssertionError("unselected adapter received a credential")
 
-providers = {f"example-{i}": Provider(stt=object, verify=unexpected) for i in range(100)}
-providers["custom"] = Provider(llm=object, tts=object, verify=check, validates_models=True)
+
+providers = {
+    f"example-{i}": Provider(stt=object, verify=unexpected) for i in range(100)
+}
+providers["custom"] = Provider(
+    llm=object, tts=object, verify=check, validates_models=True
+)
+
 
 async def run():
     server, port = await create_server(
@@ -65,31 +68,9 @@ async def run():
     print(port, flush=True)
     await server.wait_for_termination()
 
+
 asyncio.run(run())
 `, testToken)
-	cmd.Dir = filepath.Join("..", "..", "..", "..")
-	cmd.Stderr = os.Stderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		cancel()
-		_ = cmd.Wait()
-	}()
-	scanner := bufio.NewScanner(stdout)
-	if !scanner.Scan() {
-		t.Fatalf("Python runtime exited before listening: %v", scanner.Err())
-	}
-	port, err := strconv.Atoi(scanner.Text())
-	if err != nil || port < 1 {
-		t.Fatalf("invalid Python runtime port %q", scanner.Text())
-	}
-	cfg := DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()))
-	cfg.Token = testToken
 	cfg.RequestTimeout = 3 * time.Second
 
 	t.Run("valid client", func(t *testing.T) {
@@ -123,8 +104,16 @@ asyncio.run(run())
 			{"custom", "fixture", nil, runtimepb.VerificationResponse_RESULT_VERIFIED},
 			{"custom", "invalid", nil, runtimepb.VerificationResponse_RESULT_CREDENTIAL_REJECTED},
 			{"missing", "fixture", nil, runtimepb.VerificationResponse_RESULT_UNSUPPORTED},
-			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}}, runtimepb.VerificationResponse_RESULT_VERIFIED},
-			{"custom", "fixture", []*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}}, runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE},
+			{
+				"custom", "fixture",
+				[]*runtimepb.ModelSelection{{Role: "llm", Model: "chat"}, {Role: "tts", Model: "voice"}},
+				runtimepb.VerificationResponse_RESULT_VERIFIED,
+			},
+			{
+				"custom", "fixture",
+				[]*runtimepb.ModelSelection{{Role: "stt", Model: "chat"}},
+				runtimepb.VerificationResponse_RESULT_MODEL_UNAVAILABLE,
+			},
 		} {
 			result, err := c.CheckProvider(traced, tc.name, tc.key, tc.models)
 			if err != nil || result.GetResult() != tc.want {
@@ -153,6 +142,34 @@ asyncio.run(run())
 			t.Fatalf("stop: %v", err)
 		}
 	}
+}
+
+func startPythonWorker(t *testing.T, ctx context.Context, script string, arg string) Config {
+	t.Helper()
+	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
+	if python == "" {
+		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
+	}
+	cmd := exec.CommandContext(ctx, python, "-u", "-c", script, arg)
+	cmd.Dir = filepath.Join("..", "..", "..", "..")
+	cmd.Stderr = os.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Wait() })
+	scanner := bufio.NewScanner(stdout)
+	if !scanner.Scan() {
+		t.Fatalf("Python runtime exited before listening: %v", scanner.Err())
+	}
+	port, err := strconv.Atoi(scanner.Text())
+	if err != nil || port < 1 || port > 65535 {
+		t.Fatalf("invalid Python runtime port %q", scanner.Text())
+	}
+	return DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()), testToken)
 }
 
 func openTestClient(t *testing.T, cfg Config) *Client {
@@ -185,10 +202,6 @@ func (s *probeServer) CheckControlPlane(
 }
 
 func TestPythonControlPlaneRecovery(t *testing.T) {
-	python := os.Getenv("KEGRYN_RUNTIME_TEST_PYTHON")
-	if python == "" {
-		t.Skip("set KEGRYN_RUNTIME_TEST_PYTHON to the Python runtime environment")
-	}
 	probe := new(probeServer)
 	probe.version.Store(1)
 	start := func(address string) (*grpc.Server, string) {
@@ -206,41 +219,31 @@ func TestPythonControlPlaneRecovery(t *testing.T) {
 	control, address := start("127.0.0.1:0")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "-u", "-c", `
-import asyncio, sys
+	cfg := startPythonWorker(t, ctx, `
+import asyncio
+import sys
 from types import SimpleNamespace
 from runtime.bridge.client import ControlPlaneClient
 from runtime.bridge.service import RuntimeService, create_server
 
+
 async def main():
-    async with ControlPlaneClient(sys.argv[1],token="b"*64) as client:
-        worker = RuntimeService(SimpleNamespace(started=True), SimpleNamespace(providers={}), object(), "relay", client)
-        server, port = await create_server("127.0.0.1:0", "a"*64, servicer=worker)
+    async with ControlPlaneClient(sys.argv[1], token="b" * 64) as client:
+        worker = RuntimeService(
+            SimpleNamespace(started=True),
+            SimpleNamespace(providers={}),
+            object(),
+            "relay",
+            client,
+        )
+        server, port = await create_server("127.0.0.1:0", "a" * 64, servicer=worker)
         await server.start()
         print(port, flush=True)
         await server.wait_for_termination()
 
+
 asyncio.run(main())
 `, address)
-	cmd.Dir = filepath.Join("..", "..", "..", "..")
-	cmd.Stderr = os.Stderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		cancel()
-		_ = cmd.Wait()
-	}()
-	scanner := bufio.NewScanner(stdout)
-	if !scanner.Scan() {
-		t.Fatal("worker exited before serving")
-	}
-	cfg := DefaultConfig(net.JoinHostPort("127.0.0.1", scanner.Text()))
-	cfg.Token = testToken
 	connection := openTestClient(t, cfg)
 	var boot string
 	wait := func(ready bool) {

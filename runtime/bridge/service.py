@@ -43,9 +43,14 @@ class Admission:
     generation: int
     digest: bytes
     port: int
-    leg: MediaLeg | None
+    leg: MediaLeg
     monitor: asyncio.Task[None] | None = None
     closing: asyncio.Task[None] | None = None
+
+    def response(self) -> runtime_pb2.StartSessionResponse:
+        return runtime_pb2.StartSessionResponse(
+            generation=self.generation, local_port=self.port, media_host=self.leg.local_host
+        )
 
 
 class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
@@ -126,8 +131,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
     async def update_health(self) -> None:
         if self._health:
             state = health_pb2.HealthCheckResponse
+            serving = state.SERVING if self._ready() else state.NOT_SERVING
             for name in (SERVICE_NAME, ""):
-                await self._health.set(name, state.SERVING if self._ready() else state.NOT_SERVING)
+                await self._health.set(name, serving)
 
     async def _monitor_control(self) -> None:
         assert self._control
@@ -161,7 +167,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             await self.update_health()
 
     async def _watch(self, sid: str, instance: str, admission: Admission) -> None:
-        assert self._control and admission.leg
+        assert self._control
         leg = admission.leg
         loop = asyncio.get_running_loop()
         # Leave five seconds of margin on the 30-second database lease.
@@ -211,7 +217,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         await asyncio.shield(admission.closing)
 
     async def _release(self, sid: str, admission: Admission) -> None:
-        assert self._runtime and admission.leg
+        assert self._runtime
         try:
             try:
                 await admission.leg.close()
@@ -314,13 +320,9 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
             previous = self._sessions.get(sid)
             if previous:
-                if previous.digest != digest or previous.closing or not previous.leg:
+                if previous.digest != digest or previous.closing:
                     await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "session fenced")
-                return runtime_pb2.StartSessionResponse(
-                    generation=request.generation,
-                    local_port=previous.port,
-                    media_host=previous.leg.local_host,
-                )
+                return previous.response()
             if self._draining:
                 await context.abort(grpc.StatusCode.UNAVAILABLE, "worker draining")
             if not self._ready():
@@ -373,9 +375,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 self._watch(sid, request.instance_id, admission)
             )
             rollback.pop_all()
-        return runtime_pb2.StartSessionResponse(
-            generation=request.generation, local_port=port, media_host=leg.local_host
-        )
+        return admission.response()
 
     async def StopSession(self, request, context):
         if not request.session_id or not request.generation:

@@ -19,16 +19,19 @@ type probe struct {
 
 func (p *probe) GetStatus(context.Context) (integration.Status, error) { return p.Status, nil }
 
-func TestCandidates(t *testing.T) {
-	id := uuid.New()
-	ready := integration.Status{
-		InstanceID:            id.String(),
+func readyWorker(capacity, active uint32) *probe {
+	return &probe{Status: integration.Status{
+		InstanceID:            uuid.NewString(),
 		RuntimeConfigured:     true,
 		MediaBridgeConfigured: true,
-		MaxSessions:           128,
+		MaxSessions:           capacity,
+		ActiveSessions:        active,
 		ControlPlaneConnected: true,
 		ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
-	}
+	}}
+}
+
+func TestCandidates(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		change func(*integration.Status)
@@ -46,7 +49,7 @@ func TestCandidates(t *testing.T) {
 		{"invalid boot", func(s *integration.Status) { s.InstanceID = "invalid" }, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p := &probe{Status: ready}
+			p := readyWorker(128, 0)
 			test.change(&p.Status)
 			service := NewService([]*probe{p, p})
 			service.refresh(t.Context())
@@ -77,12 +80,7 @@ func TestOwnerSurvivesDrainButNotRestart(t *testing.T) {
 func TestConcurrentRotation(t *testing.T) {
 	workers := make([]*probe, 4)
 	for i := range workers {
-		workers[i] = &probe{Status: integration.Status{
-			InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true,
-			MaxSessions:           128,
-			ControlPlaneConnected: true,
-			ProtocolVersion:       pb.ProtocolVersion_PROTOCOL_VERSION_V1,
-		}}
+		workers[i] = readyWorker(128, 0)
 	}
 	service := NewService(workers)
 	service.refresh(t.Context())
@@ -114,11 +112,8 @@ func TestConcurrentRotation(t *testing.T) {
 }
 
 func TestProjectedCapacity(t *testing.T) {
-	a := &probe{Status: integration.Status{InstanceID: uuid.NewString(), RuntimeConfigured: true, MediaBridgeConfigured: true, ControlPlaneConnected: true, ProtocolVersion: pb.ProtocolVersion_PROTOCOL_VERSION_V1, MaxSessions: 2, ActiveSessions: 1}}
-	b := &probe{Status: a.Status}
-	b.InstanceID = uuid.NewString()
-	b.MaxSessions = 8
-	b.ActiveSessions = 4
+	a := readyWorker(2, 1)
+	b := readyWorker(8, 4)
 	s := NewService([]*probe{a, b})
 	s.refresh(t.Context())
 	first, id := s.reserve(nil)

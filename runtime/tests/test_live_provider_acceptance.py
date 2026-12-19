@@ -4,7 +4,9 @@ import asyncio
 import os
 import wave
 from array import array
+from contextlib import AsyncExitStack
 from pathlib import Path
+from time import monotonic
 
 import pytest
 from runtime.adapters.deepgram.client import DeepgramConfig
@@ -18,6 +20,12 @@ from runtime.audio.streaming import StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
 from runtime.pipeline.contracts import AudioFrame
 from runtime.pipeline.voice import build_voice_pipeline
+from runtime.privacy import (
+    PIIAnonymizationProcessor,
+    PresidioAnalyzer,
+    PresidioAnonymizer,
+    PrivacyConfig,
+)
 from runtime.runtime import Runtime
 
 
@@ -38,7 +46,7 @@ from runtime.runtime import Runtime
 def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
     wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
 
-    async def scenario() -> None:
+    async def scenario(stack: AsyncExitStack) -> None:
         with wave.open(str(wav_path), "rb") as recording:
             if recording.getsampwidth() != 2:
                 raise AssertionError("acceptance WAV must contain PCM16 audio")
@@ -52,6 +60,20 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         if len(trailing_samples) < 8000 or max(map(abs, trailing_samples)) > 500:
             raise AssertionError("acceptance WAV must end with at least 0.5 seconds of silence")
 
+        chunk_size = 640  # 20 ms of mono PCM16 at 16 kHz
+        speech_end = max(
+            (i for i, sample in enumerate(array("h", audio)) if abs(sample) > 500),
+            default=-1,
+        )
+        assert speech_end >= 0, "expected one audible utterance"
+        final_packet = speech_end * 2 // chunk_size
+        # Leave enough silence for the maximum endpoint and Silero hangover.
+        audio = audio.ljust((final_packet + 51) * chunk_size, bytes(1))
+        privacy_config = PrivacyConfig()
+        privacy = PIIAnonymizationProcessor(
+            PresidioAnalyzer(privacy_config), PresidioAnonymizer(privacy_config)
+        )
+        stack.push_async_callback(privacy.shutdown)
         api_key = os.environ["OPENAI_API_KEY"]
         recognizer = DeepgramSpeechRecognizer(
             DeepgramConfig(api_key=os.environ["DEEPGRAM_API_KEY"])
@@ -63,10 +85,17 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         )
         delivered: list[AudioFrame] = []
 
+        first_audio = None
+
         async def output(frame: AudioFrame) -> None:
+            nonlocal first_audio
+            if first_audio is None and any(frame.data):
+                first_audio = monotonic()
             delivered.append(frame)
 
-        pipeline = build_voice_pipeline(recognizer, model, synthesizer, output)
+        pipeline = build_voice_pipeline(
+            recognizer, model, synthesizer, output, privacy_processor=privacy
+        )
         audio_processor = StreamingAudioProcessor(
             SileroVAD(os.environ["KEGRYN_SILERO_MODEL"]),
             source_format=AudioFormat(16000, 1, SampleFormat.PCM_S16LE),
@@ -76,20 +105,27 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         runtime.attach_audio_input(audio_input)
         agent = Agent(AgentConfig(agent_id="live-agent", name="Live acceptance agent"))
         await runtime.register_agent(agent, pipeline)
-        await runtime.start()
+        await stack.enter_async_context(runtime)
         session = await runtime.create_session("live-acceptance", agent.agent_id)
-        try:
-            chunk_size = 3200
-            for offset in range(0, len(audio), chunk_size):
-                await audio_input.submit(session.session_id, audio[offset : offset + chunk_size])
-            await asyncio.wait_for(audio_input.join(), timeout=180.0)
-            assert delivered, "live TTS returned no audio frames"
-            assert all(frame.data for frame in delivered)
-            assert all(frame.sample_rate == 24000 for frame in delivered)
-            assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
-            assert runtime.metrics.counter("runtime_vad_speech_windows_total").value > 0
-            assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0
-        finally:
-            await runtime.close()
+        start = monotonic()
+        sent_at = None
+        for index, offset in enumerate(range(0, len(audio), chunk_size)):
+            await asyncio.sleep(max(0, start + index * 0.020 - monotonic()))
+            if index == final_packet:
+                sent_at = monotonic()
+            await audio_input.submit(session.session_id, audio[offset : offset + chunk_size])
+        await asyncio.wait_for(audio_input.join(), timeout=180.0)
+        assert first_audio is not None, "live TTS returned no audible audio frames"
+        assert sent_at is not None and first_audio >= sent_at, "expected one complete turn"
+        print(f"live speech end to first TTS audio: {(first_audio - sent_at) * 1000:.1f} ms")
+        assert all(frame.data for frame in delivered)
+        assert all(frame.sample_rate == 24000 for frame in delivered)
+        assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
+        assert runtime.metrics.counter("runtime_vad_speech_windows_total").value > 0
+        assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0
 
-    asyncio.run(scenario())
+    async def run() -> None:
+        async with AsyncExitStack() as stack:
+            await scenario(stack)
+
+    asyncio.run(run())

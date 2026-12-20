@@ -70,8 +70,8 @@ type TrunksModule struct {
 }
 
 func New(deps Dependencies) (*Module, error) {
-	routingRepository := routing.NewRepository(deps.Queries, deps.DB)
-	routingService := routing.NewService(routingRepository, nil, deps.Policy)
+	routingRepository := routing.NewRepository(deps.Queries)
+	routingService := routing.NewService(routingRepository, deps.Policy)
 
 	callsRepository := calls.NewRepository(deps.Queries, deps.DB)
 	callsService := calls.NewService(callsRepository, routingService, deps.OpenSIPS, deps.Policy)

@@ -69,7 +69,9 @@ func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
 	}, nil
 }
 
-var kmsKeyARN = regexp.MustCompile(`^arn:aws(-cn|-us-gov)?:kms:([a-z0-9-]+):[0-9]{12}:key/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|mrk-[a-f0-9]{32})$`)
+var kmsKeyARN = regexp.MustCompile(
+	`^arn:aws(-cn|-us-gov)?:kms:([a-z0-9-]+):[0-9]{12}:key/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|mrk-[a-f0-9]{32})$`,
+)
 
 func validateConfig(config Config) error {
 	if config.KMSKeyID != "" {

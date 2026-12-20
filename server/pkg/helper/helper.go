@@ -4,23 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
-
-func FormatTime(value pgtype.Timestamptz) string {
-	if !value.Valid {
-		return ""
-	}
-
-	t := pgconv.TimestamptzToTime(value)
-	if t.IsZero() {
-		return ""
-	}
-
-	return t.Format(http.TimeFormat)
-}
 
 func DecodeJSON[T any](r *http.Request) (T, error) {
 	var value T
@@ -30,22 +15,4 @@ func DecodeJSON[T any](r *http.Request) (T, error) {
 	}
 
 	return value, nil
-}
-
-func ClientIP(r *http.Request) *string {
-	value := r.RemoteAddr
-	if value == "" {
-		return nil
-	}
-
-	return &value
-}
-
-func UserAgent(r *http.Request) *string {
-	value := r.Header.Get("User-Agent")
-	if value == "" {
-		return nil
-	}
-
-	return &value
 }

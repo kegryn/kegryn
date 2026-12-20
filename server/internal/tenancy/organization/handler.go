@@ -21,7 +21,7 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	userID, err := authenticatedUserID(r)
+	userID, err := authn.RequireUserID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -96,7 +96,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	userID, err := authenticatedUserID(r)
+	userID, err := authn.RequireUserID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -112,7 +112,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func requestIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
-	userID, err := authenticatedUserID(r)
+	userID, err := authn.RequireUserID(r.Context())
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
@@ -123,15 +123,6 @@ func requestIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 	}
 
 	return userID, orgID, nil
-}
-
-func authenticatedUserID(r *http.Request) (uuid.UUID, error) {
-	userID, ok := authn.UserIDFromContext(r.Context())
-	if !ok || userID == uuid.Nil {
-		return uuid.Nil, apperror.NewUnauthorized("authentication required")
-	}
-
-	return userID, nil
 }
 
 func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {

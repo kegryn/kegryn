@@ -11,20 +11,12 @@ import (
 )
 
 type Repository struct {
-	queries    *sqlc.Queries
-	selfHosted bool
+	queries *sqlc.Queries
 }
 
 func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{
 		queries: queries,
-	}
-}
-
-func NewRepositoryForDeployment(queries *sqlc.Queries, selfHosted bool) *Repository {
-	return &Repository{
-		queries:    queries,
-		selfHosted: selfHosted,
 	}
 }
 
@@ -60,37 +52,9 @@ func (r *Repository) Delete(ctx context.Context, organizationID uuid.UUID, resou
 	})
 }
 
-func (r *Repository) ListEnabled(ctx context.Context) ([]Policy, error) {
-	rows, err := r.queries.ListEnabledRetentionPolicies(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Policy, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, fromRow(row))
-	}
-	return out, nil
-}
-
 func (r *Repository) ListEffectiveRecordingRetention(
 	ctx context.Context,
 ) ([]EffectiveRecordingRetention, error) {
-	if r.selfHosted {
-		rows, err := r.queries.ListEnabledRetentionPolicies(ctx)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]EffectiveRecordingRetention, 0, len(rows))
-		for _, row := range rows {
-			if row.Resource == "recordings" {
-				out = append(out, EffectiveRecordingRetention{
-					OrganizationID: row.OrganizationID,
-					RetentionDays:  row.RetentionDays,
-				})
-			}
-		}
-		return out, nil
-	}
 	rows, err := r.queries.ListEffectiveRecordingRetention(ctx)
 	if err != nil {
 		return nil, err
@@ -105,7 +69,12 @@ func (r *Repository) ListEffectiveRecordingRetention(
 	return out, nil
 }
 
-func (r *Repository) ListExpiredRecordings(ctx context.Context, organizationID uuid.UUID, before time.Time, batchSize int32) ([]uuid.UUID, error) {
+func (r *Repository) ListExpiredRecordings(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	before time.Time,
+	batchSize int32,
+) ([]uuid.UUID, error) {
 	return r.queries.ListExpiredRecordingsForRetention(ctx, sqlc.ListExpiredRecordingsForRetentionParams{
 		OrganizationID: organizationID,
 		CreatedBefore: pgtype.Timestamptz{

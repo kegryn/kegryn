@@ -111,7 +111,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func requestOrganizationIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
-	requesterID, err := authenticatedUserID(r)
+	requesterID, err := authn.RequireUserID(r.Context())
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
@@ -136,13 +136,4 @@ func requestMemberIDs(r *http.Request) (uuid.UUID, uuid.UUID, uuid.UUID, error) 
 	}
 
 	return requesterID, organizationID, memberID, nil
-}
-
-func authenticatedUserID(r *http.Request) (uuid.UUID, error) {
-	userID, ok := authn.UserIDFromContext(r.Context())
-	if !ok || userID == uuid.Nil {
-		return uuid.Nil, apperror.NewUnauthorized("authentication required")
-	}
-
-	return userID, nil
 }

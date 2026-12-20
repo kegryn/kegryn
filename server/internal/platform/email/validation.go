@@ -70,7 +70,8 @@ func validateData(name string, data Data) error {
 			return fmt.Errorf("invalid storage notification data")
 		}
 	case TemplateWebhookDisabled:
-		if !requiredText(data.Organization, data.EndpointName, data.Reason) || !requiredTime(data.DisabledAt) || !ValidURL(data.WebhookURL) {
+		if !requiredText(data.Organization, data.EndpointName, data.Reason) || !requiredTime(data.DisabledAt) ||
+			!ValidURL(data.WebhookURL) {
 			return fmt.Errorf("invalid webhook notification data")
 		}
 	default:

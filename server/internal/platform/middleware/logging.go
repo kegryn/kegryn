@@ -18,16 +18,15 @@ func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			log := logger.With("request_id", RequestID(r.Context()))
-			ctx := logging.With(r.Context(), log)
 			writer := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(writer, r.WithContext(ctx))
+			next.ServeHTTP(writer, r)
 			status := writer.Status()
 			if status == 0 {
 				status = http.StatusOK
 			}
 			route := routePattern(r)
 			method := requestMethod(r.Method)
-			span := trace.SpanFromContext(ctx)
+			span := trace.SpanFromContext(r.Context())
 			span.SetName(method + " " + route)
 			span.SetAttributes(
 				attribute.String("http.request.method", method),
@@ -46,7 +45,7 @@ func Logging(logger *logging.Logger) func(http.Handler) http.Handler {
 				strings.HasPrefix(r.URL.Path, "/v1/users/")) {
 				message = "identity.authentication.failed"
 			}
-			write(ctx, message, "method", method, "route", route,
+			write(r.Context(), message, "method", method, "route", route,
 				"status", status, "duration_ms", time.Since(start).Milliseconds())
 		})
 	}

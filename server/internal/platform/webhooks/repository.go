@@ -100,22 +100,6 @@ func (r *Repository) Cancel(c context.Context, org, id uuid.UUID) error {
 	return err
 }
 
-func (r *Repository) CreateTestDelivery(
-	c context.Context,
-	org, id uuid.UUID,
-	eventID uuid.UUID,
-	at time.Time,
-) (sqlc.WebhookDelivery, error) {
-	return r.queries.CreateWebhookDelivery(
-		c,
-		sqlc.CreateWebhookDeliveryParams{
-			EndpointID:    id,
-			EventID:       eventID,
-			NextAttemptAt: pgtype.Timestamptz{Time: at, Valid: true},
-		},
-	)
-}
-
 func (r *Repository) CreateEvent(c context.Context, event InboundEvent) (sqlc.WebhookEvent, error) {
 	return r.queries.CreateWebhookEvent(c, sqlc.CreateWebhookEventParams{
 		ID:             event.ID,

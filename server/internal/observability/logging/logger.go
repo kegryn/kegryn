@@ -45,24 +45,13 @@ func (h correlated) Handle(ctx context.Context, r slog.Record) error {
 }
 
 // NewWithHandler creates a Logger backed by the supplied slog handler.
-// It is primarily useful for tests and alternate output configuration.
 func NewWithHandler(handler slog.Handler) *Logger {
 	return &Logger{logger: slog.New(correlated{handler})}
-}
-
-// Slog returns the underlying slog logger for infrastructure integrations.
-func (l *Logger) Slog() *slog.Logger {
-	return l.logger
 }
 
 // With returns a logger with the supplied attributes attached to every entry.
 func (l *Logger) With(args ...any) *Logger {
 	return &Logger{logger: l.logger.With(args...)}
-}
-
-// Debug logs a debug-level message.
-func (l *Logger) Debug(ctx context.Context, msg string, args ...any) {
-	l.logger.DebugContext(ctx, msg, args...)
 }
 
 // Info logs an informational message.

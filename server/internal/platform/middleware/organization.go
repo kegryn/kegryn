@@ -193,3 +193,11 @@ func organizationContextFromContext(ctx context.Context) (organizationContext, b
 	organization, ok := ctx.Value(organizationContextKey{}).(organizationContext)
 	return organization, ok && organization.ID != uuid.Nil
 }
+
+func RequireOrganizationID(ctx context.Context) (uuid.UUID, error) {
+	id, ok := OrganizationIDFromContext(ctx)
+	if !ok {
+		return uuid.Nil, apperror.NewBadRequest("organization context required")
+	}
+	return id, nil
+}

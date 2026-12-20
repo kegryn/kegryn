@@ -17,24 +17,24 @@ type Config struct {
 	Observability       observability.Config
 	Paddle              paddle.Config
 	BillingCatalog      plans.CatalogConfig
-	AppEnv              string   `env:"APP_ENV" envDefault:"development"`
-	FrontendURL         string   `env:"FRONTEND_URL" envDefault:"http://localhost:3001"`
+	AppEnv              string   `env:"APP_ENV"                envDefault:"development"`
+	FrontendURL         string   `env:"FRONTEND_URL"           envDefault:"http://localhost:3001"`
 	AuthHMACKeys        string   `env:"AUTH_HMAC_KEYS"`
-	BackendURL          string   `env:"BACKEND_URL" envDefault:"http://localhost:8080"`
+	BackendURL          string   `env:"BACKEND_URL"            envDefault:"http://localhost:8080"`
 	Domain              string   `env:"DOMAIN"`
 	DatabaseURL         string   `env:"DATABASE_URL"`
-	ValkeyAddress       string   `env:"VALKEY_ADDRESS" envDefault:"valkey:6379"`
+	ValkeyAddress       string   `env:"VALKEY_ADDRESS"         envDefault:"valkey:6379"`
 	NATSURL             string   `env:"NATS_URL"`
-	OpenSIPSMIURL       string   `env:"OPENSIPS_MI_URL" envDefault:"http://opensips:8888/mi"`
+	OpenSIPSMIURL       string   `env:"OPENSIPS_MI_URL"        envDefault:"http://opensips:8888/mi"`
 	EncryptionKey       string   `env:"ENCRYPTION_KEY"`
 	ReloopKey           string   `env:"RELOOP_KEY"`
 	ReloopFrom          string   `env:"RELOOP_FROM"`
 	TURNAuthSecret      string   `env:"TURN_AUTH_SECRET"`
 	TURNAuthSecretFile  string   `env:"TURN_AUTH_SECRET_FILE"`
-	TURNPublicURLs      []string `env:"TURN_PUBLIC_URLS" envSeparator:"," envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"`
-	CORSOrigins         []string `env:"CORS_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://127.0.0.1:3000"`
-	TrustedProxyCIDRs   []string `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
-	SIPAllowedEgressIPs []string `env:"SIP_ALLOWED_EGRESS_IPS" envSeparator:","`
+	TURNPublicURLs      []string `env:"TURN_PUBLIC_URLS"       envDefault:"stun:localhost:3478,turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp" envSeparator:","`
+	CORSOrigins         []string `env:"CORS_ORIGINS"           envDefault:"http://localhost:3000,http://127.0.0.1:3000"                                             envSeparator:","`
+	TrustedProxyCIDRs   []string `env:"TRUSTED_PROXY_CIDRS"                                                                                                         envSeparator:","`
+	SIPAllowedEgressIPs []string `env:"SIP_ALLOWED_EGRESS_IPS"                                                                                                      envSeparator:","`
 }
 
 func Load() (Config, error) {

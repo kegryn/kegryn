@@ -2,10 +2,8 @@ package auditlog
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -20,21 +18,6 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 		panic("audit: database is required")
 	}
 	return &Repository{queries: sqlc.New(db)}
-}
-
-func Insert(ctx context.Context, tx pgx.Tx, event Event) error {
-	if tx == nil {
-		return fmt.Errorf("audit transaction is required")
-	}
-	return sqlc.New(tx).InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		OrganizationID: &event.OrganizationID,
-		ActorType:      event.ActorType,
-		ActorID:        &event.ActorID,
-		Action:         event.Action,
-		TargetType:     event.TargetType,
-		TargetID:       event.TargetID,
-		Metadata:       event.Metadata,
-	})
 }
 
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]Event, error) {

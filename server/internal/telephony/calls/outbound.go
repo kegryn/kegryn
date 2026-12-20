@@ -39,9 +39,9 @@ func (s *Service) Create(
 		FallbackTrunkIDs: req.FallbackTrunkIDs,
 	}
 	// Resolve paid routing before creating a call so a denied request leaves no record.
-	var decision routing.OutboundDecision
+	var route routing.OutboundRoute
 	if len(req.FallbackTrunkIDs) > 0 {
-		decision, err = s.router.ResolveOutbound(ctx, routeRequest)
+		route, err = s.router.ResolveOutbound(ctx, routeRequest)
 		if err != nil {
 			return sqlc.Call{}, err
 		}
@@ -57,15 +57,11 @@ func (s *Service) Create(
 
 	// Keep the existing failure history for ordinary single-trunk calls.
 	if len(req.FallbackTrunkIDs) == 0 {
-		decision, err = s.router.ResolveOutbound(ctx, routeRequest)
+		route, err = s.router.ResolveOutbound(ctx, routeRequest)
 	}
-	route, ok := decision.Primary()
-	if err != nil || !ok {
+	if err != nil {
 		reason := "route_resolution_failed"
 		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
-		if err == nil {
-			err = apperror.NewNotFound("no eligible outbound route")
-		}
 		return sqlc.Call{}, err
 	}
 

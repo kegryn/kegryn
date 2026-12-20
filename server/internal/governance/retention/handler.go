@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -19,7 +17,7 @@ func NewHandler(service *Service) *Handler {
 	}
 }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	id, err := organizationID(r)
+	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -34,7 +32,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
-	id, err := organizationID(r)
+	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -52,7 +50,7 @@ func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, value)
 }
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := organizationID(r)
+	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -62,11 +60,4 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-func organizationID(r *http.Request) (uuid.UUID, error) {
-	id, ok := middleware.OrganizationIDFromContext(r.Context())
-	if !ok {
-		return uuid.Nil, apperror.NewBadRequest("organization context required")
-	}
-	return id, nil
 }

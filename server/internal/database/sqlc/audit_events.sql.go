@@ -42,49 +42,6 @@ func (q *Queries) AuditAuthenticationFailure(ctx context.Context, arg AuditAuthe
 	return err
 }
 
-const insertAuditEvent = `-- name: InsertAuditEvent :exec
-INSERT INTO audit_events (
-    organization_id,
-    actor_type,
-    actor_id,
-    action,
-    target_type,
-    target_id,
-    metadata
-) VALUES (
-    $1,
-    $2,
-    $3,
-    $4,
-    $5,
-    $6,
-    $7::jsonb
-)
-`
-
-type InsertAuditEventParams struct {
-	OrganizationID *uuid.UUID `db:"organization_id" json:"organization_id"`
-	ActorType      string     `db:"actor_type" json:"actor_type"`
-	ActorID        *uuid.UUID `db:"actor_id" json:"actor_id"`
-	Action         string     `db:"action" json:"action"`
-	TargetType     string     `db:"target_type" json:"target_type"`
-	TargetID       uuid.UUID  `db:"target_id" json:"target_id"`
-	Metadata       []byte     `db:"metadata" json:"metadata"`
-}
-
-func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
-	_, err := q.db.Exec(ctx, insertAuditEvent,
-		arg.OrganizationID,
-		arg.ActorType,
-		arg.ActorID,
-		arg.Action,
-		arg.TargetType,
-		arg.TargetID,
-		arg.Metadata,
-	)
-	return err
-}
-
 const listAuditEventsByOrganizationID = `-- name: ListAuditEventsByOrganizationID :many
 SELECT
     id,

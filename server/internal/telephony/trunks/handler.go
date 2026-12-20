@@ -208,24 +208,6 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) ClearInboundAuth(w http.ResponseWriter, r *http.Request) {
-	organizationID, trunkID, err := trunkIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-
-	if err := h.service.ClearInboundAuth(
-		r.Context(),
-		organizationID,
-		trunkID,
-	); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (h *Handler) CreateSourceIP(w http.ResponseWriter, r *http.Request) {
 	organizationID, trunkID, err := trunkIDs(r)
 	if err != nil {

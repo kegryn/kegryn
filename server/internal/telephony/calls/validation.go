@@ -92,16 +92,6 @@ func validateListRequest(req ListRequest) error {
 	}
 }
 
-func validateRouteAttribution(route RouteAttribution) error {
-	if route.TrunkID != nil && *route.TrunkID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_id is invalid")
-	}
-	if route.TrunkEndpointID != nil && *route.TrunkEndpointID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_endpoint_id is invalid")
-	}
-	return nil
-}
-
 func normalizeOptionalReason(reason *string) *string {
 	if reason == nil {
 		return nil

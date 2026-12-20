@@ -1,16 +1,3 @@
--- name: CreateRuntimeSession :one
-INSERT INTO runtime_sessions (
-    organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id
-)
-SELECT a.organization_id, sqlc.arg(call_id), a.id, a.instructions, a.model_configuration, a.call_status_tool_id
-FROM configured_agents a
-WHERE a.organization_id = sqlc.arg(organization_id)
-  AND a.id = sqlc.arg(agent_id)
-  AND a.ready
-  AND a.deleted_at IS NULL
-  AND a.model_configuration IS NOT NULL
-RETURNING *;
-
 -- name: GetRuntimeSession :one
 SELECT *
 FROM runtime_sessions

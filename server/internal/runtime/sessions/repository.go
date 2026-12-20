@@ -22,23 +22,6 @@ func NewRepository(db Database, queries *sqlc.Queries) *Repository {
 	return &Repository{db: db, queries: queries}
 }
 
-func (r *Repository) Create(
-	ctx context.Context,
-	organizationID, callID, agentID uuid.UUID,
-) (sqlc.RuntimeSession, error) {
-	return transition(
-		ctx,
-		r.db,
-		(*sqlc.Queries).CreateRuntimeSession,
-		sqlc.CreateRuntimeSessionParams{
-			OrganizationID: organizationID,
-			CallID:         callID,
-			AgentID:        agentID,
-		},
-		1,
-	)
-}
-
 func (r *Repository) Get(ctx context.Context, organizationID, id string) (Session, error) {
 	org, err := uuid.Parse(organizationID)
 	if err != nil {

@@ -18,7 +18,13 @@ func (c *Client) Publish(ctx context.Context, subject string, payload []byte) er
 	return c.PublishWithOptions(ctx, subject, payload, nil, "")
 }
 
-func (c *Client) PublishWithOptions(ctx context.Context, subject string, payload []byte, headers map[string]string, messageID string) error {
+func (c *Client) PublishWithOptions(
+	ctx context.Context,
+	subject string,
+	payload []byte,
+	headers map[string]string,
+	messageID string,
+) error {
 	if err := c.validatePublish(ctx, subject, payload); err != nil {
 		return err
 	}

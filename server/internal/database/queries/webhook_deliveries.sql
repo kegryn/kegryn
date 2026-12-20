@@ -1,27 +1,3 @@
--- name: CreateWebhookDelivery :one
-INSERT INTO webhook_deliveries (
-    event_id,
-    endpoint_id,
-    status,
-    next_attempt_at
-)
-SELECT
-    webhook_events.id,
-    webhook_endpoints.id,
-    'pending',
-    sqlc.arg(next_attempt_at)
-FROM webhook_events
-JOIN webhook_endpoints ON webhook_endpoints.id = sqlc.arg(endpoint_id)
-JOIN organizations ON organizations.id = webhook_events.organization_id
-WHERE webhook_events.id = sqlc.arg(event_id)
-  AND webhook_endpoints.organization_id = webhook_events.organization_id
-  AND webhook_endpoints.enabled = true
-  AND webhook_endpoints.disabled_at IS NULL
-  AND organizations.status = 'active'
-ON CONFLICT (event_id, endpoint_id) DO UPDATE
-SET status = EXCLUDED.status
-RETURNING *;
-
 -- name: CreateWebhookDeliveriesForEvent :execrows
 INSERT INTO webhook_deliveries (event_id, endpoint_id, status, next_attempt_at)
 SELECT

@@ -1,22 +1,3 @@
--- name: InsertAuditEvent :exec
-INSERT INTO audit_events (
-    organization_id,
-    actor_type,
-    actor_id,
-    action,
-    target_type,
-    target_id,
-    metadata
-) VALUES (
-    sqlc.arg(organization_id),
-    sqlc.arg(actor_type),
-    sqlc.arg(actor_id),
-    sqlc.arg(action),
-    sqlc.arg(target_type),
-    sqlc.arg(target_id),
-    sqlc.arg(metadata)::jsonb
-);
-
 -- name: ListAuditEventsByOrganizationID :many
 SELECT
     id,

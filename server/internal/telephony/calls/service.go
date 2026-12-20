@@ -89,17 +89,6 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRe
 	return items, nil
 }
 
-func (s *Service) SetRouteAttribution(ctx context.Context, organizationID, id uuid.UUID, route RouteAttribution) (sqlc.Call, error) {
-	if err := validateIDs(organizationID, id); err != nil {
-		return sqlc.Call{}, err
-	}
-	if err := validateRouteAttribution(route); err != nil {
-		return sqlc.Call{}, err
-	}
-	call, err := s.repo.SetRouteAttribution(ctx, organizationID, id, route)
-	return call, translateMutationError(err)
-}
-
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) (resultErr error) {
 	ctx, finish := observability.Begin(ctx, "telephony", "hangup", trace.SpanKindInternal)
 	defer func() { finish(resultErr) }()
@@ -220,10 +209,6 @@ func lifecycleAlreadyApplied(snapshot LifecycleSnapshot, eventType LifecycleEven
 	}
 }
 
-func isTerminalLifecycle(eventType LifecycleEventType) bool {
-	return eventType == LifecycleCompleted || eventType == LifecycleFailed || eventType == LifecycleCancelled
-}
-
 func isTerminalState(state string) bool {
 	return state == string(StateCompleted) || state == string(StateFailed) || state == string(StateCancelled)
 }
@@ -297,28 +282,4 @@ func (s *Service) transition(
 	}
 	call, err := fn(ctx, organizationID, id)
 	return call, translateMutationError(err)
-}
-
-// ResolveLifecycleCall returns the canonical call row for an internal
-// lifecycle event without requiring the worker to already know tenant context.
-// Unknown or stale event identities are ignored.
-func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.Call, error) {
-	if id == uuid.Nil {
-		return sqlc.Call{}, apperror.NewBadRequest("call lifecycle event requires call id")
-	}
-	snapshot, err := s.repo.GetLifecycleSnapshot(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Call{}, nil
-	}
-	if err != nil {
-		return sqlc.Call{}, apperror.NewInternal("resolve lifecycle call", err)
-	}
-	call, err := s.repo.Get(ctx, snapshot.OrganizationID, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Call{}, nil
-	}
-	if err != nil {
-		return sqlc.Call{}, apperror.NewInternal("get lifecycle call", err)
-	}
-	return call, nil
 }

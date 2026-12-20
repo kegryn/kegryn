@@ -37,38 +37,6 @@ func Created(w http.ResponseWriter, data any) {
 	})
 }
 
-// Accepted sends a 202 response for work accepted for asynchronous processing.
-func Accepted(w http.ResponseWriter, data any) {
-	JSON(w, http.StatusAccepted, Response{
-		Success: true,
-		Data:    data,
-	})
-}
-
-// Partial sends a response that includes committed data plus an error.
-func Partial(
-	w http.ResponseWriter,
-	status int,
-	data any,
-	err error,
-) {
-	errObj := &ErrorObj{
-		Code:    "INTERNAL_ERROR",
-		Message: "An unexpected error occurred",
-	}
-
-	if appErr, ok := errors.AsType[*apperror.AppError](err); ok {
-		errObj.Code = appErr.Code
-		errObj.Message = appErr.Message
-	}
-
-	JSON(w, status, Response{
-		Success: false,
-		Data:    data,
-		Error:   errObj,
-	})
-}
-
 // Error sends an error response based on AppError.
 func Error(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError

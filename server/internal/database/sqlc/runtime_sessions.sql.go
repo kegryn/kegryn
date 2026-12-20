@@ -236,48 +236,6 @@ func (q *Queries) CountBillingCalls(ctx context.Context, arg CountBillingCallsPa
 	return count, err
 }
 
-const createRuntimeSession = `-- name: CreateRuntimeSession :one
-INSERT INTO runtime_sessions (
-    organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id
-)
-SELECT a.organization_id, $1, a.id, a.instructions, a.model_configuration, a.call_status_tool_id
-FROM configured_agents a
-WHERE a.organization_id = $2
-  AND a.id = $3
-  AND a.ready
-  AND a.deleted_at IS NULL
-  AND a.model_configuration IS NOT NULL
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
-`
-
-type CreateRuntimeSessionParams struct {
-	CallID         uuid.UUID `db:"call_id" json:"call_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
-}
-
-func (q *Queries) CreateRuntimeSession(ctx context.Context, arg CreateRuntimeSessionParams) (RuntimeSession, error) {
-	row := q.db.QueryRow(ctx, createRuntimeSession, arg.CallID, arg.OrganizationID, arg.AgentID)
-	var i RuntimeSession
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.CallID,
-		&i.AgentID,
-		&i.Instructions,
-		&i.ModelConfiguration,
-		&i.CallStatusToolID,
-		&i.RuntimeInstanceID,
-		&i.State,
-		&i.Generation,
-		&i.StartedAt,
-		&i.EndedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const ensureRuntimeSession = `-- name: EnsureRuntimeSession :one
 INSERT INTO runtime_sessions (
     id,

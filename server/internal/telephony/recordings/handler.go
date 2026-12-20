@@ -19,7 +19,7 @@ type Handler struct{ service *Service }
 
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	org, err := requestOrganizationID(r)
+	org, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -114,15 +114,9 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, map[string]string{"message": "recording deleted"})
 }
-func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
-	id, ok := middleware.OrganizationIDFromContext(r.Context())
-	if !ok {
-		return uuid.Nil, apperror.NewBadRequest("organization context required")
-	}
-	return id, nil
-}
+
 func requestRecordingIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
-	org, err := requestOrganizationID(r)
+	org, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}

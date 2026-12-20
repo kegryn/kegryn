@@ -36,9 +36,17 @@ func callTrace(call sqlc.Call) ([]byte, error) {
 	}
 	digest := sha256.Sum256([]byte("kegryn.call/" + call.ID.String()))
 	span := &tracepb.Span{
-		TraceId: digest[:16], SpanId: digest[16:24], Name: "kegryn.call", Kind: tracepb.Span_SPAN_KIND_INTERNAL,
-		StartTimeUnixNano: uint64(call.StartedAt.Time.UnixNano()), EndTimeUnixNano: uint64(call.EndedAt.Time.UnixNano()),
-		Attributes: []*common.KeyValue{attr("call.id", call.ID.String()), attr("call.direction", call.Direction), attr("call.state", call.State)},
+		TraceId:           digest[:16],
+		SpanId:            digest[16:24],
+		Name:              "kegryn.call",
+		Kind:              tracepb.Span_SPAN_KIND_INTERNAL,
+		StartTimeUnixNano: uint64(call.StartedAt.Time.UnixNano()),
+		EndTimeUnixNano:   uint64(call.EndedAt.Time.UnixNano()),
+		Attributes: []*common.KeyValue{
+			attr("call.id", call.ID.String()),
+			attr("call.direction", call.Direction),
+			attr("call.state", call.State),
+		},
 	}
 	if call.AnsweredAt.Valid && !call.AnsweredAt.Time.Before(call.StartedAt.Time) && !call.AnsweredAt.Time.After(call.EndedAt.Time) {
 		span.Events = []*tracepb.Span_Event{{Name: "answered", TimeUnixNano: uint64(call.AnsweredAt.Time.UnixNano())}}

@@ -165,62 +165,6 @@ func (q *Queries) CreateWebhookDeliveriesForEvent(ctx context.Context, arg Creat
 	return result.RowsAffected(), nil
 }
 
-const createWebhookDelivery = `-- name: CreateWebhookDelivery :one
-INSERT INTO webhook_deliveries (
-    event_id,
-    endpoint_id,
-    status,
-    next_attempt_at
-)
-SELECT
-    webhook_events.id,
-    webhook_endpoints.id,
-    'pending',
-    $1
-FROM webhook_events
-JOIN webhook_endpoints ON webhook_endpoints.id = $2
-JOIN organizations ON organizations.id = webhook_events.organization_id
-WHERE webhook_events.id = $3
-  AND webhook_endpoints.organization_id = webhook_events.organization_id
-  AND webhook_endpoints.enabled = true
-  AND webhook_endpoints.disabled_at IS NULL
-  AND organizations.status = 'active'
-ON CONFLICT (event_id, endpoint_id) DO UPDATE
-SET status = EXCLUDED.status
-RETURNING id, event_id, endpoint_id, status, attempt_count, replay_count, next_attempt_at, last_attempt_at, last_replayed_at, response_status, response_body, last_error, delivered_at, locked_at, locked_by, created_at, updated_at
-`
-
-type CreateWebhookDeliveryParams struct {
-	NextAttemptAt pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	EndpointID    uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
-	EventID       uuid.UUID          `db:"event_id" json:"event_id"`
-}
-
-func (q *Queries) CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) (WebhookDelivery, error) {
-	row := q.db.QueryRow(ctx, createWebhookDelivery, arg.NextAttemptAt, arg.EndpointID, arg.EventID)
-	var i WebhookDelivery
-	err := row.Scan(
-		&i.ID,
-		&i.EventID,
-		&i.EndpointID,
-		&i.Status,
-		&i.AttemptCount,
-		&i.ReplayCount,
-		&i.NextAttemptAt,
-		&i.LastAttemptAt,
-		&i.LastReplayedAt,
-		&i.ResponseStatus,
-		&i.ResponseBody,
-		&i.LastError,
-		&i.DeliveredAt,
-		&i.LockedAt,
-		&i.LockedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getWebhookDelivery = `-- name: GetWebhookDelivery :one
 SELECT webhook_deliveries.id, webhook_deliveries.event_id, webhook_deliveries.endpoint_id, webhook_deliveries.status, webhook_deliveries.attempt_count, webhook_deliveries.replay_count, webhook_deliveries.next_attempt_at, webhook_deliveries.last_attempt_at, webhook_deliveries.last_replayed_at, webhook_deliveries.response_status, webhook_deliveries.response_body, webhook_deliveries.last_error, webhook_deliveries.delivered_at, webhook_deliveries.locked_at, webhook_deliveries.locked_by, webhook_deliveries.created_at, webhook_deliveries.updated_at
 FROM webhook_deliveries

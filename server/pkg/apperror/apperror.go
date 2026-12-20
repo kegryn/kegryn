@@ -54,15 +54,6 @@ func NewBadRequest(message string) *AppError {
 	}
 }
 
-// NewPaymentRequired creates a payment required error.
-func NewPaymentRequired(message string) *AppError {
-	return &AppError{
-		Code:    "PAYMENT_REQUIRED",
-		Message: message,
-		Status:  http.StatusPaymentRequired,
-	}
-}
-
 // NewPayloadTooLarge creates a payload too large error.
 func NewPayloadTooLarge(message string) *AppError {
 	return &AppError{
@@ -90,15 +81,6 @@ func NewForbidden(message string) *AppError {
 	}
 }
 
-// NewStepUpRequired creates a step-up authentication required error.
-func NewStepUpRequired(message string) *AppError {
-	return &AppError{
-		Code:    "STEP_UP_REQUIRED",
-		Message: message,
-		Status:  http.StatusForbidden,
-	}
-}
-
 // NewConflict creates a conflict error.
 func NewConflict(message string) *AppError {
 	return &AppError{
@@ -114,15 +96,6 @@ func NewTooManyRequests(message string) *AppError {
 		Code:    "TOO_MANY_REQUESTS",
 		Message: message,
 		Status:  http.StatusTooManyRequests,
-	}
-}
-
-// NewNotImplemented creates a not implemented error.
-func NewNotImplemented(message string) *AppError {
-	return &AppError{
-		Code:    "NOT_IMPLEMENTED",
-		Message: message,
-		Status:  http.StatusNotImplemented,
 	}
 }
 

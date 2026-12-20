@@ -136,7 +136,8 @@ func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+address.String())
+		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).
+			Get(r.Context(), "http:auth:peer:"+address.String())
 		if err != nil {
 			httputil.Error(w, apperror.NewInternal("rate limit service unavailable", err))
 			return

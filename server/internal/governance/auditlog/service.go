@@ -2,6 +2,7 @@ package auditlog
 
 import (
 	"context"
+
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 
 	"github.com/google/uuid"

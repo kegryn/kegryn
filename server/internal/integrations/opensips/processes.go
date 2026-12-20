@@ -14,13 +14,8 @@ import (
 )
 
 const (
-	CommandListDialogs     = "dialog:list"
 	CommandTerminateDialog = "dialog:end_dlg"
 )
-
-func (c *Client) ListDialogs(ctx context.Context) (Response, error) {
-	return c.Command(ctx, Command{Name: CommandListDialogs})
-}
 
 func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response, error) {
 	dialogID = strings.TrimSpace(dialogID)

@@ -33,12 +33,6 @@ func (m *IdempotencyMiddleware) Handle(next http.Handler) http.Handler {
 	return m.handle(next, false)
 }
 
-// HandleRequired rejects mutations without an Idempotency-Key before invoking
-// the handler. Use for operations such as creating a Polar Checkout session.
-func (m *IdempotencyMiddleware) HandleRequired(next http.Handler) http.Handler {
-	return m.handle(next, true)
-}
-
 func (m *IdempotencyMiddleware) handle(next http.Handler, required bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !mutationMethod(r.Method) {

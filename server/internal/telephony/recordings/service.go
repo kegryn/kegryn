@@ -109,7 +109,8 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if recording.Status == string(StatusDeleted) {
 		return nil
 	}
-	if recording.Status == string(StatusReserved) || recording.Status == string(StatusRecording) || recording.Status == string(StatusUploading) {
+	if recording.Status == string(StatusReserved) || recording.Status == string(StatusRecording) ||
+		recording.Status == string(StatusUploading) {
 		return apperror.NewConflict("recording cannot be deleted before upload completes")
 	}
 	// A failed conditional PUT may refer to an object we never wrote.

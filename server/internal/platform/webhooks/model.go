@@ -56,9 +56,6 @@ type EndpointResponse struct {
 	LastFailureAt       *time.Time `json:"last_failure_at,omitempty"`
 	DisabledReason      *string    `json:"disabled_reason,omitempty"`
 }
-type SecretResponse struct {
-	SigningSecret string `json:"signing_secret"`
-}
 type DeliveryResponse struct {
 	ID             uuid.UUID  `json:"id"`
 	EventID        uuid.UUID  `json:"event_id"`

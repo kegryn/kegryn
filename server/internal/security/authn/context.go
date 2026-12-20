@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type contextKey struct{}
@@ -28,4 +29,13 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	}
 
 	return principal.UserID()
+}
+
+func RequireUserID(ctx context.Context) (uuid.UUID, error) {
+	userID, ok := UserIDFromContext(ctx)
+	if !ok || userID == uuid.Nil {
+		return uuid.Nil, apperror.NewUnauthorized("authentication required")
+	}
+
+	return userID, nil
 }

@@ -343,7 +343,7 @@ WHERE te.id = sqlc.arg(id)
   AND t.organization_id = te.organization_id
 RETURNING te.*;
 
--- name: ListActiveOutboundTrunkEndpoints :many
+-- name: GetActiveOutboundTrunkEndpoint :one
 SELECT te.*
 FROM trunk_endpoints AS te
 JOIN trunks AS t
@@ -355,7 +355,9 @@ WHERE t.id = sqlc.arg(trunk_id)
   AND t.direction IN ('outbound', 'bidirectional')
   AND te.enabled = true
   AND te.direction IN ('outbound', 'bidirectional')
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC;
+  AND te.health_status <> 'unhealthy'
+ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
+LIMIT 1;
 
 -- name: ListTrunkEndpointsForHealthCheck :many
 WITH due AS (

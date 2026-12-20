@@ -31,7 +31,13 @@ type HealthCheckConfig struct {
 }
 
 func DefaultHealthCheckConfig() HealthCheckConfig {
-	return HealthCheckConfig{Interval: 30 * time.Second, EndpointTimeout: 3 * time.Second, FailureThreshold: 3, Cooldown: 2 * time.Minute, BatchSize: 100}
+	return HealthCheckConfig{
+		Interval:         30 * time.Second,
+		EndpointTimeout:  3 * time.Second,
+		FailureThreshold: 3,
+		Cooldown:         2 * time.Minute,
+		BatchSize:        100,
+	}
 }
 
 type healthRepository interface {
@@ -122,7 +128,15 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 		if len(message) > 500 {
 			message = message[:500]
 		}
-		if err := j.repo.MarkProbeFailed(ctx, endpoint.ID, finished, latency, message, j.config.FailureThreshold, finished.Add(j.config.Cooldown)); err != nil {
+		if err := j.repo.MarkProbeFailed(
+			ctx,
+			endpoint.ID,
+			finished,
+			latency,
+			message,
+			j.config.FailureThreshold,
+			finished.Add(j.config.Cooldown),
+		); err != nil {
 			return fmt.Errorf("mark trunk endpoint failed: %w", err)
 		}
 	}
@@ -242,7 +256,15 @@ func optionsRequest(host string, port int32, transport string) ([]byte, error) {
 	}
 	id := hex.EncodeToString(nonce)
 	target := net.JoinHostPort(host, strconv.Itoa(int(port)))
-	message := fmt.Sprintf("OPTIONS sip:%s SIP/2.0\r\nVia: SIP/2.0/%s 127.0.0.1:5060;branch=z9hG4bK-%s;rport\r\nMax-Forwards: 1\r\nFrom: <sip:health@localhost>;tag=%s\r\nTo: <sip:%s>\r\nCall-ID: %s@localhost\r\nCSeq: 1 OPTIONS\r\nContact: <sip:health@127.0.0.1:5060>\r\nContent-Length: 0\r\n\r\n", target, strings.ToUpper(transport), id, id, target, id)
+	message := fmt.Sprintf(
+		"OPTIONS sip:%s SIP/2.0\r\nVia: SIP/2.0/%s 127.0.0.1:5060;branch=z9hG4bK-%s;rport\r\nMax-Forwards: 1\r\nFrom: <sip:health@localhost>;tag=%s\r\nTo: <sip:%s>\r\nCall-ID: %s@localhost\r\nCSeq: 1 OPTIONS\r\nContact: <sip:health@127.0.0.1:5060>\r\nContent-Length: 0\r\n\r\n",
+		target,
+		strings.ToUpper(transport),
+		id,
+		id,
+		target,
+		id,
+	)
 	return []byte(message), nil
 }
 

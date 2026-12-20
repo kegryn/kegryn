@@ -3,7 +3,6 @@ package credentials
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -38,12 +37,6 @@ func GenerateToken() (token string, prefix string, hash string, err error) {
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
-}
-
-// VerifyToken compares a presented token with a persisted token hash.
-func VerifyToken(token, expectedHash string) bool {
-	actual := HashToken(token)
-	return subtle.ConstantTimeCompare([]byte(actual), []byte(expectedHash)) == 1
 }
 
 // ParseTokenPrefix returns the non-secret lookup prefix from a generated token.

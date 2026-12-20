@@ -12,7 +12,14 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func UnaryClient(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+func UnaryClient(
+	ctx context.Context,
+	method string,
+	req, reply any,
+	cc *grpc.ClientConn,
+	invoke grpc.UnaryInvoker,
+	opts ...grpc.CallOption,
+) error {
 	ctx, end := Begin(ctx, "grpc_client", method, trace.SpanKindClient)
 	md, _ := metadata.FromOutgoingContext(ctx)
 	if md == nil {

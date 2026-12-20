@@ -379,6 +379,55 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 	return i, err
 }
 
+const getActiveOutboundTrunkEndpoint = `-- name: GetActiveOutboundTrunkEndpoint :one
+SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
+FROM trunk_endpoints AS te
+JOIN trunks AS t
+  ON t.id = te.trunk_id
+ AND t.organization_id = te.organization_id
+WHERE t.id = $1
+  AND t.organization_id = $2
+  AND t.status = 'active'
+  AND t.direction IN ('outbound', 'bidirectional')
+  AND te.enabled = true
+  AND te.direction IN ('outbound', 'bidirectional')
+  AND te.health_status <> 'unhealthy'
+ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
+LIMIT 1
+`
+
+type GetActiveOutboundTrunkEndpointParams struct {
+	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) GetActiveOutboundTrunkEndpoint(ctx context.Context, arg GetActiveOutboundTrunkEndpointParams) (TrunkEndpoint, error) {
+	row := q.db.QueryRow(ctx, getActiveOutboundTrunkEndpoint, arg.TrunkID, arg.OrganizationID)
+	var i TrunkEndpoint
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.TrunkID,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.Direction,
+		&i.Priority,
+		&i.Weight,
+		&i.Enabled,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getTrunkByID = `-- name: GetTrunkByID :one
 SELECT id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
 FROM trunks
@@ -498,66 +547,6 @@ func (q *Queries) InsertTrunkDigestCredential(ctx context.Context, arg InsertTru
 		arg.OrganizationID,
 	)
 	return err
-}
-
-const listActiveOutboundTrunkEndpoints = `-- name: ListActiveOutboundTrunkEndpoints :many
-SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE t.id = $1
-  AND t.organization_id = $2
-  AND t.status = 'active'
-  AND t.direction IN ('outbound', 'bidirectional')
-  AND te.enabled = true
-  AND te.direction IN ('outbound', 'bidirectional')
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
-`
-
-type ListActiveOutboundTrunkEndpointsParams struct {
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) ListActiveOutboundTrunkEndpoints(ctx context.Context, arg ListActiveOutboundTrunkEndpointsParams) ([]TrunkEndpoint, error) {
-	rows, err := q.db.Query(ctx, listActiveOutboundTrunkEndpoints, arg.TrunkID, arg.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TrunkEndpoint{}
-	for rows.Next() {
-		var i TrunkEndpoint
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.TrunkID,
-			&i.Host,
-			&i.Port,
-			&i.Transport,
-			&i.Direction,
-			&i.Priority,
-			&i.Weight,
-			&i.Enabled,
-			&i.HealthStatus,
-			&i.ConsecutiveFailures,
-			&i.LastCheckedAt,
-			&i.LastResponseCode,
-			&i.LastLatencyMs,
-			&i.LastError,
-			&i.CooldownUntil,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listTrunkEndpoints = `-- name: ListTrunkEndpoints :many

@@ -49,6 +49,12 @@ func Fresh(t *testing.T, dir string) *pgxpool.Pool {
 	if dsn == "" {
 		t.Skip("set IDENTITY_TEST_DATABASE_URL")
 	}
+	return FreshWithDSN(t, dsn, dir)
+}
+
+// FreshWithDSN isolates database-wide extensions from concurrent test packages.
+func FreshWithDSN(t *testing.T, dsn, dir string) *pgxpool.Pool {
+	t.Helper()
 	ctx := context.Background()
 	admin, e := pgx.Connect(ctx, dsn)
 	if e != nil {

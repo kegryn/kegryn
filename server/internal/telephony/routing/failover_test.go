@@ -23,7 +23,7 @@ func TestCarrierFailover(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set BYOC_TEST_DATABASE_URL for carrier routing tests")
 	}
-	db := testdb.Open(t, dsn, "../../../migrations")
+	db := testdb.FreshWithDSN(t, dsn, "../../../migrations")
 	ctx := context.Background()
 	org, primary, backup := uuid.New(), uuid.New(), uuid.New()
 	exec := func(query string, args ...any) {

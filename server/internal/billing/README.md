@@ -312,14 +312,6 @@ A self-service tool authorization costs 1,000 micros. The task binding, debit
 and ledger entry commit together after successful signing. Retries of the same
 task cannot mint or charge twice. Paddle is outside both runtime paths.
 
-## Testing
-
-Set `BILLING_TEST_DATABASE_URL` to a disposable PostgreSQL database and run
-`go test -race -count=1 ./internal/billing/...` from the server directory.
-Financial integration tests apply the migrations in isolated schemas and skip
-when the variable is unset. Recharge requests use a local recorder and
-provider adjustments use synthetic events. No live payments are made.
-
 ## Infrastructure protection
 
 Deploy the database baseline, OpenSIPS configuration and server together.

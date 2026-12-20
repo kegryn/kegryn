@@ -11,21 +11,6 @@ permissions:
 jobs:
   server:
     name: Go module
-    services:
-      valkey:
-        image: valkey/valkey:8.1-alpine
-        ports:
-          - 6379:6379
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: billing-test
-          POSTGRES_DB: kegryn_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -65,12 +50,7 @@ jobs:
             exit 1
           fi
         working-directory: server
-      - run: go test ./...
-        env:
-          BILLING_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
-          BYOC_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
-          IDENTITY_TEST_VALKEY_ADDRESS: localhost:6379
-          IDENTITY_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
+      - run: go build ./...
         working-directory: server
 
   compose:

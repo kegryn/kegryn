@@ -227,9 +227,10 @@ const lockBillingSubscriptionOwner = `-- name: LockBillingSubscriptionOwner :one
 SELECT a.organization_id
 FROM billing_subscriptions s
 JOIN billing_accounts a ON a.organization_id = s.organization_id
+JOIN organizations o ON o.id = a.organization_id
 WHERE s.paddle_subscription_id = $1
   AND a.paddle_customer_id = $2::text
-FOR UPDATE OF a
+FOR NO KEY UPDATE OF a, o
 `
 
 type LockBillingSubscriptionOwnerParams struct {
@@ -237,6 +238,8 @@ type LockBillingSubscriptionOwnerParams struct {
 	CustomerID     string `db:"customer_id" json:"customer_id"`
 }
 
+// Share the organization admission fence with plan changes and line payments.
+// NO KEY UPDATE permits foreign-key checks during reservation settlement.
 func (q *Queries) LockBillingSubscriptionOwner(ctx context.Context, arg LockBillingSubscriptionOwnerParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockBillingSubscriptionOwner, arg.SubscriptionID, arg.CustomerID)
 	var organization_id uuid.UUID

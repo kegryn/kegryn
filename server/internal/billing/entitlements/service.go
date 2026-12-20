@@ -62,7 +62,12 @@ func (s *Service) lockCapacity(
 	); err != nil {
 		return nil, plans.Plan{}, err
 	}
-	plan, err := bound.Resolve(ctx, org, time.Now())
+	// Sample after waiting for the lock, on the same clock as wallet expiry.
+	now, err := bound.queries.GetBillingClock(ctx)
+	if err != nil {
+		return nil, plans.Plan{}, err
+	}
+	plan, err := bound.Resolve(ctx, org, now.Time)
 	return bound.queries, plan, err
 }
 

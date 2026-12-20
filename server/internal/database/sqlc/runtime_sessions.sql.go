@@ -721,6 +721,16 @@ func (q *Queries) RuntimeAssignmentState(ctx context.Context, arg RuntimeAssignm
 	return i, err
 }
 
+const setAdmissionIsolation = `-- name: SetAdmissionIsolation :exec
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED
+`
+
+// Counting after the organization lock must see the previous holder's commit.
+func (q *Queries) SetAdmissionIsolation(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, setAdmissionIsolation)
+	return err
+}
+
 const stopRuntimeSession = `-- name: StopRuntimeSession :one
 UPDATE runtime_sessions
 SET state = 'stopping'

@@ -193,7 +193,10 @@ charges are enforced by default. Automatic recharge requires enrollment.
   Issuance and redemption check the binding and the effective plan.
 
 Admission counts distinct calls with starting, active or stopping sessions.
-Capacity checks serialize on the organization row using READ COMMITTED.
+New calls and subscription updates serialize on the organization row.
+Admission uses READ COMMITTED and checks database time after taking the lock.
+New calls are denied while usage meets or exceeds the current limit.
+Active calls can renew while funds, duration and traffic policies permit.
 Invitations check availability at creation and acceptance. Only active members
 consume seats. Existing sessions and members survive downgrades.
 

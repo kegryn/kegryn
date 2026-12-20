@@ -84,6 +84,8 @@ func (s *Service) Start(
 			Credential:    keys[m],
 		}
 	}
+	// Admit changes pending to starting. Only the original start can safely release a refused assignment.
+	fresh := session.State == "pending"
 	switch session.State {
 	case "pending":
 		session.RuntimeInstanceID = instanceID
@@ -142,7 +144,7 @@ func (s *Service) Start(
 		refused := st.Code() == codes.Unavailable &&
 			(st.Message() == "worker draining" || st.Message() == "worker control disconnected")
 		full := st.Code() == codes.ResourceExhausted && st.Message() == "worker at capacity"
-		if session.State == "pending" && (refused || full) {
+		if fresh && (refused || full) {
 			if err := s.repository.release(ctx, session); err != nil {
 				return nil, err
 			}

@@ -5,6 +5,10 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
 LIMIT 1;
 
+-- name: SetAdmissionIsolation :exec
+-- Counting after the organization lock must see the previous holder's commit.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
 -- name: AdmitRuntimeSession :one
 UPDATE runtime_sessions AS s
 SET

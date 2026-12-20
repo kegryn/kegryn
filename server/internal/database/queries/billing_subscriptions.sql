@@ -64,12 +64,15 @@ FROM billing_subscriptions
 WHERE paddle_subscription_id = sqlc.arg(paddle_subscription_id);
 
 -- name: LockBillingSubscriptionOwner :one
+-- Share the organization admission fence with plan changes and line payments.
+-- NO KEY UPDATE permits foreign-key checks during reservation settlement.
 SELECT a.organization_id
 FROM billing_subscriptions s
 JOIN billing_accounts a ON a.organization_id = s.organization_id
+JOIN organizations o ON o.id = a.organization_id
 WHERE s.paddle_subscription_id = sqlc.arg(subscription_id)
   AND a.paddle_customer_id = sqlc.arg(customer_id)::text
-FOR UPDATE OF a;
+FOR NO KEY UPDATE OF a, o;
 
 -- name: GetBillingEntitlements :one
 SELECT

@@ -73,11 +73,14 @@ func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.
 		return Session{}, err
 	}
 	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+	if err := q.SetAdmissionIsolation(ctx); err != nil {
+		return Session{}, err
+	}
 	plan, err := policy.CheckSession(ctx, tx, org)
 	if err != nil {
 		return Session{}, err
 	}
-	q := r.queries.WithTx(tx)
 	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
 		OrganizationID:    org,
 		ID:                id,

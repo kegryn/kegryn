@@ -33,3 +33,10 @@ class ToolResultFrame(Frame):
     tool_name: str
     result: Mapping[str, object]
     provider_call_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ToolReadBatch(Frame):
+    """Independent reads from one model response, in provider order."""
+
+    calls: tuple[ToolCallFrame, ...]

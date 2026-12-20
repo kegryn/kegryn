@@ -28,4 +28,5 @@ class PipelineContext:
     emit: FrameEmitter | None = field(default=None, repr=False)
     speech: SpeechProgress = field(default_factory=SpeechProgress, repr=False)
     playback: AudioPlayback | None = field(default=None, repr=False)
+    tool_keys: set[tuple[str, str]] = field(default_factory=set, repr=False)
     turns: TurnController | None = field(default=None, repr=False)

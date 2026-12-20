@@ -193,7 +193,7 @@ def test_barge_in_remembers_only_transmitted_chunks():
     asyncio.run(scenario())
 
 
-def test_duplicate_tool_id_preserves_only_the_completed_exchange():
+def test_duplicate_tool_id_rejected_before_dispatch():
     from runtime.frames.tools import ToolResultFrame
     from runtime.pipeline.context import PipelineContext
     from runtime.providers.contracts import ToolDefinition
@@ -218,9 +218,7 @@ def test_duplicate_tool_id_preserves_only_the_completed_exchange():
             await LLMGenerationProcessor(Tools()).process(
                 TextFrame("one", 0, "find", True), context
             )
-        assert executed == ["same"]
-        user, assistant, result = context.history[0][1]
-        assert user.content == "find"
-        assert assistant.tool_calls[0].call_id == result.tool_call_id == "same"
+        assert executed == []
+        assert not context.history
 
     asyncio.run(scenario())

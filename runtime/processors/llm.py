@@ -15,7 +15,7 @@ from ..execution.deadlines import bounded_stream
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
-from ..frames.tools import ToolCallFrame, ToolResultFrame
+from ..frames.tools import ToolCallFrame, ToolReadBatch, ToolResultFrame
 from ..pipeline.context import FrameEmitter, PipelineContext
 from ..pipeline.processor import Processor
 from ..privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
@@ -26,6 +26,10 @@ from ..providers.contracts import (
     ToolDefinition,
 )
 from ..providers.events import TextDelta, ToolCallEvent
+from .tools import MAX_PARALLEL_READS, InterruptedTool
+
+MAX_ROUND_CALLS = 8
+MAX_TURN_CALLS = 16
 
 
 class LLMGenerationProcessor(Processor):
@@ -137,74 +141,99 @@ class LLMGenerationProcessor(Processor):
                     "language model requested tools but agent has no tools configured"
                 )
 
-            assistant_calls: list[ModelToolCall] = []
-            results: list[ToolResultFrame] = []
+            if len(seen_calls) + len(calls) > MAX_TURN_CALLS:
+                raise RuntimeError("language model exceeded the per-turn tool limit")
             definitions = {tool.name: tool for tool in tools}
-            try:
-                for index, call in enumerate(calls):
-                    definition = definitions.get(call.name)
-                    if definition is None:
-                        raise RuntimeError("language model requested an unconfigured tool")
-                    task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
-                    provider_call_id = call.call_id or task_id
-                    if provider_call_id in seen_calls:
-                        raise RuntimeError("duplicate tool call ID")
-                    seen_calls.add(provider_call_id)
-                    arguments = (
-                        await self._privacy.payload(call.arguments)
-                        if self._privacy
-                        else call.arguments
+            requests = []
+            for index, call in enumerate(calls):
+                definition = definitions.get(call.name)
+                if definition is None:
+                    raise RuntimeError("language model requested an unconfigured tool")
+                task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
+                provider_id = call.call_id or task_id
+                if provider_id in seen_calls:
+                    raise RuntimeError("duplicate tool call ID")
+                seen_calls.add(provider_id)
+                arguments = (
+                    await self._privacy.payload(call.arguments) if self._privacy else call.arguments
+                )
+                requests.append(
+                    ToolCallFrame(
+                        frame.session_id,
+                        frame.sequence,
+                        task_id,
+                        definition.name,
+                        definition.operation,
+                        arguments,
+                        provider_id,
                     )
-                    tool_frame = ToolCallFrame(
-                        session_id=frame.session_id,
-                        sequence=frame.sequence,
-                        task_id=task_id,
-                        tool_name=definition.name,
-                        operation=definition.operation,
-                        arguments=arguments,
-                        provider_call_id=provider_call_id,
-                    )
-                    downstream = await emitter(tool_frame)
-                    result = next(
-                        (
-                            item
-                            for item in downstream
-                            if isinstance(item, ToolResultFrame) and item.task_id == task_id
-                        ),
-                        None,
-                    )
-                    if result is None:
-                        raise RuntimeError(
-                            f"tool {definition.name!r} did not return a result frame"
-                        )
-                    if result.provider_call_id and result.provider_call_id != provider_call_id:
-                        raise RuntimeError("tool result does not match call")
-                    assistant_calls.append(
-                        ModelToolCall(
-                            call_id=provider_call_id,
-                            name=definition.name,
-                            arguments=arguments,
-                        )
-                    )
-                    results.append(result)
+                )
+            await self._dispatch(requests, emitter, messages)
 
-            finally:
-                # Preserve completed side effects if a later tool is interrupted.
-                if results:
-                    messages.append(
-                        ModelMessage(role="assistant", tool_calls=tuple(assistant_calls))
-                    )
-                    messages.extend(
+        raise RuntimeError("tool continuation ended without a final assistant response")
+
+    @staticmethod
+    async def _dispatch(
+        requests: list[ToolCallFrame], emitter: FrameEmitter, messages: list[ModelMessage]
+    ) -> None:
+        """Batch adjacent reads. Writes are barriers in both directions."""
+        completed: list[ModelToolCall] = []
+        results: list[ModelMessage] = []
+        index = 0
+        try:
+            while index < len(requests):
+                first = requests[index]
+                stop = index + 1
+                if first.operation == "read":
+                    while (
+                        stop < min(len(requests), index + MAX_PARALLEL_READS)
+                        and requests[stop].operation == "read"
+                    ):
+                        stop += 1
+                batch = requests[index:stop]
+                outgoing = (
+                    first
+                    if len(batch) == 1
+                    else ToolReadBatch(first.session_id, first.sequence, tuple(batch))
+                )
+                try:
+                    downstream = await emitter(outgoing)
+                except InterruptedTool as interrupted:
+                    downstream = (interrupted.result,)
+                    cancelled = True
+                else:
+                    cancelled = False
+                replies = [item for item in downstream if isinstance(item, ToolResultFrame)]
+                if len(replies) != len(batch):
+                    raise RuntimeError("tool result count does not match requests")
+                for call, result in zip(batch, replies, strict=True):
+                    if (
+                        result.task_id != call.task_id
+                        or result.tool_name != call.tool_name
+                        or result.session_id != call.session_id
+                        or result.sequence != call.sequence
+                        or result.provider_call_id
+                        and result.provider_call_id != call.provider_call_id
+                    ):
+                        raise RuntimeError("tool result does not match call")
+                    results.append(
                         ModelMessage(
                             role="tool",
                             content=json.dumps(dict(result.result), separators=(",", ":")),
-                            tool_call_id=call.call_id,
-                            name=result.tool_name,
+                            tool_call_id=call.provider_call_id,
+                            name=call.tool_name,
                         )
-                        for call, result in zip(assistant_calls, results, strict=True)
                     )
-
-        raise RuntimeError("tool continuation ended without a final assistant response")
+                    completed.append(
+                        ModelToolCall(call.provider_call_id, call.tool_name, call.arguments)
+                    )
+                if cancelled:
+                    raise asyncio.CancelledError
+                index = stop
+        finally:
+            if completed:
+                messages.append(ModelMessage(role="assistant", tool_calls=tuple(completed)))
+                messages.extend(results)
 
     async def _stream_model(
         self,
@@ -267,6 +296,8 @@ class LLMGenerationProcessor(Processor):
                     if isinstance(event, ToolCallEvent):
                         if first_output_at is None:
                             first_output_at = monotonic()
+                        if len(calls) >= MAX_ROUND_CALLS:
+                            raise RuntimeError("language model exceeded the tool batch limit")
                         calls.append(event)
                         continue
                     if event.text:

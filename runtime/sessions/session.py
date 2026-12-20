@@ -90,5 +90,6 @@ class RuntimeSession:
         try:
             await self._worker.close()
         finally:
+            self.context.tool_keys.clear()
             self.context.history.clear()
             self._lifecycle.close()

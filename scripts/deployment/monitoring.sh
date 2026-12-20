@@ -3,7 +3,6 @@
 set -euo pipefail
 
 fixture=$(mktemp)
-export GRAFANA_ALERT_WEBHOOK_URL=http://fixture:8080/alerts
 compose=(docker compose -p kegryn-monitor-test --env-file .env
     -f deploy/compose/compose.yaml -f deploy/compose/observability.yaml -f "$fixture")
 cleanup() {
@@ -49,8 +48,21 @@ YAML
 "${compose[@]}" up -d --no-deps prometheus grafana fixture
 "${compose[@]}" exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
 grafana() {
-    curl -fsS -u "admin:$GRAFANA_PASSWORD" "http://127.0.0.1:3000/api/$1"
+    local path=$1
+    shift
+    curl -fsS -u "admin:$GRAFANA_PASSWORD" "http://127.0.0.1:3000/api/$path" "$@"
 }
+
+# Exercise editable notification routing only in the disposable CI instance.
+grafana health --retry 30 --retry-connrefused --retry-delay 2 >/dev/null
+headers=(-H 'Content-Type: application/json' -H 'X-Disable-Provenance: true')
+grafana v1/provisioning/contact-points "${headers[@]}" -d '{
+    "name":"test-webhook", "type":"webhook",
+    "settings":{"url":"http://fixture:8080/alerts","httpMethod":"POST"}
+}' >/dev/null
+grafana v1/provisioning/policies "${headers[@]}" -X PUT -d '{
+    "receiver":"test-webhook", "group_by":["grafana_folder","alertname"]
+}' >/dev/null
 
 # Allow discovery, the production two-minute pending period and notification grouping.
 for attempt in {1..65}; do

@@ -49,7 +49,6 @@ services:
         restart: unless-stopped
         logging: *logging
         environment:
-            GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:?Set the Grafana alert webhook URL}
             GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
             GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD before starting monitoring}
             GF_USERS_ALLOW_SIGN_UP: "false"

@@ -76,7 +76,6 @@ jobs:
   compose:
     env:
       RELOOP_KEY: ci-placeholder
-      GRAFANA_ALERT_WEBHOOK_URL: http://fixture:8080/alerts
       AUTH_HMAC_KEYS: ci-placeholder
     name: Compose configuration and Go image
     runs-on: ubuntu-latest

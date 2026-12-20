@@ -130,6 +130,8 @@ services:
             FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
             RELOOP_FROM: ${RELOOP_FROM:?RELOOP_FROM is required}
             OPENSIPS_MI_URL: http://opensips:8888/mi
+        volumes:
+            - recording_staging:/var/lib/kegryn/recordings
         networks:
             - data
             - events
@@ -153,6 +155,7 @@ services:
             RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-32}
             RTPENGINE_MEDIA_HOST: 172.30.9.10
         volumes:
+            - recording_staging:/var/lib/kegryn/recordings
             - ${SILERO_VAD_FILE:?Silero ONNX file required}:/run/models/silero.onnx:ro
             - ${RUNTIME_PROVIDERS_FILE:?Provider secret file required}:/run/secrets/runtime-providers.json:ro
         healthcheck:
@@ -349,6 +352,7 @@ services:
             - media
 
 volumes:
+    recording_staging:
     pgdata:
     valkeydata:
     natsdata:

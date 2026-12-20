@@ -10,6 +10,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 )
 
 type Repository struct {
@@ -97,6 +98,9 @@ func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.
 	})
 	if err != nil {
 		return conflict(err)
+	}
+	if err = recordings.Reserve(ctx, q, policy.WithTx(tx), org, id); err != nil {
+		return err
 	}
 	if err = publish(ctx, tx, row, s.Generation); err != nil {
 		return err

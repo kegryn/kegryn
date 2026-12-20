@@ -12,6 +12,14 @@ jobs:
   runtime:
     name: Python runtime
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: recording-test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,3 +57,9 @@ jobs:
         env:
           KEGRYN_RUNTIME_TEST_PYTHON: ${{ github.workspace }}/runtime/.venv/bin/python
         run: go test -count=1 ./internal/integrations/runtime ./internal/runtime/placement
+      - name: Test recording capture, upload recovery and retention
+        working-directory: server
+        env:
+          KEGRYN_RUNTIME_TEST_PYTHON: ${{ github.workspace }}/runtime/.venv/bin/python
+          BYOS_TEST_DATABASE_URL: postgres://postgres:recording-test@localhost:5432/postgres?sslmode=disable
+        run: go test -count=1 ./internal/integrations/s3

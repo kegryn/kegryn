@@ -23,6 +23,34 @@ Customers select one provider and model per stage and supply their own keys.
 selection or fallback. Each worker accepts up to 32 concurrent calls by default.
 [The voice pipeline](pipeline/pipeline.py) connects the stages.
 
+## Customer recording storage
+
+Recording is off by default. After obtaining the necessary consent, an organization
+with BYOS can enable it on its active S3-compatible integration. The setting applies
+to newly admitted runtime calls. Send `false` to disable capture for future calls.
+
+```http
+PUT /v1/storage/{storage_integration_id}/recording
+Content-Type: application/json
+
+{"record_calls": true}
+```
+
+The Go server pins the destination during admission. The leased private RTPengine
+leg captures 8 kHz PCM16 stereo WAV with caller audio on the left and transmitted
+agent audio on the right. Calls bypassing the runtime are outside this capture path.
+Recordings contain original audio, including speech that transcript privacy checks
+may redact. Use encrypted host storage for the shared staging volume. Only the
+runtime and upload worker mount it. Allow about 115 MB per recorded call-hour,
+plus space for uploads awaiting retry.
+
+The worker processes finalized files only. S3 must honor conditional PUT with
+`If-None-Match: *`. A retry verifies the existing audio before marking an upload
+complete. The worker removes staged files after completion or terminal failure.
+An interrupted partial file is discarded after terminal reconciliation. Monitor
+`runtime_recording_failures_total` and recording failure events. Configure a
+recording retention policy and bucket lifecycle rules for noncurrent versions.
+
 ## Turn telemetry
 
 The monitoring overlay exports traces to Alloy and exposes Prometheus metrics on

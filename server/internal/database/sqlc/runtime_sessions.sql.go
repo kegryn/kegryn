@@ -605,17 +605,28 @@ func (q *Queries) RegisterRuntimeBoot(ctx context.Context, arg RegisterRuntimeBo
 }
 
 const releaseRejectedAdmission = `-- name: ReleaseRejectedAdmission :one
-UPDATE runtime_sessions
+WITH unreserved AS (
+    DELETE FROM recordings AS r
+    USING runtime_sessions AS s
+    WHERE r.id = s.id AND r.organization_id = s.organization_id
+      AND r.status = 'reserved'
+      AND s.id = $2
+      AND s.organization_id = $1
+      AND s.generation = $3
+      AND s.runtime_instance_id = $4
+      AND s.state = 'starting'
+)
+UPDATE runtime_sessions AS target
 SET state = 'pending',
     runtime_instance_id = NULL,
-    generation = generation + 1
-WHERE organization_id = $1
-  AND id = $2
-  AND generation = $3
-  AND runtime_instance_id = $4
-  AND state = 'starting'
-  AND updated_at > statement_timestamp() - interval '30 seconds'
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+    generation = target.generation + 1
+WHERE target.organization_id = $1
+  AND target.id = $2
+  AND target.generation = $3
+  AND target.runtime_instance_id = $4
+  AND target.state = 'starting'
+  AND target.updated_at > statement_timestamp() - interval '30 seconds'
+RETURNING target.id, target.organization_id, target.call_id, target.agent_id, target.instructions, target.model_configuration, target.call_status_tool_id, target.runtime_instance_id, target.state, target.generation, target.started_at, target.ended_at, target.created_at, target.updated_at
 `
 
 type ReleaseRejectedAdmissionParams struct {

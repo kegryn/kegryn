@@ -59,6 +59,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Bucket:         strings.TrimSpace(req.Bucket),
 		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
 		KmsKeyID:       req.KMSKeyID,
+		RecordCalls:    req.RecordCalls,
 		UsePathStyle:   req.UsePathStyle,
 	}
 	client, err := clientFor(row, credentials)
@@ -81,6 +82,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Bucket:                    row.Bucket,
 		ObjectPrefix:              row.ObjectPrefix,
 		KmsKeyID:                  row.KmsKeyID,
+		RecordCalls:               row.RecordCalls,
 		UsePathStyle:              row.UsePathStyle,
 		AccessKeyID:               credentials.AccessKeyID,
 		SecretAccessKeyCiphertext: sealed,
@@ -337,4 +339,18 @@ func changeError(err error, operation string) error {
 		return apperror.NewInternal(operation, err)
 	}
 	return nil
+}
+
+func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, enabled bool) error {
+	if enabled {
+		row, err := s.get(ctx, org, id)
+		if err != nil {
+			return err
+		}
+		if err = s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+			return err
+		}
+	}
+	_, err := s.repo.queries.SetRecordingPolicy(ctx, sqlc.SetRecordingPolicyParams{ID: id, OrganizationID: org, RecordCalls: enabled})
+	return changeError(err, "set call recording policy")
 }

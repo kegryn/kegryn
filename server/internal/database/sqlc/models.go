@@ -547,6 +547,7 @@ type StorageIntegration struct {
 	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
 	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
 	KmsKeyID                  string             `db:"kms_key_id" json:"kms_key_id"`
+	RecordCalls               bool               `db:"record_calls" json:"record_calls"`
 	UsePathStyle              bool               `db:"use_path_style" json:"use_path_style"`
 	Status                    string             `db:"status" json:"status"`
 	CreatedAt                 pgtype.Timestamptz `db:"created_at" json:"created_at"`

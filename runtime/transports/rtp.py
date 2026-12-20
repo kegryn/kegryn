@@ -16,6 +16,7 @@ from ..telemetry.metrics import MetricRegistry
 from .input import AudioInput
 from .jitter import JitterBuffer
 from .output import AudioPlayback
+from .recording import Recording
 
 _SILENCE = bytes(PACKET_SAMPLES * 2)
 
@@ -64,6 +65,7 @@ class MediaLeg(asyncio.DatagramProtocol):
         self.session_id = session_id
         self.source = source
         self.buffer = JitterBuffer()
+        self.recording: Recording | None = None
         registry = metrics or MetricRegistry()
         self._metrics = registry
         self._received = {
@@ -172,6 +174,8 @@ class MediaLeg(asyncio.DatagramProtocol):
             await asyncio.sleep(deadline - loop.time())
             if loop.time() >= self._lease_until:
                 continue
+            pcm = _SILENCE
+            payload = None
             packet = self.buffer.pop()
             if self.buffer.started:
                 pcm = self._decode(packet)
@@ -194,6 +198,8 @@ class MediaLeg(asyncio.DatagramProtocol):
                 )
                 self._sent.increment()
                 self.seq = (self.seq + 1) & 65535
+            if self.recording is not None:
+                self.recording.capture(pcm, payload)
             self.timestamp = (self.timestamp + PACKET_SAMPLES) & 0xFFFFFFFF
 
     async def close(self) -> None:
@@ -205,3 +211,5 @@ class MediaLeg(asyncio.DatagramProtocol):
         finally:
             await asyncio.gather(self.task, return_exceptions=True)
             self.buffer.packets.clear()
+            if self.recording is not None:
+                await self.recording.close()

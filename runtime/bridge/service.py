@@ -30,6 +30,7 @@ from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
 from ..transports.input import AudioInput
+from ..transports.recording import Recording
 from ..transports.rtp import MediaLeg
 from ..turns.idle import media_idle
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
@@ -375,6 +376,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         sid = request.session_id
         async with AsyncExitStack() as rollback:
             leg = MediaLeg(sid, self._source, self._runtime.metrics)
+            if request.record_audio:
+                leg.recording = Recording(sid, self._runtime.metrics)
             port = await leg.open(self._relay, request.relay_port)
             rollback.push_async_callback(leg.close)
             # A saved agent can change while another call is still using it.

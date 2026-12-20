@@ -1,22 +1,21 @@
--- name: CreateRecording :one
+-- name: ReserveRecording :exec
 INSERT INTO recordings (
-    organization_id,
-    call_id,
-    status,
-    source_path,
-    file_size_bytes,
-    format,
-    started_at
-) VALUES (
-    sqlc.arg(organization_id),
-    sqlc.arg(call_id),
-    COALESCE(sqlc.narg(status), 'recording'),
-    sqlc.narg(source_path),
-    sqlc.narg(file_size_bytes),
-    sqlc.narg(format),
-    COALESCE(sqlc.narg(started_at), NOW())
+    id, organization_id, call_id, status, source_path, storage_key, storage_integration_id
 )
-ON CONFLICT (call_id, source_path) WHERE source_path IS NOT NULL DO NOTHING
+SELECT s.id, s.organization_id, s.call_id, 'reserved', sqlc.arg(source_path),
+       sqlc.arg(storage_key), sqlc.arg(storage_integration_id)
+FROM runtime_sessions s
+WHERE s.id = sqlc.arg(id) AND s.organization_id = sqlc.arg(organization_id)
+  AND s.state = 'starting'
+ON CONFLICT (id) DO NOTHING;
+
+-- name: StagedRecording :one
+SELECT * FROM recordings WHERE id = sqlc.arg(id);
+
+-- name: StartRecording :one
+UPDATE recordings
+SET status = 'recording', started_at = sqlc.arg(started_at)
+WHERE id = sqlc.arg(id) AND status = 'reserved'
 RETURNING *;
 
 -- name: GetRecording :one
@@ -34,20 +33,16 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
 LIMIT 1;
 
--- name: GetRecordingBySourcePath :one
-SELECT *
-FROM recordings
-WHERE call_id = sqlc.arg(call_id)
-  AND source_path = sqlc.arg(source_path)
-LIMIT 1;
-
 -- name: ListRecordingsForReconciliation :many
 SELECT r.*
 FROM recordings r
-JOIN calls c ON c.id = r.call_id
-WHERE r.status = 'recording'
-  AND c.state IN ('completed', 'failed', 'cancelled')
-  AND r.updated_at <= sqlc.arg(updated_before)
+JOIN calls c ON c.id = r.call_id AND c.organization_id = r.organization_id
+LEFT JOIN runtime_sessions s ON s.id = r.id AND s.organization_id = r.organization_id
+WHERE r.status IN ('reserved', 'recording')
+  AND (
+      (c.state IN ('completed', 'failed', 'cancelled') AND c.updated_at <= sqlc.arg(updated_before))
+      OR (s.state IN ('completed', 'failed', 'cancelled') AND s.ended_at <= sqlc.arg(updated_before))
+  )
 ORDER BY r.updated_at ASC
 LIMIT sqlc.arg(batch_size);
 
@@ -89,23 +84,8 @@ SET upload_attempts = upload_attempts + 1,
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND status = 'uploading'
+  AND next_upload_at IS NOT DISTINCT FROM sqlc.narg(lease)::timestamptz
 RETURNING *;
-
--- name: PinRecordingUpload :one
-UPDATE recordings AS r
-SET storage_key = sqlc.arg(storage_key),
-    storage_integration_id = s.id,
-    updated_at = NOW()
-FROM storage_integrations AS s
-WHERE r.organization_id = sqlc.arg(organization_id)
-  AND r.id = sqlc.arg(id)
-  AND r.status = 'uploading'
-  AND r.storage_integration_id IS NULL
-  AND r.storage_key IS NULL
-  AND s.organization_id = r.organization_id
-  AND s.status = 'active'
-  AND length(btrim(sqlc.arg(storage_key)::text)) > 0
-RETURNING r.*;
 
 -- name: CompleteRecording :one
 UPDATE recordings
@@ -122,6 +102,7 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND status = 'uploading'
   AND storage_key IS NOT NULL
+  AND next_upload_at IS NOT DISTINCT FROM sqlc.narg(lease)::timestamptz
 RETURNING *;
 
 -- name: FailRecording :one
@@ -132,7 +113,8 @@ SET
     updated_at = NOW()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
-  AND status IN ('recording', 'uploading')
+  AND status IN ('reserved', 'recording', 'uploading')
+  AND next_upload_at IS NOT DISTINCT FROM sqlc.narg(lease)::timestamptz
 RETURNING *;
 
 -- name: ListRecordings :many

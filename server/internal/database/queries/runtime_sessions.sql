@@ -91,17 +91,28 @@ WHERE runtime_sessions.organization_id = sqlc.arg(organization_id)
 RETURNING *;
 
 -- name: ReleaseRejectedAdmission :one
-UPDATE runtime_sessions
+WITH unreserved AS (
+    DELETE FROM recordings AS r
+    USING runtime_sessions AS s
+    WHERE r.id = s.id AND r.organization_id = s.organization_id
+      AND r.status = 'reserved'
+      AND s.id = sqlc.arg(id)
+      AND s.organization_id = sqlc.arg(organization_id)
+      AND s.generation = sqlc.arg(generation)
+      AND s.runtime_instance_id = sqlc.arg(runtime_instance_id)
+      AND s.state = 'starting'
+)
+UPDATE runtime_sessions AS target
 SET state = 'pending',
     runtime_instance_id = NULL,
-    generation = generation + 1
-WHERE organization_id = sqlc.arg(organization_id)
-  AND id = sqlc.arg(id)
-  AND generation = sqlc.arg(generation)
-  AND runtime_instance_id = sqlc.arg(runtime_instance_id)
-  AND state = 'starting'
-  AND updated_at > statement_timestamp() - interval '30 seconds'
-RETURNING *;
+    generation = target.generation + 1
+WHERE target.organization_id = sqlc.arg(organization_id)
+  AND target.id = sqlc.arg(id)
+  AND target.generation = sqlc.arg(generation)
+  AND target.runtime_instance_id = sqlc.arg(runtime_instance_id)
+  AND target.state = 'starting'
+  AND target.updated_at > statement_timestamp() - interval '30 seconds'
+RETURNING target.*;
 
 -- name: ListRuntimeRecoveryCandidates :many
 SELECT s.*

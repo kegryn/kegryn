@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS recordings (
         storage_key IS NULL OR storage_integration_id IS NOT NULL
     ),
     CONSTRAINT chk_recordings_status CHECK (
-        status IN ('recording', 'uploading', 'completed', 'failed', 'deleted')
+        status IN ('reserved', 'recording', 'uploading', 'completed', 'failed', 'deleted')
     ),
     CONSTRAINT chk_recordings_upload_attempts CHECK (
         upload_attempts >= 0

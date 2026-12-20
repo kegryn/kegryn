@@ -1,13 +1,17 @@
 package s3
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 )
 
 type Object struct {
@@ -23,6 +27,14 @@ func (c *Client) PutObject(
 	body io.ReadSeeker,
 	size int64,
 ) error {
+	return c.put(ctx, key, contentType, body, size, false)
+}
+
+func (c *Client) PutRecording(ctx context.Context, key string, body io.ReadSeeker, size int64) error {
+	return c.put(ctx, key, "audio/wav", body, size, true)
+}
+
+func (c *Client) put(ctx context.Context, key, contentType string, body io.ReadSeeker, size int64, exclusive bool) error {
 	objectKey, err := c.objectKey(key)
 	if err != nil {
 		return err
@@ -42,7 +54,33 @@ func (c *Client) PutObject(
 		input.ServerSideEncryption = types.ServerSideEncryptionAwsKms
 		input.SSEKMSKeyId = aws.String(c.kmsKeyID)
 	}
+	if exclusive {
+		input.IfNoneMatch = aws.String("*")
+	}
 	_, err = c.sdk.PutObject(ctx, input)
+	var api smithy.APIError
+	if exclusive && errors.As(err, &api) && api.ErrorCode() == "PreconditionFailed" {
+		// The previous PUT may have succeeded before its acknowledgement was lost.
+		existing, getErr := c.GetObject(ctx, key)
+		if getErr != nil {
+			return getErr
+		}
+		defer existing.Body.Close()
+		if _, err = body.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		local, remote := sha256.New(), sha256.New()
+		if _, err = io.Copy(local, body); err != nil {
+			return err
+		}
+		if _, err = io.Copy(remote, io.LimitReader(existing.Body, size+1)); err != nil {
+			return err
+		}
+		if !bytes.Equal(local.Sum(nil), remote.Sum(nil)) {
+			return errors.New("recording object conflict")
+		}
+		return nil
+	}
 	if err != nil {
 		return operationError(ctx, "put S3 object", err)
 	}

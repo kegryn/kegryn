@@ -25,6 +25,7 @@ from runtime.providers.deepgram.client import DeepgramConfig
 from runtime.providers.deepgram.stt import DeepgramSpeechRecognizer
 from runtime.providers.openai.llm import OpenAILanguageModel
 from runtime.providers.openai.tts import OpenAISpeechSynthesizer
+from runtime.registry import SUPPORTED_PROVIDERS
 from runtime.runtime import Runtime
 from runtime.transports.input import AudioInput
 
@@ -125,3 +126,24 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             await scenario(stack)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("name", sorted(SUPPORTED_PROVIDERS))
+def test_live_provider_verification(name: str) -> None:
+    provider = SUPPORTED_PROVIDERS[name]
+    prefix = f"KEGRYN_{name.upper()}"
+    key = os.getenv(f"{name.upper()}_API_KEY")
+    selections = tuple(
+        (role, value)
+        for role in provider.roles
+        if (value := os.getenv(f"{prefix}_{role.upper()}_MODEL"))
+    )
+    if not key or not selections:
+        pytest.skip("requires an explicit provider key and model selection")
+
+    async def scenario():
+        async with asyncio.timeout(30):
+            await provider.verify(key, ())
+            await provider.verify(key, selections)
+
+    asyncio.run(scenario())

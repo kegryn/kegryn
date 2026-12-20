@@ -221,9 +221,15 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
         resolve.assert_not_awaited()
 
         for stt, llm, tts in product(
-            ("deepgram", "assemblyai"), ("openai", "gemini"), ("openai", "deepgram")
+            ("deepgram", "assemblyai"),
+            ("openai", "gemini"),
+            ("openai", "deepgram", "cartesia", "elevenlabs"),
         ):
             config.stt.provider, config.llm.provider, config.tts.provider = stt, llm, tts
+            config.tts.model = {
+                "cartesia": "sonic-3:voice",
+                "elevenlabs": "eleven_flash_v2_5:voice",
+            }.get(tts, "test-model")
             agent, pipeline = await composer.compose("org", "agent", config)
             try:
                 assert agent.agent_id == "agent"
@@ -295,5 +301,48 @@ def test_managed_keys_never_fall_back_to_worker_files() -> None:
             with pytest.raises(ValueError, match="credential unavailable"):
                 await composer.compose("org", "agent", config)
         resolver.assert_not_awaited()
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_organization_credentials(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import pytest
+
+    pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
+    from runtime.agents import composer
+    from runtime.providers import Provider
+
+    async def resolve(org, provider, ref):
+        await asyncio.sleep(0)
+        assert ref == "same-ref"
+        return f"{org}-{provider}"
+
+    def build(stt, llm, tts, output, *, circuits, **kwargs):
+        return SimpleNamespace(keys=(stt, llm, tts), circuits=circuits)
+
+    monkeypatch.setattr(composer, "build_voice_pipeline", build)
+    registry = {
+        "speech": Provider(stt=lambda key, model: key, tts=lambda key, model: key),
+        "language": Provider(llm=lambda key, model, instructions: key),
+    }
+    worker = composer.AgentComposer(resolve, Mock(), Mock(), providers=registry)
+    config = pb.AgentConfiguration(instructions="Answer briefly")
+    for ref, provider in zip(
+        (config.stt, config.llm, config.tts), ("speech", "language", "speech"), strict=True
+    ):
+        ref.provider = provider
+        ref.model = "selected"
+        ref.credential_ref = "same-ref"
+
+    async def scenario():
+        (_, first), (_, second) = await asyncio.gather(
+            worker.compose("one", "agent", config), worker.compose("two", "agent", config)
+        )
+        assert first.keys == ("one-speech", "one-language", "one-speech")
+        assert second.keys == ("two-speech", "two-language", "two-speech")
+        assert all(a is not b for a, b in zip(first.circuits, second.circuits, strict=True))
 
     asyncio.run(scenario())

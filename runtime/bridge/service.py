@@ -306,7 +306,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             or (models and not provider.validates_models)
         ):
             return response(result=response.RESULT_UNSUPPORTED)
-        if not key or len(key) > 8192 or not key.isascii() or not key.isprintable():
+        if not key.strip() or len(key) > 8192 or not key.isascii() or not key.isprintable():
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid credential")
         if any(
             role not in provider.roles or not model.strip() or len(model) > 255

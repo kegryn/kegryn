@@ -1,6 +1,7 @@
 """Shared transport for adapter-owned provisioning checks."""
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -21,7 +22,21 @@ class ModelUnavailable(Exception):
     """The provider cannot serve a requested model or role."""
 
 
+def voice_selection(selection: str) -> tuple[str, str]:
+    match = re.fullmatch(r"([A-Za-z0-9_-]+):([A-Za-z0-9_-]+)", selection)
+    if not match or len(selection) > 255:
+        raise ModelUnavailable
+    return match[1], match[2]
+
+
 async def get(url: str, headers: dict[str, str]) -> dict[str, Any]:
+    payload = await fetch_json(url, headers)
+    if not isinstance(payload, dict):
+        raise ValueError("invalid provider response")
+    return payload
+
+
+async def fetch_json(url: str, headers: dict[str, str]) -> Any:
     # Never forward a key on redirect or propagate response content to the caller.
     async with httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False) as client:
         async with client.stream("GET", url, headers=headers) as response:
@@ -38,7 +53,4 @@ async def get(url: str, headers: dict[str, str]) -> dict[str, Any]:
                 raise BadRequest(json.loads(data))
             response.raise_for_status()
 
-            payload = json.loads(data)
-            if not isinstance(payload, dict):
-                raise ValueError("invalid provider response")
-            return payload
+            return json.loads(data)

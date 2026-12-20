@@ -108,3 +108,52 @@ def test_http_failures(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
     with pytest.raises(error):
         asyncio.run(SUPPORTED_PROVIDERS["openai"].verify("key", ()))
     assert calls == ["api.openai.com"]
+
+
+@pytest.mark.parametrize(
+    "name,model,header",
+    [
+        ("cartesia", "sonic-3", "X-API-Key"),
+        ("elevenlabs", "eleven_flash_v2_5", "xi-api-key"),
+    ],
+)
+def test_customer_voice_isolation(monkeypatch, name, model, header):
+    provider = SUPPORTED_PROVIDERS[name]
+    assert provider.roles == ("tts",)
+    assert provider.validates_models
+    calls = []
+
+    async def respond(request):
+        await asyncio.sleep(0)
+        assert request.url.host == f"api.{name}." + ("ai" if name == "cartesia" else "io")
+        key = request.headers[header]
+        calls.append(key)
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json=[{"model_id": model, "can_do_text_to_speech": True}])
+        voice = request.url.path.split("/")[-1]
+        if voice != key + "Voice":
+            return httpx.Response(404)
+        return httpx.Response(200, json={"id": voice, "voice_id": voice})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(respond), **kw)
+    )
+
+    async def customer(key):
+        value = f"{model}:{key}Voice"
+        await provider.verify(key, (("tts", value),))
+        adapter = provider.tts(key, value)
+        assert adapter._config.api_key == key
+        assert adapter._config.model_id == model
+        assert adapter._voice_id == key + "Voice"
+        assert key not in repr(adapter._config)
+
+    async def scenario():
+        await asyncio.gather(customer("tenantA"), customer("tenantB"))
+        assert set(calls) == {"tenantA", "tenantB"}
+        for value in (f"{model}:tenantBVoice", "unknown:tenantAVoice", f"{model}:../other", model):
+            with pytest.raises(verification.ModelUnavailable):
+                await provider.verify("tenantA", (("tts", value),))
+
+    asyncio.run(scenario())

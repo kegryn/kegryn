@@ -4,15 +4,16 @@ import asyncio
 import socket
 from unittest.mock import Mock
 
-from runtime.agent import Agent, AgentConfig
+from runtime.agents.model import Agent, AgentConfig
 from runtime.audio.codecs import decode_g711
-from runtime.audio.ingress import AudioInput
-from runtime.audio.rtp import MediaLeg, RTPPacket
 from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
-from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.frames.audio import AudioFrame
+from runtime.pipeline.pipeline import build_voice_pipeline
+from runtime.providers.events import TranscriptEvent
 from runtime.runtime import Runtime
+from runtime.transports.input import AudioInput
+from runtime.transports.rtp import MediaLeg, RTPPacket
 
 
 class Detector:
@@ -75,11 +76,14 @@ def test_udp_roundtrip():
                     "agent",
                     composed=(
                         Agent(AgentConfig("agent", "test")),
-                        build_voice_pipeline(provider, provider, provider, leg.output),
+                        build_voice_pipeline(provider, provider, provider, leg.playback.output),
                     ),
                 )
                 await runtime.set_audio_output(
-                    "call", leg.output, flush=leg.flush, finish=leg.finish
+                    "call",
+                    leg.playback.output,
+                    flush=leg.playback.flush,
+                    finish=leg.playback.finish,
                 )
                 leg.datagram_received(
                     RTPPacket(0, 0, 99, 0, bytes(160)).encode(), relay.getsockname()
@@ -109,14 +113,14 @@ def test_packetization_is_independent_of_provider_chunk_size() -> None:
         leg = MediaLeg("call", source)
         audio = (np.sin(np.arange(2400) * 0.1) * 15000).astype("<i2")
         for offset in range(0, len(audio), size):
-            await leg.output(
+            await leg.playback.output(
                 AudioFrame("call", offset, audio[offset : offset + size].tobytes(), 24000, 1)
             )
-        await leg.finish("call")
-        await leg.finish("call")
+        await leg.playback.finish("call")
+        await leg.playback.finish("call")
         await source.close()
-        assert leg.outgoing.qsize() == 5
-        return b"".join(leg.outgoing.get_nowait() for _ in range(5))
+        assert leg.playback.outgoing.qsize() == 5
+        return b"".join(leg.playback.outgoing.get_nowait() for _ in range(5))
 
     async def scenario() -> None:
         whole, small, irregular, openai = await asyncio.gather(
@@ -134,21 +138,21 @@ def test_final_padding_and_barge_in_reset() -> None:
         source = AudioInput(Detector())
         leg = MediaLeg("call", source)
         pcm = b"\x00\x40"
-        await leg.output(AudioFrame("call", 0, pcm * 640, 24000, 1))
-        await leg.flush("call")
-        await leg.finish("call")
-        assert leg.outgoing.empty()
-        await leg.output(AudioFrame("call", 1, pcm * 97, 8000, 1))
-        assert leg.outgoing.empty()
-        await leg.output(AudioFrame("call", 2, pcm * 80, 8000, 1))
-        assert leg.outgoing.get_nowait() == encode_pcmu(pcm * 160)
-        assert leg.outgoing.empty()
-        await leg.finish("call")
-        assert leg.outgoing.get_nowait() == encode_pcmu(pcm * 17) + b"\xff" * 143
-        await leg.output(AudioFrame("call", 3, pcm * 161, 8000, 1))
-        await leg.flush("call")
-        await leg.finish("call")
-        assert leg.outgoing.empty()
+        await leg.playback.output(AudioFrame("call", 0, pcm * 640, 24000, 1))
+        await leg.playback.flush("call")
+        await leg.playback.finish("call")
+        assert leg.playback.outgoing.empty()
+        await leg.playback.output(AudioFrame("call", 1, pcm * 97, 8000, 1))
+        assert leg.playback.outgoing.empty()
+        await leg.playback.output(AudioFrame("call", 2, pcm * 80, 8000, 1))
+        assert leg.playback.outgoing.get_nowait() == encode_pcmu(pcm * 160)
+        assert leg.playback.outgoing.empty()
+        await leg.playback.finish("call")
+        assert leg.playback.outgoing.get_nowait() == encode_pcmu(pcm * 17) + b"\xff" * 143
+        await leg.playback.output(AudioFrame("call", 3, pcm * 161, 8000, 1))
+        await leg.playback.flush("call")
+        await leg.playback.finish("call")
+        assert leg.playback.outgoing.empty()
 
         await source.close()
 
@@ -166,14 +170,14 @@ def test_barge_in_releases_backpressured_playback() -> None:
                     blocked.set()
                 await super().put(item)
 
-        leg.outgoing = SignallingQueue(1)
+        leg.playback.outgoing = SignallingQueue(1)
         frame = AudioFrame("call", 0, bytes(640), 8000, 1)
-        writing = asyncio.create_task(leg.output(frame))
+        writing = asyncio.create_task(leg.playback.output(frame))
         async with asyncio.timeout(1):
             await blocked.wait()
-            await leg.flush("call")
+            await leg.playback.flush("call")
         assert writing.cancelled()
-        assert leg.outgoing.empty()
+        assert leg.playback.outgoing.empty()
 
     asyncio.run(scenario())
 
@@ -227,16 +231,18 @@ def test_media_close_joins_blocked_writer_and_playout():
         leg = MediaLeg("call", Mock(spec=AudioInput))
         leg.transport = Mock()
         leg.task = asyncio.create_task(leg._play())
-        leg.outgoing = asyncio.Queue(1)
-        leg.outgoing.put_nowait(bytes(160))
+        leg.playback.outgoing = asyncio.Queue(1)
+        leg.playback.outgoing.put_nowait(bytes(160))
         leg.buffer.push(RTPPacket(1, 160, 42, 0, bytes(160)))
-        writer = asyncio.create_task(leg.output(AudioFrame("call", 0, bytes(320), 8000, 1)))
+        writer = asyncio.create_task(
+            leg.playback.output(AudioFrame("call", 0, bytes(320), 8000, 1))
+        )
         await asyncio.sleep(0)
         assert not writer.done()
         await leg.close()
         assert leg.task.done() and writer.cancelled()
         assert not leg.buffer.packets
-        await leg.outgoing.join()
+        await leg.playback.outgoing.join()
         leg.transport.close.assert_called_once()
 
     asyncio.run(asyncio.wait_for(scenario(), 1))

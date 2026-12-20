@@ -8,28 +8,25 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
-from runtime.adapters.assemblyai.client import AssemblyAIConfig
-from runtime.adapters.assemblyai.stt import AssemblyAISpeechRecognizer
-from runtime.adapters.common import ProviderError
-from runtime.adapters.deepgram.client import DeepgramConfig
-from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
-from runtime.adapters.events import ToolCallEvent
-from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
-from runtime.adapters.openai.llm import OpenAILanguageModel
-from runtime.adapters.openai.stt import OpenAISpeechRecognizer
-from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ModelMessage,
-    ModelToolCall,
-    PipelineContext,
-    TextDelta,
-    TextFrame,
-    ToolDefinition,
-)
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
-from runtime.pipeline.voice import Pipeline
+from runtime.context.conversation import ModelMessage, ModelToolCall
+from runtime.frames.audio import AudioFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.processors.output import AudioOutputProcessor
+from runtime.processors.tts import TTSProcessor
+from runtime.providers.assemblyai.client import AssemblyAIConfig
+from runtime.providers.assemblyai.stt import AssemblyAISpeechRecognizer
+from runtime.providers.common import ProviderError
+from runtime.providers.contracts import ToolDefinition
+from runtime.providers.deepgram.client import DeepgramConfig
+from runtime.providers.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.providers.events import TextDelta, ToolCallEvent
+from runtime.providers.gemini import GeminiConfig, GeminiLanguageModel
+from runtime.providers.openai.llm import OpenAILanguageModel
+from runtime.providers.openai.stt import OpenAISpeechRecognizer
+from runtime.providers.openai.tts import OpenAISpeechSynthesizer
 
 
 def test_openai_language_model_collects_streamed_response_deltas() -> None:
@@ -463,11 +460,11 @@ def test_websocket_stt_propagates_audio_source_failures(
 
         websocket = FakeWebSocket()
         if provider == "assemblyai":
-            import runtime.adapters.assemblyai.stt as adapter_module
+            import runtime.providers.assemblyai.stt as adapter_module
 
             recognizer = AssemblyAISpeechRecognizer(AssemblyAIConfig(api_key="test-key"))
         else:
-            import runtime.adapters.deepgram.stt as adapter_module
+            import runtime.providers.deepgram.stt as adapter_module
 
             recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key="test-key"))
         monkeypatch.setattr(adapter_module, "connect", lambda *_args, **_kwargs: websocket)

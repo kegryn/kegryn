@@ -3,15 +3,13 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ControlFrame,
-    PipelineContext,
-    TextFrame,
-    TranscriptEvent,
-)
-from runtime.pipeline.voice import build_voice_pipeline
-from runtime.session import RuntimeSession
+from runtime.frames.audio import AudioFrame
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import build_voice_pipeline
+from runtime.providers.events import TranscriptEvent
+from runtime.sessions.session import RuntimeSession
 
 
 class FakeRecognizer:
@@ -205,7 +203,7 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.agent import AgentComposer
+    from runtime.agents.composer import AgentComposer
 
     async def scenario() -> None:
         resolve = AsyncMock(return_value="test-key")
@@ -244,8 +242,8 @@ def test_provider_registry_rolls_back_partial_composition() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.adapters import Provider
-    from runtime.agent import AgentComposer
+    from runtime.agents.composer import AgentComposer
+    from runtime.providers import Provider
 
     async def scenario() -> None:
         recognizer = AsyncMock()
@@ -280,7 +278,7 @@ def test_managed_keys_never_fall_back_to_worker_files() -> None:
     import pytest
 
     pb = pytest.importorskip("kegryn.runtime.runtime_pb2")
-    from runtime.agent import AgentComposer
+    from runtime.agents.composer import AgentComposer
 
     async def scenario() -> None:
         resolver = AsyncMock()

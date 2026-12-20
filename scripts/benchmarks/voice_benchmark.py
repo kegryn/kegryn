@@ -18,22 +18,23 @@ from pathlib import Path
 import numpy as np
 import uvloop
 
-from runtime.agent import Agent, AgentConfig
+from runtime.agents.model import Agent, AgentConfig
 from runtime.audio.codecs import PACKET_MS, PACKET_SAMPLES, decode_g711
-from runtime.audio.ingress import AudioInput
-from runtime.audio.rtp import MediaLeg, RTPPacket
 from runtime.bootstrap import telephony_audio
 from runtime.config import WorkerConfig
-from runtime.pipeline.contracts import AudioFrame, TextDelta, TranscriptEvent
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.frames.audio import AudioFrame
+from runtime.pipeline.pipeline import build_voice_pipeline
 from runtime.privacy import (
     PIIAnonymizationProcessor,
     PresidioAnalyzer,
     PresidioAnonymizer,
     PrivacyConfig,
 )
+from runtime.providers.events import TextDelta, TranscriptEvent
 from runtime.runtime import Runtime
 from runtime.telemetry.export import monitor_loop
+from runtime.transports.input import AudioInput
+from runtime.transports.rtp import MediaLeg, RTPPacket
 
 HOST = "127.0.0.1"
 TICK = PACKET_MS / 1000
@@ -132,7 +133,7 @@ async def exercise(args):
     loop = asyncio.get_running_loop()
     calls = []
     async with AsyncExitStack() as stack:
-        logger = logging.getLogger("runtime.audio.ingress")
+        logger = logging.getLogger("runtime.transports.input")
         logger.addHandler(failures)
         stack.callback(logger.removeHandler, failures)
         stack.push_async_callback(privacy.shutdown)
@@ -147,11 +148,15 @@ async def exercise(args):
             leg = MediaLeg(sid, source, metrics)
             port = await leg.open(HOST, transport.get_extra_info("sockname")[1])
             stack.push_async_callback(leg.close)
-            pipeline = build_voice_pipeline(call, call, call, leg.output, privacy_processor=privacy)
+            pipeline = build_voice_pipeline(
+                call, call, call, leg.playback.output, privacy_processor=privacy
+            )
             await runtime.create_session(
                 sid, "test", composed=(Agent(AgentConfig("test", "Test")), pipeline)
             )
-            await runtime.set_audio_output(sid, leg.output, flush=leg.flush, finish=leg.finish)
+            await runtime.set_audio_output(
+                sid, leg.playback.output, flush=leg.playback.flush, finish=leg.playback.finish
+            )
             calls.append((call, transport, (HOST, port), leg))
         barrier.wait(timeout=120)
         if args.start_at:

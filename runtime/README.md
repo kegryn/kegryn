@@ -17,8 +17,8 @@ response, the runtime cancels generation and clears queued playback.
 | LLM | Gemini, OpenAI |
 | TTS | Deepgram, OpenAI |
 
-[Agent configuration](agent.py) selects a provider and model for each stage.
-[The voice pipeline](pipeline/voice.py) connects the stages.
+[Agent configuration](agents/composer.py) selects a provider and model for each stage.
+[The voice pipeline](pipeline/pipeline.py) connects the stages.
 
 ## Development
 

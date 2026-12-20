@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from .adapters import Provider, assemblyai, deepgram, gemini, openai
+from .providers import Provider, assemblyai, deepgram, gemini, openai
 
 ProviderRegistry = Mapping[str, Provider]
 DEFAULT_PROVIDERS: ProviderRegistry = MappingProxyType(

@@ -3,13 +3,14 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.agent import Agent, AgentConfig
-from runtime.audio.ingress import AudioInput
+from runtime.agents.model import Agent, AgentConfig
 from runtime.audio.streaming import AudioChunkResult
 from runtime.audio.vad import VADResult
-from runtime.pipeline.contracts import AudioFrame, TranscriptEvent
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.frames.audio import AudioFrame
+from runtime.pipeline.pipeline import build_voice_pipeline
+from runtime.providers.events import TranscriptEvent
 from runtime.runtime import Runtime
+from runtime.transports.input import AudioInput
 
 
 class FakeStreamingAudioProcessor:

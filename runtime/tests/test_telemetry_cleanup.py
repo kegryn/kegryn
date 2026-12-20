@@ -2,8 +2,11 @@
 
 import asyncio
 
-from runtime.pipeline.contracts import Frame, PipelineContext, Processor, TextFrame
-from runtime.pipeline.voice import Pipeline
+from runtime.frames.base import Frame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 from runtime.telemetry.tracing import SpanRecord, Tracer
 

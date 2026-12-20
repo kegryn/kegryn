@@ -9,24 +9,24 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
-from runtime.adapters.deepgram.client import DeepgramConfig
-from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
-from runtime.adapters.openai.llm import OpenAILanguageModel
-from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.agent import Agent, AgentConfig
+from runtime.agents.model import Agent, AgentConfig
 from runtime.audio.codecs import AudioFormat, SampleFormat
-from runtime.audio.ingress import AudioInput
 from runtime.audio.streaming import StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
-from runtime.pipeline.contracts import AudioFrame
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.frames.audio import AudioFrame
+from runtime.pipeline.pipeline import build_voice_pipeline
 from runtime.privacy import (
     PIIAnonymizationProcessor,
     PresidioAnalyzer,
     PresidioAnonymizer,
     PrivacyConfig,
 )
+from runtime.providers.deepgram.client import DeepgramConfig
+from runtime.providers.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.providers.openai.llm import OpenAILanguageModel
+from runtime.providers.openai.tts import OpenAISpeechSynthesizer
 from runtime.runtime import Runtime
+from runtime.transports.input import AudioInput
 
 
 @pytest.mark.skipif(

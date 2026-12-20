@@ -1,8 +1,9 @@
 """Speech timing and exact PCM ownership across Silero windows."""
 
 import pytest
-from runtime.audio.turns import SpeechConfig, SpeechTurn
 from runtime.audio.vad import VADResult
+from runtime.turns.controller import SpeechTurn
+from runtime.turns.detection import SpeechConfig
 
 VOICE = VADResult(0.99, True)
 QUIET = VADResult(0.01, False)

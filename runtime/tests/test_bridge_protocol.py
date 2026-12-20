@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 from runtime.bridge.client import BridgeLifecycle
-from runtime.pipeline.contracts import ToolAuthorization
+from runtime.providers.contracts import ToolAuthorization
 
 
 def test_bridge_lifecycle_closes_client() -> None:

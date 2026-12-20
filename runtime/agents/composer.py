@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
+from typing import TYPE_CHECKING
+
+from ..pipeline.pipeline import Pipeline, build_voice_pipeline
+from ..privacy.processor import PIIAnonymizationProcessor
+from ..providers.contracts import AudioOutput, ToolDefinition
+from ..registry import DEFAULT_PROVIDERS, ProviderRegistry
+from .model import Agent, AgentConfig
+
+if TYPE_CHECKING:
+    from kegryn.runtime import runtime_pb2
+
+    from ..bridge.client import ControlPlaneClient
+
+CredentialResolver = Callable[[str, str, str], Awaitable[str]]
+
+
+class AgentComposer:
+    def __init__(
+        self,
+        resolver: CredentialResolver,
+        output: AudioOutput,
+        privacy: PIIAnonymizationProcessor,
+        control: ControlPlaneClient | None = None,
+        *,
+        providers: ProviderRegistry = DEFAULT_PROVIDERS,
+    ) -> None:
+        self.providers = providers
+        self._resolver = resolver
+        self._output = output
+        self._privacy = privacy
+        self._control = control
+
+    async def compose(
+        self,
+        organization_id: str,
+        agent_id: str,
+        config: runtime_pb2.AgentConfiguration,
+    ) -> tuple[Agent, Pipeline]:
+        control = self._control if config.allow_call_status else None
+        if config.allow_call_status and control is None:
+            raise RuntimeError("tool gateway unavailable")
+        tools = (
+            (
+                ToolDefinition(
+                    "call_status",
+                    "Read current call state",
+                    "read",
+                    {"type": "object", "properties": {}, "additionalProperties": False},
+                ),
+            )
+            if control
+            else ()
+        )
+        refs = (config.stt, config.llm, config.tts)
+        try:
+            stt = self.providers[config.stt.provider].stt
+            llm = self.providers[config.llm.provider].llm
+            tts = self.providers[config.tts.provider].tts
+        except KeyError:
+            raise ValueError("unsupported streaming provider") from None
+        if stt is None or llm is None or tts is None:
+            raise ValueError("unsupported streaming provider combination")
+        if not all(ref.model for ref in refs):
+            raise ValueError("model and credential reference required")
+        keys = [
+            ref.credential
+            if not ref.credential_ref
+            else await self._resolver(organization_id, ref.provider, ref.credential_ref)
+            for ref in refs
+        ]
+        if not all(keys):
+            raise ValueError("provider credential unavailable")
+        stt_key, llm_key, tts_key = keys
+        async with AsyncExitStack() as cleanup:
+
+            def track(provider: object) -> None:
+                close = getattr(provider, "close", None)
+                if close is not None:
+                    cleanup.push_async_callback(close)
+
+            recognizer = stt(stt_key, config.stt.model)
+            track(recognizer)
+            model = llm(llm_key, config.llm.model, config.instructions)
+            track(model)
+            synthesizer = tts(tts_key, config.tts.model)
+            track(synthesizer)
+            pipeline = build_voice_pipeline(
+                recognizer,
+                model,
+                synthesizer,
+                self._output,
+                privacy_processor=self._privacy,
+                tool_authorizer=control,
+                tool_gateway=control,
+            )
+            agent = Agent(AgentConfig(agent_id, agent_id, config.instructions, tools))
+            cleanup.pop_all()
+            return agent, pipeline

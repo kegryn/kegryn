@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 from kegryn.runtime import runtime_pb2 as pb
-from runtime.adapters import Provider, verification
-from runtime.adapters.assemblyai import verification as assemblyai
-from runtime.adapters.deepgram import verification as deepgram
-from runtime.adapters.gemini import verification as gemini
-from runtime.adapters.openai import verification as openai
 from runtime.bridge.service import RuntimeService
+from runtime.providers import Provider, verification
+from runtime.providers.assemblyai import verification as assemblyai
+from runtime.providers.deepgram import verification as deepgram
+from runtime.providers.gemini import verification as gemini
+from runtime.providers.openai import verification as openai
 from runtime.registry import DEFAULT_PROVIDERS
 
 

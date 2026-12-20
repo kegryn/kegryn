@@ -8,7 +8,7 @@ import onnxruntime as ort
 import pytest
 from runtime.audio import vad as vad_module
 from runtime.audio.vad import SileroVAD
-from runtime.execution import NativePool
+from runtime.execution.executor import NativePool
 
 _WINDOW = 512
 _CONTEXT = 64

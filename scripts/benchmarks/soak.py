@@ -5,18 +5,17 @@ import os
 import time
 from collections.abc import AsyncIterator
 
-from runtime.agent import Agent, AgentConfig
-from runtime.pipeline.contracts import TextDelta, TextFrame
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.voice import Pipeline
+from runtime.agents.model import Agent, AgentConfig
+from runtime.frames.text import TextFrame
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.providers.events import TextDelta
 from runtime.runtime import Runtime
 from runtime.telemetry.export import export
 
 
 class SyntheticModel:
-    async def stream_generate(
-        self, prompt: str, **kwargs: object
-    ) -> AsyncIterator[TextDelta]:
+    async def stream_generate(self, prompt: str, **kwargs: object) -> AsyncIterator[TextDelta]:
         yield TextDelta("synthetic answer", is_final=True)
 
 
@@ -31,9 +30,7 @@ async def run() -> None:
             sid = str(completed)
             pipeline = Pipeline((LLMGenerationProcessor(SyntheticModel()),))
             agent = Agent(AgentConfig("test", "Synthetic"))
-            session = await runtime.create_session(
-                sid, "test", composed=(agent, pipeline)
-            )
+            session = await runtime.create_session(sid, "test", composed=(agent, pipeline))
             for sequence in range(10):
                 await session.process(TextFrame(sid, sequence, "synthetic input", True))
             await runtime.close_session(sid)

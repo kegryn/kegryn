@@ -33,9 +33,9 @@ import asyncio
 import sys
 from opentelemetry import trace
 from runtime.bridge.service import create_server
-from runtime.adapters import Provider
+from runtime.providers import Provider
 from types import SimpleNamespace
-from runtime.adapters.verification import CredentialRejected, ModelUnavailable
+from runtime.providers.verification import CredentialRejected, ModelUnavailable
 
 
 async def check(key, models):

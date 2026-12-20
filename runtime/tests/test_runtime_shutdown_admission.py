@@ -2,9 +2,12 @@
 
 import asyncio
 
-from runtime.agent import Agent, AgentConfig
-from runtime.pipeline.contracts import Frame, PipelineContext, Processor, TextFrame
-from runtime.pipeline.voice import Pipeline
+from runtime.agents.model import Agent, AgentConfig
+from runtime.frames.base import Frame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
 from runtime.runtime import Runtime
 
 

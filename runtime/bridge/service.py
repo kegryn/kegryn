@@ -18,19 +18,20 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from ..adapters.verification import CredentialRejected, ModelUnavailable, Selections
-from ..agent import AgentComposer
-from ..audio.ingress import AudioInput
-from ..audio.rtp import MediaLeg
+from ..agents.composer import AgentComposer
 from ..bootstrap import build
-from ..capacity import Capacity
 from ..config import WorkerConfig
-from ..execution import supervise
+from ..execution.tasks import supervise
+from ..providers.verification import CredentialRejected, ModelUnavailable, Selections
 from ..registry import DEFAULT_PROVIDERS
 from ..runtime import Runtime
+from ..sessions.capacity import Capacity
 from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
+from ..transports.input import AudioInput
+from ..transports.rtp import MediaLeg
+from ..turns.idle import media_idle
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
 from .health import CONTROL_HOST, SERVICE_NAME, private_address, probe, watchdog
 from .interceptors import ServiceAuthentication
@@ -182,7 +183,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         delay = 0.1
         try:
             while loop.time() < deadline:
-                if leg.task.done() or loop.time() - leg.last_packet > 30:
+                if leg.task.done() or media_idle(loop.time(), leg.last_packet):
                     break
                 sent = loop.time()
                 try:
@@ -397,7 +398,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 session_generation=request.generation,
             )
             await self._runtime.set_audio_output(
-                sid, leg.output, flush=leg.flush, finish=leg.finish
+                sid, leg.playback.output, flush=leg.playback.flush, finish=leg.playback.finish
             )
             admission = Admission(request.generation, digest, port, leg)
             self._sessions[sid] = admission

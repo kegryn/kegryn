@@ -4,10 +4,13 @@ import asyncio
 from collections.abc import AsyncIterator, Sequence
 
 import pytest
-from runtime.pipeline.contracts import ControlFrame, ModelMessage, TextDelta, TextFrame
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.voice import Pipeline
-from runtime.session import RuntimeSession
+from runtime.context.conversation import ModelMessage
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.providers.events import TextDelta
+from runtime.sessions.session import RuntimeSession
 
 
 class Model:

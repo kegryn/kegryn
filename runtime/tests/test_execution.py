@@ -4,7 +4,8 @@ import asyncio
 import threading
 
 import pytest
-from runtime.execution import NativePool, supervise
+from runtime.execution.executor import NativePool
+from runtime.execution.tasks import supervise
 from runtime.telemetry.export import export
 from runtime.telemetry.metrics import MetricRegistry
 

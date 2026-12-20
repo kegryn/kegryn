@@ -12,14 +12,11 @@ from functools import partial
 from time import monotonic
 from typing import cast
 
-from ..pipeline.contracts import (
-    Frame,
-    PipelineContext,
-    Processor,
-    TextFrame,
-    ToolCallFrame,
-    ToolResultFrame,
-)
+from ..frames.base import Frame
+from ..frames.text import TextFrame
+from ..frames.tools import ToolCallFrame, ToolResultFrame
+from ..pipeline.context import PipelineContext
+from ..pipeline.processor import Processor
 from ..telemetry.metrics import MetricRegistry
 from .analyzer import PresidioAnalyzer
 from .anonymizer import PresidioAnonymizer

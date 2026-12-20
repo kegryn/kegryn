@@ -8,13 +8,15 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from .agent import Agent
-from .audio.ingress import AudioIngress, AudioInput
-from .pipeline.contracts import AudioOutput, ControlFrame, Frame
-from .pipeline.voice import Pipeline
-from .session import RuntimeSession
+from .agents.model import Agent
+from .frames.base import Frame
+from .frames.control import ControlFrame
+from .pipeline.pipeline import Pipeline
+from .providers.contracts import AudioOutput
+from .sessions.session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import PipelineTracer, Tracer
+from .transports.input import AudioIngress, AudioInput
 
 
 @dataclass(slots=True)

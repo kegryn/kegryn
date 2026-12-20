@@ -1,5 +1,5 @@
 import pytest
-from runtime.capacity import Capacity
+from runtime.sessions.capacity import Capacity
 from runtime.telemetry.metrics import MetricRegistry
 
 
@@ -28,7 +28,7 @@ def test_privacy_timeout_pauses_until_healthy_again():
 
 
 def test_fractional_cpu_quota_and_process_fallback(monkeypatch):
-    from runtime import capacity
+    from runtime.sessions import capacity
 
     monkeypatch.setattr(capacity.Path, "read_text", lambda path: "50000 100000")
     assert capacity.cpu_budget() == 0.5

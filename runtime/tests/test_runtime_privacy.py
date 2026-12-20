@@ -3,7 +3,8 @@
 import asyncio
 
 import pytest
-from runtime.pipeline.contracts import PipelineContext, TextFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
 from runtime.privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
 
 
@@ -221,16 +222,11 @@ def test_presidio_leakage(engines, text, private):
 def test_privacy_boundaries_include_tool_continuations_and_split_tts(engines, caplog):
     from datetime import UTC, datetime, timedelta
 
-    from runtime.pipeline.contracts import (
-        AudioFrame,
-        ControlFrame,
-        TextDelta,
-        ToolAuthorization,
-        ToolCallEvent,
-        ToolDefinition,
-        TranscriptEvent,
-    )
-    from runtime.pipeline.voice import build_voice_pipeline
+    from runtime.frames.audio import AudioFrame
+    from runtime.frames.control import ControlFrame
+    from runtime.pipeline.pipeline import build_voice_pipeline
+    from runtime.providers.contracts import ToolAuthorization, ToolDefinition
+    from runtime.providers.events import TextDelta, ToolCallEvent, TranscriptEvent
     from runtime.telemetry.metrics import MetricRegistry
     from runtime.telemetry.tracing import Tracer
 
@@ -334,8 +330,8 @@ def test_privacy_boundaries_include_tool_continuations_and_split_tts(engines, ca
 
 
 def test_privacy_failure_does_not_emit_streamed_prefix_or_commit_history():
-    from runtime.pipeline.contracts import TextDelta
-    from runtime.pipeline.voice import build_voice_pipeline
+    from runtime.pipeline.pipeline import build_voice_pipeline
+    from runtime.providers.events import TextDelta
 
     class RejectReply(FakeAnalyzer):
         def analyze(self, text):

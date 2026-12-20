@@ -54,7 +54,17 @@ grafana() {
 }
 
 # Exercise editable notification routing only in the disposable CI instance.
-grafana health --retry 30 --retry-connrefused --retry-delay 2 >/dev/null
+# Docker can reset connections before Grafana starts listening. Retry only the read.
+deadline=$((SECONDS + 90))
+until grafana health --max-time 3 | jq -e '.database == "ok"' >/dev/null; do
+    if (( SECONDS >= deadline )); then
+        echo "Grafana did not become ready within 90 seconds" >&2
+        "${compose[@]}" logs --tail 80 grafana
+        exit 1
+    fi
+    sleep 2
+done
+
 headers=(-H 'Content-Type: application/json' -H 'X-Disable-Provenance: true')
 grafana v1/provisioning/contact-points "${headers[@]}" -d '{
     "name":"test-webhook", "type":"webhook",

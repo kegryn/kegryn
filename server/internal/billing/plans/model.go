@@ -12,7 +12,8 @@ const (
 )
 
 const (
-	MaxExtraLines                  = 25
+	MaxExtraLines                  = 7
+	MaximumTopUpUSD                = 999999
 	LinePriceMicros          int64 = 5_000_000
 	RuntimeSecondMicros      int64 = 500
 	AuthorizationTokenMicros int64 = 1_000

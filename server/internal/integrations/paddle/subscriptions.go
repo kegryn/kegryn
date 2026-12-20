@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"strconv"
+	"strings"
 
 	sdk "github.com/PaddleHQ/paddle-go-sdk/v6"
 )
@@ -25,35 +25,19 @@ func (c *Client) ChangePrice(ctx context.Context, id, price string, upgrade bool
 
 type LineChange struct {
 	BasePrice string
-	Product   string
-	Price     string
-	UnitCents int64
+	Line      PriceSpec
 	Current   int
 	Target    int
 }
 
 func (c *Client) ChangeLines(ctx context.Context, id string, change LineChange) error {
-	base, line, current, target := change.BasePrice, change.Price, change.Current, change.Target
+	base, line, current, target := change.BasePrice, change.Line.PriceID, change.Current, change.Target
+	if target < 0 || target > change.Line.Maximum {
+		return ErrSubscriptionChanged
+	}
 	if target > current {
-		price, err := c.GetPrice(ctx, &sdk.GetPriceRequest{PriceID: line})
-		if err != nil {
+		if err := c.ValidatePrice(ctx, change.Line); err != nil {
 			return err
-		}
-		if price == nil ||
-			price.ID != line ||
-			price.ProductID != change.Product ||
-			price.Status != "active" ||
-			price.BillingCycle == nil ||
-			price.BillingCycle.Interval != "month" ||
-			price.BillingCycle.Frequency != 1 ||
-			price.UnitPrice.CurrencyCode != "USD" ||
-			price.UnitPrice.Amount != strconv.FormatInt(change.UnitCents, 10) ||
-			price.TrialPeriod != nil ||
-			len(price.UnitPriceOverrides) != 0 ||
-			price.TaxMode != sdk.TaxModeExternal ||
-			target < price.Quantity.Minimum ||
-			target > price.Quantity.Maximum {
-			return errors.New("invalid Paddle concurrency price")
 		}
 	}
 
@@ -149,7 +133,9 @@ func (c *Client) Portal(ctx context.Context, customer string) (string, error) {
 	}
 	link := session.URLs.General.Overview
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+	if err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".paddle.com") ||
+		u.User != nil ||
+		u.Port() != "" {
 		return "", ErrCheckoutUnavailable
 	}
 	return link, nil

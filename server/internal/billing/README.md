@@ -20,7 +20,7 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/top-up` | Send an integer `amount_usd` and UUID `request_id` for a one-time checkout URL |
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
-| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra Growth lines (0–25) |
+| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra Growth lines (0–7) |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
 | `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
 | `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
@@ -57,6 +57,20 @@ from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
 
+Startup verifies the four active products and prices through Paddle. Grant
+price and product read access. Use standard tax-exclusive USD prices without
+trials or overrides. Starter ($49) and Growth ($199) require quantity 1.
+The one-time $1 credit price accepts 10 to 999999 units. A catalog mismatch
+or unavailable Paddle API prevents startup.
+
+Build the console with the public client-side token in
+`NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`. Approve `console.kegryn.com` in Paddle and
+set the production default payment link to `https://console.kegryn.com/checkout`.
+Use a separate sandbox build with a test token. Configure the production
+notification destination at `https://api.kegryn.com/v1/webhooks/paddle` and
+store its endpoint secret in `PADDLE_WEBHOOK_SECRET`. Use platform events
+only in production. Send simulations only to an isolated sandbox database.
+
 Open the checkout URL returned by the API. Kegryn reuses a pending checkout
 for the same plan. Cancel an abandoned transaction in Paddle before switching
 plans. A redirect grants no credits.
@@ -79,7 +93,7 @@ or delivery order. Event receipts and financial effects commit together.
 ## Growth concurrency
 
 Set `PADDLE_LINE_PRODUCT_ID` and `PADDLE_LINE_PRICE_ID` to a recurring
-$5 USD monthly catalog price. Configure quantities 1–25, tax exclusive,
+$5 USD monthly catalog price. Configure quantities 1–7, tax exclusive,
 with no trial or regional overrides. The Growth base item stays at quantity one.
 
 Send `PUT /v1/billing/subscription/concurrency` with `{"extra_lines":5}`

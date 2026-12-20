@@ -66,7 +66,8 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req Request) (strin
 
 // The catalog price is a single non-recurring USD dollar.
 func (s *Service) TopUp(ctx context.Context, org uuid.UUID, r TopUpRequest) (string, error) {
-	if r.RequestID == uuid.Nil || r.AmountUSD < plans.MinimumTopUpMicros/1_000_000 || r.AmountUSD > 999999 {
+	if r.RequestID == uuid.Nil || r.AmountUSD < plans.MinimumTopUpMicros/1_000_000 ||
+		r.AmountUSD > plans.MaximumTopUpUSD {
 		return "", ErrInvalidTopUp
 	}
 	amount := r.AmountUSD * 1_000_000

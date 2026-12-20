@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS billing_subscriptions (
     paddle_product_id TEXT NOT NULL,
     paddle_price_id TEXT NOT NULL,
     plan_code TEXT NOT NULL,
-    extra_lines INTEGER NOT NULL DEFAULT 0 CHECK (extra_lines BETWEEN 0 AND 25),
+    extra_lines INTEGER NOT NULL DEFAULT 0 CHECK (extra_lines BETWEEN 0 AND 7),
     funded_lines INTEGER NOT NULL DEFAULT 0 CHECK (funded_lines BETWEEN 0 AND extra_lines),
     lines_reduced_at TIMESTAMPTZ,
     CHECK (extra_lines = 0 OR plan_code = 'growth'),

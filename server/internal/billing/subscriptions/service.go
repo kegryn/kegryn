@@ -246,9 +246,7 @@ func (s *Service) changeLines(
 	}
 	return s.client.ChangeLines(ctx, sub.PaddleSubscriptionID, paddle.LineChange{
 		BasePrice: growth.PriceID,
-		Product:   s.catalog.Line.ProductID,
-		Price:     s.catalog.Line.PriceID,
-		UnitCents: plans.LinePriceMicros / 10000,
+		Line:      s.catalog.LinePrice(),
 		Current:   int(sub.ExtraLines),
 		Target:    target,
 	})

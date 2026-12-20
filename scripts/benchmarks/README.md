@@ -50,7 +50,8 @@ benchmark() {
 for calls in 2 10 32 50; do benchmark --calls "$calls"; done
 benchmark --calls 250 --workers 5
 benchmark --calls 2 --turns 4 --faults
-benchmark --calls 10 --turns 12
+benchmark --calls 10 --turns 4 --degraded
+benchmark --calls 10 --turns 60
 ```
 
 The test-only capacity override permits 50 sessions per worker. The default
@@ -80,6 +81,20 @@ when `complete` is true. Completion is a delivery check, not a latency SLO.
 Fault mode disconnects the first STT stream before a transcript, fails the
 second generation and fails synthesis on the third turn. Each failure occurs once
 before any output. Require exactly one reply on every turn, with no discarded audio.
+
+Degraded mode drops packet 40, duplicates packet 61 and delays packets
+7, 32, 57 and 82 by 45 ms in each zero-based block of 100 input packets.
+The pattern restarts each turn. The report counts unique transmitted packets
+and requires the sequence gaps to match the intentional drops. This exercises
+the inbound jitter buffer on loopback. It does not emulate WAN congestion.
+
+Playback underruns, buffered packets or new asyncio tasks still pending after
+shutdown fail the run. With at least 20 turns, the benchmark compares median
+RSS and task counts over the last three equal quarters of the samples. Three
+strictly increasing medians with over 16 MiB of RSS growth or any task growth
+flag a suspected leak and fail the run. Short runs report null growth checks.
+Inspect raw samples for slower growth and repeat with a longer soak before
+drawing conclusions. For about one hour with the example fixture use 700 turns.
 
 ## Synchronized capacity checks
 

@@ -1,6 +1,6 @@
 """AssemblyAI streaming WebSocket configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
 
@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 class AssemblyAIConfig:
     """Credentials and defaults for AssemblyAI real-time transcription."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str = "wss://streaming.assemblyai.com"
     speech_model: str = "assemblyai-stt-3-7-realtime-agent"
     timeout: float = 30.0

@@ -112,6 +112,7 @@ def rss():
 
 
 async def exercise(args):
+    baseline = asyncio.all_tasks()
     failures = FailureCounts()
     settings = WorkerConfig.from_env(model_path=os.environ["SILERO_VAD_FILE"])
     if args.calls // args.workers > settings.max_sessions:
@@ -170,6 +171,8 @@ async def exercise(args):
         late = 0
         peak_queue = 0
         rss_samples = []
+        task_samples = []
+        dropped = delayed = duplicated = 0
         try:
             for seq in range(cycle * args.turns):
                 target = start + seq * TICK
@@ -178,17 +181,32 @@ async def exercise(args):
                 pos = seq % cycle
                 if pos == 0:
                     rss_samples.append(rss())
+                    task_samples.append(len(asyncio.all_tasks() - baseline))
                 payload = frames[pos] if pos < len(frames) else SILENCE
                 packet = RTPPacket(
                     seq % 65536, seq * PACKET_SAMPLES % 2**32, 42, 0, payload
                 ).encode()
                 for call, transport, addr, _ in calls:
-                    transport.sendto(packet, addr)
+                    if args.degraded and pos % 100 == 40:
+                        dropped += 1
+                    elif args.degraded and pos % 25 == 7:
+                        # Hold two packet intervals to force out-of-order arrival.
+                        delayed += 1
+                        loop.call_later(0.045, transport.sendto, packet, addr)
+                    else:
+                        transport.sendto(packet, addr)
+                        if args.degraded and pos % 100 == 61:
+                            duplicated += 1
+                            transport.sendto(packet, addr)
                     if pos == len(frames) - 1:
                         call.ends.append(time.monotonic())
                 peak_queue = max(peak_queue, source.queue_depth)
             active_gaps = int(metrics.counter("runtime_rtp_playout_gaps_total").value)
             await asyncio.sleep(0.15)
+            # Include slow final playout without waiting indefinitely on a stalled leg.
+            deadline = loop.time() + 1
+            while any(leg.buffer.packets for *_, leg in calls) and loop.time() < deadline:
+                await asyncio.sleep(TICK)
             await asyncio.wait_for(source.join(), 10)
         finally:
             monitor.cancel()
@@ -210,11 +228,16 @@ async def exercise(args):
             )
         }
         counters.update(
-            first_audio_samples=metrics.histogram("runtime_speech_to_first_audio_seconds").snapshot().count,
+            first_audio_samples=metrics.histogram("runtime_speech_to_first_audio_seconds")
+            .snapshot()
+            .count,
             pending_rtp_packets=sum(len(leg.buffer.packets) for *_, leg in calls),
             active_gaps=active_gaps,
             drain_gaps=counters["rtp_playout_gaps"] - active_gaps,
-            sent=cycle * args.turns * len(calls),
+            dropped=dropped,
+            delayed=delayed,
+            duplicated=duplicated,
+            sent=cycle * args.turns * len(calls) - dropped,
             received=int(
                 metrics.counter("runtime_rtp_received_total", {"outcome": "accepted"}).value
             ),
@@ -225,17 +248,21 @@ async def exercise(args):
         )
         latencies, turns, unmatched = match_replies([call for call, *_ in calls], args.turns)
         counters["unmatched_replies"] = unmatched
-        profile = dict(
-            pid=os.getpid(),
-            started_at=started_at,
-            failures=failures.counts,
-            seconds=round(elapsed, 2),
-            cpu_percent=round(100 * (time.process_time() - cpu) / elapsed, 1),
-            rss_per_turn_kib=rss_samples,
-            rss_end_kib=rss(),
-            peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-            peak_queue=peak_queue,
-        )
+        profile = {
+            "pid": os.getpid(),
+            "started_at": started_at,
+            "failures": failures.counts,
+            "seconds": round(elapsed, 2),
+            "cpu_percent": round(100 * (time.process_time() - cpu) / elapsed, 1),
+            "rss_per_turn_kib": rss_samples,
+            "tasks_per_turn": task_samples,
+            "rss_end_kib": rss(),
+            "peak_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+            "peak_queue": peak_queue,
+        }
+    await asyncio.sleep(0)
+    counters["tasks_after_close"] = len(asyncio.all_tasks() - baseline)
+    profile["rss_after_close_kib"] = rss()
     return profile, counters, latencies, turns
 
 
@@ -266,6 +293,16 @@ def worker(args):
     return uvloop.run(exercise(args))
 
 
+def growth_check(samples):
+    """Ignore warmup and compare three equal windows at steady turn boundaries."""
+    width = len(samples) // 4
+    if width < 5:
+        return None
+    windows = np.asarray(samples[-3 * width :]).reshape(3, width)
+    first, middle, last = np.median(windows, axis=1)
+    return {"delta": float(last - first), "rising": bool(first < middle < last)}
+
+
 def summarize(args, results):
     """Combine independent worker measurements without averaging percentiles."""
     profiles, counts, samples, turns = zip(*results, strict=True)
@@ -277,14 +314,36 @@ def summarize(args, results):
     expected = [args.calls] * args.turns
     replies = np.sum(turns, axis=0).tolist()
     failures = 2 * args.calls if args.faults else 0
+    for profile in profiles:
+        profile["rss_growth_kib"] = growth_check(profile.get("rss_per_turn_kib", []))
+        profile["task_growth"] = growth_check(profile.get("tasks_per_turn", []))
+        profile["suspected_leak"] = any(
+            check and check["rising"] and check["delta"] > tolerance
+            for check, tolerance in (
+                (profile["rss_growth_kib"], 16 * 1024),
+                (profile["task_growth"], 0),
+            )
+        )
     complete = (
-        replies == expected
+        not any(profile["suspected_leak"] for profile in profiles)
+        and (
+            not getattr(args, "degraded", False)
+            or (
+                min(totals["dropped"], totals["delayed"], totals["duplicated"]) > 0
+                and totals["rtp_sequence_gaps"] == totals["dropped"]
+            )
+        )
+        and replies == expected
         and totals["sent"] == totals["received"]
         and totals["unmatched_replies"] == 0
         and totals["stt_disconnects"] == (args.calls if args.faults else 0)
         and totals["injected_failures"] == failures
         and totals["audio_ingress_failures"] == 0
         and totals["audio_discarded_chunks"] == 0
+        and totals.get("tasks_after_close", 0) == 0
+        and totals.get("pending_rtp_packets", 0) == 0
+        and totals.get("playback_underruns", 0) == 0
+        and totals.get("first_audio_samples", sum(expected)) == sum(expected)
     )
     return dict(
         **vars(args),
@@ -304,21 +363,23 @@ def merge_hosts(reports, calls):
     if not first.get("start_at") or len({r["host_id"] for r in reports}) != len(reports):
         raise ValueError("synchronized reports from distinct hosts required")
     for report in reports:
-        if any(report[k] != first[k] for k in ("start_at", "turns", "faults", "audio_sha256")):
+        if report.get("degraded") != first.get("degraded") or any(
+            report[k] != first[k] for k in ("start_at", "turns", "faults", "audio_sha256")
+        ):
             raise ValueError("incompatible benchmark runs")
         if len(report["profiles"]) != report["workers"] or any(
             abs(profile["started_at"] - first["start_at"]) > 0.25 for profile in report["profiles"]
         ):
             raise ValueError("missing worker or start outside tolerance")
-    return dict(
-        calls=calls,
-        hosts=len(reports),
-        workers=sum(r["workers"] for r in reports),
-        replies_per_turn=np.sum([r["replies_per_turn"] for r in reports], axis=0).tolist(),
-        host_latency_ms={r["host_id"]: r["latency_ms"] for r in reports},
-        rtp_playout_gaps=sum(r["rtp_playout_gaps"] for r in reports),
-        complete=all(r["complete"] for r in reports),
-    )
+    return {
+        "calls": calls,
+        "hosts": len(reports),
+        "workers": sum(r["workers"] for r in reports),
+        "replies_per_turn": np.sum([r["replies_per_turn"] for r in reports], axis=0).tolist(),
+        "host_latency_ms": {r["host_id"]: r["latency_ms"] for r in reports},
+        "rtp_playout_gaps": sum(r["rtp_playout_gaps"] for r in reports),
+        "complete": all(r["complete"] for r in reports),
+    }
 
 
 def main():
@@ -327,6 +388,9 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--turns", type=int, default=2)
     parser.add_argument("--faults", action="store_true")
+    parser.add_argument(
+        "--degraded", action="store_true", help="Inject loss, delay and duplication"
+    )
     parser.add_argument("--start-at", type=int, help="shared Unix start second")
     parser.add_argument("--merge", nargs="+", type=Path, help="synchronized host reports")
     args = parser.parse_args()

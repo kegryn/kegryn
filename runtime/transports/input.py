@@ -311,7 +311,7 @@ class AudioIngress:
                             await self._send_audio(chunk.session_id, pcm, result.sample_rate)
                         except Exception as error:
                             # Preserve the boundary even if STT rejected the last audio.
-                            self._record_failure(chunk.session_id, error)
+                            self._record_failure(error)
                         if duration is None:
                             continue
                         # The live timestamp precedes queueing and VAD processing.
@@ -336,7 +336,7 @@ class AudioIngress:
                     if task and task.cancelling():
                         raise
                 except Exception as error:
-                    self._record_failure(chunk.session_id, error)
+                    self._record_failure(error)
                 finally:
                     if response is previous or response is None:
                         queue.chunks.task_done()
@@ -369,16 +369,16 @@ class AudioIngress:
                 ),
             )
         except Exception as error:
-            self._record_failure(session_id, error)
+            self._record_failure(error)
         finally:
             turn.idle.observe(asyncio.get_running_loop().time(), busy=True)
 
-    def _record_failure(self, session_id: str, error: Exception) -> None:
+    def _record_failure(self, error: Exception) -> None:
         self._failed.increment()
         self._discarded.increment()
         LOGGER.warning(
             "audio ingress discarded a chunk after processing failure",
-            extra={"session_id": session_id, "error_type": type(error).__name__},
+            extra={"error_type": type(error).__name__},
         )
 
     async def remove_session(self, session_id: str) -> None:

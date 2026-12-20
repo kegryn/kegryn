@@ -412,3 +412,31 @@ def test_incomplete_batch_withholds_every_result():
             await processor.shutdown()
 
     asyncio.run(scenario())
+
+
+def test_parallel_tool_reads_redact_every_call_before_dispatch(engines):
+    from runtime.frames.tools import ToolCallFrame, ToolReadBatch
+
+    async def scenario():
+        privacy = PIIAnonymizationProcessor(*engines)
+        try:
+            calls = tuple(
+                ToolCallFrame(
+                    "call",
+                    i,
+                    str(i),
+                    "lookup",
+                    "read",
+                    {"items": [{"token": "private-value", "text": "me@example.com"}]},
+                )
+                for i in range(2)
+            )
+            batch = ToolReadBatch("call", 0, calls)
+            (clean,) = await privacy.process(batch, PipelineContext("call", "agent"))
+            assert [call.task_id for call in clean.calls] == ["0", "1"]
+            assert "private-value" not in repr(clean)
+            assert "me@example.com" not in repr(clean)
+        finally:
+            await privacy.shutdown()
+
+    asyncio.run(scenario())

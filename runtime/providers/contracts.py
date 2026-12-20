@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -106,5 +106,5 @@ AudioOutput = Callable[[AudioFrame], Awaitable[None]]
 class ToolAuthorization:
     """A short-lived authorization for exactly one tool operation."""
 
-    token: str
+    token: str = field(repr=False)
     expires_at: datetime

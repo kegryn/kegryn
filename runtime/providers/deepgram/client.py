@@ -1,6 +1,6 @@
 """Deepgram streaming connection configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
 
@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 class DeepgramConfig:
     """Credentials and defaults for Deepgram streaming endpoints."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str = "wss://api.deepgram.com"
     model: str = "nova-3"
     timeout: float = 30.0

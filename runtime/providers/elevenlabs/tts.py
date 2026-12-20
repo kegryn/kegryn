@@ -7,11 +7,11 @@ import json
 from collections.abc import AsyncIterator
 from urllib.parse import urlencode
 
-from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
 from ..common import ProviderError
+from ..common import ProviderSocket as connect
 from ..events import WordAlignment
 from .client import ElevenLabsConfig
 
@@ -88,7 +88,7 @@ class ElevenLabsSpeechSynthesizer:
                 additional_headers={"xi-api-key": self._config.api_key},
                 open_timeout=self._config.timeout,
                 close_timeout=5,
-                max_size=None,
+                max_size=1024 * 1024,
             ) as websocket:
                 await websocket.send(
                     json.dumps(

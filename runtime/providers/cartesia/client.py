@@ -1,13 +1,13 @@
 """Cartesia WebSocket text-to-speech configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True, slots=True)
 class CartesiaConfig:
     """Credentials and defaults for Cartesia streaming synthesis."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     model_id: str = "sonic-3"
     base_url: str = "wss://api.cartesia.ai"
     api_version: str = "2025-04-16"

@@ -14,7 +14,7 @@ from typing import cast
 
 from ..frames.base import Frame
 from ..frames.text import TextFrame
-from ..frames.tools import ToolCallFrame, ToolResultFrame
+from ..frames.tools import ToolCallFrame, ToolReadBatch, ToolResultFrame
 from ..pipeline.context import PipelineContext
 from ..pipeline.processor import Processor
 from ..telemetry.metrics import MetricRegistry
@@ -229,6 +229,17 @@ class PIIAnonymizationProcessor(Processor):
         return await asyncio.shield(job)
 
     async def process(self, frame: Frame, context: PipelineContext) -> Sequence[Frame]:
+        if isinstance(frame, ToolReadBatch):
+            # Apply one deadline and one payload budget to the entire batch.
+            arguments = cast(
+                list[Mapping[str, object]],
+                await self._checked([call.arguments for call in frame.calls]),
+            )
+            calls = tuple(
+                replace(call, arguments=clean)
+                for call, clean in zip(frame.calls, arguments, strict=True)
+            )
+            return (replace(frame, calls=calls),)
         if isinstance(frame, ToolCallFrame):
             return (replace(frame, arguments=await self.payload(frame.arguments)),)
         if isinstance(frame, ToolResultFrame):

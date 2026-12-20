@@ -8,11 +8,12 @@ import json
 from collections.abc import AsyncIterator
 from urllib.parse import urlencode
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
-from ..common import ProviderError
+from ..common import ProviderDisconnected, ProviderError, websocket_error
+from ..common import ProviderSocket as connect
 
 
 class AssemblyAISpeechSynthesizer:
@@ -62,29 +63,22 @@ class AssemblyAISpeechSynthesizer:
             additional_headers={"Authorization": self._api_key},
             open_timeout=self._timeout,
             close_timeout=5,
-            max_size=None,
+            max_size=1024 * 1024,
         )
         try:
-            first = await asyncio.wait_for(
-                connection.recv(),
-                timeout=self._timeout,
-            )
-        except TimeoutError as error:
+            first = await asyncio.wait_for(connection.recv(), timeout=self._timeout)
+            greeting = json.loads(first) if isinstance(first, str) else None
+            if not isinstance(greeting, dict) or greeting.get("type") != "Begin":
+                raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
+        except TimeoutError:
             await connection.close()
-            raise ProviderError("AssemblyAI TTS session greeting timed out") from error
-        if not isinstance(first, str):
+            raise ProviderDisconnected("AssemblyAI TTS session greeting timed out") from None
+        except ValueError:
             await connection.close()
-            raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
-        greeting = json.loads(first)
-        if not isinstance(greeting, dict):
+            raise ProviderError("AssemblyAI TTS returned an invalid session greeting") from None
+        except BaseException:
             await connection.close()
-            raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
-        if greeting.get("type") == "Error":
-            await connection.close()
-            raise ProviderError("AssemblyAI TTS rejected the session")
-        if greeting.get("type") != "Begin":
-            await connection.close()
-            raise ProviderError("AssemblyAI TTS did not begin the session")
+            raise
         self._connections[session_id] = connection
         return connection
 
@@ -100,8 +94,8 @@ class AssemblyAISpeechSynthesizer:
             raise ValueError("text must not be empty")
         lock = self._locks.setdefault(session_id, asyncio.Lock())
         async with lock:
-            connection = await self._connection(session_id)
             try:
+                connection = await self._connection(session_id)
                 for offset in range(0, len(text), 2000):
                     await connection.send(
                         json.dumps({"type": "Generate", "text": text[offset : offset + 2000]})
@@ -116,7 +110,6 @@ class AssemblyAISpeechSynthesizer:
                         raise ProviderError("AssemblyAI TTS returned an invalid event")
                     event_type = event.get("type")
                     if event_type == "Error":
-                        await self.close_session(session_id)
                         raise ProviderError("AssemblyAI TTS synthesis failed")
                     if event_type == "Audio":
                         encoded = event.get("audio")
@@ -133,45 +126,24 @@ class AssemblyAISpeechSynthesizer:
                             )
                             index += 1
                     elif event_type == "FlushDone":
-                        break
+                        if not index:
+                            raise ProviderError("AssemblyAI TTS returned no audio")
+                        return
                     elif event_type == "Termination":
-                        self._connections.pop(session_id, None)
                         break
-            except asyncio.CancelledError:
-                await asyncio.shield(self._cancel_and_drain(session_id, connection))
+                raise ProviderDisconnected("AssemblyAI disconnected before flush")
+            except (WebSocketException, OSError, ValueError) as error:
+                await self._disconnect(session_id)
+                raise websocket_error(error) from None
+            except BaseException:
+                # An interrupted stream must never supply audio to the next turn.
+                await self._disconnect(session_id)
                 raise
-            except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
-                await self.close_session(session_id)
-                raise ProviderError("AssemblyAI TTS streaming failed") from error
 
-    async def _cancel_and_drain(
-        self,
-        session_id: str,
-        connection: ClientConnection,
-    ) -> None:
-        """Cancel the active synthesis and drain its tail before reusing the socket."""
-        try:
-            await connection.send(json.dumps({"type": "Cancel"}))
-            async with asyncio.timeout(self._timeout):
-                async for message in connection:
-                    if not isinstance(message, str):
-                        continue
-                    event = json.loads(message)
-                    if not isinstance(event, dict):
-                        continue
-                    if event.get("type") == "Cancelled":
-                        return
-                    if event.get("type") == "Termination":
-                        self._connections.pop(session_id, None)
-                        return
-        except (
-            WebSocketException,
-            OSError,
-            TimeoutError,
-            ValueError,
-            json.JSONDecodeError,
-        ):
-            await self.close_session(session_id)
+    async def _disconnect(self, session_id: str) -> None:
+        connection = self._connections.pop(session_id, None)
+        if connection is not None:
+            await connection.close()
 
     async def synthesize(
         self,
@@ -206,11 +178,12 @@ class AssemblyAISpeechSynthesizer:
         if connection is not None:
             try:
                 await connection.send(json.dumps({"type": "Terminate"}))
-                await connection.close()
-            except WebSocketException:
+            except (WebSocketException, OSError):
+                pass
+            finally:
                 await connection.close()
 
     async def close(self) -> None:
         """Terminate all provider sessions owned by this adapter."""
-        session_ids = tuple(self._connections)
+        session_ids = tuple(self._locks)
         await asyncio.gather(*(self.close_session(session_id) for session_id in session_ids))

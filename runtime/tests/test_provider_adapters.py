@@ -33,6 +33,7 @@ def test_openai_language_model_collects_streamed_response_deltas() -> None:
     async def scenario() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             assert request.url.path == "/v1/responses"
+            assert json.loads(request.content)["store"] is False
             assert request.headers["Authorization"] == "Bearer test-key"
             return httpx.Response(
                 200,
@@ -603,7 +604,8 @@ def test_timed_speech_tracks_only_transmitted_words(monkeypatch, provider):
             ]
             events.append({"isFinal": True})
         socket.__aiter__.return_value = [json.dumps(e) for e in events]
-        monkeypatch.setattr(module, "connect", lambda *a, **kw: connection)
+        connect = MagicMock(return_value=connection)
+        monkeypatch.setattr(module, "connect", connect)
         delivered = []
 
         async def output(frame):
@@ -613,6 +615,10 @@ def test_timed_speech_tracks_only_transmitted_words(monkeypatch, provider):
         context = PipelineContext("call", "agent")
         await pipeline.process(TextFrame("call", 0, "Hi all", True, "assistant"), context)
         assert len(delivered) == 2
+        if provider == "cartesia":
+            assert "test" not in connect.call_args.args[0]
+            assert connect.call_args.kwargs["additional_headers"]["X-API-Key"] == "test"
+            assert "test" not in repr(cartesia.CartesiaConfig("test"))
         assert context.speech.spoken(159) == ""
         assert context.speech.spoken(160) == "Hi"
         assert context.speech.spoken(320) == "Hi all"

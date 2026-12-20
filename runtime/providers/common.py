@@ -6,14 +6,22 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
+
+
+class ProviderSocket(connect):
+    """Keep credentials, audio and transcripts on the configured endpoint."""
+
+    def process_redirect(self, exc: Exception) -> Exception:
+        return exc
 
 
 class ProviderError(RuntimeError):
@@ -58,7 +66,7 @@ def websocket_error(error: Exception) -> ProviderError:
 class ProviderConfig:
     """Connection settings shared by HTTP-based provider adapters."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
     timeout: float = 30.0
 

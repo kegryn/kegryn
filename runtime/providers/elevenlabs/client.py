@@ -1,13 +1,13 @@
 """ElevenLabs WebSocket text-to-speech configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True, slots=True)
 class ElevenLabsConfig:
     """Credentials and defaults for ElevenLabs streaming synthesis."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str = "wss://api.elevenlabs.io"
     model_id: str = "eleven_flash_v2_5"
     timeout: float = 30.0

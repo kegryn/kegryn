@@ -23,6 +23,7 @@ async def run() -> None:
     duration = int(os.getenv("SOAK_SECONDS", "86400"))
     if duration <= 0:
         raise ValueError("SOAK_SECONDS must be positive")
+    baseline = asyncio.all_tasks()
     async with Runtime() as runtime, export(runtime.metrics):
         deadline = time.monotonic() + duration
         completed = 0
@@ -36,7 +37,11 @@ async def run() -> None:
             await runtime.close_session(sid)
             completed += 1
             await asyncio.sleep(0.05)
-        print(f"completed {completed} sessions in {duration}s")
+    await asyncio.sleep(0)
+    remaining = len(asyncio.all_tasks() - baseline)
+    print(f"completed {completed} sessions in {duration}s, {remaining} tasks after close")
+    if remaining:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -156,3 +156,44 @@ def test_pipeline_joins_unfinished_warmup():
         assert stopped.is_set()
 
     asyncio.run(scenario())
+
+
+def test_provider_socket_refuses_redirects_with_custom_credentials():
+    from runtime.providers.common import ProviderSocket
+    from websockets.datastructures import Headers
+    from websockets.exceptions import InvalidStatus
+    from websockets.http11 import Response
+
+    headers = Headers({"Location": "wss://other.example/ws"})
+    redirect = InvalidStatus(Response(307, "Temporary Redirect", headers))
+    socket = ProviderSocket("wss://speech.example/ws", additional_headers={"xi-api-key": "test"})
+    assert socket.process_redirect(redirect) is redirect
+
+
+def test_assemblyai_closes_failed_greetings_and_partial_streams(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from runtime.providers.assemblyai import tts as assembly
+    from runtime.providers.common import ProviderError
+
+    async def scenario():
+        voice = assembly.AssemblyAISpeechSynthesizer("test")
+        for greeting in ("invalid", '{"type":"Begin"}'):
+            socket = MagicMock(close_code=None)
+            socket.recv = AsyncMock(return_value=greeting)
+            socket.send = AsyncMock()
+            socket.close = AsyncMock()
+            socket.__aiter__.return_value = ['{"type":"Audio","audio":"AQI="}']
+            monkeypatch.setattr(assembly, "connect", AsyncMock(return_value=socket))
+            async with aclosing(
+                voice.stream_synthesize("test", session_id="a", sequence=1)
+            ) as stream:
+                if greeting == "invalid":
+                    with pytest.raises(ProviderError):
+                        await anext(stream)
+                else:
+                    assert (await anext(stream)).data == bytes([1, 2])
+            socket.close.assert_awaited_once()
+        await voice.close()
+
+    asyncio.run(scenario())

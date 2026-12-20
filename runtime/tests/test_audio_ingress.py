@@ -187,7 +187,7 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
             for record in caplog.records
             if record.message == "audio ingress discarded a chunk after processing failure"
         )
-        assert getattr(record, "session_id") == "call-diagnostic"
+        assert "call-diagnostic" not in repr(vars(record))
         assert getattr(record, "error_type") == "ValueError"
         assert "private-audio-payload" not in caplog.text
         assert "sensitive transcript" not in caplog.text

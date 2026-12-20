@@ -7,11 +7,12 @@ import json
 from collections.abc import AsyncIterator
 from urllib.parse import urlencode
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
 from ..common import ProviderDisconnected, ProviderError, websocket_error
+from ..common import ProviderSocket as connect
 from .client import DeepgramConfig
 
 

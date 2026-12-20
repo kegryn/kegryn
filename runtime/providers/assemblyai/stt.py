@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
-from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from ..common import ProviderError, stream_websocket_audio, websocket_error
+from ..common import ProviderSocket as connect
 from ..events import TranscriptEvent
 from .client import AssemblyAIConfig
 

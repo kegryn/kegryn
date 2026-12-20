@@ -28,21 +28,18 @@ from runtime.providers.openai.tts import OpenAISpeechSynthesizer
 from runtime.runtime import Runtime
 from runtime.transports.input import AudioInput
 
-
-@pytest.mark.skipif(
-    not all(
-        os.getenv(name)
-        for name in (
-            "OPENAI_API_KEY",
-            "DEEPGRAM_API_KEY",
-            "KEGRYN_ACCEPTANCE_WAV",
-            "KEGRYN_SILERO_MODEL",
-            "KEGRYN_OPENAI_LLM_MODEL",
-            "KEGRYN_OPENAI_TTS_MODEL",
-        )
-    ),
-    reason="live acceptance requires Deepgram/OpenAI credentials, a speech WAV, and Silero model",
+REQUIRED = (
+    "OPENAI_API_KEY",
+    "DEEPGRAM_API_KEY",
+    "KEGRYN_ACCEPTANCE_WAV",
+    "KEGRYN_SILERO_MODEL",
+    "KEGRYN_OPENAI_LLM_MODEL",
+    "KEGRYN_OPENAI_TTS_MODEL",
 )
+MISSING = [name for name in REQUIRED if not os.getenv(name)]
+
+
+@pytest.mark.skipif(bool(MISSING), reason="missing " + ", ".join(MISSING))
 def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
     wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
 
@@ -83,15 +80,13 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             api_key,
             model=os.environ["KEGRYN_OPENAI_TTS_MODEL"],
         )
-        delivered: list[AudioFrame] = []
-
         first_audio = None
 
         async def output(frame: AudioFrame) -> None:
             nonlocal first_audio
             if first_audio is None and any(frame.data):
                 first_audio = monotonic()
-            delivered.append(frame)
+            assert frame.data and frame.sample_rate == 24000
 
         pipeline = build_voice_pipeline(
             recognizer, model, synthesizer, output, privacy_processor=privacy
@@ -118,8 +113,9 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         assert first_audio is not None, "live TTS returned no audible audio frames"
         assert sent_at is not None and first_audio >= sent_at, "expected one complete turn"
         print(f"live speech end to first TTS audio: {(first_audio - sent_at) * 1000:.1f} ms")
-        assert all(frame.data for frame in delivered)
-        assert all(frame.sample_rate == 24000 for frame in delivered)
+        assert runtime.metrics.counter("runtime_turn_starts_total").value == 1
+        assert runtime.metrics.counter("runtime_audio_ingress_failures_total").value == 0
+        assert runtime.metrics.counter("runtime_audio_discarded_chunks_total").value == 0
         assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
         assert runtime.metrics.counter("runtime_vad_speech_windows_total").value > 0
         assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0

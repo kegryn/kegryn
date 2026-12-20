@@ -1,13 +1,13 @@
 """Google Gemini API client configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True, slots=True)
 class GeminiConfig:
     """Credentials and defaults for Gemini streaming generation."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str = "https://generativelanguage.googleapis.com"
     model: str = "gemini-2.5-flash"
     timeout: float = 60.0

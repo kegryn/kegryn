@@ -5,14 +5,13 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import AsyncIterator
-from urllib.parse import urlencode
 from uuid import uuid4
 
-from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
 from ..common import ProviderError
+from ..common import ProviderSocket as connect
 from ..events import WordAlignment
 from .client import CartesiaConfig
 
@@ -43,13 +42,7 @@ class CartesiaSpeechSynthesizer:
         """Yield PCM16 chunks from a Cartesia WebSocket synthesis context."""
         if not text.strip():
             raise ValueError("text must not be empty")
-        query = urlencode(
-            {
-                "api_key": self._config.api_key,
-                "cartesia_version": self._config.api_version,
-            }
-        )
-        url = f"{self._config.base_url.rstrip('/')}/tts/websocket?{query}"
+        url = f"{self._config.base_url.rstrip('/')}/tts/websocket"
         context_id = str(uuid4())
         request = {
             "model_id": self._config.model_id,
@@ -66,9 +59,13 @@ class CartesiaSpeechSynthesizer:
         try:
             async with connect(
                 url,
+                additional_headers={
+                    "X-API-Key": self._config.api_key,
+                    "Cartesia-Version": self._config.api_version,
+                },
                 open_timeout=self._config.timeout,
                 close_timeout=5,
-                max_size=None,
+                max_size=1024 * 1024,
             ) as websocket:
                 await websocket.send(json.dumps(request))
                 alignment = WordAlignment(text, self._sample_rate)

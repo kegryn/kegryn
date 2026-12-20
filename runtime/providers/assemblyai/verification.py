@@ -1,15 +1,8 @@
 import json
 
-from websockets.asyncio.client import connect
-
+from ..common import ProviderSocket as StreamingProbe
 from ..verification import ModelUnavailable, Selections, get
 from .client import AssemblyAIConfig
-
-
-class StreamingProbe(connect):
-    def process_redirect(self, exc: Exception) -> Exception:
-        # Never forward the API key to a redirect target.
-        return exc
 
 
 async def verify(key: str, models: Selections) -> None:

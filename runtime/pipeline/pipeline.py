@@ -8,6 +8,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from time import monotonic
 
+from ..execution.deadlines import Circuit
 from ..frames.base import Frame
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..processors.llm import LLMGenerationProcessor
@@ -43,9 +44,25 @@ class Pipeline:
         self._metrics = metrics
         self._tracer = tracer
         self._closing: asyncio.Task[None] | None = None
+        self._warming: list[asyncio.Task[None]] = []
         self._running = 0
         self._idle = asyncio.Event()
         self._idle.set()
+
+    def prewarm(self, provider: object, circuit: Circuit) -> None:
+        warm = getattr(provider, "prewarm", None)
+        if warm is None or circuit.until:
+            return
+
+        async def connect() -> None:
+            try:
+                async with asyncio.timeout(2):
+                    await warm()
+            except Exception:
+                # Speculative connection setup must never block a real request.
+                return
+
+        self._warming.append(asyncio.create_task(connect(), name="provider-prewarm"))
 
     def configure_telemetry(
         self,
@@ -183,6 +200,10 @@ class Pipeline:
 
     async def _finish_close(self) -> None:
         # Sessions own cancellation. Shared processors outlive every active call.
+        for task in self._warming:
+            task.cancel()
+        await asyncio.gather(*self._warming, return_exceptions=True)
+        self._warming.clear()
         await self._idle.wait()
         failures: list[BaseException] = []
         for processor in self._processors:
@@ -200,6 +221,7 @@ def build_voice_pipeline(
     synthesizer: SpeechSynthesizer,
     output: AudioOutput,
     *,
+    circuits: tuple[Circuit, Circuit, Circuit] | None = None,
     privacy_processor: PIIAnonymizationProcessor | None = None,
     tool_authorizer: ToolAuthorizer | None = None,
     tool_gateway: ToolGateway | None = None,
@@ -213,12 +235,13 @@ def build_voice_pipeline(
         if tool_authorizer is not None and tool_gateway is not None
         else None
     )
+    stt, llm, tts = circuits or (Circuit(), Circuit(), Circuit())
     stages: tuple[Processor | None, ...] = (
-        STTProcessor(recognizer),
+        STTProcessor(recognizer, circuit=stt),
         privacy_processor,
-        LLMGenerationProcessor(model, privacy=privacy_processor),
+        LLMGenerationProcessor(model, circuit=llm, privacy=privacy_processor),
         tools,
-        TTSProcessor(synthesizer),
+        TTSProcessor(synthesizer, circuit=tts),
         AudioOutputProcessor(output),
     )
     return Pipeline(tuple(stage for stage in stages if stage is not None))

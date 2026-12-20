@@ -72,4 +72,4 @@ def build(
         *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms, metrics=metrics
     )
     stack.push_async_callback(privacy.shutdown)
-    return runtime, AgentComposer(resolve, unbound, privacy, control), source
+    return runtime, AgentComposer(resolve, unbound, privacy, control, prewarm=True), source

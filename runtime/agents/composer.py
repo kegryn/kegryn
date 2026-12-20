@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
+from ..execution.deadlines import Circuit
 from ..pipeline.pipeline import Pipeline, build_voice_pipeline
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..providers.contracts import AudioOutput, ToolDefinition
@@ -26,9 +29,12 @@ class AgentComposer:
         privacy: PIIAnonymizationProcessor,
         control: ControlPlaneClient | None = None,
         *,
+        prewarm: bool = False,
         providers: ProviderRegistry = DEFAULT_PROVIDERS,
     ) -> None:
         self.providers = providers
+        self._prewarm = prewarm
+        self._circuit = lru_cache(maxsize=2048)(lambda scope: Circuit())
         self._resolver = resolver
         self._output = output
         self._privacy = privacy
@@ -88,15 +94,31 @@ class AgentComposer:
             track(model)
             synthesizer = tts(tts_key, config.tts.model)
             track(synthesizer)
+            circuits = tuple(
+                self._circuit(
+                    (
+                        organization_id,
+                        role,
+                        ref.provider,
+                        ref.model,
+                        hashlib.sha256(key.encode()).digest(),
+                    )
+                )
+                for role, ref, key in zip(("stt", "llm", "tts"), refs, keys, strict=True)
+            )
             pipeline = build_voice_pipeline(
                 recognizer,
                 model,
                 synthesizer,
                 self._output,
+                circuits=circuits,
                 privacy_processor=self._privacy,
                 tool_authorizer=control,
                 tool_gateway=control,
             )
             agent = Agent(AgentConfig(agent_id, agent_id, config.instructions, tools))
+            if self._prewarm:
+                pipeline.prewarm(model, circuits[1])
+                pipeline.prewarm(synthesizer, circuits[2])
             cleanup.pop_all()
             return agent, pipeline

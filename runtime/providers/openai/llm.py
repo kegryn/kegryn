@@ -9,7 +9,13 @@ from typing import cast
 import httpx
 
 from ...context.conversation import ModelMessage
-from ..common import ProviderError, iter_sse, raise_for_provider_error
+from ..common import (
+    ProviderDisconnected,
+    ProviderError,
+    RateLimited,
+    iter_sse,
+    raise_for_provider_error,
+)
 from ..contracts import ToolDefinition
 from ..events import TextDelta, ToolCallEvent
 from .client import create_client
@@ -118,8 +124,24 @@ class OpenAILanguageModel:
                                 yield self._parse_tool_call(call_id, name, arguments)
                                 emitted.add(call_id)
                         yield TextDelta("", is_final=True)
-                    elif event_type == "response.failed":
+                        return
+                    elif event_type == "response.incomplete":
+                        raise ProviderError("OpenAI response incomplete")
+                    elif event_type in ("response.failed", "error"):
+                        details = event.get("response") or event
+                        if not isinstance(details, dict):
+                            raise ProviderError("OpenAI invalid error event")
+                        error = details.get("error") or details
+                        if not isinstance(error, dict):
+                            raise ProviderError("OpenAI invalid error event")
+                        if error.get("code") == "rate_limit_exceeded":
+                            raise RateLimited("OpenAI rate limited")
+                        if error.get("code") == "server_error":
+                            raise ProviderDisconnected("OpenAI unavailable")
                         raise ProviderError("OpenAI response generation failed")
+                raise ProviderDisconnected("OpenAI response truncated")
+        except httpx.TransportError:
+            raise ProviderDisconnected("provider transport unavailable") from None
         except httpx.HTTPError as error:
             raise ProviderError("OpenAI streaming request failed") from error
 
@@ -196,6 +218,9 @@ class OpenAILanguageModel:
             if isinstance(event, TextDelta)
         ]
         return "".join(chunks)
+
+    async def prewarm(self) -> None:
+        await self._client.head("/models")
 
     async def close(self) -> None:
         """Close the HTTP client when this adapter created it."""

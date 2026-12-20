@@ -6,9 +6,9 @@ import json
 from collections.abc import AsyncIterator
 
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed, WebSocketException
+from websockets.exceptions import WebSocketException
 
-from ..common import ProviderDisconnected, ProviderError, stream_websocket_audio
+from ..common import ProviderError, stream_websocket_audio, websocket_error
 from ..events import TranscriptEvent
 from .client import DeepgramConfig
 
@@ -35,9 +35,9 @@ class DeepgramSpeechRecognizer:
             async with connect(
                 url,
                 additional_headers={"Authorization": f"Token {self._config.api_key}"},
-                open_timeout=self._config.timeout,
-                close_timeout=5,
-                max_size=None,
+                open_timeout=min(self._config.timeout, 3),
+                close_timeout=1,
+                max_size=1024 * 1024,
             ) as websocket:
                 async with stream_websocket_audio(
                     websocket,
@@ -68,10 +68,8 @@ class DeepgramSpeechRecognizer:
                             is_final=payload.get("is_final") is True or endpoint,
                             end_of_turn=endpoint,
                         )
-        except (ConnectionClosed, OSError) as error:
-            raise ProviderDisconnected("transcription stream disconnected") from error
-        except (WebSocketException, json.JSONDecodeError) as error:
-            raise ProviderError("Deepgram streaming transcription failed") from error
+        except (WebSocketException, OSError, json.JSONDecodeError) as error:
+            raise websocket_error(error) from None
 
     async def transcribe(
         self,

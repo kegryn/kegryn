@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from ...frames.audio import AudioFrame
-from ..common import ProviderError, raise_for_provider_error
+from ..common import ProviderDisconnected, ProviderError, raise_for_provider_error
 from .client import create_client
 
 
@@ -73,8 +73,12 @@ class OpenAISpeechSynthesizer:
                             channels=1,
                         )
                         chunk_index += 1
+                if not chunk_index and not pending:
+                    raise ProviderDisconnected("OpenAI speech stream ended before audio")
                 if pending:
                     raise ProviderError("OpenAI returned an incomplete PCM16 sample")
+        except httpx.TransportError:
+            raise ProviderDisconnected("provider transport unavailable") from None
         except httpx.HTTPError as error:
             raise ProviderError("OpenAI speech streaming request failed") from error
 
@@ -103,6 +107,9 @@ class OpenAISpeechSynthesizer:
             sample_rate=24000,
             channels=1,
         )
+
+    async def prewarm(self) -> None:
+        await self._client.head("/models")
 
     async def close(self) -> None:
         """Close the HTTP client when this adapter created it."""

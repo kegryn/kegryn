@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from urllib.parse import urlencode
 
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
-from ..common import ProviderError
+from ..common import ProviderDisconnected, ProviderError, websocket_error
 from .client import DeepgramConfig
 
 
@@ -30,6 +31,40 @@ class DeepgramSpeechSynthesizer:
         self._voice = voice
         self._sample_rate = sample_rate
 
+        self._lock = asyncio.Lock()
+        self._socket: ClientConnection | None = None
+        self._session: str | None = None
+
+    async def _connect(self) -> ClientConnection:
+        if self._socket is not None and self._socket.close_code is None:
+            return self._socket
+        query = urlencode(
+            {
+                "model": self._voice,
+                "encoding": "linear16",
+                "sample_rate": self._sample_rate,
+            }
+        )
+        url = f"{self._config.base_url.rstrip('/')}/v1/speak?{query}"
+        self._socket = await connect(
+            url,
+            additional_headers={"Authorization": f"Token {self._config.api_key}"},
+            open_timeout=min(self._config.timeout, 3),
+            close_timeout=1,
+            max_size=4 * 1024 * 1024,
+        )
+        return self._socket
+
+    async def prewarm(self) -> None:
+        async with self._lock:
+            await self._connect()
+
+    async def close(self) -> None:
+        socket, self._socket = self._socket, None
+        self._session = None
+        if socket:
+            await socket.close()
+
     async def stream_synthesize(
         self,
         text: str,
@@ -40,22 +75,13 @@ class DeepgramSpeechSynthesizer:
         """Yield audio frames until Deepgram confirms the flush."""
         if not text.strip():
             raise ValueError("text must not be empty")
-        query = urlencode(
-            {
-                "model": self._voice,
-                "encoding": "linear16",
-                "sample_rate": self._sample_rate,
-            }
-        )
-        url = f"{self._config.base_url.rstrip('/')}/v1/speak?{query}"
-        try:
-            async with connect(
-                url,
-                additional_headers={"Authorization": f"Token {self._config.api_key}"},
-                open_timeout=self._config.timeout,
-                close_timeout=5,
-                max_size=None,
-            ) as websocket:
+        async with self._lock:
+            if self._session is not None and self._session != session_id:
+                await self.close()
+            flushed = False
+            try:
+                websocket = await self._connect()
+                self._session = session_id
                 await websocket.send(json.dumps({"type": "Speak", "text": text}))
                 await websocket.send(json.dumps({"type": "Flush"}))
                 index = 0
@@ -77,9 +103,17 @@ class DeepgramSpeechSynthesizer:
                     if event.get("type") == "Error":
                         raise ProviderError("Deepgram rejected the speech request")
                     if event.get("type") == "Flushed":
-                        break
-        except (WebSocketException, OSError, json.JSONDecodeError) as error:
-            raise ProviderError("Deepgram streaming synthesis failed") from error
+                        if not index:
+                            raise ProviderError("Deepgram returned no audio")
+                        flushed = True
+                        return
+                raise ProviderDisconnected("Deepgram disconnected before flush")
+            except (WebSocketException, OSError, json.JSONDecodeError) as error:
+                raise websocket_error(error) from None
+            finally:
+                # Only a confirmed flush bounds the audio belonging to this request.
+                if not flushed:
+                    await self.close()
 
     async def synthesize(
         self,

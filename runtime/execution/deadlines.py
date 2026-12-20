@@ -1,31 +1,81 @@
-"""Deadlines cover provider waits only, excluding downstream backpressure."""
+"""Bound provider waits without charging downstream backpressure."""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from contextlib import contextmanager
+from time import monotonic
+
+from ..providers.common import ProviderDisconnected, ProviderError, RateLimited
+
+
+class CircuitOpen(ProviderError):
+    """The provider is cooling down or already has a recovery probe."""
+
+
+class Circuit:
+    """Worker-local breaker. Only the first request after cooldown may probe."""
+
+    def __init__(self) -> None:
+        self.failures = 0
+        self.until = 0.0
+        self.probing = False
+
+    def failed(self, error: BaseException) -> None:
+        self.failures += 1
+        if self.probing or self.failures >= 3 or isinstance(error, RateLimited):
+            self.until = monotonic() + 15
+
+    @contextmanager
+    def attempt(self) -> Iterator[None]:
+        if self.probing or monotonic() < self.until:
+            raise CircuitOpen("provider circuit open")
+        probe = self.probing = bool(self.until)
+        try:
+            yield
+        except (ProviderDisconnected, OSError) as exc:
+            self.failed(exc)
+            raise
+        else:
+            if probe or not self.until:
+                self.failures = 0
+                self.until = 0.0
+        finally:
+            if probe:
+                self.probing = False
 
 
 async def bounded_stream[T](
-    open_stream: Callable[[], AsyncIterator[T]], *, retry_first: bool = False, seconds: float = 15
+    open_stream: Callable[[], AsyncIterator[T]],
+    *,
+    retry_first: bool = False,
+    seconds: float = 15,
+    circuit: Circuit | None = None,
 ) -> AsyncGenerator[T]:
-    """Retry one first-event timeout only for explicitly replayable requests."""
+    """Retry once before output, only for replayable transient failures."""
+    breaker = circuit or Circuit()
     for attempt in range(2):
-        stream = open_stream()
         received = False
         try:
-            while True:
-                deadline = asyncio.timeout(seconds)
+            with breaker.attempt():
+                stream = open_stream()
                 try:
-                    async with deadline:
-                        item = await anext(stream)
-                except StopAsyncIteration:
-                    return
-                except TimeoutError:
-                    if not deadline.expired() or received or attempt or not retry_first:
-                        raise
-                    break
-                received = True
-                yield item
-        finally:
-            if hasattr(stream, "aclose"):
-                await stream.aclose()
-        await asyncio.sleep(0.1)
+                    while True:
+                        try:
+                            async with asyncio.timeout(seconds):
+                                item = await anext(stream)
+                        except StopAsyncIteration:
+                            return
+                        received = True
+                        try:
+                            yield item
+                        except GeneratorExit:
+                            if getattr(item, "is_final", False):
+                                return
+                            raise
+                finally:
+                    if hasattr(stream, "aclose"):
+                        await stream.aclose()
+        except (ProviderDisconnected, OSError) as error:
+            if received or attempt or not retry_first or isinstance(error, RateLimited):
+                raise
+            await asyncio.sleep(0.1)

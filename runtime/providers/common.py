@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
@@ -22,6 +22,36 @@ class ProviderError(RuntimeError):
 
 class ProviderDisconnected(ProviderError):
     """A transport failure interrupted a live stream."""
+
+
+class RateLimited(ProviderDisconnected):
+    """Do not retry this endpoint immediately."""
+
+
+class ProviderRejected(ProviderError):
+    """Invalid credentials, permissions or request parameters."""
+
+
+def status_error(status: int) -> ProviderError:
+    if status == 429:
+        return RateLimited("provider rate limited")
+    if status in (408, 500, 502, 503, 504):
+        return ProviderDisconnected(f"provider unavailable (HTTP {status})")
+    return ProviderRejected(f"provider rejected request (HTTP {status})")
+
+
+def websocket_error(error: Exception) -> ProviderError:
+    if isinstance(error, InvalidStatus):
+        return status_error(error.response.status_code)
+    if isinstance(error, ConnectionClosed):
+        code = error.rcvd.code if error.rcvd else 1006
+        if code == 1013:
+            return RateLimited("provider busy")
+        if code not in (1000, 1001, 1006, 1011, 1012):
+            return ProviderRejected("provider rejected stream")
+    elif not isinstance(error, OSError):
+        return ProviderError("invalid provider stream")
+    return ProviderDisconnected("provider disconnected")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +76,7 @@ def create_http_client(config: ProviderConfig) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         base_url=config.base_url.rstrip("/"),
         headers={"Authorization": f"Bearer {config.api_key}"},
+        limits=httpx.Limits(max_connections=2, max_keepalive_connections=1, keepalive_expiry=45),
         timeout=httpx.Timeout(config.timeout, connect=min(config.timeout, 10.0)),
     )
 
@@ -53,7 +84,7 @@ def create_http_client(config: ProviderConfig) -> httpx.AsyncClient:
 def raise_for_provider_error(response: httpx.Response) -> None:
     """Raise an error without exposing provider response bodies or credentials."""
     if not response.is_success:
-        raise ProviderError(f"provider request failed with HTTP {response.status_code}")
+        raise status_error(response.status_code)
 
 
 async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
@@ -117,9 +148,6 @@ async def stream_websocket_audio(
             sender.cancel()
         (result,) = await asyncio.gather(sender, return_exceptions=True)
         if isinstance(result, Exception):
-            failure = (
-                ProviderDisconnected
-                if isinstance(result, (ConnectionClosed, OSError))
-                else ProviderError
-            )
-            raise failure(f"{provider} audio source or sender failed") from result
+            if isinstance(result, (ConnectionClosed, OSError)):
+                raise websocket_error(result) from None
+            raise ProviderError(f"{provider} audio source or sender failed") from None

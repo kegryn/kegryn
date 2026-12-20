@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import aclosing
+from functools import partial
 from time import monotonic
 from typing import cast
 
 from ..context.aggregation import extract_text_chunks
-from ..execution.deadlines import bounded_stream
+from ..execution.deadlines import Circuit, bounded_stream
 from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
@@ -88,10 +89,12 @@ class TTSProcessor(Processor):
         self,
         synthesizer: SpeechSynthesizer,
         *,
+        circuit: Circuit | None = None,
         max_chunk_chars: int = 180,
     ) -> None:
         if max_chunk_chars < 32:
             raise ValueError("max_chunk_chars must be at least 32")
+        self._circuit = circuit or Circuit()
         self._synthesizer = synthesizer
         self._max_chunk_chars = max_chunk_chars
         self._session_state = TTSSessionState()
@@ -151,13 +154,16 @@ class TTSProcessor(Processor):
                 first_mark = len(context.speech.chunks)
                 if hasattr(self._synthesizer, "stream_synthesize"):
                     synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
-                    stream = synthesizer.stream_synthesize(
+                    open_stream = partial(
+                        synthesizer.stream_synthesize,
                         text,
                         session_id=frame.session_id,
                         sequence=next_sequence,
                     )
                     async with aclosing(
-                        bounded_stream(lambda stream=stream: stream)
+                        bounded_stream(
+                            open_stream, retry_first=True, circuit=self._circuit, seconds=5
+                        )
                     ) as audio_stream:
                         async for audio in audio_stream:
                             context.speech.align(text, before, audio.word_ends)

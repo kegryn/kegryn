@@ -9,7 +9,13 @@ from typing import cast
 import httpx
 
 from ...context.conversation import ModelMessage
-from ..common import ProviderError, iter_sse, raise_for_provider_error
+from ..common import (
+    ProviderDisconnected,
+    ProviderError,
+    iter_sse,
+    raise_for_provider_error,
+    status_error,
+)
 from ..contracts import ToolDefinition
 from ..events import TextDelta, ToolCallEvent
 from .client import GeminiConfig
@@ -30,6 +36,9 @@ class GeminiLanguageModel:
         self._client = client or httpx.AsyncClient(
             base_url=config.base_url.rstrip("/"),
             headers={"x-goog-api-key": config.api_key},
+            limits=httpx.Limits(
+                max_connections=2, max_keepalive_connections=1, keepalive_expiry=45
+            ),
             timeout=httpx.Timeout(config.timeout, connect=min(config.timeout, 10.0)),
         )
         self._owns_client = client is None
@@ -75,11 +84,23 @@ class GeminiLanguageModel:
                 json=payload,
             ) as response:
                 raise_for_provider_error(response)
+                finished = False
                 async for event in iter_sse(response):
+                    if "error" in event:
+                        error = event["error"]
+                        if isinstance(error, dict) and isinstance(error.get("code"), int):
+                            raise status_error(error["code"])
+                        raise ProviderError("Gemini generation failed")
+                    if event.get("promptFeedback", {}).get("blockReason"):
+                        raise ProviderError("Gemini rejected prompt")
                     candidates = event.get("candidates", [])
                     if not isinstance(candidates, list):
                         continue
                     for candidate_index, candidate in enumerate(candidates):
+                        reason = candidate.get("finishReason")
+                        if reason and reason != "STOP":
+                            raise ProviderError("Gemini generation incomplete")
+                        finished |= reason == "STOP"
                         content = candidate.get("content", {})
                         parts = content.get("parts", [])
                         if not isinstance(parts, list):
@@ -103,9 +124,13 @@ class GeminiLanguageModel:
                                     name=name,
                                     arguments=cast(dict[str, object], arguments),
                                 )
+                if not finished:
+                    raise ProviderDisconnected("Gemini stream ended before completion")
                 for call in calls.values():
                     yield call
                 yield TextDelta("", is_final=True)
+        except httpx.TransportError:
+            raise ProviderDisconnected("provider transport unavailable") from None
         except httpx.HTTPError as error:
             raise ProviderError("Gemini streaming request failed") from error
 
@@ -168,6 +193,9 @@ class GeminiLanguageModel:
             if isinstance(event, TextDelta)
         ]
         return "".join(parts)
+
+    async def prewarm(self) -> None:
+        await self._client.head("/v1beta/models")
 
     async def close(self) -> None:
         """Close the HTTP client when this adapter created it."""

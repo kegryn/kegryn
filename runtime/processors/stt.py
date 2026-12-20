@@ -10,13 +10,14 @@ from time import monotonic
 from typing import cast
 
 from ..context.aggregation import Transcript
+from ..execution.deadlines import Circuit
 from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
 from ..pipeline.context import PipelineContext
 from ..pipeline.processor import Processor
-from ..providers.common import ProviderDisconnected
+from ..providers.common import ProviderDisconnected, RateLimited
 from ..providers.contracts import AsyncCloseable, SessionCloseable, StreamingSpeechRecognizer
 from ..turns.detection import EndpointSignal
 
@@ -44,6 +45,7 @@ class STTProcessor(Processor):
         self,
         recognizer: StreamingSpeechRecognizer,
         *,
+        circuit: Circuit | None = None,
         max_utterance_bytes: int = 8_000_000,
         max_pending_chunks: int = 64,
     ) -> None:
@@ -51,6 +53,7 @@ class STTProcessor(Processor):
             raise ValueError("max_utterance_bytes must be positive")
         if max_pending_chunks <= 0:
             raise ValueError("max_pending_chunks must be positive")
+        self._circuit = circuit or Circuit()
         self._recognizer = recognizer
         self._max_utterance_bytes = max_utterance_bytes
         self._max_pending_chunks = max_pending_chunks
@@ -110,12 +113,14 @@ class STTProcessor(Processor):
             started_at = monotonic()
             outcome = "success"
             try:
-                async with asyncio.timeout(10):
+                async with asyncio.timeout(10) as deadline:
                     utterance.audio.put_nowait(None)
                     if utterance.task is not None:
                         await utterance.task
                 transcript = utterance.transcript.text
             except (asyncio.CancelledError, Exception) as error:
+                if isinstance(error, TimeoutError) and deadline.expired():
+                    self._circuit.failed(error)
                 outcome = "cancelled" if isinstance(error, asyncio.CancelledError) else "error"
                 await self._stop_stream(utterance)
                 raise
@@ -170,23 +175,26 @@ class STTProcessor(Processor):
                 yield chunk
 
         for attempt in range(2):
-            stream = self._recognizer.stream_transcribe(
-                audio_chunks(bool(attempt)), sample_rate=rate, channels=channels
-            )
             try:
-                async with aclosing(stream):
-                    async for event in stream:
-                        if (
-                            event.end_of_turn
-                            and event.is_final
-                            and not ended
-                            and utterance.endpoint
-                        ):
-                            utterance.endpoint.confirmed = True
-                        utterance.transcript.update(event.text, final=event.is_final)
-                if not ended:
-                    raise ConnectionError("STT provider closed before end of audio")
-                return
+                with self._circuit.attempt():
+                    stream = self._recognizer.stream_transcribe(
+                        audio_chunks(bool(attempt)), sample_rate=rate, channels=channels
+                    )
+                    async with aclosing(stream):
+                        async for event in stream:
+                            if (
+                                event.end_of_turn
+                                and event.is_final
+                                and not ended
+                                and utterance.endpoint
+                            ):
+                                utterance.endpoint.confirmed = True
+                            utterance.transcript.update(event.text, final=event.is_final)
+                    if not ended:
+                        raise ConnectionError("STT provider closed before end of audio")
+                    return
+            except RateLimited:
+                raise
             except (OSError, ProviderDisconnected):
                 if (
                     attempt

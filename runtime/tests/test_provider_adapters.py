@@ -324,6 +324,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                 candidate = {
                     "candidates": [
                         {
+                            "finishReason": "STOP",
                             "content": {
                                 "role": "model",
                                 "parts": [
@@ -335,7 +336,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                                         }
                                     }
                                 ],
-                            }
+                            },
                         }
                     ]
                 }
@@ -349,10 +350,11 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                 candidate = {
                     "candidates": [
                         {
+                            "finishReason": "STOP",
                             "content": {
                                 "role": "model",
                                 "parts": [{"text": "It is sunny."}],
-                            }
+                            },
                         }
                     ]
                 }

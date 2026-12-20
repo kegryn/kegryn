@@ -78,8 +78,8 @@ errors or discards occur. Inspect `late_ticks` and `event_loop_stalls` even
 when `complete` is true. Completion is a delivery check, not a latency SLO.
 
 Fault mode disconnects the first STT stream before a transcript, fails the
-second generation and fails synthesis on the third turn. Expect one recovered
-first reply, two suppressed replies and a successful fourth reply per call.
+second generation and fails synthesis on the third turn. Each failure occurs once
+before any output. Require exactly one reply on every turn, with no discarded audio.
 
 ## Synchronized capacity checks
 

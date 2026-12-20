@@ -89,22 +89,22 @@ class Call(asyncio.DatagramProtocol):
                 self.disconnected = True
                 raise ConnectionError("simulated early STT disconnect")
         await asyncio.sleep(0.05)
+        self.turn += 1
         yield TranscriptEvent("Please check the time", True)
 
     async def stream_generate(self, prompt, **kwargs):
-        self.turn += 1
         await asyncio.sleep(0.1)
-        if self.faults and self.turn == 2:
+        if self.faults and self.turn == 2 and self.injected == 0:
             self.injected += 1
             raise ConnectionError("simulated model outage")
         yield TextDelta("It is noon.", True)
 
-    async def synthesize(self, text, *, session_id, sequence):
+    async def stream_synthesize(self, text, *, session_id, sequence):
         await asyncio.sleep(0.05)
-        if self.faults and self.turn == 3:
+        if self.faults and self.turn == 3 and self.injected == 1:
             self.injected += 1
             raise ConnectionError("simulated TTS outage")
-        return AudioFrame(session_id, sequence, b"\x00\x40" * 480, 24000, 1)
+        yield AudioFrame(session_id, sequence, b"\x00\x40" * 480, 24000, 1)
 
 
 def rss():
@@ -273,8 +273,6 @@ def summarize(args, results):
         {f"p{q}": round(float(np.percentile(delays, q)), 1) for q in (50, 95, 99)} if delays else {}
     )
     expected = [args.calls] * args.turns
-    if args.faults:
-        expected[1:3] = [0, 0]
     replies = np.sum(turns, axis=0).tolist()
     failures = 2 * args.calls if args.faults else 0
     complete = (
@@ -283,8 +281,8 @@ def summarize(args, results):
         and totals["unmatched_replies"] == 0
         and totals["stt_disconnects"] == (args.calls if args.faults else 0)
         and totals["injected_failures"] == failures
-        and totals["audio_ingress_failures"] == failures
-        and totals["audio_discarded_chunks"] == failures
+        and totals["audio_ingress_failures"] == 0
+        and totals["audio_discarded_chunks"] == 0
     )
     return dict(
         **vars(args),

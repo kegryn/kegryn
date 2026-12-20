@@ -42,10 +42,10 @@ def test_fault_mode_requires_successful_recovery():
         unmatched_replies=0,
         stt_disconnects=1,
         injected_failures=2,
-        audio_ingress_failures=2,
-        audio_discarded_chunks=2,
+        audio_ingress_failures=0,
+        audio_discarded_chunks=0,
     )
-    assert summarize(args, [({}, counts, [100, 120], [1, 0, 0, 1])])["complete"]
+    assert summarize(args, [({}, counts, [100, 120, 200, 210], [1, 1, 1, 1])])["complete"]
     assert not summarize(args, [({}, counts, [100], [1, 0, 0, 0])])["complete"]
 
 

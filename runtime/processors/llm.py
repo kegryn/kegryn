@@ -11,7 +11,7 @@ from typing import cast
 
 from ..context.conversation import ModelMessage, ModelToolCall
 from ..context.history import prior_messages, remember
-from ..execution.deadlines import bounded_stream
+from ..execution.deadlines import Circuit, bounded_stream
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
 from ..frames.text import TextFrame
@@ -39,11 +39,13 @@ class LLMGenerationProcessor(Processor):
         self,
         model: LanguageModel,
         *,
+        circuit: Circuit | None = None,
         max_tool_rounds: int = 5,
         privacy: PIIAnonymizationProcessor | None = None,
     ) -> None:
         if max_tool_rounds < 1:
             raise ValueError("max_tool_rounds must be positive")
+        self._circuit = circuit or Circuit()
         self._model = model
         self._privacy = privacy
         self._max_tool_rounds = max_tool_rounds
@@ -291,7 +293,9 @@ class LLMGenerationProcessor(Processor):
         first_output_at: float | None = None
         outcome = "success"
         try:
-            async with aclosing(bounded_stream(open_stream, retry_first=not tools)) as stream:
+            async with aclosing(
+                bounded_stream(open_stream, retry_first=not tools, circuit=self._circuit)
+            ) as stream:
                 async for event in stream:
                     if isinstance(event, ToolCallEvent):
                         if first_output_at is None:

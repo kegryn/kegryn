@@ -41,7 +41,9 @@ func (s *Service) Add(
 		return sqlc.OrganizationMember{}, err
 	}
 	if role == roleOwner {
-		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner must be transferred explicitly")
+		return sqlc.OrganizationMember{}, apperror.NewConflict(
+			"organization owner must be transferred explicitly",
+		)
 	}
 
 	member, err := s.repo.Add(ctx, sqlc.AddOrganizationMemberParams{
@@ -77,7 +79,10 @@ func (s *Service) Get(
 		return sqlc.OrganizationMember{}, err
 	}
 
-	member, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID})
+	member, err := s.repo.Get(
+		ctx,
+		sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID},
+	)
 	if err != nil {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization member not found")
 	}
@@ -85,12 +90,16 @@ func (s *Service) Get(
 	return member, nil
 }
 
-func (s *Service) List(ctx context.Context, requesterID, organizationID uuid.UUID) ([]sqlc.OrganizationMember, error) {
+func (s *Service) List(
+	ctx context.Context,
+	requesterID, organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.OrganizationMember, error) {
 	if _, err := s.requireMember(ctx, requesterID, organizationID); err != nil {
 		return nil, err
 	}
 
-	return s.repo.ListByOrganizationID(ctx, organizationID)
+	return s.repo.ListByOrganizationID(ctx, organizationID, req)
 }
 
 func (s *Service) Update(
@@ -110,7 +119,9 @@ func (s *Service) Update(
 		return sqlc.OrganizationMember{}, err
 	}
 	if role == roleOwner {
-		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner must be transferred explicitly")
+		return sqlc.OrganizationMember{}, apperror.NewConflict(
+			"organization owner must be transferred explicitly",
+		)
 	}
 
 	var member sqlc.OrganizationMember
@@ -225,7 +236,12 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-func (s *Service) queueMembershipEmail(ctx context.Context, tx pgx.Tx, org, user uuid.UUID, role string) error {
+func (s *Service) queueMembershipEmail(
+	ctx context.Context,
+	tx pgx.Tx,
+	org, user uuid.UUID,
+	role string,
+) error {
 	if s.emails == nil {
 		return nil
 	}

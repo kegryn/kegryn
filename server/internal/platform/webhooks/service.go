@@ -45,11 +45,15 @@ func (s *Service) Create(
 	return v, secret, readErr(err, "create webhook")
 }
 
-func (s *Service) List(ctx context.Context, organizationID uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
+func (s *Service) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.WebhookEndpoint, error) {
 	if err := validOrg(organizationID); err != nil {
 		return nil, err
 	}
-	return s.repo.List(ctx, organizationID)
+	return s.repo.List(ctx, organizationID, req)
 }
 
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
@@ -106,18 +110,12 @@ func (s *Service) RotateSecret(
 func (s *Service) ListDeliveries(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	limit, offset int32,
+	req DeliveryListRequest,
 ) ([]sqlc.WebhookDelivery, error) {
 	if err := validIDs(organizationID, id); err != nil {
 		return nil, err
 	}
-	if limit < 1 || limit > 100 {
-		return nil, apperror.NewBadRequest("limit must be between 1 and 100")
-	}
-	if offset < 0 {
-		return nil, apperror.NewBadRequest("offset must not be negative")
-	}
-	return s.repo.ListDeliveries(ctx, organizationID, id, limit, offset)
+	return s.repo.ListDeliveries(ctx, organizationID, id, req)
 }
 
 func (s *Service) GetDelivery(
@@ -137,7 +135,10 @@ func (s *Service) GetDelivery(
 	return v, nil
 }
 
-func (s *Service) Retry(ctx context.Context, organizationID, endpoint, id uuid.UUID) (sqlc.WebhookDelivery, error) {
+func (s *Service) Retry(
+	ctx context.Context,
+	organizationID, endpoint, id uuid.UUID,
+) (sqlc.WebhookDelivery, error) {
 	if _, err := s.GetDelivery(ctx, organizationID, endpoint, id); err != nil {
 		return sqlc.WebhookDelivery{}, err
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
@@ -31,8 +32,21 @@ func (r *Repository) create(
 	return r.queries.CreateProviderCredential(ctx, params)
 }
 
-func (r *Repository) list(ctx context.Context, org uuid.UUID) ([]sqlc.ListProviderCredentialsRow, error) {
-	return r.queries.ListProviderCredentials(ctx, sqlc.ListProviderCredentialsParams{OrganizationID: org})
+func (r *Repository) list(
+	ctx context.Context,
+	org uuid.UUID,
+	req ListRequest,
+) ([]sqlc.ListProviderCredentialsRow, error) {
+	return r.queries.ListProviderCredentials(ctx, sqlc.ListProviderCredentialsParams{
+		OrganizationID: org,
+		DateFrom:       pgconv.NullableTimestamptz(req.From),
+		DateTo:         pgconv.NullableTimestamptz(req.To),
+		Provider:       req.Provider,
+		SortKey:        req.SortKey,
+		PageLimit:      req.Limit + 1,
+		PageOffset:     req.Offset,
+		Search:         req.Search,
+	})
 }
 
 func (r *Repository) revoke(ctx context.Context, org, id uuid.UUID) error {

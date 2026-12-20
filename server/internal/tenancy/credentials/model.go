@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 // Credential is an organization-owned API credential. The secret itself is
@@ -69,3 +70,8 @@ type updateRequest struct {
 var ErrInvalidInput = errors.New("invalid credential input")
 
 var ErrInvalidToken = errors.New("invalid organization token")
+
+type ListRequest struct {
+	listquery.Page
+	Disabled *bool
+}

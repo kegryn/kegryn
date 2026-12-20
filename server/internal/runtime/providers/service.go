@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -29,8 +30,12 @@ func NewService(repo *Repository, cipher *encryption.Cipher, workers ...Registry
 	}
 }
 
-func (s *Service) List(ctx context.Context, org uuid.UUID) ([]sqlc.ListProviderCredentialsRow, error) {
-	return s.repository.list(ctx, org)
+func (s *Service) List(
+	ctx context.Context,
+	org uuid.UUID,
+	req ListRequest,
+) ([]sqlc.ListProviderCredentialsRow, error) {
+	return s.repository.list(ctx, org, req)
 }
 
 func (s *Service) Revoke(ctx context.Context, org, id uuid.UUID) error {
@@ -212,7 +217,7 @@ func (p *registryPool) worker() (Registry, error) {
 	return p.workers[(p.next.Add(1)-1)%uint64(len(p.workers))], nil
 }
 
-func (s *Service) Catalog(ctx context.Context) ([]Provider, error) {
+func (s *Service) Catalog(ctx context.Context, req CatalogRequest) ([]Provider, error) {
 	worker, err := s.registry.worker()
 	if err != nil {
 		return nil, err
@@ -221,8 +226,22 @@ func (s *Service) Catalog(ctx context.Context) ([]Provider, error) {
 	if err != nil {
 		return nil, apperror.NewServiceUnavailable("runtime registry unavailable", nil)
 	}
+	return filterCatalog(response, req), nil
+}
+
+func filterCatalog(response *pb.ListProvidersResponse, req CatalogRequest) []Provider {
+	search := ""
+	if req.Search != nil {
+		search = strings.ToLower(*req.Search)
+	}
 	result := make([]Provider, 0, len(response.GetProviders()))
 	for _, item := range response.GetProviders() {
+		if req.Role != nil && !slices.Contains(item.GetRoles(), *req.Role) {
+			continue
+		}
+		if !strings.Contains(strings.ToLower(item.GetName()), search) {
+			continue
+		}
 		result = append(result, Provider{
 			Name:                   item.GetName(),
 			Roles:                  item.GetRoles(),
@@ -230,7 +249,13 @@ func (s *Service) Catalog(ctx context.Context) ([]Provider, error) {
 			ModelValidation:        item.GetModelValidation(),
 		})
 	}
-	return result, nil
+	slices.SortFunc(result, func(a, b Provider) int {
+		if req.SortKey == "name:desc" {
+			return strings.Compare(b.Name, a.Name)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return result[min(len(result), int(req.Offset)):]
 }
 
 func (s *Service) verify(

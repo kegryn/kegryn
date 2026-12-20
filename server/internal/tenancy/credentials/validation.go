@@ -2,10 +2,12 @@ package credentials
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/security/authz"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 const (
@@ -90,4 +92,22 @@ func ParseTokenPrefix(token string) (string, error) {
 	}
 
 	return token[:separator], nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(
+		values,
+		[]string{"created_at", "name", "last_used_at", "expires_at"},
+		"disabled",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page:     page,
+		Disabled: p.Bool("disabled"),
+	}
+	return req, p.Err
 }

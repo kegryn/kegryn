@@ -216,13 +216,35 @@ FROM organization_tokens AS ot
 JOIN organizations AS o ON o.id = ot.organization_id
 LEFT JOIN users AS u ON u.id = ot.created_by
 WHERE ot.organization_id = $1
-AND o.status = 'active'
-AND o.deleted_at IS NULL
-ORDER BY ot.created_at DESC
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND ($2::timestamptz IS NULL OR ot.created_at >= $2)
+  AND ($3::timestamptz IS NULL OR ot.created_at < $3)
+  AND ($4::text IS NULL OR strpos(lower(ot.name::text), lower($4::text)) > 0)
+  AND ($5::boolean IS NULL OR (ot.disabled_at IS NOT NULL) = $5::boolean)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN ot.created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN ot.created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'name:asc' THEN ot.name END ASC NULLS LAST,
+    CASE WHEN $6::text = 'name:desc' THEN ot.name END DESC NULLS LAST,
+    CASE WHEN $6::text = 'last_used_at:asc' THEN ot.last_used_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'last_used_at:desc' THEN ot.last_used_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'expires_at:asc' THEN ot.expires_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'expires_at:desc' THEN ot.expires_at END DESC NULLS LAST,
+    ot.id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListOrganizationTokensByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	Disabled       *bool              `db:"disabled" json:"disabled"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 type ListOrganizationTokensByOrganizationIDRow struct {
@@ -239,7 +261,16 @@ type ListOrganizationTokensByOrganizationIDRow struct {
 }
 
 func (q *Queries) ListOrganizationTokensByOrganizationID(ctx context.Context, arg ListOrganizationTokensByOrganizationIDParams) ([]ListOrganizationTokensByOrganizationIDRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizationTokensByOrganizationID, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listOrganizationTokensByOrganizationID,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.Disabled,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

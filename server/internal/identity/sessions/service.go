@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -69,12 +70,24 @@ func RevokeAll(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
 	return err
 }
 
-func (s Service) List(ctx context.Context, current Current) ([]sqlc.ListActiveUserSessionsRow, error) {
+func (s Service) List(
+	ctx context.Context,
+	current Current,
+	req ListRequest,
+) ([]sqlc.ListActiveUserSessionsRow, error) {
 	var rows []sqlc.ListActiveUserSessionsRow
 	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account Account) error {
 		q := sqlc.New(tx)
 		var err error
-		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{UserID: account.User.ID})
+		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{
+			UserID:               account.User.ID,
+			DateFrom:             pgconv.NullableTimestamptz(req.From),
+			DateTo:               pgconv.NullableTimestamptz(req.To),
+			AuthenticationMethod: req.AuthenticationMethod,
+			SortKey:              req.SortKey,
+			PageLimit:            req.Limit + 1,
+			PageOffset:           req.Offset,
+		})
 		return err
 	})
 	return rows, err
@@ -87,7 +100,10 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 		if action == "logout-all" {
 			err = RevokeAll(ctx, q, account.User.ID)
 		} else {
-			_, err = q.RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{ID: target, UserID: account.User.ID})
+			_, err = q.RevokeUserSession(
+				ctx,
+				sqlc.RevokeUserSessionParams{ID: target, UserID: account.User.ID},
+			)
 		}
 		if err != nil {
 			return err

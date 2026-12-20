@@ -3,13 +3,13 @@ package webhooks
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct{ service *Service }
@@ -29,24 +29,34 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.Created(w, map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)})
+	httputil.Created(
+		w,
+		map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)},
+	)
 }
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	org, ok := organization(w, r)
 	if !ok {
 		return
 	}
-	v, e := h.service.List(r.Context(), org)
-	if e != nil {
-		httputil.Error(w, e)
+	req, err := parseFilters(r.URL.Query())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	v, err := h.service.List(r.Context(), org, req)
+	if err != nil {
+		httputil.Error(w, err)
 		return
 	}
 	items := make([]EndpointResponse, 0, len(v))
 	for _, x := range v {
 		items = append(items, endpointResponse(x))
 	}
-	httputil.OK(w, map[string]any{"webhooks": items})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -59,6 +69,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, endpointResponse(v))
 }
+
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -75,6 +86,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, endpointResponse(v))
 }
+
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -86,6 +98,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
 func (h *Handler) RotateSecret(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -98,6 +111,7 @@ func (h *Handler) RotateSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)})
 }
+
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -110,27 +124,29 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, map[string]int{"response_status": status})
 }
+
 func (h *Handler) ListDeliveries(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
 		return
 	}
-	limit, offset, e := page(r)
-	if e != nil {
-		httputil.Error(w, e)
+	req, err := parseDeliveryFilters(r.URL.Query())
+	if err != nil {
+		httputil.Error(w, err)
 		return
 	}
-	v, e := h.service.ListDeliveries(r.Context(), org, id, limit, offset)
-	if e != nil {
-		httputil.Error(w, e)
+	v, err := h.service.ListDeliveries(r.Context(), org, id, req)
+	if err != nil {
+		httputil.Error(w, err)
 		return
 	}
 	items := make([]DeliveryResponse, 0, len(v))
 	for _, x := range v {
 		items = append(items, deliveryResponse(x))
 	}
-	httputil.OK(w, map[string]any{"deliveries": items})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
+
 func (h *Handler) GetDelivery(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -147,6 +163,7 @@ func (h *Handler) GetDelivery(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, deliveryResponse(v))
 }
+
 func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
 	org, id, ok := ids(w, r)
 	if !ok {
@@ -163,6 +180,7 @@ func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, deliveryResponse(v))
 }
+
 func deliveryID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "delivery_id"))
 	if err != nil {
@@ -179,6 +197,7 @@ func organization(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	}
 	return v, ok
 }
+
 func ids(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
 	org, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {
@@ -192,29 +211,11 @@ func ids(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
 	}
 	return org, id, true
 }
+
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if json.NewDecoder(r.Body).Decode(v) != nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return false
 	}
 	return true
-}
-func page(r *http.Request) (int32, int32, error) {
-	limit := int32(50)
-	offset := int32(0)
-	var e error
-	if s := r.URL.Query().Get("limit"); s != "" {
-		n, x := strconv.ParseInt(s, 10, 32)
-		e = x
-		limit = int32(n)
-	}
-	if e == nil && r.URL.Query().Get("offset") != "" {
-		n, x := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 32)
-		e = x
-		offset = int32(n)
-	}
-	if e != nil {
-		return 0, 0, apperror.NewBadRequest("invalid pagination")
-	}
-	return limit, offset, nil
 }

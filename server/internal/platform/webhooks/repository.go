@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -40,16 +41,32 @@ func (r *Repository) Create(
 		},
 	)
 }
-func (r *Repository) List(c context.Context, org uuid.UUID) ([]sqlc.WebhookEndpoint, error) {
+
+func (r *Repository) List(c context.Context, org uuid.UUID, req ListRequest) ([]sqlc.WebhookEndpoint, error) {
 	return r.queries.ListWebhookEndpointsByOrganizationID(
 		c,
-		sqlc.ListWebhookEndpointsByOrganizationIDParams{OrganizationID: org},
+		sqlc.ListWebhookEndpointsByOrganizationIDParams{
+			OrganizationID: org,
+			DateFrom:       pgconv.NullableTimestamptz(req.From),
+			DateTo:         pgconv.NullableTimestamptz(req.To),
+			Enabled:        req.Enabled,
+			SortKey:        req.SortKey,
+			PageLimit:      req.Limit + 1,
+			PageOffset:     req.Offset,
+			Search:         req.Search,
+		},
 	)
 }
+
 func (r *Repository) Get(c context.Context, org, id uuid.UUID) (sqlc.WebhookEndpoint, error) {
 	return r.queries.GetWebhookEndpointByID(c, sqlc.GetWebhookEndpointByIDParams{ID: id, OrganizationID: org})
 }
-func (r *Repository) Update(c context.Context, org, id uuid.UUID, req UpdateRequest) (sqlc.WebhookEndpoint, error) {
+
+func (r *Repository) Update(
+	c context.Context,
+	org, id uuid.UUID,
+	req UpdateRequest,
+) (sqlc.WebhookEndpoint, error) {
 	return r.queries.UpdateWebhookEndpoint(
 		c,
 		sqlc.UpdateWebhookEndpointParams{
@@ -61,10 +78,16 @@ func (r *Repository) Update(c context.Context, org, id uuid.UUID, req UpdateRequ
 		},
 	)
 }
+
 func (r *Repository) Disable(c context.Context, org, id uuid.UUID) error {
 	return r.queries.DisableWebhookEndpoint(c, sqlc.DisableWebhookEndpointParams{ID: id, OrganizationID: org})
 }
-func (r *Repository) RotateSecret(c context.Context, org, id uuid.UUID, secret []byte) (sqlc.WebhookEndpoint, error) {
+
+func (r *Repository) RotateSecret(
+	c context.Context,
+	org, id uuid.UUID,
+	secret []byte,
+) (sqlc.WebhookEndpoint, error) {
 	return r.queries.RotateWebhookEndpointSecret(
 		c,
 		sqlc.RotateWebhookEndpointSecretParams{ID: id, OrganizationID: org, SigningSecret: secret},
@@ -74,24 +97,31 @@ func (r *Repository) RotateSecret(c context.Context, org, id uuid.UUID, secret [
 func (r *Repository) ListDeliveries(
 	c context.Context,
 	org, id uuid.UUID,
-	limit, offset int32,
+	req DeliveryListRequest,
 ) ([]sqlc.WebhookDelivery, error) {
 	return r.queries.ListWebhookDeliveriesForEndpoint(
 		c,
 		sqlc.ListWebhookDeliveriesForEndpointParams{
 			OrganizationID: org,
 			EndpointID:     id,
-			LimitCount:     limit,
-			OffsetCount:    offset,
+			DateFrom:       pgconv.NullableTimestamptz(req.From),
+			DateTo:         pgconv.NullableTimestamptz(req.To),
+			Status:         req.Status,
+			SortKey:        req.SortKey,
+			PageLimit:      req.Limit + 1,
+			PageOffset:     req.Offset,
 		},
 	)
 }
+
 func (r *Repository) GetDelivery(c context.Context, org, id uuid.UUID) (sqlc.WebhookDelivery, error) {
 	return r.queries.GetWebhookDelivery(c, sqlc.GetWebhookDeliveryParams{ID: id, OrganizationID: org})
 }
+
 func (r *Repository) Retry(c context.Context, org, id uuid.UUID) (sqlc.WebhookDelivery, error) {
 	return r.queries.RetryWebhookDelivery(c, sqlc.RetryWebhookDeliveryParams{ID: id, OrganizationID: org})
 }
+
 func (r *Repository) Cancel(c context.Context, org, id uuid.UUID) error {
 	_, err := r.queries.CancelWebhookDeliveriesForEndpoint(
 		c,

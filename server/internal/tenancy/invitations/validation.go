@@ -2,9 +2,11 @@ package invitations
 
 import (
 	"net/mail"
+	"net/url"
 	"strings"
 
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func validateCreate(req CreateRequest) (CreateRequest, error) {
@@ -21,4 +23,25 @@ func validateCreate(req CreateRequest) (CreateRequest, error) {
 		return req, apperror.NewBadRequest("role must be member or admin")
 	}
 	return req, nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(
+		values,
+		[]string{"created_at", "role", "email", "expires_at"},
+		"role",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page: page,
+		Role: p.Text("role"),
+	}
+	if err := listquery.Enum("role", req.Role, "admin", "member"); err != nil {
+		return ListRequest{}, err
+	}
+	return req, p.Err
 }

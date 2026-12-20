@@ -13,6 +13,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -73,16 +74,27 @@ func response(row sqlc.ConfiguredAgent) agentResponse {
 	return agentResponse{ConfiguredAgent: row, Models: row.ModelConfiguration}
 }
 
-func (h Handler) list(r request) (any, error) {
-	rows, err := h.q.ListAgents(r.Context(), sqlc.ListAgentsParams{OrganizationID: r.org})
+func (h Handler) list(w http.ResponseWriter, r *http.Request) {
+	org, ok := middleware.OrganizationIDFromContext(r.Context())
+	if !ok {
+		httputil.Error(w, apperror.NewForbidden("organization required"))
+		return
+	}
+	req, err := parseFilters(r.URL.Query())
 	if err != nil {
-		return nil, err
+		httputil.Error(w, err)
+		return
+	}
+	rows, err := h.service.List(r.Context(), org, req)
+	if err != nil {
+		httputil.Error(w, err)
+		return
 	}
 	result := make([]agentResponse, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, response(row))
 	}
-	return result, nil
+	httputil.JSON(w, http.StatusOK, listquery.Collection(result, req.Limit, req.Offset))
 }
 
 func (h Handler) get(r request) (any, error) {

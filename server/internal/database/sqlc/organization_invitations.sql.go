@@ -345,17 +345,48 @@ const listPendingInvitationsByOrganizationID = `-- name: ListPendingInvitationsB
 SELECT i.id, i.organization_id, i.invited_by, i.email, i.role, i.token_hash, i.status, i.expires_at, i.accepted_at, i.declined_at, i.revoked_at, i.created_at, i.updated_at
 FROM organization_invitations AS i
 WHERE i.organization_id = $1
-AND i.status = 'pending'
-AND i.expires_at > NOW()
-ORDER BY i.created_at DESC
+  AND i.status = 'pending'
+  AND i.expires_at > NOW()
+  AND ($2::timestamptz IS NULL OR i.created_at >= $2)
+  AND ($3::timestamptz IS NULL OR i.created_at < $3)
+  AND ($4::text IS NULL OR strpos(lower(i.email::text), lower($4::text)) > 0)
+  AND ($5::text IS NULL OR i.role = $5::text)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN i.created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN i.created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'role:asc' THEN i.role END ASC NULLS LAST,
+    CASE WHEN $6::text = 'role:desc' THEN i.role END DESC NULLS LAST,
+    CASE WHEN $6::text = 'email:asc' THEN i.email END ASC NULLS LAST,
+    CASE WHEN $6::text = 'email:desc' THEN i.email END DESC NULLS LAST,
+    CASE WHEN $6::text = 'expires_at:asc' THEN i.expires_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'expires_at:desc' THEN i.expires_at END DESC NULLS LAST,
+    i.id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListPendingInvitationsByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	Role           *string            `db:"role" json:"role"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListPendingInvitationsByOrganizationID(ctx context.Context, arg ListPendingInvitationsByOrganizationIDParams) ([]OrganizationInvitation, error) {
-	rows, err := q.db.Query(ctx, listPendingInvitationsByOrganizationID, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listPendingInvitationsByOrganizationID,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.Role,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

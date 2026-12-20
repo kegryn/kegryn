@@ -46,3 +46,7 @@ func (s *Service) Save(
 	}
 	return s.repository.save(ctx, org, id, req, models)
 }
+
+func (s *Service) List(ctx context.Context, org uuid.UUID, req ListRequest) ([]sqlc.ConfiguredAgent, error) {
+	return s.repository.list(ctx, org, req)
+}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -78,4 +79,21 @@ func (r *Repository) save(
 		return zero, apperror.NewConflict("agent requires three active provider bindings")
 	}
 	return row, tx.Commit(ctx)
+}
+
+func (r *Repository) list(
+	ctx context.Context,
+	org uuid.UUID,
+	req ListRequest,
+) ([]sqlc.ConfiguredAgent, error) {
+	return r.queries.ListAgents(ctx, sqlc.ListAgentsParams{
+		OrganizationID: org,
+		DateFrom:       pgconv.NullableTimestamptz(req.From),
+		DateTo:         pgconv.NullableTimestamptz(req.To),
+		Status:         req.Status,
+		SortKey:        req.SortKey,
+		PageLimit:      req.Limit + 1,
+		PageOffset:     req.Offset,
+		Search:         req.Search,
+	})
 }

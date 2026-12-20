@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 const Cookie = "__Host-kegryn"
@@ -16,4 +17,9 @@ type Current struct {
 	UserID    uuid.UUID
 	SessionID uuid.UUID
 	Token     string `json:"-"`
+}
+
+type ListRequest struct {
+	listquery.Page
+	AuthenticationMethod *string
 }

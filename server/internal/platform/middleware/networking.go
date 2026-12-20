@@ -21,7 +21,10 @@ type NetworkingMiddleware struct {
 	trustedProxies []netip.Prefix
 }
 
-func NewNetworkingMiddleware(policies networkPolicyEvaluator, trustedProxies []netip.Prefix) *NetworkingMiddleware {
+func NewNetworkingMiddleware(
+	policies networkPolicyEvaluator,
+	trustedProxies []netip.Prefix,
+) *NetworkingMiddleware {
 	return &NetworkingMiddleware{
 		policies:       policies,
 		trustedProxies: append([]netip.Prefix(nil), trustedProxies...),
@@ -46,7 +49,10 @@ func (m *NetworkingMiddleware) Enforce(next http.Handler) http.Handler {
 			return
 		}
 		if !allowed {
-			httputil.Error(w, apperror.NewForbidden("request source is blocked by organization network policy"))
+			httputil.Error(
+				w,
+				apperror.NewForbidden("request source is blocked by organization network policy"),
+			)
 			return
 		}
 		next.ServeHTTP(w, r)

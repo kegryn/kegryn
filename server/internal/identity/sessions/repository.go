@@ -40,6 +40,9 @@ func (repo Repository) WithCurrent(
 		if session.ID != current.SessionID || session.UserID != user.ID {
 			return ErrInvalidSession
 		}
-		return fn(tx, Account{User: user, Session: session})
+		return fn(tx, Account{
+			User:    user,
+			Session: session,
+		})
 	})
 }

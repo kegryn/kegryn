@@ -174,7 +174,12 @@ func (c *Client) CountMediaLeases(
 		return 0, err
 	}
 	now := time.Now().UnixMilli()
-	prune := c.client.B().Zremrangebyscore().Key(leasesKey).Min("-inf").Max(strconv.FormatInt(now, 10)).Build()
+	prune := c.client.B().
+		Zremrangebyscore().
+		Key(leasesKey).
+		Min("-inf").
+		Max(strconv.FormatInt(now, 10)).
+		Build()
 	if err := c.client.Do(ctx, prune).Error(); err != nil {
 		return 0, fmt.Errorf("prune Valkey media leases: %w", err)
 	}

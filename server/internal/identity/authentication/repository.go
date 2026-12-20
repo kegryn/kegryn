@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
@@ -15,7 +16,7 @@ func startFlow(ctx context.Context, q *sqlc.Queries, token string) (Result, erro
 	return view(q.CreateAuthFlow(ctx, sqlc.CreateAuthFlowParams{
 		ID:        uuid.New(),
 		TokenHash: sessions.Digest(token),
-		ExpiresAt: sessions.Timestamp(time.Now().Add(TTL)),
+		ExpiresAt: pgconv.TimeToTimestamptz(time.Now().Add(TTL)),
 	}))
 }
 

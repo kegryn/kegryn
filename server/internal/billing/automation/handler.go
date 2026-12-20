@@ -16,7 +16,11 @@ func (s *Service) GetLimits(w http.ResponseWriter, r *http.Request, org uuid.UUI
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, Limits{Daily: b.DailyLimitMicros, Monthly: b.UsageLimitMicros, Duration: b.MaxCallSeconds})
+	httputil.OK(w, Limits{
+		Daily:    b.DailyLimitMicros,
+		Monthly:  b.UsageLimitMicros,
+		Duration: b.MaxCallSeconds,
+	})
 }
 
 func (s *Service) GetRecharge(w http.ResponseWriter, r *http.Request, org uuid.UUID) {

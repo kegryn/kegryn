@@ -68,7 +68,10 @@ func (c *Client) requestContext(ctx context.Context) (context.Context, context.C
 	return ctx, cancel, nil
 }
 
-func (c *Client) StartSession(ctx context.Context, req *runtimepb.StartSessionRequest) (*runtimepb.StartSessionResponse, error) {
+func (c *Client) StartSession(
+	ctx context.Context,
+	req *runtimepb.StartSessionRequest,
+) (*runtimepb.StartSessionResponse, error) {
 	ctx, cancel, err := c.requestContext(ctx)
 	if err != nil {
 		return nil, err
@@ -78,7 +81,10 @@ func (c *Client) StartSession(ctx context.Context, req *runtimepb.StartSessionRe
 }
 
 // StopSession terminates only the specified generation.
-func (c *Client) StopSession(ctx context.Context, req *runtimepb.StopSessionRequest) (*runtimepb.StopSessionResponse, error) {
+func (c *Client) StopSession(
+	ctx context.Context,
+	req *runtimepb.StopSessionRequest,
+) (*runtimepb.StopSessionResponse, error) {
 	ctx, cancel, err := c.requestContext(ctx)
 	if err != nil {
 		return nil, err
@@ -87,7 +93,9 @@ func (c *Client) StopSession(ctx context.Context, req *runtimepb.StopSessionRequ
 	return c.rpc.StopSession(ctx, req)
 }
 
-func (c *Client) Endpoint() string { return c.endpoint }
+func (c *Client) Endpoint() string {
+	return c.endpoint
+}
 
 // NewMediaController dials Go using the signaling adapter's dedicated identity.
 func NewMediaController(token string) (*grpc.ClientConn, error) {

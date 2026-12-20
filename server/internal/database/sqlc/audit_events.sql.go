@@ -62,9 +62,15 @@ WHERE organization_id = $1
   AND ($6::uuid IS NULL OR target_id = $6::uuid)
   AND ($7::timestamptz IS NULL OR occurred_at >= $7::timestamptz)
   AND ($8::timestamptz IS NULL OR occurred_at < $8::timestamptz)
-ORDER BY occurred_at DESC, id DESC
-LIMIT $10::integer
-OFFSET $9::integer
+  AND ($9::text IS NULL OR strpos(lower(action), lower($9::text)) > 0)
+ORDER BY
+    CASE WHEN $10::text = 'occurred_at:asc' THEN occurred_at END ASC NULLS LAST,
+    CASE WHEN $10::text = 'occurred_at:desc' THEN occurred_at END DESC NULLS LAST,
+    CASE WHEN $10::text = 'action:asc' THEN action END ASC NULLS LAST,
+    CASE WHEN $10::text = 'action:desc' THEN action END DESC NULLS LAST,
+    id DESC
+LIMIT $12::integer
+OFFSET $11::integer
 `
 
 type ListAuditEventsByOrganizationIDParams struct {
@@ -76,6 +82,8 @@ type ListAuditEventsByOrganizationIDParams struct {
 	TargetID       *uuid.UUID         `db:"target_id" json:"target_id"`
 	OccurredFrom   pgtype.Timestamptz `db:"occurred_from" json:"occurred_from"`
 	OccurredBefore pgtype.Timestamptz `db:"occurred_before" json:"occurred_before"`
+	Search         *string            `db:"search" json:"search"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
 	OffsetCount    int32              `db:"offset_count" json:"offset_count"`
 	LimitCount     int32              `db:"limit_count" json:"limit_count"`
 }
@@ -90,6 +98,8 @@ func (q *Queries) ListAuditEventsByOrganizationID(ctx context.Context, arg ListA
 		arg.TargetID,
 		arg.OccurredFrom,
 		arg.OccurredBefore,
+		arg.Search,
+		arg.SortKey,
 		arg.OffsetCount,
 		arg.LimitCount,
 	)

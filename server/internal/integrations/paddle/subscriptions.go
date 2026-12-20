@@ -11,7 +11,10 @@ func (c *Client) ChangePrice(ctx context.Context, id, price string, upgrade bool
 	req := &sdk.UpdateSubscriptionRequest{
 		SubscriptionID: id,
 		Items: sdk.NewPatchField([]sdk.UpdateSubscriptionItems{{
-			SubscriptionUpdateItemFromCatalog: &sdk.SubscriptionUpdateItemFromCatalog{PriceID: price, Quantity: 1},
+			SubscriptionUpdateItemFromCatalog: &sdk.SubscriptionUpdateItemFromCatalog{
+				PriceID:  price,
+				Quantity: 1,
+			},
 		}}),
 		ProrationBillingMode: sdk.NewPatchField(sdk.ProrationBillingModeDoNotBill),
 	}
@@ -27,23 +30,36 @@ func (c *Client) Schedule(ctx context.Context, id, action string) error {
 	next := sdk.EffectiveFromNextBillingPeriod
 	switch action {
 	case "cancel":
-		_, err := c.CancelSubscription(ctx, &sdk.CancelSubscriptionRequest{SubscriptionID: id, EffectiveFrom: &next})
+		_, err := c.CancelSubscription(ctx, &sdk.CancelSubscriptionRequest{
+			SubscriptionID: id,
+			EffectiveFrom:  &next,
+		})
 		return err
 	case "pause":
-		_, err := c.PauseSubscription(ctx, &sdk.PauseSubscriptionRequest{SubscriptionID: id, EffectiveFrom: &next})
+		_, err := c.PauseSubscription(ctx, &sdk.PauseSubscriptionRequest{
+			SubscriptionID: id,
+			EffectiveFrom:  &next,
+		})
 		return err
 	case "resume":
 		now := sdk.EffectiveFromImmediately
-		_, err := c.ResumeSubscription(ctx, &sdk.ResumeSubscriptionRequest{SubscriptionID: id, ResumeImmediately: &sdk.ResumeImmediately{
-			EffectiveFrom: &now, OnResume: sdk.SubscriptionOnResumeStartNewBillingPeriod,
-		}})
+		_, err := c.ResumeSubscription(ctx, &sdk.ResumeSubscriptionRequest{
+			SubscriptionID: id,
+			ResumeImmediately: &sdk.ResumeImmediately{
+				EffectiveFrom: &now,
+				OnResume:      sdk.SubscriptionOnResumeStartNewBillingPeriod,
+			},
+		})
 		return err
 	}
 	return ErrCheckoutUnavailable
 }
 
 func (c *Client) Portal(ctx context.Context, customer string) (string, error) {
-	session, err := c.CreateCustomerPortalSession(ctx, &sdk.CreateCustomerPortalSessionRequest{CustomerID: customer})
+	session, err := c.CreateCustomerPortalSession(
+		ctx,
+		&sdk.CreateCustomerPortalSessionRequest{CustomerID: customer},
+	)
 	if err != nil {
 		return "", err
 	}

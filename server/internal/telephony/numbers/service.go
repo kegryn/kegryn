@@ -147,7 +147,11 @@ func (s *Service) GetAgent(ctx context.Context, org, id uuid.UUID) (sqlc.AgentBi
 	return row, assignmentError(err)
 }
 
-func (s *Service) SetAgent(ctx context.Context, org, id uuid.UUID, req SetAgentRequest) (sqlc.AgentBinding, error) {
+func (s *Service) SetAgent(
+	ctx context.Context,
+	org, id uuid.UUID,
+	req SetAgentRequest,
+) (sqlc.AgentBinding, error) {
 	if req.AgentID == uuid.Nil {
 		return sqlc.AgentBinding{}, apperror.NewBadRequest("agent required")
 	}

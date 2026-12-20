@@ -37,7 +37,11 @@ type CleanupJob struct {
 	now        func() time.Time
 }
 
-func NewCleanupJob(repo cleanupRepository, recordings recordingDeleter, config CleanupJobConfig) (*CleanupJob, error) {
+func NewCleanupJob(
+	repo cleanupRepository,
+	recordings recordingDeleter,
+	config CleanupJobConfig,
+) (*CleanupJob, error) {
 	if repo == nil || recordings == nil {
 		return nil, fmt.Errorf("retention repository and recording service are required")
 	}
@@ -51,6 +55,7 @@ func NewCleanupJob(repo cleanupRepository, recordings recordingDeleter, config C
 		now:        time.Now,
 	}, nil
 }
+
 func (j *CleanupJob) Run(ctx context.Context) error {
 	if err := j.runOnce(ctx); err != nil {
 		return err
@@ -68,6 +73,7 @@ func (j *CleanupJob) Run(ctx context.Context) error {
 		}
 	}
 }
+
 func (j *CleanupJob) runOnce(ctx context.Context) (jobErr error) {
 	ctx, end := observability.StartJob(ctx, "retention_cleanup")
 	defer func() { end(jobErr) }()

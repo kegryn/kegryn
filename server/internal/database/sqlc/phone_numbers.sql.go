@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createBYOCPhoneNumber = `-- name: CreateBYOCPhoneNumber :one
@@ -209,15 +210,33 @@ WHERE organization_id = $1
   AND ($3::text IS NULL OR country_code = $3::text)
   AND ($4::uuid IS NULL OR trunk_id = $4::uuid)
   AND ($5::boolean IS NULL OR voice_enabled = $5::boolean)
-ORDER BY created_at DESC, id DESC
+  AND ($6::timestamptz IS NULL OR created_at >= $6)
+  AND ($7::timestamptz IS NULL OR created_at < $7)
+  AND ($8::text IS NULL OR strpos(lower(number), lower($8::text)) > 0)
+ORDER BY
+    CASE WHEN $9::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $9::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $9::text = 'number:asc' THEN number END ASC NULLS LAST,
+    CASE WHEN $9::text = 'number:desc' THEN number END DESC NULLS LAST,
+    CASE WHEN $9::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN $9::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT $11::int
+OFFSET $10::int
 `
 
 type ListPhoneNumbersByOrganizationIDParams struct {
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-	Status         *string    `db:"status" json:"status"`
-	CountryCode    *string    `db:"country_code" json:"country_code"`
-	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	VoiceEnabled   *bool      `db:"voice_enabled" json:"voice_enabled"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Status         *string            `db:"status" json:"status"`
+	CountryCode    *string            `db:"country_code" json:"country_code"`
+	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
+	VoiceEnabled   *bool              `db:"voice_enabled" json:"voice_enabled"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListPhoneNumbersByOrganizationID(ctx context.Context, arg ListPhoneNumbersByOrganizationIDParams) ([]PhoneNumber, error) {
@@ -227,6 +246,12 @@ func (q *Queries) ListPhoneNumbersByOrganizationID(ctx context.Context, arg List
 		arg.CountryCode,
 		arg.TrunkID,
 		arg.VoiceEnabled,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err

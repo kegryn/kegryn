@@ -3,8 +3,6 @@ package calls
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -49,7 +47,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := listRequest(r)
+	req, err := parseFilters(r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -65,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, call := range items {
 		response = append(response, callResponse(call))
 	}
-	httputil.OK(w, map[string]any{"calls": response})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(response, req.Limit, req.Offset))
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -124,50 +122,6 @@ func decodeCallRequest(w http.ResponseWriter, r *http.Request, value any) bool {
 		return false
 	}
 	return true
-}
-
-func listRequest(r *http.Request) (ListRequest, error) {
-	req, filterErr := parseFilters(r)
-	if filterErr != nil {
-		return ListRequest{}, filterErr
-	}
-	req.Offset, req.Limit = 0, 50
-	if state := strings.TrimSpace(r.URL.Query().Get("state")); state != "" {
-		req.State = &state
-	}
-	var err error
-	req.Offset, err = parseInt32Query(r, "offset", req.Offset)
-	if err != nil {
-		return ListRequest{}, err
-	}
-	req.Limit, err = parseInt32Query(r, "limit", req.Limit)
-	if err != nil {
-		return ListRequest{}, err
-	}
-	return req, nil
-}
-
-func parseInt32Query(r *http.Request, key string, fallback int32) (int32, error) {
-	value := strings.TrimSpace(r.URL.Query().Get(key))
-	if value == "" {
-		return fallback, nil
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	if err != nil {
-		return 0, apperror.NewBadRequest(key + " must be an integer")
-	}
-	return int32(parsed), nil
-}
-
-func parseFilters(r *http.Request) (ListRequest, error) {
-	p := listquery.Parser{Values: r.URL.Query()}
-	req := ListRequest{
-		Direction:     p.Text("direction"),
-		TrunkID:       p.UUID("trunk_id"),
-		CreatedFrom:   p.Time("created_from"),
-		CreatedBefore: p.Time("created_before"),
-	}
-	return req, p.Err
 }
 
 func (h *Handler) ExportTrace(w http.ResponseWriter, r *http.Request) {

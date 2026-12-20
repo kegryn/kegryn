@@ -59,6 +59,15 @@ FROM billing_ledger
 WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(date_from)::timestamptz IS NULL OR created_at >= sqlc.narg(date_from))
   AND (sqlc.narg(date_to)::timestamptz IS NULL OR created_at < sqlc.narg(date_to))
-ORDER BY created_at DESC, id
+  AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
+  AND (sqlc.narg(bucket)::text IS NULL OR bucket = sqlc.narg(bucket)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'amount_micros:asc' THEN amount_micros END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'amount_micros:desc' THEN amount_micros END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'kind:asc' THEN kind END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'kind:desc' THEN kind END DESC NULLS LAST,
+    id DESC
 LIMIT sqlc.arg(page_size)::int
 OFFSET sqlc.arg(page_offset)::int;

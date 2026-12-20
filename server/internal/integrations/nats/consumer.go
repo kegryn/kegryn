@@ -25,7 +25,11 @@ const (
 
 type ConsumerHandler func(context.Context, natsjs.Msg) (AckAction, error)
 
-func (c *Client) CreateOrUpdateConsumer(ctx context.Context, stream string, config natsjs.ConsumerConfig) (natsjs.Consumer, error) {
+func (c *Client) CreateOrUpdateConsumer(
+	ctx context.Context,
+	stream string,
+	config natsjs.ConsumerConfig,
+) (natsjs.Consumer, error) {
 	if err := c.validateConsumer(ctx, stream, config); err != nil {
 		return nil, err
 	}

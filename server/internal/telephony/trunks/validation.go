@@ -2,6 +2,7 @@ package trunks
 
 import (
 	"fmt"
+	"net/http"
 	"net/netip"
 	"strings"
 
@@ -344,4 +345,26 @@ func validateFilters(req ListRequest) error {
 		return err
 	}
 	return nil
+}
+
+func parseFilters(r *http.Request) (ListRequest, error) {
+	p := listquery.Parser{Values: r.URL.Query()}
+	page, err := listquery.ParsePage(
+		p.Values,
+		[]string{"created_at", "name", "status"},
+		"status",
+		"direction",
+		"inbound_enabled",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	req := ListRequest{
+		Page:           page,
+		Status:         p.Text("status"),
+		Direction:      p.Text("direction"),
+		InboundEnabled: p.Bool("inbound_enabled"),
+	}
+	return req, p.Err
 }

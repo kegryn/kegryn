@@ -3,6 +3,8 @@ package numbers
 import (
 	"time"
 
+	"github.com/kegryn/kegryn/server/pkg/listquery"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -50,6 +52,7 @@ func response(row sqlc.PhoneNumber) Response {
 }
 
 type ListRequest struct {
+	listquery.Page
 	Status       *string
 	CountryCode  *string
 	TrunkID      *uuid.UUID

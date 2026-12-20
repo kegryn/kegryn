@@ -18,7 +18,13 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(target_id)::uuid IS NULL OR target_id = sqlc.narg(target_id)::uuid)
   AND (sqlc.narg(occurred_from)::timestamptz IS NULL OR occurred_at >= sqlc.narg(occurred_from)::timestamptz)
   AND (sqlc.narg(occurred_before)::timestamptz IS NULL OR occurred_at < sqlc.narg(occurred_before)::timestamptz)
-ORDER BY occurred_at DESC, id DESC
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(action), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'occurred_at:asc' THEN occurred_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'occurred_at:desc' THEN occurred_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'action:asc' THEN action END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'action:desc' THEN action END DESC NULLS LAST,
+    id DESC
 LIMIT sqlc.arg(limit_count)::integer
 OFFSET sqlc.arg(offset_count)::integer;
 

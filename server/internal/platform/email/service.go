@@ -34,7 +34,9 @@ func NewService(cipher *encryption.Cipher, console string) *Service {
 	}
 }
 
-func (s *Service) ConsoleURL() string { return s.console }
+func (s *Service) ConsoleURL() string {
+	return s.console
+}
 
 // QueueOrganizationTx resolves the active organization's notification address in the caller's transaction.
 func (s *Service) QueueOrganizationTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, req Request) error {

@@ -8,7 +8,9 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-type Service struct{ repo *Repository }
+type Service struct {
+	repo *Repository
+}
 
 func NewService(repo *Repository) *Service {
 	return &Service{
@@ -56,7 +58,11 @@ func (s *Service) Allows(ctx context.Context, organizationID uuid.UUID, address 
 	return Allows(policies, address.Unmap()), nil
 }
 
-func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, req UpdateRequest) (Policy, error) {
+func (s *Service) Update(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+	req UpdateRequest,
+) (Policy, error) {
 	if organizationID == uuid.Nil || id == uuid.Nil {
 		return Policy{}, apperror.NewBadRequest("organization and policy ids are required")
 	}

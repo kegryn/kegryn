@@ -3,6 +3,8 @@ package numbers
 import (
 	"context"
 
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -32,8 +34,19 @@ func (r *Repository) Create(
 	)
 }
 
-func (r *Repository) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]sqlc.PhoneNumber, error) {
+func (r *Repository) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.PhoneNumber, error) {
 	return r.queries.ListPhoneNumbersByOrganizationID(ctx, sqlc.ListPhoneNumbersByOrganizationIDParams{
+		SortKey:    req.SortKey,
+		Search:     req.Search,
+		PageLimit:  req.Limit + 1,
+		PageOffset: req.Offset,
+		DateFrom:   pgconv.NullableTimestamptz(req.From),
+		DateTo:     pgconv.NullableTimestamptz(req.To),
+
 		OrganizationID: organizationID,
 		Status:         req.Status,
 		CountryCode:    req.CountryCode,

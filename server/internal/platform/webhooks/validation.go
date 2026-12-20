@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/security/egress"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func validOrg(v uuid.UUID) error {
@@ -44,7 +46,8 @@ func validateInboundEvent(event InboundEvent) error {
 	if event.OccurredAt.IsZero() {
 		return fmt.Errorf("webhook event occurred_at is required")
 	}
-	if !json.Valid(event.Payload) || len(bytes.TrimSpace(event.Payload)) == 0 || bytes.TrimSpace(event.Payload)[0] != '{' {
+	if !json.Valid(event.Payload) || len(bytes.TrimSpace(event.Payload)) == 0 ||
+		bytes.TrimSpace(event.Payload)[0] != '{' {
 		return fmt.Errorf("webhook event payload must be a JSON object")
 	}
 	return nil
@@ -104,4 +107,41 @@ func normalizeUpdate(r *UpdateRequest) error {
 		r.SubscribedEvents = &value
 	}
 	return nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(values, []string{"created_at", "url", "updated_at"}, "enabled", "search")
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page:    page,
+		Enabled: p.Bool("enabled"),
+	}
+	return req, p.Err
+}
+
+func parseDeliveryFilters(values url.Values) (DeliveryListRequest, error) {
+	page, err := listquery.ParsePage(values, []string{"created_at", "status", "attempt_count"}, "status")
+	if err != nil {
+		return DeliveryListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := DeliveryListRequest{
+		Page:   page,
+		Status: p.Text("status"),
+	}
+	if err := listquery.Enum(
+		"status",
+		req.Status,
+		"pending",
+		"retrying",
+		"succeeded",
+		"failed",
+		"canceled",
+	); err != nil {
+		return DeliveryListRequest{}, err
+	}
+	return req, p.Err
 }

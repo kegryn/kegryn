@@ -39,9 +39,21 @@ SELECT tm.*
 FROM organization_members AS tm
 JOIN users AS u ON u.id = tm.user_id
 WHERE tm.organization_id = sqlc.arg(organization_id)
-AND tm.status = 'active'
-AND u.disabled_at IS NULL
-ORDER BY tm.created_at ASC;
+  AND tm.status = 'active'
+  AND u.disabled_at IS NULL
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR tm.created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR tm.created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(role)::text IS NULL OR tm.role = sqlc.narg(role)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN tm.created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN tm.created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'role:asc' THEN tm.role END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'role:desc' THEN tm.role END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'updated_at:asc' THEN tm.updated_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'updated_at:desc' THEN tm.updated_at END DESC NULLS LAST,
+    tm.user_id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListOrganizationMembershipsByUserID :many
 SELECT tm.*

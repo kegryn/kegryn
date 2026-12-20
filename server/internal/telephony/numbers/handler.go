@@ -2,7 +2,6 @@ package numbers
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -60,7 +59,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, number := range rows {
 		items = append(items, response(number))
 	}
-	httputil.OK(w, map[string]any{"numbers": items})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -146,21 +145,6 @@ func requestIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 		return uuid.Nil, uuid.Nil, apperror.NewBadRequest("invalid number id")
 	}
 	return organizationID, id, nil
-}
-
-func parseFilters(r *http.Request) (ListRequest, error) {
-	p := listquery.Parser{Values: r.URL.Query()}
-	req := ListRequest{
-		Status:       p.Text("status"),
-		CountryCode:  p.Text("country_code"),
-		TrunkID:      p.UUID("trunk_id"),
-		VoiceEnabled: p.Bool("voice_enabled"),
-	}
-	if req.CountryCode != nil {
-		value := strings.ToUpper(*req.CountryCode)
-		req.CountryCode = &value
-	}
-	return req, p.Err
 }
 
 func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {

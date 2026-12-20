@@ -18,7 +18,10 @@ type Repository struct {
 }
 
 func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
-	return &Repository{pool: pool, queries: queries}
+	return &Repository{
+		pool:    pool,
+		queries: queries,
+	}
 }
 
 func (r *Repository) create(
@@ -44,7 +47,10 @@ func (r *Repository) create(
 	})
 }
 
-func (r *Repository) GetByID(ctx context.Context, organizationID, id uuid.UUID) (sqlc.OrganizationToken, error) {
+func (r *Repository) GetByID(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (sqlc.OrganizationToken, error) {
 	return r.queries.GetOrganizationTokenByID(ctx, sqlc.GetOrganizationTokenByIDParams{
 		ID:             id,
 		OrganizationID: organizationID,
@@ -61,14 +67,28 @@ func (r *Repository) GetByTokenHash(ctx context.Context, tokenHash string) (sqlc
 func (r *Repository) List(
 	ctx context.Context,
 	organizationID uuid.UUID,
+	req ListRequest,
 ) ([]sqlc.ListOrganizationTokensByOrganizationIDRow, error) {
 	return r.queries.ListOrganizationTokensByOrganizationID(
 		ctx,
-		sqlc.ListOrganizationTokensByOrganizationIDParams{OrganizationID: organizationID},
+		sqlc.ListOrganizationTokensByOrganizationIDParams{
+			OrganizationID: organizationID,
+			DateFrom:       pgconv.NullableTimestamptz(req.From),
+			DateTo:         pgconv.NullableTimestamptz(req.To),
+			Disabled:       req.Disabled,
+			SortKey:        req.SortKey,
+			PageLimit:      req.Limit + 1,
+			PageOffset:     req.Offset,
+			Search:         req.Search,
+		},
 	)
 }
 
-func (r *Repository) Update(ctx context.Context, input UpdateInput, actorID uuid.UUID) (sqlc.OrganizationToken, error) {
+func (r *Repository) Update(
+	ctx context.Context,
+	input UpdateInput,
+	actorID uuid.UUID,
+) (sqlc.OrganizationToken, error) {
 	var scopes []byte
 	if input.Scopes != nil {
 		var err error

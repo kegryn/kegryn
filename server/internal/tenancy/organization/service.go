@@ -26,7 +26,10 @@ type Service struct {
 }
 
 func NewService(repo *Repository, emails *email.Service) *Service {
-	return &Service{repo: repo, emails: emails}
+	return &Service{
+		repo:   repo,
+		emails: emails,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateRequest) (Response, error) {
@@ -87,7 +90,11 @@ func (s *Service) Update(ctx context.Context, userID, orgID uuid.UUID, req Updat
 		}
 		updated, err := q.UpdateOrganization(
 			ctx,
-			sqlc.UpdateOrganizationParams{ID: orgID, Name: req.Name, Email: address},
+			sqlc.UpdateOrganizationParams{
+				ID:    orgID,
+				Name:  req.Name,
+				Email: address,
+			},
 		)
 		if err != nil {
 			return err
@@ -137,7 +144,10 @@ func lockManager(
 	}
 	role, err := q.LockActiveOrganizationMember(
 		ctx,
-		sqlc.LockActiveOrganizationMemberParams{OrganizationID: id, UserID: actor},
+		sqlc.LockActiveOrganizationMemberParams{
+			OrganizationID: id,
+			UserID:         actor,
+		},
 	)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return org, "", err
@@ -217,7 +227,10 @@ func (s *Service) Transfer(ctx context.Context, current sessions.Current, id, ta
 	return pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		// Lock both accounts in UUID order before the organization and memberships.
-		accounts, err := q.LockTransferUsers(ctx, sqlc.LockTransferUsersParams{ActorID: actor, RecipientID: target})
+		accounts, err := q.LockTransferUsers(ctx, sqlc.LockTransferUsersParams{
+			ActorID:     actor,
+			RecipientID: target,
+		})
 		if err != nil {
 			return err
 		}
@@ -230,7 +243,10 @@ func (s *Service) Transfer(ctx context.Context, current sessions.Current, id, ta
 		}
 		role, err := q.LockActiveOrganizationMember(
 			ctx,
-			sqlc.LockActiveOrganizationMemberParams{OrganizationID: id, UserID: target},
+			sqlc.LockActiveOrganizationMemberParams{
+				OrganizationID: id,
+				UserID:         target,
+			},
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperror.NewConflict("recipient must be an active member")
@@ -249,8 +265,18 @@ func (s *Service) Transfer(ctx context.Context, current sessions.Current, id, ta
 			return apperror.NewForbidden("recent authentication required")
 		}
 		for _, change := range []sqlc.SetOwnershipRoleParams{
-			{OrganizationID: id, UserID: actor, ExpectedRole: ownerRole, NewRole: adminRole},
-			{OrganizationID: id, UserID: target, ExpectedRole: role, NewRole: ownerRole},
+			{
+				OrganizationID: id,
+				UserID:         actor,
+				ExpectedRole:   ownerRole,
+				NewRole:        adminRole,
+			},
+			{
+				OrganizationID: id,
+				UserID:         target,
+				ExpectedRole:   role,
+				NewRole:        ownerRole,
+			},
 		} {
 			n, err := q.SetOwnershipRole(ctx, change)
 			if err != nil {

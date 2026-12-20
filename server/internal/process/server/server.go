@@ -59,7 +59,13 @@ func Run(ctx context.Context) error {
 		if runtimeToken == controlToken || runtimeToken == mediaToken {
 			return errors.New("runtime service credentials must be distinct")
 		}
-		control, err := transport.New(controlToken, mediaToken, modules.postgres.Pool(), modules.metrics, modules.billing)
+		control, err := transport.New(
+			controlToken,
+			mediaToken,
+			modules.postgres.Pool(),
+			modules.metrics,
+			modules.billing,
+		)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)
 		}

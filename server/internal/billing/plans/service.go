@@ -9,7 +9,10 @@ import (
 // Enterprise requires an explicit contract before entitlements are assigned.
 func Lookup(code Code) (Plan, error) {
 	if code == Enterprise {
-		return Plan{Code: code, CustomTerms: true}, nil
+		return Plan{
+			Code:        code,
+			CustomTerms: true,
+		}, nil
 	}
 	plan := Plan{
 		Code:                     code,
@@ -77,10 +80,19 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 		return nil, err
 	}
 	return &Catalog{
-		TopUp: Mapping{ProductID: cfg.TopUpProductID, PriceID: cfg.TopUpPriceID},
+		TopUp: Mapping{
+			ProductID: cfg.TopUpProductID,
+			PriceID:   cfg.TopUpPriceID,
+		},
 		mappings: map[Code]Mapping{
-			Starter: {ProductID: cfg.StarterProductID, PriceID: cfg.StarterPriceID},
-			Growth:  {ProductID: cfg.GrowthProductID, PriceID: cfg.GrowthPriceID},
+			Starter: {
+				ProductID: cfg.StarterProductID,
+				PriceID:   cfg.StarterPriceID,
+			},
+			Growth: {
+				ProductID: cfg.GrowthProductID,
+				PriceID:   cfg.GrowthPriceID,
+			},
 		},
 	}, nil
 }

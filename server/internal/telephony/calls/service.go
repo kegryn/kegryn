@@ -158,7 +158,12 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) (r
 	}
 	if snapshot.Direction == string(DirectionOutbound) {
 		if sipCallID := strings.TrimSpace(event.SIPCallID); sipCallID != "" {
-			if err := s.repo.BindOutboundSIPCallID(ctx, snapshot.OrganizationID, event.CallID, sipCallID); err != nil {
+			if err := s.repo.BindOutboundSIPCallID(
+				ctx,
+				snapshot.OrganizationID,
+				event.CallID,
+				sipCallID,
+			); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return apperror.NewConflict("outbound SIP Call-ID conflicts with existing call identity")
 				}
@@ -204,7 +209,8 @@ func lifecycleAlreadyApplied(snapshot LifecycleSnapshot, eventType LifecycleEven
 	case LifecycleRinging:
 		return snapshot.State != string(StateInitiating)
 	case LifecycleAnswered:
-		return snapshot.State == string(StateAnswered) || snapshot.State == string(StateActive) || isTerminalState(snapshot.State)
+		return snapshot.State == string(StateAnswered) || snapshot.State == string(StateActive) ||
+			isTerminalState(snapshot.State)
 	case LifecycleActive:
 		return snapshot.State == string(StateActive) || isTerminalState(snapshot.State)
 	case LifecycleHeld:
@@ -364,7 +370,8 @@ func (s *Service) Create(
 	}
 
 	_, err = s.repo.queries.CommitOutboundTraffic(ctx, sqlc.CommitOutboundTrafficParams{
-		OrganizationID: organizationID, ID: call.ID,
+		OrganizationID: organizationID,
+		ID:             call.ID,
 	})
 	if err != nil {
 		reason := "traffic_admission_failed"
@@ -414,7 +421,10 @@ func callTrace(call sqlc.Call) ([]byte, error) {
 		return nil, apperror.NewConflict("completed call timestamps required for trace export")
 	}
 	attr := func(k, v string) *common.KeyValue {
-		return &common.KeyValue{Key: k, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: v}}}
+		return &common.KeyValue{
+			Key:   k,
+			Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: v}},
+		}
 	}
 	digest := sha256.Sum256([]byte("kegryn.call/" + call.ID.String()))
 	span := &tracepb.Span{
@@ -430,12 +440,19 @@ func callTrace(call sqlc.Call) ([]byte, error) {
 			attr("call.state", call.State),
 		},
 	}
-	if call.AnsweredAt.Valid && !call.AnsweredAt.Time.Before(call.StartedAt.Time) && !call.AnsweredAt.Time.After(call.EndedAt.Time) {
-		span.Events = []*tracepb.Span_Event{{Name: "answered", TimeUnixNano: uint64(call.AnsweredAt.Time.UnixNano())}}
+	if call.AnsweredAt.Valid && !call.AnsweredAt.Time.Before(call.StartedAt.Time) &&
+		!call.AnsweredAt.Time.After(call.EndedAt.Time) {
+		span.Events = []*tracepb.Span_Event{{
+			Name:         "answered",
+			TimeUnixNano: uint64(call.AnsweredAt.Time.UnixNano()),
+		}}
 	}
 	batch := &tracepb.ResourceSpans{
-		Resource:   &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", "kegryn")}},
-		ScopeSpans: []*tracepb.ScopeSpans{{Scope: &common.InstrumentationScope{Name: "kegryn.telephony"}, Spans: []*tracepb.Span{span}}},
+		Resource: &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", "kegryn")}},
+		ScopeSpans: []*tracepb.ScopeSpans{{
+			Scope: &common.InstrumentationScope{Name: "kegryn.telephony"},
+			Spans: []*tracepb.Span{span},
+		}},
 	}
 	return proto.Marshal(&collector.ExportTraceServiceRequest{ResourceSpans: []*tracepb.ResourceSpans{batch}})
 }

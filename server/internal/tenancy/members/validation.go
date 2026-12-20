@@ -1,10 +1,12 @@
 package members
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 const (
@@ -40,4 +42,20 @@ func normalizeRole(role string) (string, error) {
 	}
 
 	return normalized, nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(values, []string{"created_at", "role", "updated_at"}, "role")
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page: page,
+		Role: p.Text("role"),
+	}
+	if err := listquery.Enum("role", req.Role, "owner", "admin", "member"); err != nil {
+		return ListRequest{}, err
+	}
+	return req, p.Err
 }

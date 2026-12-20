@@ -46,8 +46,19 @@ func (r *Repository) InsertDigest(
 	)
 }
 
-func (r *Repository) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]sqlc.Trunk, error) {
+func (r *Repository) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.Trunk, error) {
 	return r.queries.ListTrunksByOrganizationID(ctx, sqlc.ListTrunksByOrganizationIDParams{
+		SortKey:    req.SortKey,
+		Search:     req.Search,
+		PageLimit:  req.Limit + 1,
+		PageOffset: req.Offset,
+		DateFrom:   pgconv.NullableTimestamptz(req.From),
+		DateTo:     pgconv.NullableTimestamptz(req.To),
+
 		OrganizationID: organizationID,
 		Status:         req.Status,
 		Direction:      req.Direction,

@@ -31,7 +31,8 @@ func authenticate(control, media string) grpc.UnaryServerInterceptor {
 			return nil, denied
 		}
 		values := metadata.ValueFromIncomingContext(ctx, "authorization")
-		if len(values) != 1 || token == "" || subtle.ConstantTimeCompare([]byte(values[0]), []byte("Bearer "+token)) != 1 {
+		if len(values) != 1 || token == "" ||
+			subtle.ConstantTimeCompare([]byte(values[0]), []byte("Bearer "+token)) != 1 {
 			return nil, status.Error(codes.Unauthenticated, "invalid service credential")
 		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)

@@ -19,8 +19,13 @@ func validateData(name string, data Data) error {
 		return fmt.Errorf("email expiry is required")
 	}
 	switch name {
-	case TemplateNewSignIn, TemplatePasswordCreated, TemplatePasswordChanged, TemplatePasswordReset, TemplateEmailChanged:
-		if !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) || (name == TemplateNewSignIn && !requiredText(data.Device)) {
+	case TemplateNewSignIn,
+		TemplatePasswordCreated,
+		TemplatePasswordChanged,
+		TemplatePasswordReset,
+		TemplateEmailChanged:
+		if !requiredTime(data.DetectedAt) || !ValidURL(data.ConsoleURL) ||
+			(name == TemplateNewSignIn && !requiredText(data.Device)) {
 			return fmt.Errorf("invalid account security data")
 		}
 	case TemplateAccountDisabled:
@@ -58,19 +63,23 @@ func validateData(name string, data Data) error {
 			return fmt.Errorf("invalid invitation data")
 		}
 	case TemplateRuntimeUnavailable:
-		if !requiredText(data.Organization, data.Runtime) || !requiredTime(data.DetectedAt) || !ValidURL(data.RuntimeURL) {
+		if !requiredText(data.Organization, data.Runtime) || !requiredTime(data.DetectedAt) ||
+			!ValidURL(data.RuntimeURL) {
 			return fmt.Errorf("invalid runtime notification data")
 		}
 	case TemplateSecurityAlert:
-		if !requiredText(data.Organization, data.Event) || !requiredTime(data.DetectedAt) || !ValidURL(data.SecurityURL) {
+		if !requiredText(data.Organization, data.Event) || !requiredTime(data.DetectedAt) ||
+			!ValidURL(data.SecurityURL) {
 			return fmt.Errorf("invalid security alert data")
 		}
 	case TemplateStorageUnavailable:
-		if !requiredText(data.Organization, data.Storage) || !requiredTime(data.DetectedAt) || !ValidURL(data.StorageURL) {
+		if !requiredText(data.Organization, data.Storage) || !requiredTime(data.DetectedAt) ||
+			!ValidURL(data.StorageURL) {
 			return fmt.Errorf("invalid storage notification data")
 		}
 	case TemplateWebhookDisabled:
-		if !requiredText(data.Organization, data.EndpointName, data.Reason) || !requiredTime(data.DisabledAt) ||
+		if !requiredText(data.Organization, data.EndpointName, data.Reason) ||
+			!requiredTime(data.DisabledAt) ||
 			!ValidURL(data.WebhookURL) {
 			return fmt.Errorf("invalid webhook notification data")
 		}
@@ -96,7 +105,8 @@ func requiredTime(value *time.Time) bool {
 // ValidURL accepts HTTPS links and HTTP links to localhost or loopback addresses.
 func ValidURL(value string) bool {
 	u, err := url.Parse(value)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || strings.ContainsAny(value, "\\\\\r\n\t\x00") {
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" ||
+		strings.ContainsAny(value, "\\\\\r\n\t\x00") {
 		return false
 	}
 

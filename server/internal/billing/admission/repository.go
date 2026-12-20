@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -45,8 +46,11 @@ func reserve(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, charged int6
 		ChargedSeconds:  charged,
 		MonthlyMicros:   m,
 		PrepaidMicros:   p,
-		ExpiresAt:       pgtype.Timestamptz{Time: end, Valid: true},
-		GrantEnd:        pgtype.Timestamptz{Time: b.Expires, Valid: m > 0},
+		ExpiresAt:       pgconv.TimeToTimestamptz(end),
+		GrantEnd: pgtype.Timestamptz{
+			Time:  b.Expires,
+			Valid: m > 0,
+		},
 	})
 }
 
@@ -88,7 +92,9 @@ func commitRuntime(ctx context.Context, q *sqlc.Queries, s sqlc.RuntimeSession) 
 					return err
 				}
 				customerFunded, err := q.CustomerFundsModel(ctx, sqlc.CustomerFundsModelParams{
-					ID: id, OrganizationID: s.OrganizationID, Provider: provider,
+					ID:             id,
+					OrganizationID: s.OrganizationID,
+					Provider:       provider,
 				})
 				if err != nil {
 					return err

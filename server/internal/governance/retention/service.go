@@ -32,7 +32,12 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID) ([]Policy,
 	return values, nil
 }
 
-func (s *Service) Upsert(ctx context.Context, organizationID uuid.UUID, resource string, req UpsertRequest) (Policy, error) {
+func (s *Service) Upsert(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	resource string,
+	req UpsertRequest,
+) (Policy, error) {
 	if organizationID == uuid.Nil {
 		return Policy{}, apperror.NewBadRequest("organization_id is required")
 	}

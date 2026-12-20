@@ -41,15 +41,15 @@ func NullableTimestamptz(value *time.Time) pgtype.Timestamptz {
 		return pgtype.Timestamptz{}
 	}
 
-	return pgtype.Timestamptz{
-		Time:  value.UTC(),
-		Valid: true,
-	}
+	return TimeToTimestamptz(*value)
 }
 
 // TimeToTimestamptz converts a required time to a PostgreSQL timestamptz.
 func TimeToTimestamptz(value time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: value.UTC(), Valid: true}
+	return pgtype.Timestamptz{
+		Time:  value.UTC(),
+		Valid: true,
+	}
 }
 
 // TimestamptzToTimePtr converts PostgreSQL timestamptz to *time.Time.
@@ -59,7 +59,5 @@ func TimestamptzToTimePtr(value pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 
-	t := value.Time
-
-	return &t
+	return new(value.Time)
 }

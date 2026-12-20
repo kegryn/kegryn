@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -15,7 +15,7 @@ func record(ctx context.Context, tx pgx.Tx, r Record, unit, cost int64) (string,
 		Meter:           r.Meter,
 		SourceKey:       r.Source,
 		Quantity:        r.Quantity,
-		OccurredAt:      pgtype.Timestamptz{Time: r.Occurred, Valid: true},
+		OccurredAt:      pgconv.TimeToTimestamptz(r.Occurred),
 		UnitPriceMicros: unit,
 		AmountMicros:    cost,
 	})

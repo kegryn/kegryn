@@ -76,7 +76,19 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
   AND (sqlc.narg(direction)::text IS NULL OR direction = sqlc.narg(direction)::text)
   AND (sqlc.narg(inbound_enabled)::boolean IS NULL OR inbound_enabled = sqlc.narg(inbound_enabled)::boolean)
-ORDER BY created_at DESC, id DESC;
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: UpdateTrunk :one
 UPDATE trunks

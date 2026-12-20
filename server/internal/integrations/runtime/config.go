@@ -15,7 +15,9 @@ const (
 
 var tokenFormat = regexp.MustCompile("^[0-9a-f]{64}$")
 
-func ValidToken(token string) bool { return tokenFormat.MatchString(token) }
+func ValidToken(token string) bool {
+	return tokenFormat.MatchString(token)
+}
 
 type Config struct {
 	Address        string

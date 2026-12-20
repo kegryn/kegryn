@@ -43,7 +43,11 @@ func (r *Repository) Insert(ctx context.Context, event Event) (sqlc.OutboxEvent,
 	})
 }
 
-func (r *Repository) ClaimPending(ctx context.Context, workerID string, batchSize int32) ([]sqlc.OutboxEvent, error) {
+func (r *Repository) ClaimPending(
+	ctx context.Context,
+	workerID string,
+	batchSize int32,
+) ([]sqlc.OutboxEvent, error) {
 	return r.queries.ClaimPendingEvents(ctx, sqlc.ClaimPendingEventsParams{
 		LockedBy:  &workerID,
 		BatchSize: batchSize,
@@ -54,7 +58,12 @@ func (r *Repository) MarkPublished(ctx context.Context, id uuid.UUID) error {
 	return r.queries.MarkEventPublished(ctx, sqlc.MarkEventPublishedParams{ID: id})
 }
 
-func (r *Repository) MarkFailed(ctx context.Context, id uuid.UUID, cause error, retryDelaySeconds int32) error {
+func (r *Repository) MarkFailed(
+	ctx context.Context,
+	id uuid.UUID,
+	cause error,
+	retryDelaySeconds int32,
+) error {
 	message := ""
 	if cause != nil {
 		message = cause.Error()
@@ -67,5 +76,8 @@ func (r *Repository) MarkFailed(ctx context.Context, id uuid.UUID, cause error, 
 }
 
 func (r *Repository) ReleaseStaleLocks(ctx context.Context, lockTimeoutSeconds int32) error {
-	return r.queries.ReleaseStaleLocks(ctx, sqlc.ReleaseStaleLocksParams{LockTimeoutSeconds: lockTimeoutSeconds})
+	return r.queries.ReleaseStaleLocks(
+		ctx,
+		sqlc.ReleaseStaleLocksParams{LockTimeoutSeconds: lockTimeoutSeconds},
+	)
 }

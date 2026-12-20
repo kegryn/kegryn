@@ -13,9 +13,13 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-type Service struct{ entitlements *entitlements.Service }
+type Service struct {
+	entitlements *entitlements.Service
+}
 
-func NewService(local *entitlements.Service) *Service { return &Service{entitlements: local} }
+func NewService(local *entitlements.Service) *Service {
+	return &Service{entitlements: local}
+}
 
 // Available reads the effective plan and spendable credits under the same wallet lock.
 func (s *Service) Available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, plans.Plan, error) {
@@ -66,7 +70,15 @@ func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 	if err = expire(ctx, tx, b); err != nil {
 		return err
 	}
-	if err = Post(ctx, tx, g.OrganizationID, "monthly", "grant", "transaction:"+g.TransactionID, g.AmountMicros); err != nil {
+	if err = Post(
+		ctx,
+		tx,
+		g.OrganizationID,
+		"monthly",
+		"grant",
+		"transaction:"+g.TransactionID,
+		g.AmountMicros,
+	); err != nil {
 		return err
 	}
 	if err = RecordFunding(ctx, tx, g); err != nil {
@@ -90,7 +102,12 @@ type Reader struct {
 	funds *Service
 }
 
-func NewReader(db *pgxpool.Pool, funds *Service) *Reader { return &Reader{db: db, funds: funds} }
+func NewReader(db *pgxpool.Pool, funds *Service) *Reader {
+	return &Reader{
+		db:    db,
+		funds: funds,
+	}
+}
 
 func (s *Reader) Read(ctx context.Context, org uuid.UUID) (Snapshot, error) {
 	var result Snapshot

@@ -59,7 +59,13 @@ func (r *Repository) Complete(ctx context.Context, id, lease uuid.UUID, messageI
 	return rows == 1, err
 }
 
-func (r *Repository) Fail(ctx context.Context, d Delivery, lease uuid.UUID, code string, permanent bool) error {
+func (r *Repository) Fail(
+	ctx context.Context,
+	d Delivery,
+	lease uuid.UUID,
+	code string,
+	permanent bool,
+) error {
 	return r.queries.FailEmailDelivery(ctx, sqlc.FailEmailDeliveryParams{
 		ID:           d.ID,
 		LockToken:    &lease,

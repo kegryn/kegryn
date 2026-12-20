@@ -42,7 +42,13 @@ func (p *Publisher) Publish(ctx context.Context, event sqlc.OutboxEvent) error {
 	headers[natsintegration.AggregateTypeHeader] = event.AggregateType
 	headers[natsintegration.AggregateIDHeader] = event.AggregateID.String()
 
-	if err := p.client.PublishWithOptions(ctx, subject, event.Payload, headers, event.ID.String()); err != nil {
+	if err := p.client.PublishWithOptions(
+		ctx,
+		subject,
+		event.Payload,
+		headers,
+		event.ID.String(),
+	); err != nil {
 		return fmt.Errorf("publish outbox event %s: %w", event.ID, err)
 	}
 	return nil

@@ -57,7 +57,11 @@ type HealthCheckJob struct {
 	now    func() time.Time
 }
 
-func NewHealthCheckJob(repo healthRepository, prober EndpointProber, config HealthCheckConfig) (*HealthCheckJob, error) {
+func NewHealthCheckJob(
+	repo healthRepository,
+	prober EndpointProber,
+	config HealthCheckConfig,
+) (*HealthCheckJob, error) {
 	if repo == nil || prober == nil {
 		return nil, fmt.Errorf("trunk health check requires repository and prober")
 	}
@@ -77,7 +81,12 @@ func NewHealthCheckJob(repo healthRepository, prober EndpointProber, config Heal
 	if config.BatchSize <= 0 {
 		config.BatchSize = defaults.BatchSize
 	}
-	return &HealthCheckJob{repo: repo, prober: prober, config: config, now: time.Now}, nil
+	return &HealthCheckJob{
+		repo:   repo,
+		prober: prober,
+		config: config,
+		now:    time.Now,
+	}, nil
 }
 
 func (j *HealthCheckJob) Run(ctx context.Context) error {
@@ -224,7 +233,12 @@ func probeStream(ctx context.Context, conn net.Conn, payload []byte) (int32, err
 	return readSIPStatus(bufio.NewReader(io.LimitReader(conn, 64<<10)))
 }
 
-func (p SIPOptionsProber) probeUDP(ctx context.Context, dialer *net.Dialer, address string, payload []byte) (int32, error) {
+func (p SIPOptionsProber) probeUDP(
+	ctx context.Context,
+	dialer *net.Dialer,
+	address string,
+	payload []byte,
+) (int32, error) {
 	conn, err := dialer.DialContext(ctx, "udp", address)
 	if err != nil {
 		return 0, fmt.Errorf("dial SIP UDP endpoint: %w", err)

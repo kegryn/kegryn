@@ -208,7 +208,10 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 			}
 			if _, err = q.MarkIdentityUserEmailVerified(
 				ctx,
-				sqlc.MarkIdentityUserEmailVerifiedParams{ID: *id, Email: *flow.Identifier},
+				sqlc.MarkIdentityUserEmailVerifiedParams{
+					ID:    *id,
+					Email: *flow.Identifier,
+				},
 			); err != nil {
 				return out, err
 			}
@@ -263,7 +266,10 @@ func complete(
 	}
 	if err = q.AuditIdentity(
 		ctx,
-		sqlc.AuditIdentityParams{UserID: id, Action: "identity." + cmd.Action},
+		sqlc.AuditIdentityParams{
+			UserID: id,
+			Action: "identity." + cmd.Action,
+		},
 	); err != nil {
 		return Result{}, err
 	}

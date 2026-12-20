@@ -24,7 +24,10 @@ type Service struct {
 }
 
 func NewService(repository *Repository, emails *email.Service) *Service {
-	return &Service{repository: repository, emails: emails}
+	return &Service{
+		repository: repository,
+		emails:     emails,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredential, error) {
@@ -51,7 +54,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredent
 	if err != nil {
 		return CreatedCredential{}, err
 	}
-	return CreatedCredential{Credential: credential, Token: token}, nil
+	return CreatedCredential{
+		Credential: credential,
+		Token:      token,
+	}, nil
 }
 
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (Credential, error) {
@@ -65,11 +71,11 @@ func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (Creden
 	return organizationTokenToCredential(row)
 }
 
-func (s *Service) List(ctx context.Context, organizationID uuid.UUID) ([]Credential, error) {
+func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]Credential, error) {
 	if organizationID == uuid.Nil {
 		return nil, fmt.Errorf("%w: organization id is required", ErrInvalidInput)
 	}
-	rows, err := s.repository.List(ctx, organizationID)
+	rows, err := s.repository.List(ctx, organizationID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -150,11 +156,22 @@ func organizationTokenToCredential(row sqlc.OrganizationToken) (Credential, erro
 		return Credential{}, fmt.Errorf("invalid credential scopes: %w", err)
 	}
 	return Credential{
-		ID: row.ID, OrganizationID: row.OrganizationID, CreatedBy: row.CreatedBy,
-		Name: row.Name, Description: row.Description, TokenPrefix: row.TokenPrefix,
-		Scopes: scopes, LastUsedAt: pgconv.TimestamptzToTimePtr(row.LastUsedAt),
-		ExpiresAt: pgconv.TimestamptzToTimePtr(row.ExpiresAt), DisabledAt: pgconv.TimestamptzToTimePtr(row.DisabledAt),
-		CreatedAt: pgconv.TimestamptzToTime(row.CreatedAt), UpdatedAt: pgconv.TimestamptzToTime(row.UpdatedAt),
+		ID:             row.ID,
+		OrganizationID: row.OrganizationID,
+		CreatedBy:      row.CreatedBy,
+		Name:           row.Name,
+		Description:    row.Description,
+		TokenPrefix:    row.TokenPrefix,
+		Scopes:         scopes,
+		LastUsedAt:     pgconv.TimestamptzToTimePtr(row.LastUsedAt),
+		ExpiresAt: pgconv.TimestamptzToTimePtr(
+			row.ExpiresAt,
+		),
+		DisabledAt: pgconv.TimestamptzToTimePtr(row.DisabledAt),
+		CreatedAt: pgconv.TimestamptzToTime(
+			row.CreatedAt,
+		),
+		UpdatedAt:  pgconv.TimestamptzToTime(row.UpdatedAt),
 		LastUsedIP: pgconv.String(row.LastUsedIp),
 	}, nil
 }
@@ -168,14 +185,24 @@ func listRowToCredential(row sqlc.ListOrganizationTokensByOrganizationIDRow) (Cr
 		return Credential{}, fmt.Errorf("invalid credential scopes: %w", err)
 	}
 	return Credential{
-		ID: row.ID, Name: row.Name, Description: row.Description, TokenPrefix: row.TokenPrefix,
-		Scopes: scopes, LastUsedAt: pgconv.TimestamptzToTimePtr(row.LastUsedAt),
-		ExpiresAt: pgconv.TimestamptzToTimePtr(row.ExpiresAt), CreatedAt: pgconv.TimestamptzToTime(row.CreatedAt),
+		ID:          row.ID,
+		Name:        row.Name,
+		Description: row.Description,
+		TokenPrefix: row.TokenPrefix,
+		Scopes:      scopes,
+		LastUsedAt:  pgconv.TimestamptzToTimePtr(row.LastUsedAt),
+		ExpiresAt: pgconv.TimestamptzToTimePtr(
+			row.ExpiresAt,
+		),
+		CreatedAt: pgconv.TimestamptzToTime(row.CreatedAt),
 	}, nil
 }
 
 // ResolveOrganizationToken resolves an organization token for the authentication layer.
-func (s *Service) ResolveOrganizationToken(ctx context.Context, token string) (authn.OrganizationToken, error) {
+func (s *Service) ResolveOrganizationToken(
+	ctx context.Context,
+	token string,
+) (authn.OrganizationToken, error) {
 	credential, err := s.Authenticate(ctx, token)
 	if err != nil {
 		return authn.OrganizationToken{}, err

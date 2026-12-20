@@ -12,7 +12,12 @@ import (
 	"github.com/google/uuid"
 )
 
-func (c *Client) issue(organizationID uuid.UUID, now time.Time, nonceSource io.Reader, lifetime time.Duration) (Credential, error) {
+func (c *Client) issue(
+	organizationID uuid.UUID,
+	now time.Time,
+	nonceSource io.Reader,
+	lifetime time.Duration,
+) (Credential, error) {
 	nonce := make([]byte, 16)
 	if _, err := io.ReadFull(nonceSource, nonce); err != nil {
 		return Credential{}, fmt.Errorf("generate TURN credential nonce: %w", err)

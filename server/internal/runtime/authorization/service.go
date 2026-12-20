@@ -25,8 +25,18 @@ type Service struct {
 	policy *entitlements.Service
 }
 
-func NewService(db *pgxpool.Pool, meter *usage.Service, signer Signer, policy *entitlements.Service) *Service {
-	return &Service{db: db, meter: meter, signer: signer, policy: policy}
+func NewService(
+	db *pgxpool.Pool,
+	meter *usage.Service,
+	signer Signer,
+	policy *entitlements.Service,
+) *Service {
+	return &Service{
+		db:     db,
+		meter:  meter,
+		signer: signer,
+		policy: policy,
+	}
 }
 
 // Authorize signs only the binding returned by the atomic call and policy check.
@@ -93,7 +103,10 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 	if err = tx.Commit(ctx); err != nil {
 		return Grant{}, err
 	}
-	return Grant{Token: token, ExpiresAt: row.ExpiresAt.Time}, nil
+	return Grant{
+		Token:     token,
+		ExpiresAt: row.ExpiresAt.Time,
+	}, nil
 }
 
 // Signer must implement the configured hybrid signature policy.
@@ -121,7 +134,10 @@ func NewKeys() (*Keys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Keys{ed: ed, pq: pq}, nil
+	return &Keys{
+		ed: ed,
+		pq: pq,
+	}, nil
 }
 
 func (k *Keys) Sign(ctx context.Context, c Claims) (_ string, resultErr error) {

@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addOrganizationMember = `-- name: AddOrganizationMember :one
@@ -180,17 +181,43 @@ SELECT tm.organization_id, tm.user_id, tm.role, tm.status, tm.created_at, tm.upd
 FROM organization_members AS tm
 JOIN users AS u ON u.id = tm.user_id
 WHERE tm.organization_id = $1
-AND tm.status = 'active'
-AND u.disabled_at IS NULL
-ORDER BY tm.created_at ASC
+  AND tm.status = 'active'
+  AND u.disabled_at IS NULL
+  AND ($2::timestamptz IS NULL OR tm.created_at >= $2)
+  AND ($3::timestamptz IS NULL OR tm.created_at < $3)
+  AND ($4::text IS NULL OR tm.role = $4::text)
+ORDER BY
+    CASE WHEN $5::text = 'created_at:asc' THEN tm.created_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'created_at:desc' THEN tm.created_at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'role:asc' THEN tm.role END ASC NULLS LAST,
+    CASE WHEN $5::text = 'role:desc' THEN tm.role END DESC NULLS LAST,
+    CASE WHEN $5::text = 'updated_at:asc' THEN tm.updated_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'updated_at:desc' THEN tm.updated_at END DESC NULLS LAST,
+    tm.user_id DESC
+LIMIT $7::int
+OFFSET $6::int
 `
 
 type ListMembersByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Role           *string            `db:"role" json:"role"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListMembersByOrganizationID(ctx context.Context, arg ListMembersByOrganizationIDParams) ([]OrganizationMember, error) {
-	rows, err := q.db.Query(ctx, listMembersByOrganizationID, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listMembersByOrganizationID,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Role,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

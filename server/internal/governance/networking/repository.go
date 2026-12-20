@@ -9,14 +9,22 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-type Repository struct{ queries *sqlc.Queries }
+type Repository struct {
+	queries *sqlc.Queries
+}
 
 func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{
 		queries: queries,
 	}
 }
-func (r *Repository) Create(ctx context.Context, organizationID uuid.UUID, req CreateRequest, prefix netip.Prefix) (Policy, error) {
+
+func (r *Repository) Create(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req CreateRequest,
+	prefix netip.Prefix,
+) (Policy, error) {
 	row, err := r.queries.CreateNetworkPolicy(ctx, sqlc.CreateNetworkPolicyParams{
 		ID:             uuid.New(),
 		OrganizationID: organizationID,
@@ -29,8 +37,12 @@ func (r *Repository) Create(ctx context.Context, organizationID uuid.UUID, req C
 	}
 	return fromRow(row), nil
 }
+
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Policy, error) {
-	rows, err := r.queries.ListNetworkPolicies(ctx, sqlc.ListNetworkPoliciesParams{OrganizationID: organizationID})
+	rows, err := r.queries.ListNetworkPolicies(
+		ctx,
+		sqlc.ListNetworkPoliciesParams{OrganizationID: organizationID},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +52,13 @@ func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Poli
 	}
 	return out, nil
 }
-func (r *Repository) Update(ctx context.Context, organizationID, id uuid.UUID, req UpdateRequest, prefix *netip.Prefix) (Policy, error) {
+
+func (r *Repository) Update(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+	req UpdateRequest,
+	prefix *netip.Prefix,
+) (Policy, error) {
 	row, err := r.queries.UpdateNetworkPolicy(ctx, sqlc.UpdateNetworkPolicyParams{
 		Name:           req.Name,
 		Action:         req.Action,
@@ -54,12 +72,14 @@ func (r *Repository) Update(ctx context.Context, organizationID, id uuid.UUID, r
 	}
 	return fromRow(row), nil
 }
+
 func (r *Repository) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
 	return r.queries.DeleteNetworkPolicy(ctx, sqlc.DeleteNetworkPolicyParams{
 		ID:             id,
 		OrganizationID: organizationID,
 	})
 }
+
 func fromRow(row sqlc.NetworkPolicy) Policy {
 	return Policy{
 		ID:             row.ID,

@@ -11,13 +11,16 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {
@@ -36,6 +39,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.Created(w, value)
 }
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {
@@ -51,6 +55,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		"network_policies": values,
 	})
 }
+
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	organizationID, ok := middleware.OrganizationIDFromContext(r.Context())
 	if !ok {

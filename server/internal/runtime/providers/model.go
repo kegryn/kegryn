@@ -2,6 +2,7 @@ package providers
 
 import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 // ModelReference identifies a customer-selected model without embedding secrets.
@@ -37,3 +38,13 @@ type Provider struct {
 }
 
 var errRejectedCredential = apperror.NewBadRequest("provider rejected credential or permissions")
+
+type ListRequest struct {
+	listquery.Page
+	Provider *string
+}
+
+type CatalogRequest struct {
+	listquery.Page
+	Role *string
+}

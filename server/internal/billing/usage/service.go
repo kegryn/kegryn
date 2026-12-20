@@ -52,10 +52,21 @@ func Post(ctx context.Context, tx pgx.Tx, r Record, unit, m, p int64) error {
 	}
 	for bucket, amount := range map[string]int64{"monthly": m, "prepaid": p} {
 		if amount > 0 {
-			if err = wallet.Post(ctx, tx, r.OrganizationID, bucket, "usage", "usage:"+id+":"+bucket, -amount); err != nil {
+			if err = wallet.Post(
+				ctx,
+				tx,
+				r.OrganizationID,
+				bucket,
+				"usage",
+				"usage:"+id+":"+bucket,
+				-amount,
+			); err != nil {
 				return err
 			}
 		}
 	}
-	return sqlc.New(tx).TrackBillingSpend(ctx, sqlc.TrackBillingSpendParams{OrganizationID: r.OrganizationID, Cost: m + p})
+	return sqlc.New(tx).TrackBillingSpend(ctx, sqlc.TrackBillingSpendParams{
+		OrganizationID: r.OrganizationID,
+		Cost:           m + p,
+	})
 }

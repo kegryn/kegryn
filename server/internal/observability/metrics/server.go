@@ -36,7 +36,11 @@ func Handler(registry *Registry) http.Handler {
 		if registry.store == nil {
 			return
 		}
-		_, _ = fmt.Fprintf(w, "# TYPE kegryn_telecom_scrape_success gauge\nkegryn_telecom_scrape_success %d\n", available)
+		_, _ = fmt.Fprintf(
+			w,
+			"# TYPE kegryn_telecom_scrape_success gauge\nkegryn_telecom_scrape_success %d\n",
+			available,
+		)
 		if available == 0 {
 			return
 		}

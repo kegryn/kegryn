@@ -30,8 +30,11 @@ type HTTPSender struct {
 
 func newWebhookClient() *http.Client {
 	return &http.Client{
-		Transport: observability.Transport{Service: "webhook", Base: egress.NewTransport()},
-		Timeout:   10 * time.Second,
+		Transport: observability.Transport{
+			Service: "webhook",
+			Base:    egress.NewTransport(),
+		},
+		Timeout: 10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -78,7 +81,10 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	status := int32(resp.StatusCode)
 	bodyText := string(responseBody)
-	attempt := DeliveryAttempt{StatusCode: &status, Body: &bodyText}
+	attempt := DeliveryAttempt{
+		StatusCode: &status,
+		Body:       &bodyText,
+	}
 	if readErr != nil {
 		attempt.Err = fmt.Errorf("read webhook response: %w", readErr)
 	}
@@ -87,7 +93,12 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 
 func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
 	body, err := json.Marshal(
-		map[string]any{"id": "test", "type": "webhook.test", "occurred_at": time.Now().UTC(), "data": map[string]bool{"test": true}},
+		map[string]any{
+			"id":          "test",
+			"type":        "webhook.test",
+			"occurred_at": time.Now().UTC(),
+			"data":        map[string]bool{"test": true},
+		},
 	)
 	if err != nil {
 		return 0, err

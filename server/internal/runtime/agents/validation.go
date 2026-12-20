@@ -1,10 +1,12 @@
 package agents
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration, error) {
@@ -35,4 +37,25 @@ func validateSave(req *SaveRequest, create bool) (*providers.ModelConfiguration,
 		return nil, apperror.NewBadRequest("invalid model configuration")
 	}
 	return &models, nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(
+		values,
+		[]string{"created_at", "name", "status", "updated_at"},
+		"status",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page:   page,
+		Status: p.Text("status"),
+	}
+	if err := listquery.Enum("status", req.Status, "active", "disabled"); err != nil {
+		return ListRequest{}, err
+	}
+	return req, p.Err
 }

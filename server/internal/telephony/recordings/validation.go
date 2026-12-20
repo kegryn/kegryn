@@ -2,6 +2,7 @@ package recordings
 
 import (
 	"fmt"
+	"net/http"
 	"path"
 	"strings"
 
@@ -16,6 +17,7 @@ func validateOrganizationID(id uuid.UUID) error {
 	}
 	return nil
 }
+
 func validatePagination(offset, limit int32) error {
 	if offset < 0 {
 		return apperror.NewBadRequest("offset cannot be negative")
@@ -27,13 +29,21 @@ func validatePagination(offset, limit int32) error {
 }
 
 func validateFilters(req ListRequest) error {
-	if err := listquery.Enum("status", req.Status, "reserved", "recording", "uploading", "completed", "failed"); err != nil {
+	if err := listquery.Enum(
+		"status",
+		req.Status,
+		"reserved",
+		"recording",
+		"uploading",
+		"completed",
+		"failed",
+	); err != nil {
 		return err
 	}
 	if err := listquery.ID("call_id", req.CallID); err != nil {
 		return err
 	}
-	return listquery.Range(req.CreatedFrom, req.CreatedBefore)
+	return listquery.Range(req.From, req.To)
 }
 
 func recordingStoragePrefix(organizationID uuid.UUID) (string, error) {
@@ -55,4 +65,18 @@ func validateRecordingObjectKey(organizationID uuid.UUID, key string) error {
 		return fmt.Errorf("recording storage key is outside organization prefix")
 	}
 	return nil
+}
+
+func parseFilters(r *http.Request) (ListRequest, error) {
+	p := listquery.Parser{Values: r.URL.Query()}
+	page, err := listquery.ParsePage(p.Values, []string{"created_at", "status"}, "status", "call_id")
+	if err != nil {
+		return ListRequest{}, err
+	}
+	req := ListRequest{
+		Page:   page,
+		Status: p.Text("status"),
+		CallID: p.UUID("call_id"),
+	}
+	return req, p.Err
 }

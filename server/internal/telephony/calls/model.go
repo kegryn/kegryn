@@ -3,6 +3,8 @@ package calls
 import (
 	"time"
 
+	"github.com/kegryn/kegryn/server/pkg/listquery"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -70,14 +72,10 @@ type CreateRequest struct {
 }
 
 type ListRequest struct {
-	State         *string
-	Direction     *string
-	TrunkID       *uuid.UUID
-	CreatedFrom   *time.Time
-	CreatedBefore *time.Time
-
-	Offset int32
-	Limit  int32
+	listquery.Page
+	State     *string
+	Direction *string
+	TrunkID   *uuid.UUID
 }
 
 type RouteAttribution struct {

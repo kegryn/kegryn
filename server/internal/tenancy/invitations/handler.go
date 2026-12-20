@@ -9,6 +9,7 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -56,12 +57,17 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	result, err := h.service.List(r.Context(), userID, organizationID)
+	req, err := parseFilters(r.URL.Query())
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, result)
+	result, err := h.service.List(r.Context(), userID, organizationID, req)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(result, req.Limit, req.Offset))
 }
 
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {

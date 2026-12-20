@@ -20,7 +20,10 @@ func NewService(repo *Repository, billing *entitlements.Service) *Service {
 	if repo == nil {
 		panic("routing: repository is required")
 	}
-	return &Service{repo: repo, billing: billing}
+	return &Service{
+		repo:    repo,
+		billing: billing,
+	}
 }
 
 func (s *Service) ResolveOutbound(

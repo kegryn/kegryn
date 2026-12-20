@@ -25,7 +25,12 @@ type Service struct {
 	acceptURL string
 }
 
-func NewService(repo *Repository, emails *email.Service, acceptURL string, policy *entitlements.Service) *Service {
+func NewService(
+	repo *Repository,
+	emails *email.Service,
+	acceptURL string,
+	policy *entitlements.Service,
+) *Service {
 	return &Service{
 		policy:    policy,
 		repo:      repo,
@@ -34,7 +39,11 @@ func NewService(repo *Repository, emails *email.Service, acceptURL string, polic
 	}
 }
 
-func (s *Service) requireAdmin(ctx context.Context, queries *sqlc.Queries, userID, organizationID uuid.UUID) error {
+func (s *Service) requireAdmin(
+	ctx context.Context,
+	queries *sqlc.Queries,
+	userID, organizationID uuid.UUID,
+) error {
 	member, err := queries.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{
 		OrganizationID: organizationID,
 		UserID:         userID,
@@ -50,7 +59,11 @@ func (s *Service) requireAdmin(ctx context.Context, queries *sqlc.Queries, userI
 	return nil
 }
 
-func (s *Service) Create(ctx context.Context, userID, organizationID uuid.UUID, req CreateRequest) (Response, error) {
+func (s *Service) Create(
+	ctx context.Context,
+	userID, organizationID uuid.UUID,
+	req CreateRequest,
+) (Response, error) {
 	req, err := validateCreate(req)
 	if err != nil {
 		return Response{}, err
@@ -147,7 +160,11 @@ func (s *Service) Create(ctx context.Context, userID, organizationID uuid.UUID, 
 	return response(invitation), nil
 }
 
-func (s *Service) List(ctx context.Context, userID, organizationID uuid.UUID) ([]Response, error) {
+func (s *Service) List(
+	ctx context.Context,
+	userID, organizationID uuid.UUID,
+	req ListRequest,
+) ([]Response, error) {
 	queries := sqlc.New(s.repo.pool)
 	if err := s.requireAdmin(ctx, queries, userID, organizationID); err != nil {
 		return nil, err
@@ -155,7 +172,16 @@ func (s *Service) List(ctx context.Context, userID, organizationID uuid.UUID) ([
 
 	rows, err := queries.ListPendingInvitationsByOrganizationID(
 		ctx,
-		sqlc.ListPendingInvitationsByOrganizationIDParams{OrganizationID: organizationID},
+		sqlc.ListPendingInvitationsByOrganizationIDParams{
+			OrganizationID: organizationID,
+			DateFrom:       pgconv.NullableTimestamptz(req.From),
+			DateTo:         pgconv.NullableTimestamptz(req.To),
+			Role:           req.Role,
+			SortKey:        req.SortKey,
+			PageLimit:      req.Limit + 1,
+			PageOffset:     req.Offset,
+			Search:         req.Search,
+		},
 	)
 	if err != nil {
 		return nil, err

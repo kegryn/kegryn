@@ -17,7 +17,10 @@ func NewCleanupJob(repository *Repository, interval time.Duration) (*CleanupJob,
 	if interval <= 0 {
 		return nil, fmt.Errorf("idempotency cleanup interval must be positive")
 	}
-	return &CleanupJob{repository: repository, interval: interval}, nil
+	return &CleanupJob{
+		repository: repository,
+		interval:   interval,
+	}, nil
 }
 
 func (j *CleanupJob) Run(ctx context.Context) error {

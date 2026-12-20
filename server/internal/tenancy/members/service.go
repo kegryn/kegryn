@@ -21,7 +21,10 @@ type Service struct {
 }
 
 func NewService(repo *Repository, emails *email.Service) *Service {
-	return &Service{repo: repo, emails: emails}
+	return &Service{
+		repo:   repo,
+		emails: emails,
+	}
 }
 
 func (s *Service) Add(
@@ -41,7 +44,9 @@ func (s *Service) Add(
 		return sqlc.OrganizationMember{}, err
 	}
 	if role == roleOwner {
-		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner must be transferred explicitly")
+		return sqlc.OrganizationMember{}, apperror.NewConflict(
+			"organization owner must be transferred explicitly",
+		)
 	}
 
 	member, err := s.repo.Add(ctx, sqlc.AddOrganizationMemberParams{
@@ -77,7 +82,13 @@ func (s *Service) Get(
 		return sqlc.OrganizationMember{}, err
 	}
 
-	member, err := s.repo.Get(ctx, sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID})
+	member, err := s.repo.Get(
+		ctx,
+		sqlc.GetOrganizationMemberParams{
+			OrganizationID: organizationID,
+			UserID:         memberID,
+		},
+	)
 	if err != nil {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization member not found")
 	}
@@ -85,12 +96,16 @@ func (s *Service) Get(
 	return member, nil
 }
 
-func (s *Service) List(ctx context.Context, requesterID, organizationID uuid.UUID) ([]sqlc.OrganizationMember, error) {
+func (s *Service) List(
+	ctx context.Context,
+	requesterID, organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.OrganizationMember, error) {
 	if _, err := s.requireMember(ctx, requesterID, organizationID); err != nil {
 		return nil, err
 	}
 
-	return s.repo.ListByOrganizationID(ctx, organizationID)
+	return s.repo.ListByOrganizationID(ctx, organizationID, req)
 }
 
 func (s *Service) Update(
@@ -110,7 +125,9 @@ func (s *Service) Update(
 		return sqlc.OrganizationMember{}, err
 	}
 	if role == roleOwner {
-		return sqlc.OrganizationMember{}, apperror.NewConflict("organization owner must be transferred explicitly")
+		return sqlc.OrganizationMember{}, apperror.NewConflict(
+			"organization owner must be transferred explicitly",
+		)
 	}
 
 	var member sqlc.OrganizationMember
@@ -123,7 +140,10 @@ func (s *Service) Update(
 			return apperror.NewConflict("organization owner cannot be demoted")
 		}
 		member, err = sqlc.New(tx).UpdateMemberRole(ctx, sqlc.UpdateMemberRoleParams{
-			OrganizationID: organizationID, UserID: memberID, Role: role, ActorUserID: requesterID,
+			OrganizationID: organizationID,
+			UserID:         memberID,
+			Role:           role,
+			ActorUserID:    requesterID,
 		})
 		if err != nil || previous == member.Role {
 			return err
@@ -157,7 +177,9 @@ func (s *Service) Delete(ctx context.Context, requesterID, organizationID, membe
 			return err
 		}
 		n, err := sqlc.New(tx).DisableOrganizationMember(ctx, sqlc.DisableOrganizationMemberParams{
-			OrganizationID: organizationID, UserID: memberID, ActorUserID: requesterID,
+			OrganizationID: organizationID,
+			UserID:         memberID,
+			ActorUserID:    requesterID,
 		})
 		if err == nil && n == 0 {
 			return pgx.ErrNoRows
@@ -182,7 +204,10 @@ func (s *Service) requireMember(
 
 	member, err := s.repo.Get(
 		ctx,
-		sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: requesterID},
+		sqlc.GetOrganizationMemberParams{
+			OrganizationID: organizationID,
+			UserID:         requesterID,
+		},
 	)
 	if err != nil {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization not found")
@@ -225,7 +250,12 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-func (s *Service) queueMembershipEmail(ctx context.Context, tx pgx.Tx, org, user uuid.UUID, role string) error {
+func (s *Service) queueMembershipEmail(
+	ctx context.Context,
+	tx pgx.Tx,
+	org, user uuid.UUID,
+	role string,
+) error {
 	if s.emails == nil {
 		return nil
 	}
@@ -234,7 +264,10 @@ func (s *Service) queueMembershipEmail(ctx context.Context, tx pgx.Tx, org, user
 		subject, template = "Your organization role changed", email.TemplateRoleChanged
 	}
 	recipient, err := sqlc.New(tx).
-		GetMemberEmailRecipient(ctx, sqlc.GetMemberEmailRecipientParams{OrganizationID: org, UserID: user})
+		GetMemberEmailRecipient(ctx, sqlc.GetMemberEmailRecipientParams{
+			OrganizationID: org,
+			UserID:         user,
+		})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

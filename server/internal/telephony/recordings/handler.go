@@ -15,9 +15,14 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	org, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
@@ -29,12 +34,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, filterErr)
 		return
 	}
-	offset, limit, err := pagination(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	req.Offset, req.Limit = offset, limit
+
 	recordings, err := h.service.List(r.Context(), org, req)
 	if err != nil {
 		httputil.Error(w, err)
@@ -44,8 +44,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, recording := range recordings {
 		items = append(items, recordingResponse(recording))
 	}
-	httputil.OK(w, map[string]any{"recordings": items})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {
@@ -59,6 +60,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, recordingResponse(recording))
 }
+
 func (h *Handler) Playback(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {
@@ -72,6 +74,7 @@ func (h *Handler) Playback(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, playback)
 }
+
 func (h *Handler) PlaybackContent(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {
@@ -125,33 +128,4 @@ func requestRecordingIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 		return uuid.Nil, uuid.Nil, apperror.NewBadRequest("invalid recording id")
 	}
 	return org, id, nil
-}
-func pagination(r *http.Request) (int32, int32, error) {
-	offset, limit := int32(0), int32(50)
-	if value := r.URL.Query().Get("offset"); value != "" {
-		parsed, err := strconv.ParseInt(value, 10, 32)
-		if err != nil {
-			return 0, 0, apperror.NewBadRequest("invalid offset")
-		}
-		offset = int32(parsed)
-	}
-	if value := r.URL.Query().Get("limit"); value != "" {
-		parsed, err := strconv.ParseInt(value, 10, 32)
-		if err != nil {
-			return 0, 0, apperror.NewBadRequest("invalid limit")
-		}
-		limit = int32(parsed)
-	}
-	return offset, limit, nil
-}
-
-func parseFilters(r *http.Request) (ListRequest, error) {
-	p := listquery.Parser{Values: r.URL.Query()}
-	req := ListRequest{
-		Status:        p.Text("status"),
-		CallID:        p.UUID("call_id"),
-		CreatedFrom:   p.Time("created_from"),
-		CreatedBefore: p.Time("created_before"),
-	}
-	return req, p.Err
 }

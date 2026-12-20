@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -13,7 +14,7 @@ func (s Service) RunCleanup(ctx context.Context) {
 	defer ticker.Stop()
 	// Sweep immediately so restarts do not delay cleanup.
 	for now := time.Now(); ctx.Err() == nil; {
-		cutoff := Timestamp(now)
+		cutoff := pgconv.TimeToTimestamptz(now)
 		_, sessionErr := s.Q.DeleteExpiredUserSessions(
 			ctx,
 			sqlc.DeleteExpiredUserSessionsParams{Cutoff: cutoff},

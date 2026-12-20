@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
+	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -47,13 +49,17 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	rows, err := h.Service.List(r.Context(), current)
+	req, err := parseFilters(r.URL.Query())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	rows, err := h.Service.List(r.Context(), current, req)
 	if err != nil {
 		w.WriteHeader(FailureStatus(err))
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rows)
+	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, req.Limit, req.Offset))
 }
 
 func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {

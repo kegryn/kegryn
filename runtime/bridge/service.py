@@ -397,9 +397,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 call_id=request.call_id,
                 session_generation=request.generation,
             )
-            await self._runtime.set_audio_output(
-                sid, leg.playback.output, flush=leg.playback.flush, finish=leg.playback.finish
-            )
+            await self._runtime.set_audio_output(sid, leg.playback)
             admission = Admission(request.generation, digest, port, leg)
             self._sessions[sid] = admission
             admission.monitor = supervise(

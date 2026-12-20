@@ -23,6 +23,7 @@ class AudioPlayback:
     def __init__(self, session_id: str, source: AudioInput) -> None:
         self.session_id = session_id
         self.source = source
+        self.sent_samples = 0
         self.outgoing: asyncio.Queue[bytes] = asyncio.Queue(50)
         self._resampler: StreamingResampler | None = None
         self._pending = b""

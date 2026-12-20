@@ -154,9 +154,7 @@ async def exercise(args):
             await runtime.create_session(
                 sid, "test", composed=(Agent(AgentConfig("test", "Test")), pipeline)
             )
-            await runtime.set_audio_output(
-                sid, leg.playback.output, flush=leg.playback.flush, finish=leg.playback.finish
-            )
+            await runtime.set_audio_output(sid, leg.playback)
             calls.append((call, transport, (HOST, port), leg))
         barrier.wait(timeout=120)
         if args.start_at:

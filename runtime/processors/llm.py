@@ -10,7 +10,7 @@ from time import monotonic
 from typing import cast
 
 from ..context.conversation import ModelMessage, ModelToolCall
-from ..context.history import remember
+from ..context.history import prior_messages, remember
 from ..execution.deadlines import bounded_stream
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
@@ -82,10 +82,43 @@ class LLMGenerationProcessor(Processor):
         # Provider construction owns system instructions. Only the transcript
         # belongs in the user message, including on tool continuations.
         prompt = frame.text
-        messages = [message for _, turn in context.history for message in turn]
+        user = ModelMessage(role="user", content=prompt)
+        messages = prior_messages(context.history, user)
         start = len(messages)
-        messages.append(ModelMessage(role="user", content=prompt))
+        messages.append(user)
+        playback = context.playback
+        baseline = playback.sent_samples if playback else 0
+        speech = context.speech
+        speech.reset()
+        text = ""
+        try:
+            text = await self._continue(frame, context, emitter, tools, messages)
+            if playback and speech.active:
+                # At most one second of queued audio. A priority interruption
+                # cancels this wait before flushing the remaining packets.
+                async with asyncio.timeout(3):
+                    await playback.outgoing.join()
+        finally:
+            turn = messages[start:]
+            if speech.active:
+                sent = playback.sent_samples - baseline if playback else None
+                text = speech.spoken(sent)
+            speech.reset()
+            if text.strip():
+                turn.append(ModelMessage("assistant", text))
+            if len(turn) > 1:
+                remember(context.history, tuple(turn))
 
+    async def _continue(
+        self,
+        frame: TextFrame,
+        context: PipelineContext,
+        emitter: FrameEmitter,
+        tools: tuple[ToolDefinition, ...],
+        messages: list[ModelMessage],
+    ) -> str:
+        prompt = frame.text
+        seen_calls: set[str] = set()
         for round_index in range(self._max_tool_rounds + 1):
             text, calls = await self._stream_model(
                 prompt,
@@ -96,10 +129,7 @@ class LLMGenerationProcessor(Processor):
                 tuple(messages),
             )
             if not calls:
-                if text.strip() and hasattr(self._model, "stream_generate"):
-                    messages.append(ModelMessage(role="assistant", content=text))
-                    remember(context.history, tuple(messages[start:]))
-                return
+                return text
             if round_index >= self._max_tool_rounds:
                 raise RuntimeError("language model exceeded the configured tool-call limit")
             if not tools:
@@ -110,56 +140,69 @@ class LLMGenerationProcessor(Processor):
             assistant_calls: list[ModelToolCall] = []
             results: list[ToolResultFrame] = []
             definitions = {tool.name: tool for tool in tools}
-            for index, call in enumerate(calls):
-                definition = definitions.get(call.name)
-                if definition is None:
-                    raise RuntimeError("language model requested an unconfigured tool")
-                task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
-                provider_call_id = call.call_id or task_id
-                arguments = (
-                    await self._privacy.payload(call.arguments) if self._privacy else call.arguments
-                )
-                tool_frame = ToolCallFrame(
-                    session_id=frame.session_id,
-                    sequence=frame.sequence,
-                    task_id=task_id,
-                    tool_name=definition.name,
-                    operation=definition.operation,
-                    arguments=arguments,
-                    provider_call_id=provider_call_id,
-                )
-                downstream = await emitter(tool_frame)
-                result = next(
-                    (
-                        item
-                        for item in downstream
-                        if isinstance(item, ToolResultFrame) and item.task_id == task_id
-                    ),
-                    None,
-                )
-                if result is None:
-                    raise RuntimeError(f"tool {definition.name!r} did not return a result frame")
-                assistant_calls.append(
-                    ModelToolCall(
-                        call_id=provider_call_id,
-                        name=definition.name,
-                        arguments=arguments,
+            try:
+                for index, call in enumerate(calls):
+                    definition = definitions.get(call.name)
+                    if definition is None:
+                        raise RuntimeError("language model requested an unconfigured tool")
+                    task_id = f"{context.session_id}:{frame.sequence}:{round_index}:{index}"
+                    provider_call_id = call.call_id or task_id
+                    if provider_call_id in seen_calls:
+                        raise RuntimeError("duplicate tool call ID")
+                    seen_calls.add(provider_call_id)
+                    arguments = (
+                        await self._privacy.payload(call.arguments)
+                        if self._privacy
+                        else call.arguments
                     )
-                )
-                results.append(result)
+                    tool_frame = ToolCallFrame(
+                        session_id=frame.session_id,
+                        sequence=frame.sequence,
+                        task_id=task_id,
+                        tool_name=definition.name,
+                        operation=definition.operation,
+                        arguments=arguments,
+                        provider_call_id=provider_call_id,
+                    )
+                    downstream = await emitter(tool_frame)
+                    result = next(
+                        (
+                            item
+                            for item in downstream
+                            if isinstance(item, ToolResultFrame) and item.task_id == task_id
+                        ),
+                        None,
+                    )
+                    if result is None:
+                        raise RuntimeError(
+                            f"tool {definition.name!r} did not return a result frame"
+                        )
+                    if result.provider_call_id and result.provider_call_id != provider_call_id:
+                        raise RuntimeError("tool result does not match call")
+                    assistant_calls.append(
+                        ModelToolCall(
+                            call_id=provider_call_id,
+                            name=definition.name,
+                            arguments=arguments,
+                        )
+                    )
+                    results.append(result)
 
-            messages.append(
-                ModelMessage(role="assistant", content=text, tool_calls=tuple(assistant_calls))
-            )
-            messages.extend(
-                ModelMessage(
-                    role="tool",
-                    content=json.dumps(dict(result.result), separators=(",", ":")),
-                    tool_call_id=result.provider_call_id or result.task_id,
-                    name=result.tool_name,
-                )
-                for result in results
-            )
+            finally:
+                # Preserve completed side effects if a later tool is interrupted.
+                if results:
+                    messages.append(
+                        ModelMessage(role="assistant", tool_calls=tuple(assistant_calls))
+                    )
+                    messages.extend(
+                        ModelMessage(
+                            role="tool",
+                            content=json.dumps(dict(result.result), separators=(",", ":")),
+                            tool_call_id=call.call_id,
+                            name=result.tool_name,
+                        )
+                        for call, result in zip(assistant_calls, results, strict=True)
+                    )
 
         raise RuntimeError("tool continuation ended without a final assistant response")
 

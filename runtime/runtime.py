@@ -17,6 +17,7 @@ from .sessions.session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import PipelineTracer, Tracer
 from .transports.input import AudioIngress, AudioInput
+from .transports.output import AudioPlayback
 
 
 @dataclass(slots=True)
@@ -164,7 +165,7 @@ class Runtime:
     async def set_audio_output(
         self,
         session_id: str,
-        output: AudioOutput,
+        output: AudioOutput | AudioPlayback,
         *,
         flush: Callable[[str], Awaitable[None]] | None = None,
         finish: Callable[[str], Awaitable[None]] | None = None,
@@ -176,6 +177,10 @@ class Runtime:
             session = self._sessions.get(session_id)
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
+            session.context.playback = output if isinstance(output, AudioPlayback) else None
+            if isinstance(output, AudioPlayback):
+                flush, finish = output.flush, output.finish
+                output = output.output
             session.context.metadata["audio_output"] = output
             for key, callback in (("audio_output_flush", flush), ("audio_output_finish", finish)):
                 if callback is None:

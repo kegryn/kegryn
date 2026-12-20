@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import cast
 
+from ..context.aggregation import Transcript
 from ..frames.audio import AudioFrame
 from ..frames.base import Frame
 from ..frames.control import ControlFrame
@@ -17,7 +18,6 @@ from ..pipeline.context import PipelineContext
 from ..pipeline.processor import Processor
 from ..providers.common import ProviderDisconnected
 from ..providers.contracts import AsyncCloseable, SessionCloseable, StreamingSpeechRecognizer
-from ..providers.events import TranscriptEvent
 from ..turns.detection import EndpointSignal
 
 
@@ -25,7 +25,7 @@ from ..turns.detection import EndpointSignal
 class _Utterance:
     audio: asyncio.Queue[bytes | None]
     endpoint: EndpointSignal | None = None
-    events: list[TranscriptEvent] = field(default_factory=list)
+    transcript: Transcript = field(default_factory=Transcript)
     task: asyncio.Task[None] | None = None
     sample_rate: int | None = None
     channels: int | None = None
@@ -114,7 +114,7 @@ class STTProcessor(Processor):
                     utterance.audio.put_nowait(None)
                     if utterance.task is not None:
                         await utterance.task
-                transcript = self._final_transcript(utterance.events)
+                transcript = utterance.transcript.text
             except (asyncio.CancelledError, Exception) as error:
                 outcome = "cancelled" if isinstance(error, asyncio.CancelledError) else "error"
                 await self._stop_stream(utterance)
@@ -163,7 +163,7 @@ class STTProcessor(Processor):
                 if chunk is None:
                     ended = True
                     return
-                if not replay and utterance.size <= limit and not utterance.events:
+                if not replay and utterance.size <= limit and not utterance.transcript.observed:
                     prefix.extend(chunk)
                 elif prefix:
                     prefix.clear()
@@ -183,8 +183,7 @@ class STTProcessor(Processor):
                             and utterance.endpoint
                         ):
                             utterance.endpoint.confirmed = True
-                        if event.text.strip():
-                            utterance.events.append(event)
+                        utterance.transcript.update(event.text, final=event.is_final)
                 if not ended:
                     raise ConnectionError("STT provider closed before end of audio")
                 return
@@ -192,7 +191,7 @@ class STTProcessor(Processor):
                 if (
                     attempt
                     or ended
-                    or utterance.events
+                    or utterance.transcript.observed
                     or utterance.size > limit
                     or monotonic() - started >= retry_window
                 ):
@@ -200,26 +199,6 @@ class STTProcessor(Processor):
                 await asyncio.sleep(0.05)
                 if monotonic() - started >= retry_window:
                     raise
-
-    @staticmethod
-    def _final_transcript(events: list[TranscriptEvent]) -> str:
-        """Normalize provider segment events into one final user transcript."""
-        finalized = [
-            event.text.strip() for event in events if event.is_final and event.text.strip()
-        ]
-        if finalized:
-            # Some providers return a cumulative final turn; others return
-            # successive finalized segments. Avoid duplicating cumulative text.
-            transcript = finalized[0]
-            for segment in finalized[1:]:
-                if segment == transcript or transcript.endswith(segment):
-                    continue
-                if segment.startswith(transcript):
-                    transcript = segment
-                else:
-                    transcript = f"{transcript} {segment}"
-            return transcript.strip()
-        return ""
 
     async def _discard_utterance(self, session_id: str) -> None:
         utterance = self._utterances.pop(session_id, None)

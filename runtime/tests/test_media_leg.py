@@ -79,12 +79,7 @@ def test_udp_roundtrip():
                         build_voice_pipeline(provider, provider, provider, leg.playback.output),
                     ),
                 )
-                await runtime.set_audio_output(
-                    "call",
-                    leg.playback.output,
-                    flush=leg.playback.flush,
-                    finish=leg.playback.finish,
-                )
+                await runtime.set_audio_output("call", leg.playback)
                 leg.datagram_received(
                     RTPPacket(0, 0, 99, 0, bytes(160)).encode(), relay.getsockname()
                 )

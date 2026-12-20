@@ -151,6 +151,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 self.transport.sendto(
                     RTPPacket(self.seq, self.timestamp, self.ssrc, 0, payload).encode()
                 )
+                self.playback.sent_samples += PACKET_SAMPLES
                 self.source.note_playback(self.session_id, loop.time())
                 self._sent.increment()
                 self.seq = (self.seq + 1) & 65535

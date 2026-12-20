@@ -114,6 +114,7 @@ class TTSProcessor(Processor):
         if not isinstance(frame, TextFrame) or frame.role != "assistant":
             return (frame,)
 
+        context.speech.active = True
         buffered = self._session_state.text_buffer(session_id) + frame.text
         chunks, remainder = extract_text_chunks(
             buffered,
@@ -145,6 +146,7 @@ class TTSProcessor(Processor):
         outcome = "success"
         try:
             for text in chunks:
+                before = context.speech.samples
                 if hasattr(self._synthesizer, "stream_synthesize"):
                     synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
                     stream = synthesizer.stream_synthesize(
@@ -166,6 +168,9 @@ class TTSProcessor(Processor):
                             if first_audio_at is None:
                                 first_audio_at = monotonic()
                             await emitter(emitted)
+                            context.speech.record(
+                                len(audio.data), audio.channels, audio.sample_rate
+                            )
                             next_sequence += 1
                 else:
                     async with asyncio.timeout(30):
@@ -184,7 +189,10 @@ class TTSProcessor(Processor):
                     if first_audio_at is None:
                         first_audio_at = monotonic()
                     await emitter(emitted)
+                    context.speech.record(len(audio.data), audio.channels, audio.sample_rate)
                     next_sequence += 1
+                if context.speech.samples > before:
+                    context.speech.chunks.append((context.speech.samples, text))
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise

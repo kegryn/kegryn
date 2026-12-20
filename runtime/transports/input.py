@@ -121,11 +121,19 @@ class AudioInput:
         self._queues[session_id] = queue
         return queue
 
-    def note_playback(self, session_id: str, now: float) -> None:
+    def note_playback(self, session_id: str, now: float, *, audible: bool = True) -> None:
         # RTP can keep playing even when the peer suppresses silent packets.
         queue = self._queues.get(session_id)
         if queue is not None:
-            queue.turns.idle.observe(now, busy=True)
+            turn = queue.turns
+            turn.idle.observe(now, busy=True)
+            if audible and turn.endpoint_at is not None:
+                elapsed = max(0.0, monotonic() - turn.endpoint_at)
+                turn.endpoint_at = None
+                self._metrics.histogram("runtime_endpoint_to_first_audio_seconds").observe(elapsed)
+                self._metrics.histogram("runtime_speech_to_first_audio_seconds").observe(
+                    elapsed + turn.trailing_silence
+                )
 
     def close_session(self, session_id: str) -> None:
         queue = self._queues.pop(session_id, None)
@@ -239,7 +247,7 @@ class AudioIngress:
         self._interrupt_session = interrupt_session
         self._vad_windows = metrics.counter("runtime_vad_windows_total")
         self._vad_speech = metrics.counter("runtime_vad_speech_windows_total")
-        self._interruptions = metrics.counter("runtime_turn_interruptions_total")
+        self._starts = metrics.counter("runtime_turn_starts_total")
         self._turn_duration = metrics.histogram("runtime_turn_duration_seconds")
         self._failed = metrics.counter("runtime_audio_ingress_failures_total")
         self._chunks = metrics.counter("runtime_audio_ingress_chunks_total")
@@ -296,8 +304,9 @@ class AudioIngress:
                     ):
                         if onset:
                             turn.idle.observe(loop.time(), busy=True)
+                            turn.endpoint_at = None
                             await self._interrupt_session(chunk.session_id)
-                            self._interruptions.increment()
+                            self._starts.increment()
                         try:
                             await self._send_audio(chunk.session_id, pcm, result.sample_rate)
                         except Exception as error:
@@ -305,6 +314,12 @@ class AudioIngress:
                             self._record_failure(chunk.session_id, error)
                         if duration is None:
                             continue
+                        # The live timestamp precedes queueing and VAD processing.
+                        turn.endpoint_at = (
+                            chunk.expires_at - self._input.LIVE_MAX_AGE
+                            if chunk.expires_at is not None
+                            else monotonic()
+                        )
                         self._turn_duration.observe(duration)
                         self._metrics.counter(
                             "runtime_turn_endpoints_total", {"reason": turn.end_reason}

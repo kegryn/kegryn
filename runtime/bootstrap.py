@@ -19,6 +19,7 @@ from .privacy.processor import PIIAnonymizationProcessor
 from .runtime import Runtime
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import PipelineTracer
+from .telemetry.usage import load_rates
 from .transports.input import AudioInput
 
 
@@ -72,4 +73,8 @@ def build(
         *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms, metrics=metrics
     )
     stack.push_async_callback(privacy.shutdown)
-    return runtime, AgentComposer(resolve, unbound, privacy, control, prewarm=True), source
+    return (
+        runtime,
+        AgentComposer(resolve, unbound, privacy, control, rates=load_rates(), prewarm=True),
+        source,
+    )

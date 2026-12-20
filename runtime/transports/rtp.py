@@ -77,6 +77,9 @@ class MediaLeg(asyncio.DatagramProtocol):
                 "duplicate",
             )
         }
+        self._underruns = registry.counter("runtime_playback_underruns_total")
+        self._starved = registry.counter("runtime_playback_underrun_seconds_total")
+        self._starving = False
         self._sent = registry.counter("runtime_rtp_sent_total")
         self._gaps = registry.counter("runtime_rtp_playout_gaps_total")
         self._empty = registry.counter("runtime_rtp_empty_ticks_total")
@@ -153,6 +156,14 @@ class MediaLeg(asyncio.DatagramProtocol):
             self._silence.increment()
         return pcm
 
+    def _observe_playback(self) -> None:
+        starving = self.playback.underrun
+        if starving:
+            if not self._starving:
+                self._underruns.increment()
+            self._starved.increment(PACKET_MS / 1000)
+        self._starving = starving
+
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
         deadline = loop.time()
@@ -169,6 +180,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 ):
                     # The ingress consumer has exited. Wake the lease monitor.
                     return
+            self._observe_playback()
             if not self.playback.outgoing.empty():
                 payload = self.playback.outgoing.get_nowait()
                 self.playback.outgoing.task_done()
@@ -176,7 +188,10 @@ class MediaLeg(asyncio.DatagramProtocol):
                     RTPPacket(self.seq, self.timestamp, self.ssrc, 0, payload).encode()
                 )
                 self.playback.sent_samples += PACKET_SAMPLES
-                self.source.note_playback(self.session_id, loop.time())
+                self.playback.playing = self.playback.pending
+                self.source.note_playback(
+                    self.session_id, loop.time(), audible=bool(payload.strip(b"\xff\x7f"))
+                )
                 self._sent.increment()
                 self.seq = (self.seq + 1) & 65535
             self.timestamp = (self.timestamp + PACKET_SAMPLES) & 0xFFFFFFFF

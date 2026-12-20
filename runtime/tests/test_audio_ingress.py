@@ -76,7 +76,7 @@ def test_audio_ingress_forwards_final_audio_before_turn_end_control() -> None:
 
         assert metrics.counter("runtime_vad_windows_total").value == 13
         assert metrics.counter("runtime_vad_speech_windows_total").value == 3
-        assert metrics.counter("runtime_turn_interruptions_total").value == 1
+        assert metrics.counter("runtime_turn_starts_total").value == 1
         assert metrics.histogram("runtime_turn_duration_seconds").snapshot().count == 1
         assert events == [
             "interrupt",

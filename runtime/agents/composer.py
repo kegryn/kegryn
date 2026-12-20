@@ -11,6 +11,7 @@ from ..pipeline.pipeline import Pipeline, build_voice_pipeline
 from ..privacy.processor import PIIAnonymizationProcessor
 from ..providers.contracts import AudioOutput, ToolDefinition
 from ..registry import DEFAULT_PROVIDERS, ProviderRegistry
+from ..telemetry.usage import ProviderUsage, Rates
 from .model import Agent, AgentConfig
 
 if TYPE_CHECKING:
@@ -29,10 +30,12 @@ class AgentComposer:
         privacy: PIIAnonymizationProcessor,
         control: ControlPlaneClient | None = None,
         *,
+        rates: Rates | None = None,
         prewarm: bool = False,
         providers: ProviderRegistry = DEFAULT_PROVIDERS,
     ) -> None:
         self.providers = providers
+        self._rates = rates or {}
         self._prewarm = prewarm
         self._circuit = lru_cache(maxsize=2048)(lambda scope: Circuit())
         self._resolver = resolver
@@ -116,6 +119,12 @@ class AgentComposer:
                 tool_authorizer=control,
                 tool_gateway=control,
             )
+            pipeline.usage = {
+                role: ProviderUsage(
+                    ref.provider, ref.model, self._rates.get(f"{ref.provider}/{ref.model}", {})
+                )
+                for role, ref in zip(("stt", "llm", "tts"), refs, strict=True)
+            }
             agent = Agent(AgentConfig(agent_id, agent_id, config.instructions, tools))
             if self._prewarm:
                 pipeline.prewarm(model, circuits[1])

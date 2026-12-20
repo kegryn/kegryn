@@ -20,6 +20,32 @@ response, the runtime cancels generation and clears queued playback.
 [Agent configuration](agents/composer.py) selects a provider and model for each stage.
 [The voice pipeline](pipeline/pipeline.py) connects the stages.
 
+## Turn telemetry
+
+The monitoring overlay exports traces to Alloy and exposes Prometheus metrics on
+the private telemetry network. The Grafana overview shows turn latency, queue
+waits, interruptions, provider usage and playback underruns. First audio means
+the first non-silent RTP packet sent locally. Speech-end latency includes the
+trailing silence measured by VAD. Endpoint latency excludes that silence.
+
+To enable cost estimates, mount a read-only JSON file at
+`/etc/kegryn/provider-rates.json` on each runtime worker. Use `provider/model`
+keys and USD per individual unit. This example uses illustrative rates.
+
+```json
+{
+  "openai/example-model": {"input_tokens": 0.000001, "output_tokens": 0.000002},
+  "deepgram/example-stt": {"audio_seconds": 0.0001},
+  "deepgram/example-tts": {"characters": 0.00001}
+}
+```
+
+Usage counts audio consumed by STT, submitted synthesis characters including
+retries, and token counts returned by OpenAI or Gemini. Missing rates leave
+usage marked `priced="no"`. Missing token reports increment
+`runtime_provider_missing_usage_total`. Estimates exclude unreported usage
+and do not affect customer credits or settlement.
+
 ## Development
 
 Run from the repository root with Python 3.12 and [uv](https://docs.astral.sh/uv/).

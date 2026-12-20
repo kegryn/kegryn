@@ -93,6 +93,15 @@ def test_udp_roundtrip():
                 answer = RTPPacket.parse(data)
                 assert answer.payload_type == 0 and len(answer.payload) == 160
                 assert answer.payload != b"\xff" * 160
+                speech = runtime.metrics.histogram(
+                    "runtime_speech_to_first_audio_seconds"
+                ).snapshot()
+                endpoint = runtime.metrics.histogram(
+                    "runtime_endpoint_to_first_audio_seconds"
+                ).snapshot()
+                assert speech.count == endpoint.count == 1
+                assert abs(speech.total - endpoint.total - 0.320) < 0.001
+                assert runtime.metrics.counter("runtime_turn_interruptions_total").value == 0
         finally:
             await leg.close()
             relay.close()

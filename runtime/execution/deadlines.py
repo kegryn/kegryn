@@ -50,6 +50,7 @@ async def bounded_stream[T](
     retry_first: bool = False,
     seconds: float = 15,
     circuit: Circuit | None = None,
+    observe_wait: Callable[[float], None] | None = None,
 ) -> AsyncGenerator[T]:
     """Retry once before output, only for replayable transient failures."""
     breaker = circuit or Circuit()
@@ -58,13 +59,17 @@ async def bounded_stream[T](
         try:
             with breaker.attempt():
                 stream = open_stream()
+                waited = 0.0
                 try:
                     while True:
                         try:
+                            started = monotonic()
                             async with asyncio.timeout(seconds):
                                 item = await anext(stream)
                         except StopAsyncIteration:
                             return
+                        finally:
+                            waited += monotonic() - started
                         received = True
                         try:
                             yield item
@@ -73,6 +78,8 @@ async def bounded_stream[T](
                                 return
                             raise
                 finally:
+                    if observe_wait:
+                        observe_wait(waited)
                     if hasattr(stream, "aclose"):
                         await stream.aclose()
         except (ProviderDisconnected, OSError) as error:

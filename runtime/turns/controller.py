@@ -14,6 +14,8 @@ class TurnController:
     config: SpeechConfig = field(default_factory=SpeechConfig)
     idle: ConversationIdle = field(default_factory=ConversationIdle)
     endpoint: EndpointSignal = field(default_factory=EndpointSignal)
+    trailing_silence: float = 0.0
+    endpoint_at: float | None = None
     end_reason: str = "silence"
     _candidate: SpeechCandidate = field(default_factory=SpeechCandidate)
     _duration_ms: int = 0
@@ -45,6 +47,7 @@ class TurnController:
         if self._silence_ms < self.endpoint.silence_limit(self.config, self._voiced_ms):
             return None
         self.end_reason = "stt_endpoint" if self.endpoint.confirmed else "silence"
+        self.trailing_silence = self._silence_ms / 1000
         duration = self._duration_ms / 1000
         self._duration_ms = self._silence_ms = self._voiced_ms = 0
         return duration

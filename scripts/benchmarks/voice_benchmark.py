@@ -201,6 +201,7 @@ async def exercise(args):
                 "audio_discarded_chunks",
                 "audio_ingress_failures",
                 "rtp_playout_gaps",
+                "playback_underruns",
                 "rtp_empty_ticks",
                 "rtp_sequence_gaps",
                 "rtp_silence_frames",
@@ -209,6 +210,7 @@ async def exercise(args):
             )
         }
         counters.update(
+            first_audio_samples=metrics.histogram("runtime_speech_to_first_audio_seconds").snapshot().count,
             pending_rtp_packets=sum(len(leg.buffer.packets) for *_, leg in calls),
             active_gaps=active_gaps,
             drain_gaps=counters["rtp_playout_gaps"] - active_gaps,

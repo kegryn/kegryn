@@ -238,6 +238,13 @@ def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None
         assert synthesizer.cancelled.is_set()
         assert flushed == [session.session_id]
         assert runtime.metrics.counter("runtime_turn_interruptions_total").value == 1
+        assert runtime.metrics.histogram("runtime_interruption_seconds").snapshot().count == 1
+        lane = {"lane": "interrupt"}
+        assert runtime.metrics.gauge("runtime_pipeline_waiters", lane).value == 0
+        assert (
+            runtime.metrics.histogram("runtime_pipeline_queue_wait_seconds", lane).snapshot().count
+            == 1
+        )
         await runtime.close()
 
     asyncio.run(scenario())

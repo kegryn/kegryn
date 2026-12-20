@@ -24,6 +24,7 @@ from ..providers.contracts import (
 )
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.tracing import PipelineTracer, Span, Tracer
+from ..telemetry.usage import ProviderUsage
 from .context import PipelineContext
 from .processor import Processor
 
@@ -40,6 +41,7 @@ class Pipeline:
         metrics: MetricRegistry | None = None,
         tracer: Tracer | PipelineTracer | None = None,
     ) -> None:
+        self.usage: dict[str, ProviderUsage] = {}
         self._processors = tuple(processors)
         self._metrics = metrics
         self._tracer = tracer
@@ -132,7 +134,9 @@ class Pipeline:
         try:
             with self._span(name, frame):
                 # Only the callback is local. History, metadata and metrics stay shared.
-                results = await processor.process(frame, replace(context, emit=emit))
+                results = await processor.process(
+                    frame, replace(context, emit=emit, usage=self.usage)
+                )
                 if owner is not None and owner.cancelling():
                     raise asyncio.CancelledError
                 for result in results:
@@ -150,6 +154,11 @@ class Pipeline:
         finally:
             active = False
             self._observe_stage(name, outcome, monotonic() - started)
+
+    def turn_span(self, sequence: int):
+        if self._tracer is None:
+            return nullcontext()
+        return self._tracer.start_span("runtime.turn", {"turn.sequence": str(sequence)})
 
     def _span(
         self,

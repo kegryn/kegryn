@@ -24,6 +24,7 @@ class AudioPlayback:
         self.session_id = session_id
         self.source = source
         self.sent_samples = 0
+        self.playing = False
         self.outgoing: asyncio.Queue[bytes] = asyncio.Queue(50)
         self._resampler: StreamingResampler | None = None
         self._pending = b""
@@ -75,7 +76,10 @@ class AudioPlayback:
                 await self.outgoing.put(payload[start : start + PACKET_SAMPLES])
             if final:
                 self._resampler = None
+                if self.outgoing.empty():
+                    self.playing = False
         except BaseException:
+            self.playing = False
             # Discard the filter even if its native thread is still unwinding.
             self._resampler = None
             self._pending = b""
@@ -83,8 +87,17 @@ class AudioPlayback:
         finally:
             self._writer = None
 
+    @property
+    def pending(self) -> bool:
+        return self._resampler is not None or not self.outgoing.empty()
+
+    @property
+    def underrun(self) -> bool:
+        return self.playing and self._resampler is not None and self.outgoing.empty()
+
     def discard(self) -> None:
         """Fence queued packets immediately, before awaiting provider cleanup."""
+        self.playing = False
         self._resampler = None
         self._pending = b""
         while not self.outgoing.empty():

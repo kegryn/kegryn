@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import aclosing
-from functools import partial
 from time import monotonic
 from typing import cast
 
@@ -148,21 +147,33 @@ class TTSProcessor(Processor):
         synthesis_started = monotonic()
         first_audio_at: float | None = None
         outcome = "success"
+        labels = {"stage": "tts", "provider": type(self._synthesizer).__name__}
+        wait = (
+            context.metrics.histogram("runtime_provider_stream_wait_seconds", labels)
+            if context.metrics
+            else None
+        )
         try:
             for text in chunks:
                 before = context.speech.samples
                 first_mark = len(context.speech.chunks)
                 if hasattr(self._synthesizer, "stream_synthesize"):
                     synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
-                    open_stream = partial(
-                        synthesizer.stream_synthesize,
-                        text,
-                        session_id=frame.session_id,
-                        sequence=next_sequence,
-                    )
+
+                    def open_stream(text=text, sequence=next_sequence):
+                        if meter := context.usage.get("tts"):
+                            meter.record(context.metrics, "tts", "characters", len(text))
+                        return synthesizer.stream_synthesize(
+                            text, session_id=frame.session_id, sequence=sequence
+                        )
+
                     async with aclosing(
                         bounded_stream(
-                            open_stream, retry_first=True, circuit=self._circuit, seconds=5
+                            open_stream,
+                            retry_first=True,
+                            observe_wait=wait.observe if wait else None,
+                            circuit=self._circuit,
+                            seconds=5,
                         )
                     ) as audio_stream:
                         async for audio in audio_stream:
@@ -184,6 +195,8 @@ class TTSProcessor(Processor):
                             )
                             next_sequence += 1
                 else:
+                    if meter := context.usage.get("tts"):
+                        meter.record(context.metrics, "tts", "characters", len(text))
                     async with asyncio.timeout(30):
                         audio = await self._synthesizer.synthesize(
                             text,
@@ -213,7 +226,6 @@ class TTSProcessor(Processor):
             raise
         finally:
             if context.metrics is not None:
-                labels = {"stage": "tts", "provider": type(self._synthesizer).__name__}
                 context.metrics.counter(
                     "runtime_provider_requests_total", {**labels, "outcome": outcome}
                 ).increment()

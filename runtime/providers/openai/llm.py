@@ -123,7 +123,14 @@ class OpenAILanguageModel:
                             if call_id not in emitted and name:
                                 yield self._parse_tool_call(call_id, name, arguments)
                                 emitted.add(call_id)
-                        yield TextDelta("", is_final=True)
+                        usage = (
+                            response_data.get("usage") if isinstance(response_data, dict) else None
+                        )
+                        if not isinstance(usage, dict):
+                            usage = {}
+                        yield TextDelta.completed(
+                            usage.get("input_tokens"), usage.get("output_tokens")
+                        )
                         return
                     elif event_type == "response.incomplete":
                         raise ProviderError("OpenAI response incomplete")

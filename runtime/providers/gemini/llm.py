@@ -84,8 +84,11 @@ class GeminiLanguageModel:
                 json=payload,
             ) as response:
                 raise_for_provider_error(response)
+                usage = {}
                 finished = False
                 async for event in iter_sse(response):
+                    if isinstance(event.get("usageMetadata"), dict):
+                        usage.update(event["usageMetadata"])
                     if "error" in event:
                         error = event["error"]
                         if isinstance(error, dict) and isinstance(error.get("code"), int):
@@ -128,7 +131,11 @@ class GeminiLanguageModel:
                     raise ProviderDisconnected("Gemini stream ended before completion")
                 for call in calls.values():
                     yield call
-                yield TextDelta("", is_final=True)
+                output = usage.get("candidatesTokenCount")
+                thoughts = usage.get("thoughtsTokenCount", 0)
+                if type(output) is int and type(thoughts) is int:
+                    output += thoughts
+                yield TextDelta.completed(usage.get("promptTokenCount"), output)
         except httpx.TransportError:
             raise ProviderDisconnected("provider transport unavailable") from None
         except httpx.HTTPError as error:

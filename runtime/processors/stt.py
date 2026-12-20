@@ -75,7 +75,7 @@ class STTProcessor(Processor):
                     channels=frame.channels,
                 )
                 utterance.task = asyncio.create_task(
-                    self._consume_stream(utterance),
+                    self._consume_stream(utterance, context),
                     name=f"stt-stream:{session_id}",
                 )
                 self._utterances[session_id] = utterance
@@ -148,7 +148,7 @@ class STTProcessor(Processor):
 
         return (frame,)
 
-    async def _consume_stream(self, utterance: _Utterance) -> None:
+    async def _consume_stream(self, utterance: _Utterance, context: PipelineContext) -> None:
         # One reconnect is safe only while we can reproduce the entire prefix.
         # Never replay a finished turn, provider results, or arbitrarily old audio.
         rate = utterance.sample_rate or 16000
@@ -158,10 +158,13 @@ class STTProcessor(Processor):
         prefix = bytearray()
         started = monotonic()
         ended = False
+        consumed = 0
+        first = True
 
         async def audio_chunks(replay: bool) -> AsyncIterator[bytes]:
-            nonlocal ended
+            nonlocal ended, consumed
             if replay and prefix:
+                consumed += len(prefix)
                 yield bytes(prefix)
             while True:
                 chunk = await utterance.audio.get()
@@ -172,9 +175,11 @@ class STTProcessor(Processor):
                     prefix.extend(chunk)
                 elif prefix:
                     prefix.clear()
+                consumed += len(chunk)
                 yield chunk
 
         for attempt in range(2):
+            consumed = 0
             try:
                 with self._circuit.attempt():
                     stream = self._recognizer.stream_transcribe(
@@ -182,6 +187,12 @@ class STTProcessor(Processor):
                     )
                     async with aclosing(stream):
                         async for event in stream:
+                            if first and event.text.strip() and context.metrics:
+                                first = False
+                                context.metrics.histogram(
+                                    "runtime_provider_time_to_first_transcript_seconds",
+                                    {"provider": type(self._recognizer).__name__},
+                                ).observe(monotonic() - started)
                             if (
                                 event.end_of_turn
                                 and event.is_final
@@ -207,6 +218,11 @@ class STTProcessor(Processor):
                 await asyncio.sleep(0.05)
                 if monotonic() - started >= retry_window:
                     raise
+            finally:
+                if meter := context.usage.get("stt"):
+                    meter.record(
+                        context.metrics, "stt", "audio_seconds", consumed / (rate * channels * 2)
+                    )
 
     async def _discard_utterance(self, session_id: str) -> None:
         utterance = self._utterances.pop(session_id, None)

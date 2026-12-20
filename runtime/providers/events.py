@@ -19,6 +19,15 @@ class TextDelta:
 
     text: str
     is_final: bool = False
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+    @classmethod
+    def completed(cls, inputs: object, outputs: object) -> TextDelta:
+        def count(value: object) -> int | None:
+            return value if type(value) is int and 0 <= value <= 2**53 else None
+
+        return cls("", True, count(inputs), count(outputs))
 
 
 @dataclass(frozen=True, slots=True)

@@ -292,9 +292,20 @@ class LLMGenerationProcessor(Processor):
         generation_started = monotonic()
         first_output_at: float | None = None
         outcome = "success"
+        labels = {"stage": "llm", "provider": type(self._model).__name__}
+        wait = (
+            context.metrics.histogram("runtime_provider_stream_wait_seconds", labels)
+            if context.metrics
+            else None
+        )
         try:
             async with aclosing(
-                bounded_stream(open_stream, retry_first=not tools, circuit=self._circuit)
+                bounded_stream(
+                    open_stream,
+                    retry_first=not tools,
+                    observe_wait=wait.observe if wait else None,
+                    circuit=self._circuit,
+                )
             ) as stream:
                 async for event in stream:
                     if isinstance(event, ToolCallEvent):
@@ -320,6 +331,18 @@ class LLMGenerationProcessor(Processor):
                                 )
                             )
                     if event.is_final:
+                        if meter := context.usage.get("llm"):
+                            for unit, amount in (
+                                ("input_tokens", event.input_tokens),
+                                ("output_tokens", event.output_tokens),
+                            ):
+                                if amount is not None:
+                                    meter.record(context.metrics, "llm", unit, amount)
+                                elif context.metrics:
+                                    context.metrics.counter(
+                                        "runtime_provider_missing_usage_total",
+                                        {"provider": meter.provider, "unit": unit},
+                                    ).increment()
                         break
                 else:
                     raise RuntimeError("language model stream ended without a final event")
@@ -331,7 +354,6 @@ class LLMGenerationProcessor(Processor):
             raise
         finally:
             if context.metrics is not None:
-                labels = {"stage": "llm", "provider": type(self._model).__name__}
                 context.metrics.counter(
                     "runtime_provider_requests_total", {**labels, "outcome": outcome}
                 ).increment()

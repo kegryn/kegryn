@@ -358,6 +358,11 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                         }
                     ]
                 }
+            candidate["usageMetadata"] = {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 8,
+                "thoughtsTokenCount": 3,
+            }
             content = f"data: {json.dumps(candidate)}\n\n".encode()
             return httpx.Response(
                 200,
@@ -389,6 +394,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
             )
         ]
         call = next(event for event in first if isinstance(event, ToolCallEvent))
+        assert first[-1] == TextDelta.completed(20, 11)
         assert call.call_id == "gemini-call-1"
         assert call.arguments == {"city": "Accra"}
 

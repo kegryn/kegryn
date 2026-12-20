@@ -95,35 +95,32 @@ def raise_for_provider_error(response: httpx.Response) -> None:
         raise status_error(response.status_code)
 
 
+def _decode_event(lines: list[str]) -> dict[str, Any] | None:
+    payload = "\n".join(lines)
+    if payload == "[DONE]":
+        return None
+    try:
+        event = json.loads(payload)
+    except json.JSONDecodeError:
+        raise ProviderError("provider returned malformed SSE JSON") from None
+    return event if isinstance(event, dict) else None
+
+
 async def iter_sse(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
-    """Yield decoded JSON payloads from a Server-Sent Events response."""
-    data_lines: list[str] = []
+    """Handle multiline events and a final event without a blank separator."""
+    lines: list[str] = []
     async for raw_line in response.aiter_lines():
         line = raw_line.strip()
-        if not line:
-            if data_lines:
-                payload = "\n".join(data_lines)
-                data_lines.clear()
-                if payload != "[DONE]":
-                    try:
-                        decoded = json.loads(payload)
-                    except json.JSONDecodeError as error:
-                        raise ProviderError("provider returned malformed SSE JSON") from error
-                    if isinstance(decoded, dict):
-                        yield decoded
-            continue
         if line.startswith("data:"):
-            data_lines.append(line[5:].lstrip())
+            lines.append(line[5:].lstrip())
+        elif not line and lines:
+            event = _decode_event(lines)
+            lines.clear()
+            if event is not None:
+                yield event
 
-    if data_lines:
-        payload = "\n".join(data_lines)
-        if payload != "[DONE]":
-            try:
-                decoded = json.loads(payload)
-            except json.JSONDecodeError as error:
-                raise ProviderError("provider returned malformed SSE JSON") from error
-            if isinstance(decoded, dict):
-                yield decoded
+    if lines and (event := _decode_event(lines)) is not None:
+        yield event
 
 
 @asynccontextmanager

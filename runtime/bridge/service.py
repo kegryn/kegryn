@@ -23,7 +23,7 @@ from ..bootstrap import build
 from ..config import WorkerConfig
 from ..execution.tasks import supervise
 from ..providers.verification import CredentialRejected, ModelUnavailable, Selections
-from ..registry import DEFAULT_PROVIDERS
+from ..registry import SUPPORTED_PROVIDERS
 from ..runtime import Runtime
 from ..sessions.capacity import Capacity
 from ..telemetry.export import export
@@ -69,7 +69,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._metrics = runtime.metrics if runtime else MetricRegistry()
         self.instance_id = control.instance_id if control is not None else str(uuid4())
         self._composer = composer
-        self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
+        self._providers = composer.providers if composer is not None else SUPPORTED_PROVIDERS
         self._checks = asyncio.Semaphore(8)
         self._source = source
         self._relay = relay

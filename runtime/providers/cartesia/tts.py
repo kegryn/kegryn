@@ -100,8 +100,8 @@ class CartesiaSpeechSynthesizer:
                             index += 1
                     if event.get("done"):
                         break
-        except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
-            raise ProviderError("Cartesia streaming synthesis failed") from error
+        except (WebSocketException, OSError, ValueError):
+            raise ProviderError("Cartesia streaming synthesis failed") from None
 
     async def synthesize(
         self,

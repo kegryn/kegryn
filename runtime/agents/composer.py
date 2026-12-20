@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING
 from ..execution.deadlines import Circuit
 from ..pipeline.pipeline import Pipeline, build_voice_pipeline
 from ..privacy.processor import PIIAnonymizationProcessor
+from ..providers import Provider
 from ..providers.contracts import AudioOutput, ToolDefinition
-from ..registry import DEFAULT_PROVIDERS, ProviderRegistry
+from ..registry import SUPPORTED_PROVIDERS, ProviderRegistry
 from ..telemetry.usage import ProviderUsage, Rates
 from .model import Agent, AgentConfig
 
@@ -32,7 +33,7 @@ class AgentComposer:
         *,
         rates: Rates | None = None,
         prewarm: bool = False,
-        providers: ProviderRegistry = DEFAULT_PROVIDERS,
+        providers: ProviderRegistry = SUPPORTED_PROVIDERS,
     ) -> None:
         self.providers = providers
         self._rates = rates or {}
@@ -42,6 +43,12 @@ class AgentComposer:
         self._output = output
         self._privacy = privacy
         self._control = control
+
+    def _provider(self, name: str) -> Provider:
+        provider = self.providers.get(name)
+        if provider is None:
+            raise ValueError("unsupported streaming provider")
+        return provider
 
     async def compose(
         self,
@@ -65,23 +72,20 @@ class AgentComposer:
             else ()
         )
         refs = (config.stt, config.llm, config.tts)
-        try:
-            stt = self.providers[config.stt.provider].stt
-            llm = self.providers[config.llm.provider].llm
-            tts = self.providers[config.tts.provider].tts
-        except KeyError:
-            raise ValueError("unsupported streaming provider") from None
+        stt = self._provider(config.stt.provider).stt
+        llm = self._provider(config.llm.provider).llm
+        tts = self._provider(config.tts.provider).tts
         if stt is None or llm is None or tts is None:
             raise ValueError("unsupported streaming provider combination")
-        if not all(ref.model for ref in refs):
-            raise ValueError("model and credential reference required")
+        if not all(ref.model.strip() for ref in refs):
+            raise ValueError("each provider requires a model")
         keys = [
             ref.credential
             if not ref.credential_ref
             else await self._resolver(organization_id, ref.provider, ref.credential_ref)
             for ref in refs
         ]
-        if not all(keys):
+        if not all(key and key.strip() for key in keys):
             raise ValueError("provider credential unavailable")
         stt_key, llm_key, tts_key = keys
         async with AsyncExitStack() as cleanup:

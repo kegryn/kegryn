@@ -631,3 +631,18 @@ def test_alignment_rejects_invented_words_and_invalid_times():
 
     for words, ends in [(["other"], [1]), (["Hi"], [float("nan")]), (["Hi", "all"], [1, 0.5])]:
         assert WordAlignment("Hi all", 24000).update(words, ends) == ()
+
+
+def test_sse_handles_multiline_and_unterminated_events():
+    from runtime.providers.common import iter_sse
+
+    async def scenario():
+        response = httpx.Response(
+            200, text='data: {"value":\ndata: 1}\n\ndata: [DONE]\n\ndata: {"value": 2}'
+        )
+        assert [event async for event in iter_sse(response)] == [{"value": 1}, {"value": 2}]
+        for ending in ("", "\n\n"):
+            with pytest.raises(ProviderError, match="malformed SSE JSON"):
+                await anext(iter_sse(httpx.Response(200, text="data: invalid" + ending)))
+
+    asyncio.run(scenario())

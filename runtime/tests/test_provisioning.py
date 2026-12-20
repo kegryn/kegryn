@@ -13,7 +13,7 @@ from runtime.providers.assemblyai import verification as assemblyai
 from runtime.providers.deepgram import verification as deepgram
 from runtime.providers.gemini import verification as gemini
 from runtime.providers.openai import verification as openai
-from runtime.registry import DEFAULT_PROVIDERS
+from runtime.registry import SUPPORTED_PROVIDERS
 
 
 def test_catalog_is_metadata_only() -> None:
@@ -106,5 +106,5 @@ def test_http_failures(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
     )
     error = verification.CredentialRejected if status in (401, 403) else httpx.HTTPStatusError
     with pytest.raises(error):
-        asyncio.run(DEFAULT_PROVIDERS["openai"].verify("key", ()))
+        asyncio.run(SUPPORTED_PROVIDERS["openai"].verify("key", ()))
     assert calls == ["api.openai.com"]

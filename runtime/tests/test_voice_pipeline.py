@@ -214,9 +214,10 @@ def test_composer_validates_roles_before_resolving_credentials() -> None:
             ref.credential_ref = "credential"
         config.stt.provider = "deepgram"
         config.llm.provider = "openai"
-        config.tts.provider = "assemblyai"
-        with pytest.raises(ValueError, match="unsupported"):
-            await composer.compose("org", "agent", config)
+        for provider in ("", "unknown", "assemblyai"):
+            config.tts.provider = provider
+            with pytest.raises(ValueError, match="unsupported"):
+                await composer.compose("org", "agent", config)
         resolve.assert_not_awaited()
 
         for stt, llm, tts in product(
@@ -288,9 +289,11 @@ def test_managed_keys_never_fall_back_to_worker_files() -> None:
         config.llm.provider = config.tts.provider = "openai"
         for ref in (config.stt, config.llm, config.tts):
             ref.model = "test"
-            ref.credential = ""
-        with pytest.raises(ValueError, match="credential unavailable"):
-            await composer.compose("org", "agent", config)
+            ref.credential = "customer-key"
+        for missing in ("", "   "):
+            config.llm.credential = missing
+            with pytest.raises(ValueError, match="credential unavailable"):
+                await composer.compose("org", "agent", config)
         resolver.assert_not_awaited()
 
     asyncio.run(scenario())

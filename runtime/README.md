@@ -11,13 +11,16 @@ response, the runtime cancels generation and clears queued playback.
 
 ## Providers
 
-| Role | Default providers |
+| Role | Supported providers |
 | --- | --- |
 | Streaming STT | AssemblyAI, Deepgram |
 | LLM | Gemini, OpenAI |
 | TTS | Deepgram, OpenAI |
 
-[Agent configuration](agents/composer.py) selects a provider and model for each stage.
+Customers select one provider and model per stage and supply their own keys.
+[Agent composition](agents/composer.py) requires all three selections. The
+[registry](registry.py) lists supported adapters. There is no automatic provider
+selection or fallback. Each worker accepts up to 32 concurrent calls by default.
 [The voice pipeline](pipeline/pipeline.py) connects the stages.
 
 ## Turn telemetry

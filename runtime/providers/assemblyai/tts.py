@@ -65,21 +65,16 @@ class AssemblyAISpeechSynthesizer:
             close_timeout=5,
             max_size=1024 * 1024,
         )
+        self._connections[session_id] = connection
         try:
             first = await asyncio.wait_for(connection.recv(), timeout=self._timeout)
             greeting = json.loads(first) if isinstance(first, str) else None
             if not isinstance(greeting, dict) or greeting.get("type") != "Begin":
                 raise ProviderError("AssemblyAI TTS returned an invalid session greeting")
         except TimeoutError:
-            await connection.close()
             raise ProviderDisconnected("AssemblyAI TTS session greeting timed out") from None
         except ValueError:
-            await connection.close()
             raise ProviderError("AssemblyAI TTS returned an invalid session greeting") from None
-        except BaseException:
-            await connection.close()
-            raise
-        self._connections[session_id] = connection
         return connection
 
     async def stream_synthesize(

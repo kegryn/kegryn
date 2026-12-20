@@ -132,8 +132,8 @@ class ElevenLabsSpeechSynthesizer:
                             samples += len(audio) // 2
                     if event.get("isFinal") or event.get("is_final"):
                         break
-        except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
-            raise ProviderError("ElevenLabs streaming synthesis failed") from error
+        except (WebSocketException, OSError, ValueError):
+            raise ProviderError("ElevenLabs streaming synthesis failed") from None
 
     async def synthesize(
         self,

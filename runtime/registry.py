@@ -6,7 +6,7 @@ from types import MappingProxyType
 from .providers import Provider, assemblyai, deepgram, gemini, openai
 
 ProviderRegistry = Mapping[str, Provider]
-DEFAULT_PROVIDERS: ProviderRegistry = MappingProxyType(
+SUPPORTED_PROVIDERS: ProviderRegistry = MappingProxyType(
     {
         "assemblyai": assemblyai.provider,
         "deepgram": deepgram.provider,

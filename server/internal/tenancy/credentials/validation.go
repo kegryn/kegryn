@@ -77,3 +77,17 @@ func validateName(name string) error {
 	}
 	return nil
 }
+
+// ParseTokenPrefix returns the non-secret lookup prefix from a generated token.
+func ParseTokenPrefix(token string) (string, error) {
+	if len(token) < len(tokenPrefix)+8+1 || token[:len(tokenPrefix)] != tokenPrefix {
+		return "", ErrInvalidToken
+	}
+
+	separator := len(tokenPrefix) + 8
+	if token[separator] != '_' || len(token) == separator+1 {
+		return "", ErrInvalidToken
+	}
+
+	return token[:separator], nil
+}

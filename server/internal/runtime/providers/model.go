@@ -1,5 +1,9 @@
 package providers
 
+import (
+	"github.com/kegryn/kegryn/server/pkg/apperror"
+)
+
 // ModelReference identifies a customer-selected model without embedding secrets.
 type ModelReference struct {
 	verifiedCiphertext string
@@ -31,3 +35,5 @@ type Provider struct {
 	CredentialVerification bool     `json:"credential_verification"`
 	ModelValidation        bool     `json:"model_validation"`
 }
+
+var errRejectedCredential = apperror.NewBadRequest("provider rejected credential or permissions")

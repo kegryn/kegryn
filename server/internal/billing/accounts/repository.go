@@ -9,8 +9,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-var ErrConflict = errors.New("billing account already has a checkout, subscription or different customer")
-
 // BeginCheckout serializes customer lookup and checkout creation for an organization.
 func BeginCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, price string) (uuid.UUID, *string, error) {
 	customer, err := Ensure(ctx, tx, org)

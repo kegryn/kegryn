@@ -3,6 +3,9 @@ package webhooks
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -110,4 +113,13 @@ func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBody))
 	return resp.StatusCode, nil
+}
+
+const signatureHeader = "X-Kegryn-Signature"
+
+func sign(secret, body []byte, timestamp time.Time) string {
+	payload := fmt.Sprintf("%d.%s", timestamp.Unix(), body)
+	mac := hmac.New(sha256.New, secret)
+	_, _ = mac.Write([]byte(payload))
+	return "v1=" + hex.EncodeToString(mac.Sum(nil))
 }

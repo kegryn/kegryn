@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,3 +65,7 @@ type updateRequest struct {
 	Scopes      *[]string  `json:"scopes"`
 	ExpiresAt   *time.Time `json:"expires_at"`
 }
+
+var ErrInvalidInput = errors.New("invalid credential input")
+
+var ErrInvalidToken = errors.New("invalid organization token")

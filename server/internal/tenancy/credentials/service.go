@@ -2,8 +2,10 @@ package credentials
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/netip"
 	"time"
@@ -15,8 +17,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 )
-
-var ErrInvalidInput = errors.New("invalid credential input")
 
 type Service struct {
 	emails     *email.Service
@@ -202,4 +202,33 @@ func (s *Service) queueTokenEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID,
 			SecurityURL: s.emails.ConsoleURL(),
 		},
 	})
+}
+
+const (
+	tokenPrefix = "lm_org_"
+	secretBytes = 32
+)
+
+// GenerateToken creates a new opaque organization credential and its lookup
+// values. The returned token is the only copy of the usable secret.
+func GenerateToken() (token string, prefix string, hash string, err error) {
+	secret := make([]byte, secretBytes)
+	if _, err := rand.Read(secret); err != nil {
+		return "", "", "", fmt.Errorf("generate organization token: %w", err)
+	}
+
+	encoded := base64.RawURLEncoding.EncodeToString(secret)
+	prefix = tokenPrefix + encoded[:8]
+	token = prefix + "_" + encoded
+	hash = HashToken(token)
+
+	return token, prefix, hash, nil
+}
+
+// HashToken returns the SHA-256 digest used to persist an organization token.
+// The token is already generated from high-entropy random material, so a fast
+// cryptographic hash is appropriate for lookup and verification.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }

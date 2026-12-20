@@ -1,6 +1,9 @@
 package webrtc
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 type ICECredentials struct {
 	ICEServers []ICEServer `json:"ice_servers"`
@@ -12,3 +15,5 @@ type ICEServer struct {
 	Username   string   `json:"username"`
 	Credential string   `json:"credential"`
 }
+
+var ErrIssueRateLimited = errors.New("TURN credential issuance rate limit exceeded")

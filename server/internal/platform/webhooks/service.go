@@ -2,6 +2,8 @@ package webhooks
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -243,3 +245,13 @@ func (s *Service) MarkDeliveryFailed(
 		return s.queueDisablementEmail(ctx, tx, row, autoDisableAfter)
 	})
 }
+
+func newSigningSecret() ([]byte, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return nil, fmt.Errorf("generate signing secret: %w", err)
+	}
+	return b, nil
+}
+
+func encodeSecret(secret []byte) string { return base64.RawURLEncoding.EncodeToString(secret) }

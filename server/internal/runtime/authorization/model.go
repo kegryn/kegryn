@@ -1,6 +1,7 @@
 package authorization
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,3 +41,7 @@ type Grant struct {
 	Token     string
 	ExpiresAt time.Time
 }
+
+var ErrDenied = errors.New("tool authorization denied")
+
+var errInvalidSignature = errors.New("invalid hybrid signature")

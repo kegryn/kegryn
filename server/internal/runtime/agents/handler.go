@@ -69,11 +69,6 @@ func decode(r request, v any) error {
 	return nil
 }
 
-type agentResponse struct {
-	sqlc.ConfiguredAgent
-	Models json.RawMessage `json:"model_configuration"`
-}
-
 func response(row sqlc.ConfiguredAgent) agentResponse {
 	return agentResponse{ConfiguredAgent: row, Models: row.ModelConfiguration}
 }

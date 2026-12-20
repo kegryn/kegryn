@@ -3,7 +3,6 @@ package webrtc
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -17,7 +16,6 @@ import (
 
 // ErrIssueRateLimited indicates that an organization exhausted its shared
 // credential-issuance quota.
-var ErrIssueRateLimited = errors.New("TURN credential issuance rate limit exceeded")
 
 // IssueLimiter coordinates credential quotas across API replicas.
 type IssueLimiter interface {

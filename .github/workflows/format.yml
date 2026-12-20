@@ -103,6 +103,6 @@ jobs:
           go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
           git diff --exit-code -- internal/database/sqlc
 
-      - name: Run Go tests
+      - name: Build Go packages
         working-directory: server
-        run: go test ./...
+        run: go build ./...

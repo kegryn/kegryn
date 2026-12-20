@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"strconv"
@@ -128,8 +129,8 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 	return nil
 }
 
-// SIPOptionsProber sends an unauthenticated SIP OPTIONS request. Any syntactically
-// valid SIP response proves transport reachability, including 401 and 407.
+// SIPOptionsProber sends an unauthenticated SIP OPTIONS request. Authentication
+// challenges indicate reachability. Overloaded or unavailable peers must cool down.
 type SIPOptionsProber struct {
 	Dialer    *net.Dialer
 	TLSConfig *tls.Config
@@ -179,7 +180,7 @@ func (p SIPOptionsProber) probeAddress(
 			cfg = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
 		clone := cfg.Clone()
-		if clone.ServerName == "" && net.ParseIP(endpoint.Host) == nil {
+		if clone.ServerName == "" {
 			clone.ServerName = endpoint.Host
 		}
 		raw, err := dialer.DialContext(ctx, "tcp", address)
@@ -206,7 +207,7 @@ func probeStream(ctx context.Context, conn net.Conn, payload []byte) (int32, err
 	if _, err := conn.Write(payload); err != nil {
 		return 0, fmt.Errorf("write SIP OPTIONS: %w", err)
 	}
-	return readSIPStatus(bufio.NewReader(conn))
+	return readSIPStatus(bufio.NewReader(io.LimitReader(conn, 64<<10)))
 }
 
 func (p SIPOptionsProber) probeUDP(ctx context.Context, dialer *net.Dialer, address string, payload []byte) (int32, error) {
@@ -222,11 +223,16 @@ func (p SIPOptionsProber) probeUDP(ctx context.Context, dialer *net.Dialer, addr
 		return 0, fmt.Errorf("write SIP OPTIONS: %w", err)
 	}
 	buffer := make([]byte, 64<<10)
-	n, err := conn.Read(buffer)
-	if err != nil {
-		return 0, fmt.Errorf("read SIP response: %w", err)
+	for {
+		n, err := conn.Read(buffer)
+		if err != nil {
+			return 0, fmt.Errorf("read SIP response: %w", err)
+		}
+		code, err := parseSIPStatus(string(buffer[:n]))
+		if err != nil || code >= 200 {
+			return code, err
+		}
 	}
-	return parseSIPStatus(string(buffer[:n]))
 }
 
 func optionsRequest(host string, port int32, transport string) ([]byte, error) {
@@ -241,11 +247,26 @@ func optionsRequest(host string, port int32, transport string) ([]byte, error) {
 }
 
 func readSIPStatus(reader *bufio.Reader) (int32, error) {
-	line, err := reader.ReadString('\n')
-	if err != nil {
-		return 0, fmt.Errorf("read SIP response: %w", err)
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return 0, fmt.Errorf("read SIP response: %w", err)
+		}
+		code, err := parseSIPStatus(line)
+		if err != nil || code >= 200 {
+			return code, err
+		}
+		// Skip provisional headers before reading the final status.
+		for {
+			line, err = reader.ReadString('\n')
+			if err != nil {
+				return 0, fmt.Errorf("read provisional SIP response: %w", err)
+			}
+			if line == "\r\n" || line == "\n" {
+				break
+			}
+		}
 	}
-	return parseSIPStatus(line)
 }
 
 func parseSIPStatus(value string) (int32, error) {
@@ -257,6 +278,9 @@ func parseSIPStatus(value string) (int32, error) {
 	code, err := strconv.Atoi(parts[1])
 	if err != nil || code < 100 || code > 699 {
 		return 0, errors.New("endpoint returned an invalid SIP status")
+	}
+	if code == 408 || code == 429 || code >= 500 {
+		return int32(code), fmt.Errorf("SIP carrier unavailable (%d)", code)
 	}
 	return int32(code), nil
 }

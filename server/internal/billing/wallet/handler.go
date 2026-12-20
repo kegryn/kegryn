@@ -29,5 +29,5 @@ func (s *Reader) Ledger(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, listquery.PageData("ledger", rows, params.PageSize-1, params.PageOffset))
+	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, params.PageSize-1, params.PageOffset))
 }

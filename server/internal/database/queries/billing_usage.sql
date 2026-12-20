@@ -43,6 +43,14 @@ FROM billing_usage
 WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(date_from)::timestamptz IS NULL OR occurred_at >= sqlc.narg(date_from))
   AND (sqlc.narg(date_to)::timestamptz IS NULL OR occurred_at < sqlc.narg(date_to))
-ORDER BY occurred_at DESC, id
+  AND (sqlc.narg(meter)::text IS NULL OR meter = sqlc.narg(meter)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'occurred_at:asc' THEN occurred_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'occurred_at:desc' THEN occurred_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'amount_micros:asc' THEN amount_micros END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'amount_micros:desc' THEN amount_micros END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'quantity:asc' THEN quantity END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'quantity:desc' THEN quantity END DESC NULLS LAST,
+    id DESC
 LIMIT sqlc.arg(page_size)::int
 OFFSET sqlc.arg(page_offset)::int;

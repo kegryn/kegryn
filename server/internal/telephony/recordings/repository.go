@@ -114,13 +114,15 @@ func (r *Repository) List(
 	req ListRequest,
 ) ([]sqlc.Recording, error) {
 	return r.queries.ListRecordings(ctx, sqlc.ListRecordingsParams{
+		SortKey: req.SortKey,
+
 		OrganizationID: organizationID,
 		PageOffset:     req.Offset,
-		PageLimit:      req.Limit,
+		PageLimit:      req.Limit + 1,
 		Status:         req.Status,
 		CallID:         req.CallID,
-		CreatedFrom:    pgconv.NullableTimestamptz(req.CreatedFrom),
-		CreatedBefore:  pgconv.NullableTimestamptz(req.CreatedBefore),
+		CreatedFrom:    pgconv.NullableTimestamptz(req.From),
+		CreatedBefore:  pgconv.NullableTimestamptz(req.To),
 	})
 }
 
@@ -140,7 +142,10 @@ func (r *Repository) ListForReconciliation(
 
 func (r *Repository) Start(ctx context.Context, id uuid.UUID, at time.Time) (sqlc.Recording, error) {
 	return r.mutate(ctx, EventRecordingStarted, func(repo *Repository) (sqlc.Recording, error) {
-		return repo.queries.StartRecording(ctx, sqlc.StartRecordingParams{ID: id, StartedAt: pgtype.Timestamptz{Time: at, Valid: true}})
+		return repo.queries.StartRecording(
+			ctx,
+			sqlc.StartRecordingParams{ID: id, StartedAt: pgtype.Timestamptz{Time: at, Valid: true}},
+		)
 	})
 }
 
@@ -250,7 +255,12 @@ func (r *Repository) mutate(
 
 // Reserve pins the destination before media can flow. A rejected assignment
 // may be retried on another worker with the same session ID.
-func Reserve(ctx context.Context, q *sqlc.Queries, policy *entitlements.Service, org, session uuid.UUID) error {
+func Reserve(
+	ctx context.Context,
+	q *sqlc.Queries,
+	policy *entitlements.Service,
+	org, session uuid.UUID,
+) error {
 	destination, err := q.RecordingDestination(ctx, sqlc.RecordingDestinationParams{OrganizationID: org})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

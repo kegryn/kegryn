@@ -719,14 +719,32 @@ WHERE organization_id = $1
   AND ($2::text IS NULL OR status = $2::text)
   AND ($3::text IS NULL OR direction = $3::text)
   AND ($4::boolean IS NULL OR inbound_enabled = $4::boolean)
-ORDER BY created_at DESC, id DESC
+  AND ($5::timestamptz IS NULL OR created_at >= $5)
+  AND ($6::timestamptz IS NULL OR created_at < $6)
+  AND ($7::text IS NULL OR strpos(lower(name), lower($7::text)) > 0)
+ORDER BY
+    CASE WHEN $8::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $8::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $8::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN $8::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN $8::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN $8::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT $10::int
+OFFSET $9::int
 `
 
 type ListTrunksByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Status         *string   `db:"status" json:"status"`
-	Direction      *string   `db:"direction" json:"direction"`
-	InboundEnabled *bool     `db:"inbound_enabled" json:"inbound_enabled"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Status         *string            `db:"status" json:"status"`
+	Direction      *string            `db:"direction" json:"direction"`
+	InboundEnabled *bool              `db:"inbound_enabled" json:"inbound_enabled"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunksByOrganizationIDParams) ([]Trunk, error) {
@@ -735,6 +753,12 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 		arg.Status,
 		arg.Direction,
 		arg.InboundEnabled,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err

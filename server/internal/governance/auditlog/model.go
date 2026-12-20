@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/kegryn/kegryn/server/pkg/listquery"
+
 	"github.com/google/uuid"
 )
 
@@ -20,13 +22,10 @@ type Event struct {
 }
 
 type ListRequest struct {
-	Action         *string
-	ActorType      *string
-	ActorID        *uuid.UUID
-	TargetType     *string
-	TargetID       *uuid.UUID
-	OccurredFrom   *time.Time
-	OccurredBefore *time.Time
-	Offset         int32
-	Limit          int32
+	listquery.Page
+	Action     *string
+	ActorType  *string
+	ActorID    *uuid.UUID
+	TargetType *string
+	TargetID   *uuid.UUID
 }

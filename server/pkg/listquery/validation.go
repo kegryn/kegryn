@@ -3,7 +3,6 @@ package listquery
 
 import (
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -108,49 +107,4 @@ func Range(from, before *time.Time) error {
 		return apperror.NewBadRequest("date range start must precede end")
 	}
 	return nil
-}
-
-// Page describes an offset-based page with optional half-open time bounds.
-type Page struct {
-	Limit  int32
-	Offset int32
-	From   *time.Time
-	To     *time.Time
-}
-
-func ParsePage(values url.Values) (Page, error) {
-	page := Page{Limit: 50}
-	if values.Has("limit") {
-		n, err := strconv.ParseInt(values.Get("limit"), 10, 32)
-		if err != nil || n < 1 || n > 100 {
-			return Page{}, apperror.NewBadRequest("limit must be between 1 and 100")
-		}
-		page.Limit = int32(n)
-	}
-	if values.Has("offset") {
-		n, err := strconv.ParseInt(values.Get("offset"), 10, 32)
-		if err != nil || n < 0 {
-			return Page{}, apperror.NewBadRequest("invalid offset")
-		}
-		page.Offset = int32(n)
-	}
-	p := Parser{Values: values}
-	page.From, page.To = p.Time("from"), p.Time("to")
-	if p.Err != nil {
-		return Page{}, p.Err
-	}
-	if err := Range(page.From, page.To); err != nil {
-		return Page{}, apperror.NewBadRequest("from must precede to")
-	}
-	return page, nil
-}
-
-// PageData omits the extra row fetched to detect a following page.
-func PageData[T any](key string, rows []T, limit, offset int32) map[string]any {
-	return map[string]any{
-		key:        rows[:min(len(rows), int(limit))],
-		"limit":    limit,
-		"offset":   offset,
-		"has_more": len(rows) > int(limit),
-	}
 }

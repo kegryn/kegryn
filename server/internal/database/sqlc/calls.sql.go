@@ -178,9 +178,16 @@ WHERE organization_id = $1
   AND ($5::uuid IS NULL OR trunk_id = $5::uuid)
   AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
   AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz)
-ORDER BY created_at DESC, id DESC
-LIMIT $9
-OFFSET $8
+ORDER BY
+    CASE WHEN $8::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $8::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $8::text = 'started_at:asc' THEN started_at END ASC NULLS LAST,
+    CASE WHEN $8::text = 'started_at:desc' THEN started_at END DESC NULLS LAST,
+    CASE WHEN $8::text = 'state:asc' THEN state END ASC NULLS LAST,
+    CASE WHEN $8::text = 'state:desc' THEN state END DESC NULLS LAST,
+    id DESC
+LIMIT $10
+OFFSET $9
 `
 
 type ListCallsParams struct {
@@ -191,6 +198,7 @@ type ListCallsParams struct {
 	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
 	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
 	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
 	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
@@ -204,6 +212,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]Call, e
 		arg.TrunkID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
+		arg.SortKey,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

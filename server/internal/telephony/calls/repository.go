@@ -48,7 +48,11 @@ func (r *Repository) Create(
 }
 
 // BindOutboundSIPCallID records the SIP dialog identity for an outbound call.
-func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, callID uuid.UUID, sipCallID string) error {
+func (r *Repository) BindOutboundSIPCallID(
+	ctx context.Context,
+	organizationID, callID uuid.UUID,
+	sipCallID string,
+) error {
 	_, err := r.queries.SetOutboundCallSIPCallID(ctx, sqlc.SetOutboundCallSIPCallIDParams{
 		SipCallID:      &sipCallID,
 		OrganizationID: organizationID,
@@ -86,15 +90,17 @@ func (r *Repository) List(
 		cutoff = &v
 	}
 	return r.queries.ListCalls(ctx, sqlc.ListCallsParams{
+		SortKey: req.SortKey,
+
 		LogCutoff:      pgconv.NullableTimestamptz(cutoff),
 		OrganizationID: organizationID,
 		State:          req.State,
 		Direction:      req.Direction,
 		TrunkID:        req.TrunkID,
-		CreatedFrom:    pgconv.NullableTimestamptz(req.CreatedFrom),
-		CreatedBefore:  pgconv.NullableTimestamptz(req.CreatedBefore),
+		CreatedFrom:    pgconv.NullableTimestamptz(req.From),
+		CreatedBefore:  pgconv.NullableTimestamptz(req.To),
 		PageOffset:     req.Offset,
-		PageLimit:      req.Limit,
+		PageLimit:      req.Limit + 1,
 	})
 }
 

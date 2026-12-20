@@ -28,7 +28,7 @@ class RuntimeSession:
         self._lifecycle = SessionLifecycle()
         self._worker = PipelineWorker(pipeline, self.context)
         self._last_sequence = -1
-        self._close_lock = asyncio.Lock()
+        self._closing: asyncio.Task[None] | None = None
 
     @property
     def state(self) -> SessionState:
@@ -73,16 +73,22 @@ class RuntimeSession:
 
     async def close(self) -> None:
         """Wait for cancellation cleanup before releasing processor state."""
-        async with self._close_lock:
-            if self.state is SessionState.CLOSED:
-                return
+        if self._closing is None:
             if self.state is SessionState.CREATED:
                 self._lifecycle.close()
                 return
-            if self.state is SessionState.ACTIVE:
-                self._lifecycle.begin_close()
-            try:
-                await self._worker.close()
-            finally:
-                self.context.history.clear()
-                self._lifecycle.close()
+            if self.state is SessionState.CLOSED:
+                return
+            self._lifecycle.begin_close()
+            self._worker.stop()
+            self._closing = asyncio.create_task(
+                self._finish_close(), name=f"close-{self.session_id}"
+            )
+        await asyncio.shield(self._closing)
+
+    async def _finish_close(self) -> None:
+        try:
+            await self._worker.close()
+        finally:
+            self.context.history.clear()
+            self._lifecycle.close()

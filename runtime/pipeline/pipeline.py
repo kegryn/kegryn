@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from contextlib import AbstractContextManager, nullcontext
-from functools import partial
+from dataclasses import replace
 from time import monotonic
 
 from ..frames.base import Frame
@@ -30,6 +30,8 @@ from .processor import Processor
 class Pipeline:
     """Run frames through ordered stages and manage processor resources."""
 
+    MAX_STAGE_BATCH = 64
+
     def __init__(
         self,
         processors: Sequence[Processor],
@@ -40,7 +42,10 @@ class Pipeline:
         self._processors = tuple(processors)
         self._metrics = metrics
         self._tracer = tracer
-        self._closed = False
+        self._closing: asyncio.Task[None] | None = None
+        self._running = 0
+        self._idle = asyncio.Event()
+        self._idle.set()
 
     def configure_telemetry(
         self,
@@ -48,7 +53,7 @@ class Pipeline:
         tracer: Tracer | PipelineTracer,
     ) -> None:
         """Attach the runtime's shared telemetry instruments before startup."""
-        if self._closed:
+        if self._closing is not None:
             raise RuntimeError("pipeline is closed")
         self._metrics = metrics
         self._tracer = tracer
@@ -59,9 +64,16 @@ class Pipeline:
         context: PipelineContext,
     ) -> tuple[Frame, ...]:
         """Run a frame through each stage, preserving emission order."""
-        if self._closed:
+        if self._closing is not None:
             raise RuntimeError("pipeline is closed")
-        return await self._process_from(frame, context, 0)
+        self._running += 1
+        self._idle.clear()
+        try:
+            return await self._process_from(frame, context, 0)
+        finally:
+            self._running -= 1
+            if not self._running:
+                self._idle.set()
 
     async def _process_from(
         self,
@@ -71,39 +83,56 @@ class Pipeline:
     ) -> tuple[Frame, ...]:
         if frame.session_id != context.session_id:
             raise ValueError("frame and pipeline context session IDs do not match")
-        previous = context.emit
-
         frames: tuple[Frame, ...] = (frame,)
+        for index in range(start_index, len(self._processors)):
+            emitted: list[Frame] = []
+            for current in frames:
+                await self._run_stage(index, current, context, emitted)
+            if not emitted:
+                return ()
+            frames = tuple(emitted)
+        return frames
+
+    async def _run_stage(
+        self, index: int, frame: Frame, context: PipelineContext, emitted: list[Frame]
+    ) -> None:
+        processor = self._processors[index]
+        name = type(processor).__name__
+        started = monotonic()
+        owner = asyncio.current_task()
+        active = True
+
+        async def emit(item: Frame) -> tuple[Frame, ...]:
+            # Stream directly into downstream stages. Awaiting the result keeps
+            # provider reads paced by synthesis, tool completion and playout.
+            if not active or asyncio.current_task() is not owner:
+                raise RuntimeError("frame emitter used outside its processor invocation")
+            if owner is not None and owner.cancelling():
+                raise asyncio.CancelledError
+            return await self._process_from(item, context, index + 1)
+
+        outcome = "success"
         try:
-            for index in range(start_index, len(self._processors)):
-                processor = self._processors[index]
-                processor_name = type(processor).__name__
-                context.emit = partial(self._process_from, context=context, start_index=index + 1)
-                emitted: list[Frame] = []
-                for current in frames:
-                    started_at = monotonic()
-                    try:
-                        with self._span(processor_name, current):
-                            results = await processor.process(current, context)
-                            for result in results:
-                                if result.session_id != context.session_id:
-                                    raise ValueError(
-                                        "processor emitted a frame for a different session"
-                                    )
-                                emitted.append(result)
-                    except asyncio.CancelledError:
-                        self._observe_stage(processor_name, "cancelled", monotonic() - started_at)
-                        raise
-                    except Exception:
-                        self._observe_stage(processor_name, "error", monotonic() - started_at)
-                        raise
-                    self._observe_stage(processor_name, "success", monotonic() - started_at)
-                frames = tuple(emitted)
-                if not frames:
-                    break
-            return frames
+            with self._span(name, frame):
+                # Only the callback is local. History, metadata and metrics stay shared.
+                results = await processor.process(frame, replace(context, emit=emit))
+                if owner is not None and owner.cancelling():
+                    raise asyncio.CancelledError
+                for result in results:
+                    if result.session_id != context.session_id:
+                        raise ValueError("processor emitted a frame for a different session")
+                    if len(emitted) >= self.MAX_STAGE_BATCH:
+                        raise BufferError("stage output batch full, stream frames with emit")
+                    emitted.append(result)
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        except Exception:
+            outcome = "error"
+            raise
         finally:
-            context.emit = previous
+            active = False
+            self._observe_stage(name, outcome, monotonic() - started)
 
     def _span(
         self,
@@ -148,9 +177,13 @@ class Pipeline:
 
     async def close(self) -> None:
         """Close producers before downstream stages, attempting every cleanup."""
-        if self._closed:
-            return
-        self._closed = True
+        if self._closing is None:
+            self._closing = asyncio.create_task(self._finish_close(), name="pipeline-close")
+        await asyncio.shield(self._closing)
+
+    async def _finish_close(self) -> None:
+        # Sessions own cancellation. Shared processors outlive every active call.
+        await self._idle.wait()
         failures: list[BaseException] = []
         for processor in self._processors:
             try:

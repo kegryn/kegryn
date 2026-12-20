@@ -53,7 +53,7 @@ recording retention policy and bucket lifecycle rules for noncurrent versions.
 
 ## Turn telemetry
 
-The monitoring overlay exports traces to Alloy and exposes Prometheus metrics on
+Set OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to export traces. The overlay scrapes metrics on
 the private telemetry network. The Grafana overview shows turn latency, queue
 waits, interruptions, provider usage and playback underruns. First audio means
 the first non-silent RTP packet sent locally. Speech-end latency includes the

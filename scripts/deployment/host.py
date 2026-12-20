@@ -7,7 +7,7 @@ from pathlib import Path
 
 def worker_count(cpus: int, memory_mib: int, monitoring: bool) -> int:
     # Reserve the non-runtime containers' memory limits, plus room for Linux.
-    reserve = 7168 + (3584 if monitoring else 0)
+    reserve = 7168 + (1280 if monitoring else 0)
     return min(100, cpus - 3 - int(monitoring), (memory_mib - reserve) // 1536)
 
 
@@ -45,9 +45,6 @@ def overlay(count: int, monitoring: bool) -> str:
                     "                aliases: [voice-metrics]",
                     "        environment:",
                     '            RUNTIME_METRICS_PORT: "8092"',
-                    "            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}",
-                    "            APP_ENV: ${APP_ENV:-production}",
-                    "            OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://alloy:4317}",
                 ]
             )
     return "\n".join(lines)

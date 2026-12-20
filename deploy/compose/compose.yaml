@@ -1,5 +1,11 @@
 name: kegryn
 
+x-logging: &logging
+    driver: local
+    options:
+        max-size: "10m"
+        max-file: "3"
+
 services:
     # Public HTTP entry point. Caddy alone publishes web ports.
     caddy:
@@ -9,7 +15,7 @@ services:
         stop_grace_period: 60s
         image: caddy:2.11-alpine
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         cap_add:
             - NET_ADMIN
         depends_on:
@@ -39,7 +45,7 @@ services:
             dockerfile: server/Dockerfile
             target: runtime
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         depends_on:
             postgres:
                 condition: service_healthy
@@ -106,7 +112,7 @@ services:
             target: runtime
         command: ["/kegryn/worker"]
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         depends_on:
             postgres:
                 condition: service_healthy
@@ -148,10 +154,13 @@ services:
             context: ../..
             dockerfile: runtime/Dockerfile
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         environment:
             RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
             SERVER_TOKEN: ${SERVER_TOKEN:?required}
+            APP_ENV: ${APP_ENV:-production}
+            OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
             RUNTIME_MAX_SESSIONS: ${RUNTIME_MAX_SESSIONS:-32}
             RTPENGINE_MEDIA_HOST: 172.30.9.10
         volumes:
@@ -191,7 +200,7 @@ services:
             - -c
             - max_parallel_workers_per_gather=1
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         environment:
             POSTGRES_USER: ${POSTGRES_USER:-kegryn}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -217,7 +226,7 @@ services:
         stop_grace_period: 60s
         image: valkey/valkey:9.2-alpine
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "224mb", "--maxmemory-policy", "noeviction"]
         volumes:
             - valkeydata:/data
@@ -237,7 +246,7 @@ services:
         stop_grace_period: 60s
         image: nats:2.15-alpine
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         command: ["-c", "/etc/nats/kegryn.conf"]
         volumes:
             - ../../containers/nats/nats.conf:/etc/nats/kegryn.conf:ro
@@ -260,7 +269,7 @@ services:
             context: ../../containers/opensips
             dockerfile: Dockerfile
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         depends_on:
             rtpengine:
                 condition: service_started
@@ -293,7 +302,7 @@ services:
             target: runtime
         command: ["/kegryn/voice-signaling"]
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         network_mode: "service:opensips"
         depends_on:
             opensips:
@@ -313,7 +322,7 @@ services:
             context: ../../containers/rtpengine
             dockerfile: Dockerfile
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         environment:
             RTPENGINE_PUBLIC_IP: ${RTPENGINE_ADVERTISED_IP:-}
         ports:
@@ -336,7 +345,7 @@ services:
             context: ../../containers/coturn
             dockerfile: Dockerfile
         restart: unless-stopped
-        logging: {driver: local}
+        logging: *logging
         environment:
             TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
         secrets:

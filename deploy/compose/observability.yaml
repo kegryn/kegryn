@@ -1,37 +1,20 @@
-# Overlay for compose.yaml. Docker forwards stdout without granting Alloy socket access.
 x-logging: &logging
-    driver: syslog
+    driver: local
     options:
-        syslog-address: "udp://127.0.0.1:${ALLOY_SYSLOG_PORT:-1514}"
-        syslog-format: rfc5424
-        mode: non-blocking
-        tag: "{{.Name}}"
-
-x-telemetry: &telemetry
-    environment: &tracing
-        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://alloy:4317}
-    networks: [telemetry]
-    logging: *logging
-    depends_on:
-        alloy:
-            condition: service_started
+        max-size: "10m"
+        max-file: "3"
 
 services:
     server:
-        <<: *telemetry
+        networks: [telemetry]
     worker:
-        <<: *telemetry
-
+        networks: [telemetry]
     runtime:
         networks:
             telemetry:
                 aliases: [voice-metrics]
-        <<: *telemetry
         environment:
-            <<: *tracing
             RUNTIME_METRICS_PORT: "8092"
-            TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
-            APP_ENV: ${APP_ENV:-production}
 
     prometheus:
         cpus: "1"
@@ -40,6 +23,7 @@ services:
         stop_grace_period: 60s
         image: prom/prometheus:v3.15.0
         restart: unless-stopped
+        logging: *logging
         command:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
@@ -52,71 +36,8 @@ services:
             start_period: 1m
             retries: 3
         volumes:
-            - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-            - ../observability/prometheus/alerts:/etc/prometheus/alerts:ro
-            - ../observability/prometheus/targets:/etc/prometheus/targets:ro
+            - ../../containers/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
             - prometheus-data:/prometheus
-        networks: [monitoring, telemetry]
-
-    alertmanager:
-        cpus: "0.5"
-        mem_limit: 128m
-        memswap_limit: 128m
-        stop_grace_period: 60s
-        image: prom/alertmanager:v0.34.1
-        restart: unless-stopped
-        command:
-            - --config.file=/etc/alertmanager/alertmanager.yml
-            - --storage.path=/alertmanager
-        volumes:
-            - ../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-            - alertmanager-data:/alertmanager
-        networks: [monitoring]
-
-    loki:
-        cpus: "1"
-        mem_limit: 768m
-        memswap_limit: 768m
-        stop_grace_period: 60s
-        image: grafana/loki:3.7.8
-        restart: unless-stopped
-        command: ["-config.file=/etc/loki/loki.yml"]
-        volumes:
-            - ../observability/loki/loki.yml:/etc/loki/loki.yml:ro
-            - loki-data:/loki
-        networks: [monitoring]
-
-    tempo:
-        cpus: "1"
-        mem_limit: 768m
-        memswap_limit: 768m
-        stop_grace_period: 60s
-        image: grafana/tempo:2.9.0
-        restart: unless-stopped
-        command: ["-config.file=/etc/tempo/tempo.yml"]
-        volumes:
-            - ../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
-            - tempo-data:/var/tempo
-        networks: [monitoring]
-
-    alloy:
-        cpus: "1"
-        mem_limit: 512m
-        memswap_limit: 512m
-        stop_grace_period: 60s
-        image: grafana/alloy:v1.11.2
-        restart: unless-stopped
-        command:
-            - run
-            - --server.http.listen-addr=0.0.0.0:12345
-            - --storage.path=/var/lib/alloy/data
-            - /etc/alloy/config.alloy
-        volumes:
-            - ../observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
-            - alloy-data:/var/lib/alloy/data
-        ports:
-            - "127.0.0.1:${ALLOY_SYSLOG_PORT:-1514}:1514/udp"
-        depends_on: [loki, tempo]
         networks: [monitoring, telemetry]
 
     grafana:
@@ -126,31 +47,27 @@ services:
         stop_grace_period: 60s
         image: grafana/grafana:12.2.0
         restart: unless-stopped
+        logging: *logging
         environment:
-            KEGRYN_PROMETHEUS_URL: http://prometheus:9090
-            KEGRYN_LOKI_URL: http://loki:3100
-            KEGRYN_TEMPO_URL: http://tempo:3200
-            KEGRYN_DASHBOARD_PATH: /var/lib/grafana/dashboards
+            GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:?Set the Grafana alert webhook URL}
             GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
             GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD before starting monitoring}
             GF_USERS_ALLOW_SIGN_UP: "false"
+            GF_UNIFIED_ALERTING_ALERTMANAGER_CONFIG_POLL_INTERVAL: 10s
             GF_ANALYTICS_REPORTING_ENABLED: "false"
         ports:
             - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
         volumes:
-            - ../observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
-            - ../observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
-            - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+            - ../../containers/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
+            - ../../containers/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+            - ../../containers/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+            - ../../containers/grafana/dashboards:/var/lib/grafana/dashboards:ro
             - grafana-data:/var/lib/grafana
-        depends_on: [prometheus, loki, tempo]
+        depends_on: [prometheus]
         networks: [monitoring]
 
 volumes:
     prometheus-data:
-    alertmanager-data:
-    loki-data:
-    tempo-data:
-    alloy-data:
     grafana-data:
 
 networks:

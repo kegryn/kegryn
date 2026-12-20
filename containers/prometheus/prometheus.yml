@@ -1,25 +1,17 @@
 global:
     scrape_interval: 15s
     scrape_timeout: 10s
-    evaluation_interval: 15s
-
-rule_files:
-    - alerts/*.yml
-
-alerting:
-    alertmanagers:
-        - static_configs:
-              - targets: [alertmanager:9093]
 
 scrape_configs:
     - job_name: prometheus
       static_configs:
           - targets: [localhost:9090]
     - job_name: kegryn
-      metrics_path: /metrics
-      file_sd_configs:
-          - files: [targets/*.yml]
-            refresh_interval: 30s
+      static_configs:
+          - targets: [server:8080]
+            labels: {component: server}
+          - targets: [worker:8081]
+            labels: {component: worker}
     - job_name: voice-workers
       dns_sd_configs:
           - names: [voice-metrics]
@@ -31,6 +23,6 @@ scrape_configs:
             replacement: kegryn
           - target_label: component
             replacement: runtime
-    - job_name: collection
+    - job_name: grafana
       static_configs:
-          - targets: [alloy:12345, loki:3100, tempo:3200, grafana:3000, alertmanager:9093]
+          - targets: [grafana:3000]

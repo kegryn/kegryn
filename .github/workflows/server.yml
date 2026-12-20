@@ -76,6 +76,7 @@ jobs:
   compose:
     env:
       RELOOP_KEY: ci-placeholder
+      GRAFANA_ALERT_WEBHOOK_URL: http://fixture:8080/alerts
       AUTH_HMAC_KEYS: ci-placeholder
     name: Compose configuration and Go image
     runs-on: ubuntu-latest
@@ -98,10 +99,10 @@ jobs:
         env:
           GRAFANA_PASSWORD: ci-placeholder
         run: python -m unittest scripts.deployment.test_host
-      - name: Validate observability overlay
+      - name: Verify Grafana dashboards, Prometheus targets and webhook delivery
         env:
           GRAFANA_PASSWORD: ci-placeholder
-        run: docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/observability.yaml config -q
+        run: bash scripts/deployment/monitoring.sh
       - run: docker compose --env-file .env -f deploy/compose/compose.yaml build server
       - name: Reject an unauthenticated container on the private bridge
         run: |

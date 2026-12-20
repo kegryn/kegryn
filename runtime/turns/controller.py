@@ -2,16 +2,20 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 from ..audio.vad import VAD_WINDOW_SAMPLES, WINDOW_MS, VADResult
-from .detection import SpeechConfig
-from .interruption import onset_threshold
+from .detection import EndpointSignal, SpeechConfig
+from .idle import ConversationIdle
+from .interruption import SpeechCandidate
 
 
 @dataclass(slots=True)
-class SpeechTurn:
+class TurnController:
     """One call's onset, endpoint and normalized mono PCM16 history."""
 
     config: SpeechConfig = field(default_factory=SpeechConfig)
-    _candidate_ms: int = 0
+    idle: ConversationIdle = field(default_factory=ConversationIdle)
+    endpoint: EndpointSignal = field(default_factory=EndpointSignal)
+    end_reason: str = "silence"
+    _candidate: SpeechCandidate = field(default_factory=SpeechCandidate)
     _duration_ms: int = 0
     _silence_ms: int = 0
     _voiced_ms: int = 0
@@ -24,28 +28,23 @@ class SpeechTurn:
 
     def advance(self, detection: VADResult, *, playing: bool = False) -> float | None:
         if not self.active:
-            self._candidate_ms = self._candidate_ms + WINDOW_MS if detection.is_speech else 0
-            required = onset_threshold(self.config, playing=playing)
-            if self._candidate_ms >= required:
-                self._duration_ms = self._voiced_ms = self._candidate_ms
-                self._candidate_ms = 0
+            duration = self._candidate.advance(detection, self.config, playing)
+            if duration:
+                self.endpoint = EndpointSignal()
+                self._duration_ms = self._voiced_ms = duration
             return None
 
         self._duration_ms += WINDOW_MS
         if detection.is_speech:
+            self.endpoint.resume(self._silence_ms)
             self._voiced_ms += WINDOW_MS
             self._silence_ms = 0
             return None
 
         self._silence_ms += WINDOW_MS
-        # Short answers end quickly. Allow one more silent window for each
-        # 160 ms of voiced audio, capped to keep the pause budget bounded.
-        endpoint = min(
-            self.config.max_silence_ms,
-            self.config.min_silence_ms + (self._voiced_ms // 160) * WINDOW_MS,
-        )
-        if self._silence_ms < endpoint:
+        if self._silence_ms < self.endpoint.silence_limit(self.config, self._voiced_ms):
             return None
+        self.end_reason = "stt_endpoint" if self.endpoint.confirmed else "silence"
         duration = self._duration_ms / 1000
         self._duration_ms = self._silence_ms = self._voiced_ms = 0
         return duration
@@ -69,7 +68,9 @@ class SpeechTurn:
             if not was_active:
                 self._history.extend(window)
                 if not self.active:
-                    keep = (self.config.pre_roll_ms + self._candidate_ms) * rate * 2 // 1000
+                    keep = (
+                        (self.config.pre_roll_ms + self._candidate.duration_ms) * rate * 2 // 1000
+                    )
                     del self._history[: max(0, len(self._history) - keep)]
                     continue
                 onset = True

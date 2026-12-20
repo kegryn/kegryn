@@ -60,11 +60,13 @@ class DeepgramSpeechRecognizer:
                         if not alternatives or not isinstance(alternatives, list):
                             continue
                         transcript = alternatives[0].get("transcript", "")
-                        if not isinstance(transcript, str) or not transcript:
+                        endpoint = payload.get("speech_final") is True
+                        if not isinstance(transcript, str) or not (transcript or endpoint):
                             continue
                         yield TranscriptEvent(
                             text=transcript,
-                            is_final=bool(payload.get("is_final") or payload.get("speech_final")),
+                            is_final=payload.get("is_final") is True or endpoint,
+                            end_of_turn=endpoint,
                         )
         except (ConnectionClosed, OSError) as error:
             raise ProviderDisconnected("transcription stream disconnected") from error

@@ -485,9 +485,68 @@ def test_websocket_stt_propagates_audio_source_failures(
     asyncio.run(scenario())
 
 
-def test_deepgram_defers_endpointing_to_local_vad() -> None:
+def test_deepgram_requests_early_pause_hint() -> None:
     from urllib.parse import parse_qs, urlsplit
 
     config = DeepgramConfig(api_key="test-key")
     url = config.transcription_url(sample_rate=16000, channels=1)
-    assert parse_qs(urlsplit(url).query)["endpointing"] == ["false"]
+    assert parse_qs(urlsplit(url).query)["endpointing"] == ["200"]
+
+
+@pytest.mark.parametrize("provider", ["deepgram", "assemblyai"])
+def test_live_turn_signals_are_distinct_from_transcript_finality(provider, monkeypatch):
+    from runtime.providers.events import TranscriptEvent
+
+    async def scenario():
+        if provider == "deepgram":
+            import runtime.providers.deepgram.stt as adapter
+
+            recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key="test"))
+            messages = [
+                {
+                    "type": "Results",
+                    "is_final": True,
+                    "speech_final": False,
+                    "channel": {"alternatives": [{"transcript": "first"}]},
+                },
+                {
+                    "type": "Results",
+                    "is_final": True,
+                    "speech_final": True,
+                    "channel": {"alternatives": [{"transcript": ""}]},
+                },
+            ]
+            expected = [TranscriptEvent("first", True), TranscriptEvent("", True, True)]
+        else:
+            import runtime.providers.assemblyai.stt as adapter
+
+            recognizer = AssemblyAISpeechRecognizer(AssemblyAIConfig(api_key="test"))
+            messages = [
+                {"type": "Turn", "transcript": "hel", "end_of_turn": False},
+                {"type": "Turn", "transcript": "hello", "end_of_turn": True},
+            ]
+            expected = [TranscriptEvent("hel", False), TranscriptEvent("hello", True, True)]
+
+        class Socket:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                pass
+
+            async def __aiter__(self):
+                for message in messages:
+                    yield json.dumps(message)
+
+            async def send(self, data):
+                pass
+
+        async def audio():
+            yield b"audio"
+
+        monkeypatch.setattr(adapter, "connect", lambda *args, **kwargs: Socket())
+        assert [
+            e async for e in recognizer.stream_transcribe(audio(), sample_rate=8000)
+        ] == expected
+
+    asyncio.run(scenario())

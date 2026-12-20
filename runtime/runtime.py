@@ -153,7 +153,7 @@ class Runtime:
             session.context.metadata["agent_tools"] = item.agent.config.tools
             session.context.metrics = self.metrics
             if self._audio_ingress:
-                self._audio_ingress.add_session(session_id)
+                session.context.turns = self._audio_ingress.add_session(session_id)
             if composed is not None:
                 self._session_agents[session_id] = item
             self._sessions[session_id] = session

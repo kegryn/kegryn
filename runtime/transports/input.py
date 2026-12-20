@@ -15,7 +15,7 @@ from ..execution.tasks import supervise
 from ..frames.audio import AudioFrame
 from ..frames.control import ControlFrame
 from ..telemetry.metrics import Gauge, MetricRegistry
-from ..turns.controller import SpeechTurn
+from ..turns.controller import TurnController
 from ..turns.detection import SpeechConfig
 
 
@@ -30,7 +30,8 @@ class AudioInputChunk:
 class AudioQueue:
     """One FIFO with cancellable backpressure on Python 3.12."""
 
-    def __init__(self, capacity: int, depth: Gauge) -> None:
+    def __init__(self, capacity: int, depth: Gauge, speech: SpeechConfig) -> None:
+        self.turns = TurnController(speech)
         self.chunks: asyncio.Queue[AudioInputChunk] = asyncio.Queue(capacity)
         self.depth = depth
         self.space = asyncio.Event()
@@ -116,9 +117,15 @@ class AudioInput:
     def open_session(self, session_id: str) -> AudioQueue:
         if self._closed or session_id in self._queues:
             raise RuntimeError("cannot open audio queue")
-        queue = AudioQueue(self._capacity, self._depth)
+        queue = AudioQueue(self._capacity, self._depth, self.speech)
         self._queues[session_id] = queue
         return queue
+
+    def note_playback(self, session_id: str, now: float) -> None:
+        # RTP can keep playing even when the peer suppresses silent packets.
+        queue = self._queues.get(session_id)
+        if queue is not None:
+            queue.turns.idle.observe(now, busy=True)
 
     def close_session(self, session_id: str) -> None:
         queue = self._queues.pop(session_id, None)
@@ -241,9 +248,9 @@ class AudioIngress:
 
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
-    def add_session(self, session_id: str) -> None:
+    def add_session(self, session_id: str) -> TurnController:
         queue = self._input.open_session(session_id)
-        task = supervise(self._run(queue), "audio-ingress", self._metrics)
+        task = supervise(self._run(session_id, queue), "audio-ingress", self._metrics)
         self._tasks[session_id] = task
 
         def finished(done: asyncio.Task[None]) -> None:
@@ -252,14 +259,28 @@ class AudioIngress:
                 self._input.close_session(session_id)
 
         task.add_done_callback(finished)
+        return queue.turns
 
-    async def _run(self, queue: AudioQueue) -> None:
+    async def _run(self, session_id: str, queue: AudioQueue) -> None:
         """Consume raw chunks until the owning runtime cancels this task."""
-        turn = SpeechTurn(self._input.speech)
+        turn = queue.turns
+        loop = asyncio.get_running_loop()
         response: asyncio.Task[None] | None = None
         try:
             while True:
-                chunk = await queue.get()
+                # The same consumer observes quiet RTP and transmission pauses.
+                # A playback update may extend the deadline while get() sleeps.
+                if turn.idle.poll(loop.time()):
+                    if turn.active or (response is not None and not response.done()):
+                        turn.idle.observe(loop.time(), busy=True)
+                    else:
+                        await self._notify_idle(session_id)
+                try:
+                    deadline = turn.idle.deadline or loop.time() + turn.idle.seconds
+                    async with asyncio.timeout_at(deadline):
+                        chunk = await queue.get()
+                except TimeoutError:
+                    continue
                 previous = response
                 try:
                     if chunk.expires_at is not None and monotonic() >= chunk.expires_at:
@@ -269,10 +290,12 @@ class AudioIngress:
                     result = await self._process_chunk(chunk)
                     if result is None:
                         continue
+                    turn.idle.observe(loop.time(), busy=playing or turn.active)
                     for pcm, onset, duration in turn.segments(
                         result.pcm, result.vad, result.sample_rate, playing=playing
                     ):
                         if onset:
+                            turn.idle.observe(loop.time(), busy=True)
                             await self._interrupt_session(chunk.session_id)
                             self._interruptions.increment()
                         try:
@@ -283,10 +306,15 @@ class AudioIngress:
                         if duration is None:
                             continue
                         self._turn_duration.observe(duration)
+                        self._metrics.counter(
+                            "runtime_turn_endpoints_total", {"reason": turn.end_reason}
+                        ).increment()
                         if response is not None and not response.done():
                             response.cancel()
                             await asyncio.gather(response, return_exceptions=True)
-                        response = asyncio.create_task(self._respond(chunk.session_id))
+                        response = asyncio.create_task(
+                            self._respond(chunk.session_id, turn, turn.end_reason)
+                        )
                         await asyncio.sleep(0)
                 except asyncio.CancelledError:
                     task = asyncio.current_task()
@@ -304,16 +332,31 @@ class AudioIngress:
                 response.cancel()
                 await asyncio.gather(response, return_exceptions=True)
 
-    async def _respond(self, session_id: str) -> None:
+    async def _notify_idle(self, session_id: str) -> None:
+        self._metrics.counter("runtime_conversation_idle_total").increment()
+        try:
+            await self._process_next_frame(
+                session_id,
+                lambda sequence: ControlFrame(session_id, sequence, action="conversation_idle"),
+            )
+        except Exception as error:
+            LOGGER.warning("idle notification failed (%s)", type(error).__name__)
+
+    async def _respond(self, session_id: str, turn: TurnController, reason: str) -> None:
         try:
             await self._process_next_frame(
                 session_id,
                 lambda sequence: ControlFrame(
-                    session_id=session_id, sequence=sequence, action="user_turn_ended"
+                    session_id=session_id,
+                    sequence=sequence,
+                    action="user_turn_ended",
+                    reason=reason,
                 ),
             )
         except Exception as error:
             self._record_failure(session_id, error)
+        finally:
+            turn.idle.observe(asyncio.get_running_loop().time(), busy=True)
 
     def _record_failure(self, session_id: str, error: Exception) -> None:
         self._failed.increment()

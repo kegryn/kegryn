@@ -9,6 +9,7 @@ from ..frames.base import Frame
 
 if TYPE_CHECKING:
     from ..telemetry.metrics import MetricRegistry
+    from ..turns.controller import TurnController
 
 FrameEmitter = Callable[["Frame"], Awaitable[tuple["Frame", ...]]]
 
@@ -23,3 +24,4 @@ class PipelineContext:
     metrics: MetricRegistry | None = field(default=None, repr=False)
     history: History = field(default_factory=list, repr=False)
     emit: FrameEmitter | None = field(default=None, repr=False)
+    turns: TurnController | None = field(default=None, repr=False)

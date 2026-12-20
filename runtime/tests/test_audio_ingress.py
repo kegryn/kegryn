@@ -194,3 +194,41 @@ def test_audio_ingress_logs_failure_context_without_audio_or_transcript(
         assert metrics.counter("runtime_audio_ingress_failures_total").value == 1
 
     asyncio.run(scenario())
+
+
+def test_conversational_idle_during_transmission_pause():
+    async def scenario():
+        frames = []
+        notified = asyncio.Event()
+
+        async def dispatch(sid, build):
+            frames.append(build(len(frames)))
+            notified.set()
+
+        async def active(sid):
+            return True
+
+        source = AudioInput(FakeAudioProcessor())
+        metrics = MetricRegistry()
+        ingress = AudioIngress(
+            source,
+            metrics,
+            session_active=active,
+            process_next_frame=dispatch,
+            interrupt_session=active,
+        )
+        turn = ingress.add_session("quiet")
+        turn.idle.seconds = 0.02
+        try:
+            await source.submit("quiet", b"silence")
+            await asyncio.wait_for(notified.wait(), 1)
+            await source.submit("quiet", b"silence")
+            await source.join()
+            await asyncio.sleep(0.05)
+            assert [f.action for f in frames] == ["conversation_idle"]
+            assert metrics.counter("runtime_conversation_idle_total").value == 1
+        finally:
+            await ingress.stop_accepting()
+            await ingress.close()
+
+    asyncio.run(scenario())

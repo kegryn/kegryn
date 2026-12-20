@@ -18,11 +18,13 @@ from ..pipeline.processor import Processor
 from ..providers.common import ProviderDisconnected
 from ..providers.contracts import AsyncCloseable, SessionCloseable, StreamingSpeechRecognizer
 from ..providers.events import TranscriptEvent
+from ..turns.detection import EndpointSignal
 
 
 @dataclass(slots=True)
 class _Utterance:
     audio: asyncio.Queue[bytes | None]
+    endpoint: EndpointSignal | None = None
     events: list[TranscriptEvent] = field(default_factory=list)
     task: asyncio.Task[None] | None = None
     sample_rate: int | None = None
@@ -65,6 +67,7 @@ class STTProcessor(Processor):
                 utterance = _Utterance(
                     # Reserve a slot for the end marker even under backpressure.
                     audio=asyncio.Queue(maxsize=self._max_pending_chunks + 1),
+                    endpoint=context.turns.endpoint if context.turns else None,
                     sample_rate=frame.sample_rate,
                     channels=frame.channels,
                 )
@@ -173,7 +176,15 @@ class STTProcessor(Processor):
             try:
                 async with aclosing(stream):
                     async for event in stream:
-                        utterance.events.append(event)
+                        if (
+                            event.end_of_turn
+                            and event.is_final
+                            and not ended
+                            and utterance.endpoint
+                        ):
+                            utterance.endpoint.confirmed = True
+                        if event.text.strip():
+                            utterance.events.append(event)
                 if not ended:
                     raise ConnectionError("STT provider closed before end of audio")
                 return

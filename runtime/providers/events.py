@@ -10,6 +10,7 @@ class TranscriptEvent:
 
     text: str
     is_final: bool
+    end_of_turn: bool = False
 
 
 @dataclass(frozen=True, slots=True)

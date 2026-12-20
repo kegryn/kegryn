@@ -132,7 +132,7 @@ class SileroVAD:
         state = await self._state_for(session_id, sample_rate)
         async with state.lock:
             # Commit buffered samples together with inference so a failed
-            # batch cannot shift the PCM boundaries tracked by SpeechTurn.
+            # batch cannot shift the PCM boundaries tracked by TurnController.
             # One owned array per batch. Adjacent windows overlap by the
             # context length and remain safe if the caller reuses its PCM.
             batch = np.concatenate((state.history, audio))

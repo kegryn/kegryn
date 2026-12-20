@@ -173,3 +173,46 @@ def test_microphone_speech_interrupts_turn_response_and_next_turn_completes() ->
             assert runtime.metrics.counter("runtime_audio_ingress_failures_total").value == 0
 
     asyncio.run(scenario())
+
+
+def test_provider_endpoint_shortens_only_a_confirmed_silence():
+    async def scenario():
+        sent = asyncio.Event()
+        received = []
+        delivered = []
+
+        class EndpointRecognizer:
+            async def stream_transcribe(self, audio, *, sample_rate, channels):
+                async for chunk in audio:
+                    received.append(chunk)
+                    if len(received) == 1:
+                        yield TranscriptEvent("What is the weather?", True, end_of_turn=True)
+                        sent.set()
+
+        async def output(frame):
+            delivered.append(frame.data)
+
+        runtime = Runtime()
+        source = AudioInput(FakeStreamingAudioProcessor())
+        runtime.attach_audio_input(source)
+        pipeline = build_voice_pipeline(
+            EndpointRecognizer(), FakeModel(), FakeSynthesizer(), output
+        )
+        await runtime.register_agent(Agent(AgentConfig("agent-1", "Test")), pipeline)
+        async with runtime:
+            await runtime.create_session("call-1", "agent-1")
+            await source.submit("call-1", b"speech")
+            await asyncio.wait_for(sent.wait(), 1)
+            assert not delivered
+            await source.submit("call-1", b"silence")
+            await asyncio.wait_for(source.join(), 1)
+            assert received == [b"s" * 5120, b"q" * 10240]
+            assert delivered == [b"assistant-audio"]
+            assert (
+                runtime.metrics.counter(
+                    "runtime_turn_endpoints_total", {"reason": "stt_endpoint"}
+                ).value
+                == 1
+            )
+
+    asyncio.run(scenario())

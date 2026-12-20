@@ -51,10 +51,12 @@ class AssemblyAISpeechRecognizer:
                             raise ProviderError("AssemblyAI returned an invalid event")
                         if event.get("type") == "Turn":
                             transcript = event.get("transcript", "")
-                            if isinstance(transcript, str) and transcript:
+                            endpoint = event.get("end_of_turn") is True
+                            if isinstance(transcript, str) and (transcript or endpoint):
                                 yield TranscriptEvent(
                                     text=transcript,
-                                    is_final=bool(event.get("end_of_turn")),
+                                    is_final=endpoint,
+                                    end_of_turn=endpoint,
                                 )
                         elif event.get("type") == "Termination":
                             break

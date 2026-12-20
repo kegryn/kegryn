@@ -71,7 +71,7 @@ func New(
 	emails *email.Service,
 ) *Module {
 	auditRepository := auditlog.NewRepository(db)
-	auditService := auditlog.NewService(auditRepository, policy)
+	auditService := auditlog.NewService(auditRepository)
 
 	idempotencyRepository := idempotency.NewRepository(queries)
 	idempotencyService := idempotency.NewService(

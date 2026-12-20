@@ -85,9 +85,9 @@ upgrade or `{"plan":"starter"}` for a downgrade. Paddle charges the prorated
 upgrade immediately. The lower price starts at renewal for a downgrade.
 Cancellation, pause and resume each use a separate POST without a body.
 
-A completed mid-period upgrade grants the remaining fraction of the $170
+A completed mid-period upgrade grants the remaining fraction of the $115
 difference in monthly allowances. Kegryn uses Paddle's item proration rate,
-rounded down to whole micros. A halfway upgrade adds $85. The original
+rounded down to whole micros. A halfway upgrade adds $57.50. The original
 expiry stays in place. Starter access continues while payment is pending.
 A scheduled pause or cancellation takes precedence over renewal grace.
 Paused and canceled organizations fall back to Developer with prepaid funds.
@@ -120,7 +120,7 @@ unmatched events after the original payment has been processed.
 
 ## Plan comparison
 
-All plans include BYOC SIP, KYOK, call-bound identity and PII redaction.
+All plans include BYOC SIP, KYOK, call-bound identity and BYOS audio storage.
 Developer, Starter and Growth share a $10 minimum top-up, $0.03 per runtime
 minute and $0.001 per authorization token. Enterprise contracts specify
 the minimum top-up, volume rates and auto-recharge terms.
@@ -128,19 +128,23 @@ the minimum top-up, volume rates and auto-recharge terms.
 | Commercial terms | Developer | Starter | Growth | Enterprise |
 | --- | ---: | ---: | ---: | ---: |
 | Monthly price | $0 | $49 | $199 | Custom |
-| Monthly usage credits | $0 | $50 | $220 | Contract |
-| Concurrent calls | 2 | 10 | 50 | 250+ |
+| Monthly credits (no rollover) | $0 | $35 | $150 | Contract |
+| Concurrent calls | 2 | 10 | 25 | 250+ |
 | Seats including the owner | 1 | 3 | 10 | Custom |
 | Log retention | 24 hours | 7 days | 30 days | Custom |
 | Support | Community | Email | Priority email | Dedicated |
+
+Unused included credits stop being spendable at the end of the funded period,
+even during renewal grace. A new grant replaces the previous monthly balance.
+Purchased prepaid credits remain separate.
 
 Each higher tier includes the capabilities of the previous tier.
 
 | Available from | Additional capabilities |
 | --- | --- |
 | Developer | Low-balance alerts and spending limits |
-| Starter | Optional automatic recharge, multi-trunk failover and BYOS audio storage |
-| Growth | Customer-managed KMS, custom token policies, advanced audit exports and OpenTelemetry export |
+| Starter | PII redaction, multi-trunk failover and subscription-based auto-recharge |
+| Growth | Custom token policies |
 | Enterprise | Dedicated infrastructure, private networking and SAML/OIDC SSO |
 
 ## Current enforcement
@@ -154,17 +158,14 @@ charges are enforced by default. Automatic recharge requires enrollment.
   with an outbound `trunk_id`. Kegryn picks the first eligible trunk in order
   before dialing. Database failures and ambiguous SIP outcomes stop selection.
   Multiple endpoints on a single trunk remain available to every plan.
-- Starter and above can configure and use BYOS. A Growth or Enterprise
-  integration can include `kms_key_id`, an AWS KMS key ARN in the bucket
-  region. Verification and audio uploads request SSE-KMS. Testing, rotation,
-  upload and playback recheck eligibility. Deletion remains available.
+- Every plan can record to customer-owned S3-compatible storage. Configure
+  encryption on the destination bucket. Recordings contain original audio.
+- Admission fixes the redaction policy for the session. Developer calls mask
+  credentials only. Starter, Growth and active Enterprise contracts also
+  redact personal information from transcripts, responses and tool data.
 - Growth and Enterprise may set `token_ttl_seconds` from 1 through 9 on an
   enabled tool. Omitting it on replacement restores the ten-second default.
   Issuance and redemption check the binding and the effective plan.
-- Growth and Enterprise can download `GET /audit-events/export` as NDJSON
-  with the list filters and pagination. `GET /calls/{id}/trace` returns an
-  OTLP protobuf lifecycle span from completed call timestamps within the
-  history window. It excludes SIP addresses and private platform traces.
 
 Admission counts distinct calls with starting, active or stopping sessions.
 Capacity checks serialize on the organization row using READ COMMITTED.

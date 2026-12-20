@@ -123,20 +123,3 @@ func decodeCallRequest(w http.ResponseWriter, r *http.Request, value any) bool {
 	}
 	return true
 }
-
-func (h *Handler) ExportTrace(w http.ResponseWriter, r *http.Request) {
-	org, id, err := requestCallIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	data, err := h.service.ExportTrace(r.Context(), org, id)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Disposition", `attachment; filename="call.otlp"`)
-	_, _ = w.Write(data)
-}

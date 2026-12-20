@@ -19,7 +19,6 @@ type CreateRequest struct {
 	Region       string `json:"region"`
 	Bucket       string `json:"bucket"`
 	ObjectPrefix string `json:"object_prefix"`
-	KMSKeyID     string `json:"kms_key_id,omitempty"`
 	RecordCalls  bool   `json:"record_calls"`
 	UsePathStyle bool   `json:"use_path_style"`
 }
@@ -31,7 +30,6 @@ type Integration struct {
 	Region       string    `json:"region"`
 	Bucket       string    `json:"bucket"`
 	ObjectPrefix string    `json:"object_prefix"`
-	KMSKeyID     string    `json:"kms_key_id,omitempty"`
 	RecordCalls  bool      `json:"record_calls"`
 	UsePathStyle bool      `json:"use_path_style"`
 	Status       string    `json:"status"`
@@ -47,7 +45,6 @@ func fromRow(row sqlc.StorageIntegration) Integration {
 		Region:       row.Region,
 		Bucket:       row.Bucket,
 		ObjectPrefix: row.ObjectPrefix,
-		KMSKeyID:     row.KmsKeyID,
 		RecordCalls:  row.RecordCalls,
 		UsePathStyle: row.UsePathStyle,
 		Status:       row.Status,

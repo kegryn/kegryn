@@ -14,7 +14,7 @@ from ..frames.base import Frame
 from ..frames.tools import ToolCallFrame, ToolReadBatch, ToolResultFrame
 from ..pipeline.context import PipelineContext
 from ..pipeline.processor import Processor
-from ..privacy.processor import PIIAnonymizationProcessor
+from ..privacy.processor import PrivacyProcessor
 from ..providers.contracts import ToolAuthorization
 
 
@@ -77,7 +77,7 @@ class ToolInvocationProcessor(Processor):
         authorizer: ToolAuthorizer,
         gateway: ToolGateway,
         *,
-        privacy: PIIAnonymizationProcessor | None = None,
+        privacy: PrivacyProcessor | None = None,
     ) -> None:
         self._authorizer = authorizer
         self._gateway = gateway

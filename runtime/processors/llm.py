@@ -18,7 +18,7 @@ from ..frames.text import TextFrame
 from ..frames.tools import ToolCallFrame, ToolReadBatch, ToolResultFrame
 from ..pipeline.context import FrameEmitter, PipelineContext
 from ..pipeline.processor import Processor
-from ..privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
+from ..privacy.processor import PrivacyProcessingError, PrivacyProcessor
 from ..providers.contracts import (
     AsyncCloseable,
     LanguageModel,
@@ -41,7 +41,7 @@ class LLMGenerationProcessor(Processor):
         *,
         circuit: Circuit | None = None,
         max_tool_rounds: int = 5,
-        privacy: PIIAnonymizationProcessor | None = None,
+        privacy: PrivacyProcessor | None = None,
     ) -> None:
         if max_tool_rounds < 1:
             raise ValueError("max_tool_rounds must be positive")

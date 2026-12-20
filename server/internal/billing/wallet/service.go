@@ -53,6 +53,8 @@ func (b Balance) Split(amount int64) (int64, int64, error) {
 
 // Grant replaces an older monthly allocation once per paid period.
 func Grant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
+	// PostgreSQL stores timestamptz at microsecond precision. Compare retries at the same precision.
+	g.End = g.End.Truncate(time.Microsecond)
 	b, err := lockBalance(ctx, tx, g.OrganizationID)
 	if err != nil {
 		return err

@@ -87,7 +87,8 @@ func (s *Service) Start(
 	switch session.State {
 	case "pending":
 		session.RuntimeInstanceID = instanceID
-		if err := s.repository.Admit(ctx, session, s.policy); err != nil {
+		session, err = s.repository.Admit(ctx, session, s.policy)
+		if err != nil {
 			return nil, err
 		}
 	case "starting", "active":
@@ -126,6 +127,7 @@ func (s *Service) Start(
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
 			AllowCallStatus: session.AllowCallStatus,
+			CredentialsOnly: !session.PIIRedaction,
 			Instructions:    session.Instructions,
 			Stt:             ref(models.STT),
 			Llm:             ref(models.LLM),

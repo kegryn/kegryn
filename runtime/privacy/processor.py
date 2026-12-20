@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from abc import abstractmethod
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -35,10 +36,43 @@ class PrivacyProcessingError(RuntimeError):
     """Raised when a transcript cannot be safely anonymized."""
 
 
-class PIIAnonymizationProcessor(Processor):
-    """Run one complete privacy boundary on an exclusive analyzer pair."""
-
+class PrivacyProcessor(Processor):
     MAX_TEXT = 32768
+
+    @abstractmethod
+    async def _checked(self, value: object) -> object: ...
+
+    async def sanitize(self, text: str) -> str:
+        return cast(str, await self._checked(text))
+
+    async def payload(self, value: Mapping[str, object]) -> Mapping[str, object]:
+        return cast(Mapping[str, object], await self._checked(value))
+
+    async def process(self, frame: Frame, context: PipelineContext) -> Sequence[Frame]:
+        if isinstance(frame, ToolReadBatch):
+            # Apply one deadline and one payload budget to the entire batch.
+            arguments = cast(
+                list[Mapping[str, object]],
+                await self._checked([call.arguments for call in frame.calls]),
+            )
+            calls = tuple(
+                replace(call, arguments=clean)
+                for call, clean in zip(frame.calls, arguments, strict=True)
+            )
+            return (replace(frame, calls=calls),)
+        if isinstance(frame, ToolCallFrame):
+            return (replace(frame, arguments=await self.payload(frame.arguments)),)
+        if isinstance(frame, ToolResultFrame):
+            return (replace(frame, result=await self.payload(frame.result)),)
+        if not isinstance(frame, TextFrame):
+            return (frame,)
+        if not frame.is_final:
+            return ()
+        return (replace(frame, text=await self.sanitize(frame.text)),)
+
+
+class PIIAnonymizationProcessor(PrivacyProcessor):
+    """Run one complete privacy boundary on an exclusive analyzer pair."""
 
     def __init__(
         self,
@@ -133,18 +167,15 @@ class PIIAnonymizationProcessor(Processor):
             if not future.done():
                 future.set_result(result)
 
-    async def sanitize(self, text: str) -> str:
-        return cast(str, await self._checked(text))
-
-    async def payload(self, value: Mapping[str, object]) -> Mapping[str, object]:
-        return cast(Mapping[str, object], await self._checked(value))
-
     async def _checked(self, value: object) -> object:
+        return await self.check(value, credentials_only=False)
+
+    async def check(self, value: object, *, credentials_only: bool) -> object:
         try:
             if self._closed:
                 raise PrivacyProcessingError("privacy processor closed")
             async with asyncio.timeout(self._timeout):
-                if isinstance(value, str) and 0 < len(value) <= 1024:
+                if not credentials_only and isinstance(value, str) and 0 < len(value) <= 1024:
                     if len(self._pending) >= 512:
                         raise PrivacyProcessingError("privacy queue full")
                     future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
@@ -155,14 +186,14 @@ class PIIAnonymizationProcessor(Processor):
                     finally:
                         # Drop expired transcripts even if all engines are blocked.
                         self._pending.pop(future, None)
-                return await self._sanitize(value, monotonic() + self._timeout)
+                return await self._sanitize(value, monotonic() + self._timeout, credentials_only)
         except TimeoutError:
             self._timeouts.increment()
             raise PrivacyProcessingError("privacy deadline exceeded, content withheld") from None
         except Exception:
             raise PrivacyProcessingError("privacy check failed, content withheld") from None
 
-    async def _sanitize(self, value: object, deadline: float) -> object:
+    async def _sanitize(self, value: object, deadline: float, credentials_only: bool) -> object:
         # Acquire before submitting so the executor cannot accumulate transcripts.
         pair = await self._available.get()
         self._available.task_done()
@@ -178,7 +209,8 @@ class PIIAnonymizationProcessor(Processor):
             remaining -= len(text)
             if remaining < 0:
                 raise PrivacyProcessingError("privacy text limit exceeded")
-            return anonymizer.anonymize(text, analyzer.analyze(text))
+            spans = analyzer.credentials(text) if credentials_only else analyzer.analyze(text)
+            return anonymizer.anonymize(text, spans)
 
         def visit(item: object, depth: int = 0) -> object:
             nonlocal nodes
@@ -195,7 +227,7 @@ class PIIAnonymizationProcessor(Processor):
                     field = re.sub("[^a-z0-9]", "", key.lower())
                     if _SECRET_FIELD.search(field):
                         clean[key] = "<CREDENTIAL>"
-                    elif _PERSONAL_FIELD.search(field):
+                    elif not credentials_only and _PERSONAL_FIELD.search(field):
                         clean[key] = "<PII>"
                     else:
                         clean[key] = visit(child, depth + 1)
@@ -228,24 +260,12 @@ class PIIAnonymizationProcessor(Processor):
         job.add_done_callback(release)
         return await asyncio.shield(job)
 
-    async def process(self, frame: Frame, context: PipelineContext) -> Sequence[Frame]:
-        if isinstance(frame, ToolReadBatch):
-            # Apply one deadline and one payload budget to the entire batch.
-            arguments = cast(
-                list[Mapping[str, object]],
-                await self._checked([call.arguments for call in frame.calls]),
-            )
-            calls = tuple(
-                replace(call, arguments=clean)
-                for call, clean in zip(frame.calls, arguments, strict=True)
-            )
-            return (replace(frame, calls=calls),)
-        if isinstance(frame, ToolCallFrame):
-            return (replace(frame, arguments=await self.payload(frame.arguments)),)
-        if isinstance(frame, ToolResultFrame):
-            return (replace(frame, result=await self.payload(frame.result)),)
-        if not isinstance(frame, TextFrame):
-            return (frame,)
-        if not frame.is_final:
-            return ()
-        return (replace(frame, text=await self.sanitize(frame.text)),)
+
+class CredentialProcessor(PrivacyProcessor):
+    """Use the same bounded executor without changing other sessions' privacy policy."""
+
+    def __init__(self, engine: PIIAnonymizationProcessor) -> None:
+        self._engine = engine
+
+    async def _checked(self, value: object) -> object:
+        return await self._engine.check(value, credentials_only=True)

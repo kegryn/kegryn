@@ -47,6 +47,7 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 func sessionFromRow(row sqlc.RuntimeSession) Session {
 	s := Session{
 		Instructions:       row.Instructions,
+		PIIRedaction:       row.PiiRedaction,
 		ModelConfiguration: row.ModelConfiguration,
 		AllowCallStatus:    row.CallStatusToolID != nil,
 		ID:                 row.ID.String(),
@@ -62,36 +63,41 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	return s
 }
 
-func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Service) error {
+func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Service) (Session, error) {
 	org, id, instance, err := identifiers(s)
 	if err != nil {
-		return err
+		return Session{}, err
 	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return err
+		return Session{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = policy.CheckSession(ctx, tx, org); err != nil {
-		return err
+	plan, err := policy.CheckSession(ctx, tx, org)
+	if err != nil {
+		return Session{}, err
 	}
 	q := r.queries.WithTx(tx)
 	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
 		OrganizationID:    org,
 		ID:                id,
 		Generation:        s.Generation,
+		PiiRedaction:      plan.PIIRedaction,
 		RuntimeInstanceID: &instance,
 	})
 	if err != nil {
-		return conflict(err)
+		return Session{}, conflict(err)
 	}
 	if err = recordings.Reserve(ctx, q, policy.WithTx(tx), org, id); err != nil {
-		return err
+		return Session{}, err
 	}
 	if err = publish(ctx, tx, row, s.Generation); err != nil {
-		return err
+		return Session{}, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return Session{}, err
+	}
+	return sessionFromRow(row), nil
 }
 
 func (r *Repository) Transition(ctx context.Context, s Session, from, to string) error {

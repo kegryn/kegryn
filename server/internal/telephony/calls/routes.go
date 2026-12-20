@@ -19,7 +19,6 @@ func RegisterRoutes(
 		r.Get("/", handler.List)
 
 		r.Get("/{id}", handler.Get)
-		r.Get("/{id}/trace", handler.ExportTrace)
 		r.With(idempotency).Post("/{id}/hangup", handler.Hangup)
 	})
 }

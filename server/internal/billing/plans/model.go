@@ -29,12 +29,10 @@ type Plan struct {
 	ConcurrentCalls             int
 	Seats                       int
 	LogRetention                time.Duration
+	PIIRedaction                bool
 	BYOSAudio                   bool
-	CustomerManagedKMS          bool
 	MultiTrunkFailover          bool
 	CustomAuthorizationPolicies bool
-	AdvancedAuditGovernance     bool
-	TraceExport                 bool
 	CustomTerms                 bool
 }
 

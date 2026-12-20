@@ -527,6 +527,7 @@ type RuntimeSession struct {
 	Instructions       string             `db:"instructions" json:"instructions"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
 	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
+	PiiRedaction       bool               `db:"pii_redaction" json:"pii_redaction"`
 	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	State              string             `db:"state" json:"state"`
 	Generation         int64              `db:"generation" json:"generation"`
@@ -546,7 +547,6 @@ type StorageIntegration struct {
 	ObjectPrefix              string             `db:"object_prefix" json:"object_prefix"`
 	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
 	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
-	KmsKeyID                  string             `db:"kms_key_id" json:"kms_key_id"`
 	RecordCalls               bool               `db:"record_calls" json:"record_calls"`
 	UsePathStyle              bool               `db:"use_path_style" json:"use_path_style"`
 	Status                    string             `db:"status" json:"status"`

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..execution.deadlines import Circuit
 from ..pipeline.pipeline import Pipeline, build_voice_pipeline
-from ..privacy.processor import PIIAnonymizationProcessor
+from ..privacy.processor import CredentialProcessor, PIIAnonymizationProcessor
 from ..providers import Provider
 from ..providers.contracts import AudioOutput, ToolDefinition
 from ..registry import SUPPORTED_PROVIDERS, ProviderRegistry
@@ -119,7 +119,9 @@ class AgentComposer:
                 synthesizer,
                 self._output,
                 circuits=circuits,
-                privacy_processor=self._privacy,
+                privacy_processor=CredentialProcessor(self._privacy)
+                if config.credentials_only
+                else self._privacy,
                 tool_authorizer=control,
                 tool_gateway=control,
             )

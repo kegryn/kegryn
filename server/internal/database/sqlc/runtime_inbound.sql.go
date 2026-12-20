@@ -34,7 +34,7 @@ func (q *Queries) ConfirmVoiceCall(ctx context.Context, arg ConfirmVoiceCallPara
 }
 
 const endedInboundSession = `-- name: EndedInboundSession :one
-SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.pii_redaction, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 FROM runtime_sessions s
 JOIN calls c
   ON c.id = s.call_id
@@ -63,6 +63,7 @@ func (q *Queries) EndedInboundSession(ctx context.Context, arg EndedInboundSessi
 		&i.Instructions,
 		&i.ModelConfiguration,
 		&i.CallStatusToolID,
+		&i.PiiRedaction,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,

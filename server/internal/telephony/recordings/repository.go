@@ -2,13 +2,16 @@ package recordings
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
@@ -64,26 +67,17 @@ func (r *Repository) GetIncludingDeleted(
 	})
 }
 
-func (r *Repository) GetBySourcePath(
-	ctx context.Context,
-	callID uuid.UUID,
-	sourcePath string,
-) (sqlc.Recording, error) {
-	return r.queries.GetRecordingBySourcePath(ctx, sqlc.GetRecordingBySourcePathParams{
-		CallID:     callID,
-		SourcePath: &sourcePath,
-	})
-}
-
 func (r *Repository) MarkReadyForUpload(
 	ctx context.Context,
 	recording sqlc.Recording,
 	stoppedAt time.Time,
 ) (sqlc.Recording, error) {
-	return r.queries.MarkRecordingReadyForUpload(ctx, sqlc.MarkRecordingReadyForUploadParams{
-		StoppedAt:      pgtype.Timestamptz{Time: stoppedAt.UTC(), Valid: true},
-		OrganizationID: recording.OrganizationID,
-		ID:             recording.ID,
+	return r.mutate(ctx, EventRecordingStopped, func(repo *Repository) (sqlc.Recording, error) {
+		return repo.queries.MarkRecordingReadyForUpload(ctx, sqlc.MarkRecordingReadyForUploadParams{
+			StoppedAt:      pgtype.Timestamptz{Time: stoppedAt.UTC(), Valid: true},
+			OrganizationID: recording.OrganizationID,
+			ID:             recording.ID,
+		})
 	})
 }
 
@@ -106,37 +100,12 @@ func (r *Repository) RetryUpload(
 	message string,
 ) error {
 	_, err := r.queries.RetryRecordingUpload(ctx, sqlc.RetryRecordingUploadParams{
+		Lease:        recording.NextUploadAt,
 		UploadError:  &message,
 		NextUploadAt: pgtype.Timestamptz{Time: next.UTC(), Valid: true},
 		ID:           recording.ID,
 	})
 	return err
-}
-
-func (r *Repository) PinUpload(
-	ctx context.Context,
-	recording sqlc.Recording,
-	key string,
-) (sqlc.Recording, error) {
-	if err := validateRecordingObjectKey(recording.OrganizationID, key); err != nil {
-		return sqlc.Recording{}, err
-	}
-	return r.queries.PinRecordingUpload(ctx, sqlc.PinRecordingUploadParams{
-		StorageKey:     &key,
-		OrganizationID: recording.OrganizationID,
-		ID:             recording.ID,
-	})
-}
-
-func (r *Repository) GetCallOrganizationID(
-	ctx context.Context,
-	callID uuid.UUID,
-) (uuid.UUID, error) {
-	row, err := r.queries.GetCallLifecycleSnapshot(ctx, sqlc.GetCallLifecycleSnapshotParams{ID: callID})
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return row.OrganizationID, nil
 }
 
 func (r *Repository) List(
@@ -169,28 +138,10 @@ func (r *Repository) ListForReconciliation(
 	})
 }
 
-func (r *Repository) Start(
-	ctx context.Context,
-	organizationID, callID uuid.UUID,
-	path string,
-	occurredAt time.Time,
-) (sqlc.Recording, error) {
-	return r.mutate(
-		ctx,
-		EventRecordingStarted,
-		func(repo *Repository) (sqlc.Recording, error) {
-			return repo.queries.CreateRecording(ctx, sqlc.CreateRecordingParams{
-				OrganizationID: organizationID,
-				CallID:         callID,
-				Status:         string(StatusRecording),
-				SourcePath:     &path,
-				StartedAt: pgtype.Timestamptz{
-					Time:  occurredAt,
-					Valid: true,
-				},
-			})
-		},
-	)
+func (r *Repository) Start(ctx context.Context, id uuid.UUID, at time.Time) (sqlc.Recording, error) {
+	return r.mutate(ctx, EventRecordingStarted, func(repo *Repository) (sqlc.Recording, error) {
+		return repo.queries.StartRecording(ctx, sqlc.StartRecordingParams{ID: id, StartedAt: pgtype.Timestamptz{Time: at, Valid: true}})
+	})
 }
 
 func (r *Repository) CompleteUpload(
@@ -199,15 +150,18 @@ func (r *Repository) CompleteUpload(
 	format string,
 	size int64,
 ) (sqlc.Recording, error) {
+	duration := int32((size - 44) / 32000) // 8 kHz stereo PCM16
 	return r.mutate(
 		ctx,
 		EventRecordingCompleted,
 		func(repo *Repository) (sqlc.Recording, error) {
 			return repo.queries.CompleteRecording(ctx, sqlc.CompleteRecordingParams{
-				FileSizeBytes:  &size,
-				Format:         &format,
-				OrganizationID: recording.OrganizationID,
-				ID:             recording.ID,
+				Lease:           recording.NextUploadAt,
+				DurationSeconds: &duration,
+				FileSizeBytes:   &size,
+				Format:          &format,
+				OrganizationID:  recording.OrganizationID,
+				ID:              recording.ID,
 			})
 		},
 	)
@@ -222,6 +176,7 @@ func (r *Repository) Fail(
 		EventRecordingFailed,
 		func(repo *Repository) (sqlc.Recording, error) {
 			return repo.queries.FailRecording(ctx, sqlc.FailRecordingParams{
+				Lease:          recording.NextUploadAt,
 				OrganizationID: recording.OrganizationID,
 				ID:             recording.ID,
 			})
@@ -291,4 +246,47 @@ func (r *Repository) mutate(
 	}
 
 	return recording, nil
+}
+
+// Reserve pins the destination before media can flow. A rejected assignment
+// may be retried on another worker with the same session ID.
+func Reserve(ctx context.Context, q *sqlc.Queries, policy *entitlements.Service, org, session uuid.UUID) error {
+	destination, err := q.RecordingDestination(ctx, sqlc.RecordingDestinationParams{OrganizationID: org})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err = policy.CheckStorage(ctx, org, destination.KmsKeyID); err != nil {
+		return err
+	}
+	path := filepath.Join(DefaultStagingPath, session.String()+".wav")
+	prefix, err := recordingStoragePrefix(org)
+	if err != nil {
+		return err
+	}
+	key := prefix + time.Now().UTC().Format("2006/01/02") + "/" + session.String() + ".wav"
+	return q.ReserveRecording(ctx, sqlc.ReserveRecordingParams{
+		ID:                   session,
+		OrganizationID:       org,
+		SourcePath:           &path,
+		StorageKey:           &key,
+		StorageIntegrationID: &destination.ID,
+	})
+}
+
+func (r *Repository) observe(ctx context.Context, row sqlc.Recording, ready bool, now time.Time) error {
+	if row.Status == string(StatusReserved) {
+		var err error
+		row, err = r.Start(ctx, row.ID, row.CreatedAt.Time)
+		if err != nil {
+			return err
+		}
+	}
+	if ready && row.Status == string(StatusRecording) {
+		_, err := r.MarkReadyForUpload(ctx, row, now)
+		return err
+	}
+	return nil
 }

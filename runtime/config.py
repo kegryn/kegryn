@@ -8,9 +8,9 @@ from typing import Self
 
 from .audio.codecs import TELEPHONY_RATE
 from .audio.resampling import SOXR_QUALITIES
-from .audio.turns import SpeechConfig
 from .audio.vad import VAD_WINDOW_SAMPLES
-from .capacity import cpu_budget
+from .sessions.capacity import cpu_budget
+from .turns.detection import SpeechConfig
 
 
 def _privacy_concurrency() -> int:

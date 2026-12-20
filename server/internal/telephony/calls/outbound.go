@@ -81,6 +81,8 @@ func (s *Service) Create(
 
 	addresses, err := s.egressPolicy.ResolveHost(ctx, route.Host)
 	if err != nil || len(addresses) == 0 {
+		reason := "trunk_resolution_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
 		if err == nil {
 			err = fmt.Errorf("trunk endpoint resolved to no addresses")
 		}

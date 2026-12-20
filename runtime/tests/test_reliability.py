@@ -7,10 +7,12 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from opentelemetry import context, trace
 from runtime.bridge.service import Admission, RuntimeService
-from runtime.pipeline.contracts import Frame, PipelineContext, Processor
-from runtime.pipeline.deadlines import bounded_stream
-from runtime.pipeline.voice import Pipeline
-from runtime.session import RuntimeSession
+from runtime.execution.deadlines import bounded_stream
+from runtime.frames.base import Frame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
+from runtime.sessions.session import RuntimeSession
 from runtime.telemetry.rpc import control_call, propagator
 
 

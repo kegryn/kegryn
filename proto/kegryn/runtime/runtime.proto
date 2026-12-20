@@ -134,6 +134,7 @@ message StartSessionRequest {
   AgentConfiguration agent = 6;
   uint32 relay_port = 7;
   string instance_id = 8;
+  bool record_audio = 9;
 }
 
 message StartSessionResponse {

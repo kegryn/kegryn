@@ -8,13 +8,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from .agent import Agent
-from .audio.ingress import AudioIngress, AudioInput
-from .pipeline.contracts import AudioOutput, ControlFrame, Frame
-from .pipeline.voice import Pipeline
-from .session import RuntimeSession
+from .agents.model import Agent
+from .frames.base import Frame
+from .frames.control import ControlFrame
+from .pipeline.pipeline import Pipeline
+from .providers.contracts import AudioOutput
+from .sessions.session import RuntimeSession
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import PipelineTracer, Tracer
+from .transports.input import AudioIngress, AudioInput
+from .transports.output import AudioPlayback
 
 
 @dataclass(slots=True)
@@ -151,7 +154,7 @@ class Runtime:
             session.context.metadata["agent_tools"] = item.agent.config.tools
             session.context.metrics = self.metrics
             if self._audio_ingress:
-                self._audio_ingress.add_session(session_id)
+                session.context.turns = self._audio_ingress.add_session(session_id)
             if composed is not None:
                 self._session_agents[session_id] = item
             self._sessions[session_id] = session
@@ -162,7 +165,7 @@ class Runtime:
     async def set_audio_output(
         self,
         session_id: str,
-        output: AudioOutput,
+        output: AudioOutput | AudioPlayback,
         *,
         flush: Callable[[str], Awaitable[None]] | None = None,
         finish: Callable[[str], Awaitable[None]] | None = None,
@@ -174,6 +177,10 @@ class Runtime:
             session = self._sessions.get(session_id)
             if session is None:
                 raise KeyError(f"unknown session {session_id!r}")
+            session.context.playback = output if isinstance(output, AudioPlayback) else None
+            if isinstance(output, AudioPlayback):
+                flush, finish = output.flush, output.finish
+                output = output.output
             session.context.metadata["audio_output"] = output
             for key, callback in (("audio_output_flush", flush), ("audio_output_finish", finish)):
                 if callback is None:

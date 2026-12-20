@@ -1,0 +1,598 @@
+{
+    "title": "Overview",
+    "uid": "overview",
+    "schemaVersion": 39,
+    "version": 6,
+    "refresh": "30s",
+    "tags": [
+        "kegryn"
+    ],
+    "timezone": "browser",
+    "panels": [
+        {
+            "type": "stat",
+            "title": "API metrics up",
+            "id": 1,
+            "gridPos": {
+                "h": 7,
+                "w": 6,
+                "x": 0,
+                "y": 0
+            },
+            "targets": [
+                {
+                    "expr": "up{job=\"kegryn\",component=\"server\"}",
+                    "refId": "A",
+                    "instant": true
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "noValue": "Missing",
+                    "mappings": [
+                        {
+                            "type": "value",
+                            "options": {
+                                "0": {
+                                    "text": "Down",
+                                    "color": "red"
+                                },
+                                "1": {
+                                    "text": "Up",
+                                    "color": "green"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "stat",
+            "title": "Worker metrics up",
+            "id": 2,
+            "gridPos": {
+                "h": 7,
+                "w": 6,
+                "x": 6,
+                "y": 0
+            },
+            "targets": [
+                {
+                    "expr": "up{job=\"kegryn\",component=\"worker\"}",
+                    "refId": "A",
+                    "instant": true
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "noValue": "Missing",
+                    "mappings": [
+                        {
+                            "type": "value",
+                            "options": {
+                                "0": {
+                                    "text": "Down",
+                                    "color": "red"
+                                },
+                                "1": {
+                                    "text": "Up",
+                                    "color": "green"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "stat",
+            "title": "Runtime metrics up",
+            "id": 4,
+            "gridPos": {
+                "h": 7,
+                "w": 6,
+                "x": 12,
+                "y": 0
+            },
+            "targets": [
+                {
+                    "expr": "up{job=\"kegryn\",component=\"runtime\"}",
+                    "refId": "A",
+                    "instant": true
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "noValue": "Missing",
+                    "mappings": [
+                        {
+                            "type": "value",
+                            "options": {
+                                "0": {
+                                    "text": "Down",
+                                    "color": "red"
+                                },
+                                "1": {
+                                    "text": "Up",
+                                    "color": "green"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "stat",
+            "title": "Active runtime sessions",
+            "id": 5,
+            "gridPos": {
+                "h": 7,
+                "w": 6,
+                "x": 18,
+                "y": 0
+            },
+            "targets": [
+                {
+                    "expr": "sum(runtime_sessions_active{job=\"kegryn\",component=\"runtime\"})",
+                    "refId": "A"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "API HTTP requests per second",
+            "id": 3,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 7
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(kegryn_http_request_duration_seconds_count{component=\"server\",route!~\"/(metrics|healthz|readyz)\"}[5m]))",
+                    "refId": "A"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Call transitions per second",
+            "id": 6,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 7
+            },
+            "targets": [
+                {
+                    "expr": "sum by (event) (rate(kegryn_call_transitions_total[5m]))",
+                    "refId": "A",
+                    "legendFormat": "{{event}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Tool decisions per second",
+            "id": 7,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 15
+            },
+            "targets": [
+                {
+                    "expr": "sum by (operation, outcome) (rate(kegryn_operation_duration_seconds_count{component_type=\"authorization\",operation=~\"tool_authorize|tool_execute\"}[5m]))",
+                    "refId": "A",
+                    "legendFormat": "{{operation}} · {{outcome}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "RTP playout gaps per second",
+            "id": 8,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 15
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(runtime_rtp_playout_gaps_total[5m]))",
+                    "refId": "A",
+                    "legendFormat": "Gaps"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "API latency · p95",
+            "id": 9,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 23
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le) (rate(kegryn_http_request_duration_seconds_bucket{component=\"server\",route!~\"/(metrics|healthz|readyz)\"}[5m])))",
+                    "refId": "A",
+                    "legendFormat": "API"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Authorization latency · p95",
+            "id": 10,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 23
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(kegryn_operation_duration_seconds_bucket{component_type=\"authorization\",operation=~\"tool_authorize|tool_execute\"}[5m])))",
+                    "refId": "A",
+                    "legendFormat": "{{operation}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Voice provider latency · p95",
+            "id": 11,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 31
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(runtime_provider_request_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "{{stage}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Firing alerts",
+            "id": 12,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 31
+            },
+            "targets": [
+                {
+                    "expr": "sum by (alertname, severity) (ALERTS{alertstate=\"firing\"}) or vector(0)",
+                    "refId": "A",
+                    "legendFormat": "{{severity}} · {{alertname}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "First outbound audio · p95",
+            "id": 13,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 39
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le) (rate(runtime_speech_to_first_audio_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "From speech end"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le) (rate(runtime_endpoint_to_first_audio_seconds_bucket[5m])))",
+                    "refId": "B",
+                    "legendFormat": "From endpoint"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Provider first output · p95",
+            "id": 14,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 39
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(runtime_provider_time_to_first_transcript_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "STT · {{provider}}"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(runtime_provider_time_to_first_output_seconds_bucket[5m])))",
+                    "refId": "B",
+                    "legendFormat": "LLM · {{provider}}"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(runtime_provider_time_to_first_audio_seconds_bucket[5m])))",
+                    "refId": "C",
+                    "legendFormat": "TTS · {{provider}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Interruption handling · p95",
+            "id": 15,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 47
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le) (rate(runtime_interruption_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "Confirmed interruption to flush"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Pipeline queue wait · p95",
+            "id": 16,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 47
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, lane) (rate(runtime_pipeline_queue_wait_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "{{lane}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Playback underruns · last 5 minutes",
+            "id": 17,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 55
+            },
+            "targets": [
+                {
+                    "expr": "sum(increase(runtime_playback_underruns_total[5m]))",
+                    "refId": "A",
+                    "legendFormat": "Underruns"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Provider stream wait · p95",
+            "id": 18,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 55
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum by (le, stage, provider) (rate(runtime_provider_stream_wait_seconds_bucket[5m])))",
+                    "refId": "A",
+                    "legendFormat": "{{stage}} · {{provider}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Provider usage · units per second",
+            "id": 19,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 63
+            },
+            "targets": [
+                {
+                    "expr": "sum by (provider, model, stage, unit, priced) (rate(runtime_provider_usage_total[5m]))",
+                    "refId": "A",
+                    "legendFormat": "{{stage}} · {{provider}} / {{model}} · {{unit}} · priced={{priced}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short",
+                    "min": 0
+                }
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Estimated provider cost · priced units only · last hour",
+            "id": 20,
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 63
+            },
+            "targets": [
+                {
+                    "expr": "sum by (provider, model, stage) (increase(runtime_provider_estimated_cost_usd_total[1h]))",
+                    "refId": "A",
+                    "legendFormat": "{{stage}} · {{provider}} / {{model}}"
+                }
+            ],
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "currencyUSD",
+                    "min": 0
+                }
+            }
+        }
+    ]
+}

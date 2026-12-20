@@ -87,7 +87,13 @@ func (c *Client) Command(ctx context.Context, command Command) (Response, error)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	// tm:uac_dlg waits for the final response. Allow the edge's 30s
+	// INVITE timer and a digest challenge without extending other MI calls.
+	client := c.httpClient
+	if command.Name == CommandOriginate && client.Timeout < 40*time.Second {
+		client = &http.Client{Transport: client.Transport, Timeout: 40 * time.Second}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return Response{}, fmt.Errorf("execute OpenSIPS MI command %q: %w", command.Name, err)
 	}

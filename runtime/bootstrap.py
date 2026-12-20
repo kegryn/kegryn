@@ -5,14 +5,13 @@ import json
 from contextlib import AsyncExitStack
 from pathlib import Path
 
-from .agent import AgentComposer
+from .agents.composer import AgentComposer
 from .audio.codecs import TELEPHONY_RATE, AudioFormat
-from .audio.ingress import AudioInput
 from .audio.streaming import StreamingAudioProcessor
 from .audio.vad import SileroVAD
 from .bridge.client import ControlPlaneClient
 from .config import WorkerConfig
-from .pipeline.contracts import AudioFrame
+from .frames.audio import AudioFrame
 from .privacy.analyzer import PresidioAnalyzer
 from .privacy.anonymizer import PresidioAnonymizer
 from .privacy.config import PrivacyConfig
@@ -20,6 +19,8 @@ from .privacy.processor import PIIAnonymizationProcessor
 from .runtime import Runtime
 from .telemetry.metrics import MetricRegistry
 from .telemetry.tracing import PipelineTracer
+from .telemetry.usage import load_rates
+from .transports.input import AudioInput
 
 
 async def resolve(org: str, provider: str, ref: str) -> str:
@@ -72,4 +73,8 @@ def build(
         *pairs[0], *pairs[1:], timeout_ms=settings.privacy_timeout_ms, metrics=metrics
     )
     stack.push_async_callback(privacy.shutdown)
-    return runtime, AgentComposer(resolve, unbound, privacy, control), source
+    return (
+        runtime,
+        AgentComposer(resolve, unbound, privacy, control, rates=load_rates(), prewarm=True),
+        source,
+    )

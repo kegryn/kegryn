@@ -1,5 +1,6 @@
 from runtime.audio.codecs import decode_g711, encode_pcmu
-from runtime.audio.rtp import JitterBuffer, RTPPacket
+from runtime.transports.jitter import JitterBuffer
+from runtime.transports.rtp import RTPPacket
 
 
 def test_packet_roundtrip_and_wraparound():

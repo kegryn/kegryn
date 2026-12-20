@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS storage_integrations (
     access_key_id TEXT NOT NULL,
     secret_access_key_ciphertext TEXT NOT NULL,
     kms_key_id TEXT NOT NULL DEFAULT '',
+    record_calls BOOLEAN NOT NULL DEFAULT false,
     use_path_style BOOLEAN NOT NULL DEFAULT false,
     status TEXT NOT NULL DEFAULT 'pending',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

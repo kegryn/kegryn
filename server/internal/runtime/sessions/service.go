@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	runtimepb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -106,7 +107,12 @@ func (s *Service) Start(
 	if !live {
 		return nil, entitlements.ErrDenied
 	}
+	capture, err := s.repository.queries.GetRecording(ctx, sqlc.GetRecordingParams{OrganizationID: org, ID: uuid.MustParse(session.ID)})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
 	request := &runtimepb.StartSessionRequest{
+		RecordAudio:    capture.Status == "reserved" || capture.Status == "recording",
 		SessionId:      session.ID,
 		InstanceId:     instanceID,
 		RelayPort:      relayPort,

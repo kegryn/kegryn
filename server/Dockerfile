@@ -68,6 +68,10 @@ COPY --from=build /out/server /kegryn/server
 COPY --from=build /out/worker /kegryn/worker
 COPY --from=build /out/voice-signaling /kegryn/voice-signaling
 
+RUN mkdir -p /var/lib/kegryn/recordings \
+    && chown 10001:10001 /var/lib/kegryn/recordings \
+    && chmod 0700 /var/lib/kegryn/recordings
+
 USER kegryn
 
 EXPOSE 8080

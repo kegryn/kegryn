@@ -19,7 +19,7 @@ from prometheus_client.core import (
     Metric,
 )
 
-from ..execution import supervise
+from ..execution.tasks import supervise
 from .metrics import HistogramSnapshot, MetricRegistry
 
 

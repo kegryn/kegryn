@@ -3,7 +3,8 @@
 import asyncio
 
 import pytest
-from runtime.pipeline.contracts import PipelineContext, TextFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
 from runtime.privacy.processor import PIIAnonymizationProcessor, PrivacyProcessingError
 
 
@@ -221,16 +222,11 @@ def test_presidio_leakage(engines, text, private):
 def test_privacy_boundaries_include_tool_continuations_and_split_tts(engines, caplog):
     from datetime import UTC, datetime, timedelta
 
-    from runtime.pipeline.contracts import (
-        AudioFrame,
-        ControlFrame,
-        TextDelta,
-        ToolAuthorization,
-        ToolCallEvent,
-        ToolDefinition,
-        TranscriptEvent,
-    )
-    from runtime.pipeline.voice import build_voice_pipeline
+    from runtime.frames.audio import AudioFrame
+    from runtime.frames.control import ControlFrame
+    from runtime.pipeline.pipeline import build_voice_pipeline
+    from runtime.providers.contracts import ToolAuthorization, ToolDefinition
+    from runtime.providers.events import TextDelta, ToolCallEvent, TranscriptEvent
     from runtime.telemetry.metrics import MetricRegistry
     from runtime.telemetry.tracing import Tracer
 
@@ -334,8 +330,8 @@ def test_privacy_boundaries_include_tool_continuations_and_split_tts(engines, ca
 
 
 def test_privacy_failure_does_not_emit_streamed_prefix_or_commit_history():
-    from runtime.pipeline.contracts import TextDelta
-    from runtime.pipeline.voice import build_voice_pipeline
+    from runtime.pipeline.pipeline import build_voice_pipeline
+    from runtime.providers.events import TextDelta
 
     class RejectReply(FakeAnalyzer):
         def analyze(self, text):
@@ -414,5 +410,33 @@ def test_incomplete_batch_withholds_every_result():
             assert await processor.sanitize("ready") == "ready"
         finally:
             await processor.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_parallel_tool_reads_redact_every_call_before_dispatch(engines):
+    from runtime.frames.tools import ToolCallFrame, ToolReadBatch
+
+    async def scenario():
+        privacy = PIIAnonymizationProcessor(*engines)
+        try:
+            calls = tuple(
+                ToolCallFrame(
+                    "call",
+                    i,
+                    str(i),
+                    "lookup",
+                    "read",
+                    {"items": [{"token": "private-value", "text": "me@example.com"}]},
+                )
+                for i in range(2)
+            )
+            batch = ToolReadBatch("call", 0, calls)
+            (clean,) = await privacy.process(batch, PipelineContext("call", "agent"))
+            assert [call.task_id for call in clean.calls] == ["0", "1"]
+            assert "private-value" not in repr(clean)
+            assert "me@example.com" not in repr(clean)
+        finally:
+            await privacy.shutdown()
 
     asyncio.run(scenario())

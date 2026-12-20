@@ -4,20 +4,21 @@ import os
 import sys
 
 import uvloop
-from runtime.agent import Agent, AgentConfig
-from runtime.audio.ingress import AudioInput
+from runtime.agents.model import Agent, AgentConfig
 from runtime.bootstrap import telephony_audio
 from runtime.bridge.client import ControlPlaneClient
 from runtime.bridge.service import RuntimeService, create_server
 from runtime.config import WorkerConfig
-from runtime.pipeline.contracts import TextDelta, ToolCallEvent, ToolDefinition, TranscriptEvent
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.pipeline.pipeline import build_voice_pipeline
 from runtime.privacy.analyzer import PresidioAnalyzer
 from runtime.privacy.anonymizer import PresidioAnonymizer
 from runtime.privacy.config import PrivacyConfig
 from runtime.privacy.processor import PIIAnonymizationProcessor
+from runtime.providers.contracts import ToolDefinition
+from runtime.providers.events import TextDelta, ToolCallEvent, TranscriptEvent
 from runtime.runtime import Runtime
 from runtime.tests.test_media_leg import Detector, Providers
+from runtime.transports.input import AudioInput
 
 
 class Fixture(Providers):

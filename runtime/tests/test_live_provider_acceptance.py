@@ -9,40 +9,38 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
-from runtime.adapters.deepgram.client import DeepgramConfig
-from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
-from runtime.adapters.openai.llm import OpenAILanguageModel
-from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.agent import Agent, AgentConfig
+from runtime.agents.model import Agent, AgentConfig
 from runtime.audio.codecs import AudioFormat, SampleFormat
-from runtime.audio.ingress import AudioInput
 from runtime.audio.streaming import StreamingAudioProcessor
 from runtime.audio.vad import SileroVAD
-from runtime.pipeline.contracts import AudioFrame
-from runtime.pipeline.voice import build_voice_pipeline
+from runtime.frames.audio import AudioFrame
+from runtime.pipeline.pipeline import build_voice_pipeline
 from runtime.privacy import (
     PIIAnonymizationProcessor,
     PresidioAnalyzer,
     PresidioAnonymizer,
     PrivacyConfig,
 )
+from runtime.providers.deepgram.client import DeepgramConfig
+from runtime.providers.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.providers.openai.llm import OpenAILanguageModel
+from runtime.providers.openai.tts import OpenAISpeechSynthesizer
+from runtime.registry import SUPPORTED_PROVIDERS
 from runtime.runtime import Runtime
+from runtime.transports.input import AudioInput
 
-
-@pytest.mark.skipif(
-    not all(
-        os.getenv(name)
-        for name in (
-            "OPENAI_API_KEY",
-            "DEEPGRAM_API_KEY",
-            "KEGRYN_ACCEPTANCE_WAV",
-            "KEGRYN_SILERO_MODEL",
-            "KEGRYN_OPENAI_LLM_MODEL",
-            "KEGRYN_OPENAI_TTS_MODEL",
-        )
-    ),
-    reason="live acceptance requires Deepgram/OpenAI credentials, a speech WAV, and Silero model",
+REQUIRED = (
+    "OPENAI_API_KEY",
+    "DEEPGRAM_API_KEY",
+    "KEGRYN_ACCEPTANCE_WAV",
+    "KEGRYN_SILERO_MODEL",
+    "KEGRYN_OPENAI_LLM_MODEL",
+    "KEGRYN_OPENAI_TTS_MODEL",
 )
+MISSING = [name for name in REQUIRED if not os.getenv(name)]
+
+
+@pytest.mark.skipif(bool(MISSING), reason="missing " + ", ".join(MISSING))
 def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
     wav_path = Path(os.environ["KEGRYN_ACCEPTANCE_WAV"]).expanduser()
 
@@ -83,15 +81,13 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             api_key,
             model=os.environ["KEGRYN_OPENAI_TTS_MODEL"],
         )
-        delivered: list[AudioFrame] = []
-
         first_audio = None
 
         async def output(frame: AudioFrame) -> None:
             nonlocal first_audio
             if first_audio is None and any(frame.data):
                 first_audio = monotonic()
-            delivered.append(frame)
+            assert frame.data and frame.sample_rate == 24000
 
         pipeline = build_voice_pipeline(
             recognizer, model, synthesizer, output, privacy_processor=privacy
@@ -118,8 +114,9 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
         assert first_audio is not None, "live TTS returned no audible audio frames"
         assert sent_at is not None and first_audio >= sent_at, "expected one complete turn"
         print(f"live speech end to first TTS audio: {(first_audio - sent_at) * 1000:.1f} ms")
-        assert all(frame.data for frame in delivered)
-        assert all(frame.sample_rate == 24000 for frame in delivered)
+        assert runtime.metrics.counter("runtime_turn_starts_total").value == 1
+        assert runtime.metrics.counter("runtime_audio_ingress_failures_total").value == 0
+        assert runtime.metrics.counter("runtime_audio_discarded_chunks_total").value == 0
         assert runtime.metrics.counter("runtime_vad_windows_total").value > 0
         assert runtime.metrics.counter("runtime_vad_speech_windows_total").value > 0
         assert runtime.metrics.counter("runtime_audio_ingress_chunks_total").value > 0
@@ -129,3 +126,24 @@ def test_live_audio_vad_stt_llm_tts_runtime_path() -> None:
             await scenario(stack)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("name", sorted(SUPPORTED_PROVIDERS))
+def test_live_provider_verification(name: str) -> None:
+    provider = SUPPORTED_PROVIDERS[name]
+    prefix = f"KEGRYN_{name.upper()}"
+    key = os.getenv(f"{name.upper()}_API_KEY")
+    selections = tuple(
+        (role, value)
+        for role in provider.roles
+        if (value := os.getenv(f"{prefix}_{role.upper()}_MODEL"))
+    )
+    if not key or not selections:
+        pytest.skip("requires an explicit provider key and model selection")
+
+    async def scenario():
+        async with asyncio.timeout(30):
+            await provider.verify(key, ())
+            await provider.verify(key, selections)
+
+    asyncio.run(scenario())

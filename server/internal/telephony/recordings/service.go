@@ -3,8 +3,6 @@ package recordings
 import (
 	"context"
 	"errors"
-	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -50,67 +48,6 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRe
 		return nil, apperror.NewInternal("list recordings", err)
 	}
 	return recordings, nil
-}
-
-func (s *Service) ObserveStarted(ctx context.Context, event LifecycleEvent) error {
-	_, err := s.getOrStart(ctx, event)
-	return err
-}
-
-func (s *Service) ObserveStopped(ctx context.Context, event LifecycleEvent) error {
-	recording, err := s.getOrStart(ctx, event)
-	if err != nil || recording.ID == uuid.Nil || recording.Status != string(StatusRecording) {
-		return err
-	}
-
-	_, err = s.repo.MarkReadyForUpload(ctx, recording, eventTimestamp(event))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return apperror.NewInternal("complete recording lifecycle", err)
-	}
-	return nil
-}
-
-func (s *Service) getOrStart(ctx context.Context, event LifecycleEvent) (sqlc.Recording, error) {
-	path := strings.TrimSpace(event.Path)
-	if event.CallID == uuid.Nil || path == "" {
-		return sqlc.Recording{}, apperror.NewBadRequest("recording lifecycle event requires call id and path")
-	}
-
-	recording, err := s.repo.GetBySourcePath(ctx, event.CallID, path)
-	if err == nil {
-		return recording, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Recording{}, apperror.NewInternal("get recording by media path", err)
-	}
-
-	org, err := s.repo.GetCallOrganizationID(ctx, event.CallID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Recording{}, nil
-	}
-	if err != nil {
-		return sqlc.Recording{}, apperror.NewInternal("resolve recording call", err)
-	}
-
-	recording, err = s.repo.Start(ctx, org, event.CallID, path, eventTimestamp(event))
-	if errors.Is(err, pgx.ErrNoRows) {
-		// A concurrent event created the same recording.
-		recording, err = s.repo.GetBySourcePath(ctx, event.CallID, path)
-	}
-	if err != nil {
-		return sqlc.Recording{}, apperror.NewInternal("start recording lifecycle", err)
-	}
-	return recording, nil
-}
-
-func eventTimestamp(event LifecycleEvent) time.Time {
-	if event.OccurredAt.IsZero() {
-		return time.Now().UTC()
-	}
-	return event.OccurredAt.UTC()
 }
 
 func (s *Service) Playback(ctx context.Context, organizationID, id uuid.UUID) (PlaybackResponse, error) {
@@ -172,14 +109,17 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if recording.Status == string(StatusDeleted) {
 		return nil
 	}
-	if recording.Status == string(StatusRecording) || recording.Status == string(StatusUploading) {
+	if recording.Status == string(StatusReserved) || recording.Status == string(StatusRecording) || recording.Status == string(StatusUploading) {
 		return apperror.NewConflict("recording cannot be deleted before upload completes")
 	}
-	if err := s.validateDestination(recording); err != nil {
-		return err
-	}
-	if err := s.storage.DeleteRecordingObject(ctx, organizationID, recording.StorageIntegrationID, *recording.StorageKey); err != nil {
-		return apperror.NewServiceUnavailable("delete recording object", err)
+	// A failed conditional PUT may refer to an object we never wrote.
+	if recording.Status == string(StatusCompleted) {
+		if err := s.validateDestination(recording); err != nil {
+			return err
+		}
+		if err := s.storage.DeleteRecordingObject(ctx, organizationID, recording.StorageIntegrationID, *recording.StorageKey); err != nil {
+			return apperror.NewServiceUnavailable("delete recording object", err)
+		}
 	}
 
 	_, err = s.repo.Delete(ctx, recording)

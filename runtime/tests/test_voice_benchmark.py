@@ -42,10 +42,10 @@ def test_fault_mode_requires_successful_recovery():
         unmatched_replies=0,
         stt_disconnects=1,
         injected_failures=2,
-        audio_ingress_failures=2,
-        audio_discarded_chunks=2,
+        audio_ingress_failures=0,
+        audio_discarded_chunks=0,
     )
-    assert summarize(args, [({}, counts, [100, 120], [1, 0, 0, 1])])["complete"]
+    assert summarize(args, [({}, counts, [100, 120, 200, 210], [1, 1, 1, 1])])["complete"]
     assert not summarize(args, [({}, counts, [100], [1, 0, 0, 0])])["complete"]
 
 
@@ -78,3 +78,54 @@ def test_synchronized_reports_require_distinct_hosts_and_aligned_workers():
     ]:
         with pytest.raises(ValueError):
             merge_hosts([a, invalid], 100)
+
+
+def test_degraded_delivery_requires_accounted_loss_and_clean_shutdown():
+    args = Namespace(calls=1, workers=1, turns=1, faults=False, degraded=True)
+    counts = dict(
+        dropped=1,
+        delayed=4,
+        duplicated=1,
+        sent=99,
+        received=99,
+        rtp_sequence_gaps=1,
+        unmatched_replies=0,
+        stt_disconnects=0,
+        injected_failures=0,
+        audio_ingress_failures=0,
+        audio_discarded_chunks=0,
+        first_audio_samples=1,
+    )
+
+    def passes(**updates):
+        return summarize(args, [({}, counts | updates, [100], [1])])["complete"]
+
+    assert passes()
+    assert not passes(rtp_sequence_gaps=2)
+    assert not passes(delayed=0)
+    assert not passes(tasks_after_close=1)
+    assert not passes(pending_rtp_packets=1)
+    assert not passes(playback_underruns=1)
+    assert not passes(first_audio_samples=0)
+
+
+def test_soak_checks_ignore_warmup_and_isolated_spikes():
+    args = Namespace(calls=1, workers=1, turns=20, faults=False)
+    counts = dict(
+        sent=100,
+        received=100,
+        unmatched_replies=0,
+        stt_disconnects=0,
+        injected_failures=0,
+        audio_ingress_failures=0,
+        audio_discarded_chunks=0,
+    )
+
+    def passes(rss, tasks):
+        profile = dict(rss_per_turn_kib=rss, tasks_per_turn=tasks)
+        return summarize(args, [(profile, counts, [100] * 20, [1] * 20)])["complete"]
+
+    stable = [1] * 5 + [10] * 14 + [100000]
+    assert passes(stable, stable)
+    assert not passes(stable, list(range(20)))
+    assert not passes([i * 2048 for i in range(20)], stable)

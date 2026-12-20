@@ -18,19 +18,21 @@ import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from ..adapters.verification import CredentialRejected, ModelUnavailable, Selections
-from ..agent import AgentComposer
-from ..audio.ingress import AudioInput
-from ..audio.rtp import MediaLeg
+from ..agents.composer import AgentComposer
 from ..bootstrap import build
-from ..capacity import Capacity
 from ..config import WorkerConfig
-from ..execution import supervise
-from ..registry import DEFAULT_PROVIDERS
+from ..execution.tasks import supervise
+from ..providers.verification import CredentialRejected, ModelUnavailable, Selections
+from ..registry import SUPPORTED_PROVIDERS
 from ..runtime import Runtime
+from ..sessions.capacity import Capacity
 from ..telemetry.export import export
 from ..telemetry.metrics import MetricRegistry
 from ..telemetry.rpc import RuntimeInterceptor
+from ..transports.input import AudioInput
+from ..transports.recording import Recording
+from ..transports.rtp import MediaLeg
+from ..turns.idle import media_idle
 from .client import PROTOCOL_VERSION, BridgeError, ControlPlaneClient
 from .health import CONTROL_HOST, SERVICE_NAME, private_address, probe, watchdog
 from .interceptors import ServiceAuthentication
@@ -68,7 +70,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         self._metrics = runtime.metrics if runtime else MetricRegistry()
         self.instance_id = control.instance_id if control is not None else str(uuid4())
         self._composer = composer
-        self._providers = composer.providers if composer is not None else DEFAULT_PROVIDERS
+        self._providers = composer.providers if composer is not None else SUPPORTED_PROVIDERS
         self._checks = asyncio.Semaphore(8)
         self._source = source
         self._relay = relay
@@ -182,7 +184,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         delay = 0.1
         try:
             while loop.time() < deadline:
-                if leg.task.done() or loop.time() - leg.last_packet > 30:
+                if leg.task.done() or media_idle(loop.time(), leg.last_packet):
                     break
                 sent = loop.time()
                 try:
@@ -304,7 +306,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
             or (models and not provider.validates_models)
         ):
             return response(result=response.RESULT_UNSUPPORTED)
-        if not key or len(key) > 8192 or not key.isascii() or not key.isprintable():
+        if not key.strip() or len(key) > 8192 or not key.isascii() or not key.isprintable():
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid credential")
         if any(
             role not in provider.roles or not model.strip() or len(model) > 255
@@ -374,6 +376,8 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
         sid = request.session_id
         async with AsyncExitStack() as rollback:
             leg = MediaLeg(sid, self._source, self._runtime.metrics)
+            if request.record_audio:
+                leg.recording = Recording(sid, self._runtime.metrics)
             port = await leg.open(self._relay, request.relay_port)
             rollback.push_async_callback(leg.close)
             # A saved agent can change while another call is still using it.
@@ -396,9 +400,7 @@ class RuntimeService(runtime_pb2_grpc.RuntimeServiceServicer):
                 call_id=request.call_id,
                 session_generation=request.generation,
             )
-            await self._runtime.set_audio_output(
-                sid, leg.output, flush=leg.flush, finish=leg.finish
-            )
+            await self._runtime.set_audio_output(sid, leg.playback)
             admission = Admission(request.generation, digest, port, leg)
             self._sessions[sid] = admission
             admission.monitor = supervise(

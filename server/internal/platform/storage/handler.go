@@ -107,3 +107,19 @@ func finishUpdate(w http.ResponseWriter, err error) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (h *Handler) SetRecordingPolicy(w http.ResponseWriter, r *http.Request) {
+	org, id, err := integrationIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	input, err := helper.DecodeJSON[struct {
+		RecordCalls *bool `json:"record_calls"`
+	}](r)
+	if err != nil || input.RecordCalls == nil {
+		httputil.Error(w, apperror.NewBadRequest("record_calls is required"))
+		return
+	}
+	finishUpdate(w, h.service.SetRecordingPolicy(r.Context(), org, id, *input.RecordCalls))
+}

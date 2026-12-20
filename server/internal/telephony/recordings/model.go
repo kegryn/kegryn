@@ -12,6 +12,7 @@ import (
 type Status string
 
 const (
+	StatusReserved  Status = "reserved"
 	StatusRecording Status = "recording"
 	StatusUploading Status = "uploading"
 	StatusCompleted Status = "completed"
@@ -22,18 +23,12 @@ const (
 type EventType string
 
 const (
+	EventRecordingStopped   EventType = "recording.stopped"
 	EventRecordingStarted   EventType = "recording.started"
 	EventRecordingCompleted EventType = "recording.completed"
 	EventRecordingFailed    EventType = "recording.failed"
 	EventRecordingDeleted   EventType = "recording.deleted"
 )
-
-type LifecycleEvent struct {
-	CallID     uuid.UUID
-	ChannelID  string
-	Path       string
-	OccurredAt time.Time
-}
 
 type Event struct {
 	EventType      EventType         `json:"event_type"`

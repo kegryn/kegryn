@@ -179,3 +179,30 @@ func TestNewRejectsUnsafeEndpointAndPrefix(t *testing.T) {
 		t.Fatal("accepted a traversal prefix")
 	}
 }
+
+func TestRecordingConflictCannotSubstituteOtherAudio(t *testing.T) {
+	transport := testHTTPClient(func(r *http.Request) (*http.Response, error) {
+		res := &http.Response{Request: r, Header: make(http.Header), StatusCode: 200}
+		switch r.Method {
+		case http.MethodPut:
+			if r.Header.Get("If-None-Match") != "*" {
+				t.Fatal("missing create-only precondition")
+			}
+			res.StatusCode = 412
+			res.Body = io.NopCloser(strings.NewReader("<Error><Code>PreconditionFailed</Code></Error>"))
+		case http.MethodGet:
+			res.Body = io.NopCloser(strings.NewReader("other"))
+		default:
+			t.Fatal("unexpected operation", r.Method)
+		}
+		return res, nil
+	})
+	client, err := newClient(Config{Endpoint: "https://s3.example.com", Region: "us-east-1", AccessKey: "fixture", SecretKey: "fixture", Bucket: "recordings"}, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = client.PutRecording(t.Context(), "call.wav", strings.NewReader("audio"), 5)
+	if err == nil || err.Error() != "recording object conflict" {
+		t.Fatalf("expected conflict, got %v", err)
+	}
+}

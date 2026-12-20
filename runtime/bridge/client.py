@@ -11,7 +11,7 @@ from uuid import uuid4
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from ..pipeline.contracts import ToolAuthorization
+from ..providers.contracts import ToolAuthorization
 from ..telemetry.rpc import control_call
 from .interceptors import ControlAuthentication
 

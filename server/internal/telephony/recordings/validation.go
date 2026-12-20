@@ -27,7 +27,7 @@ func validatePagination(offset, limit int32) error {
 }
 
 func validateFilters(req ListRequest) error {
-	if err := listquery.Enum("status", req.Status, "recording", "uploading", "completed", "failed"); err != nil {
+	if err := listquery.Enum("status", req.Status, "reserved", "recording", "uploading", "completed", "failed"); err != nil {
 		return err
 	}
 	if err := listquery.ID("call_id", req.CallID); err != nil {

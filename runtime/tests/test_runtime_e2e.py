@@ -4,27 +4,21 @@ import asyncio
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime, timedelta
 
-from runtime.agent import Agent, AgentConfig
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ControlFrame,
-    Frame,
-    ModelMessage,
-    PipelineContext,
-    Processor,
-    TextDelta,
-    TextFrame,
-    ToolAuthorization,
-    ToolCallEvent,
-    ToolCallFrame,
-    ToolDefinition,
-    ToolResultFrame,
-    TranscriptEvent,
-)
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.stt import STTProcessor
-from runtime.pipeline.tools import ToolInvocationProcessor
-from runtime.pipeline.voice import Pipeline
+from runtime.agents.model import Agent, AgentConfig
+from runtime.context.conversation import ModelMessage
+from runtime.frames.audio import AudioFrame
+from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
+from runtime.frames.tools import ToolCallFrame, ToolResultFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.processors.stt import STTProcessor
+from runtime.processors.tools import ToolInvocationProcessor
+from runtime.providers.contracts import ToolAuthorization, ToolDefinition
+from runtime.providers.events import TextDelta, ToolCallEvent, TranscriptEvent
 from runtime.runtime import Runtime
 from runtime.telemetry.metrics import HistogramSnapshot, MetricRegistry
 

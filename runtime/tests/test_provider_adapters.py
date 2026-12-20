@@ -8,34 +8,32 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
-from runtime.adapters.assemblyai.client import AssemblyAIConfig
-from runtime.adapters.assemblyai.stt import AssemblyAISpeechRecognizer
-from runtime.adapters.common import ProviderError
-from runtime.adapters.deepgram.client import DeepgramConfig
-from runtime.adapters.deepgram.stt import DeepgramSpeechRecognizer
-from runtime.adapters.events import ToolCallEvent
-from runtime.adapters.gemini import GeminiConfig, GeminiLanguageModel
-from runtime.adapters.openai.llm import OpenAILanguageModel
-from runtime.adapters.openai.stt import OpenAISpeechRecognizer
-from runtime.adapters.openai.tts import OpenAISpeechSynthesizer
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ModelMessage,
-    ModelToolCall,
-    PipelineContext,
-    TextDelta,
-    TextFrame,
-    ToolDefinition,
-)
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
-from runtime.pipeline.voice import Pipeline
+from runtime.context.conversation import ModelMessage, ModelToolCall
+from runtime.frames.audio import AudioFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.processors.output import AudioOutputProcessor
+from runtime.processors.tts import TTSProcessor
+from runtime.providers.assemblyai.client import AssemblyAIConfig
+from runtime.providers.assemblyai.stt import AssemblyAISpeechRecognizer
+from runtime.providers.common import ProviderError
+from runtime.providers.contracts import ToolDefinition
+from runtime.providers.deepgram.client import DeepgramConfig
+from runtime.providers.deepgram.stt import DeepgramSpeechRecognizer
+from runtime.providers.events import TextDelta, ToolCallEvent
+from runtime.providers.gemini import GeminiConfig, GeminiLanguageModel
+from runtime.providers.openai.llm import OpenAILanguageModel
+from runtime.providers.openai.stt import OpenAISpeechRecognizer
+from runtime.providers.openai.tts import OpenAISpeechSynthesizer
 
 
 def test_openai_language_model_collects_streamed_response_deltas() -> None:
     async def scenario() -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             assert request.url.path == "/v1/responses"
+            assert json.loads(request.content)["store"] is False
             assert request.headers["Authorization"] == "Bearer test-key"
             return httpx.Response(
                 200,
@@ -327,6 +325,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                 candidate = {
                     "candidates": [
                         {
+                            "finishReason": "STOP",
                             "content": {
                                 "role": "model",
                                 "parts": [
@@ -338,7 +337,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                                         }
                                     }
                                 ],
-                            }
+                            },
                         }
                     ]
                 }
@@ -352,13 +351,19 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
                 candidate = {
                     "candidates": [
                         {
+                            "finishReason": "STOP",
                             "content": {
                                 "role": "model",
                                 "parts": [{"text": "It is sunny."}],
-                            }
+                            },
                         }
                     ]
                 }
+            candidate["usageMetadata"] = {
+                "promptTokenCount": 20,
+                "candidatesTokenCount": 8,
+                "thoughtsTokenCount": 3,
+            }
             content = f"data: {json.dumps(candidate)}\n\n".encode()
             return httpx.Response(
                 200,
@@ -390,6 +395,7 @@ def test_gemini_tool_call_and_function_result_use_neutral_history() -> None:
             )
         ]
         call = next(event for event in first if isinstance(event, ToolCallEvent))
+        assert first[-1] == TextDelta.completed(20, 11)
         assert call.call_id == "gemini-call-1"
         assert call.arguments == {"city": "Accra"}
 
@@ -463,11 +469,11 @@ def test_websocket_stt_propagates_audio_source_failures(
 
         websocket = FakeWebSocket()
         if provider == "assemblyai":
-            import runtime.adapters.assemblyai.stt as adapter_module
+            import runtime.providers.assemblyai.stt as adapter_module
 
             recognizer = AssemblyAISpeechRecognizer(AssemblyAIConfig(api_key="test-key"))
         else:
-            import runtime.adapters.deepgram.stt as adapter_module
+            import runtime.providers.deepgram.stt as adapter_module
 
             recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key="test-key"))
         monkeypatch.setattr(adapter_module, "connect", lambda *_args, **_kwargs: websocket)
@@ -488,9 +494,155 @@ def test_websocket_stt_propagates_audio_source_failures(
     asyncio.run(scenario())
 
 
-def test_deepgram_defers_endpointing_to_local_vad() -> None:
+def test_deepgram_requests_early_pause_hint() -> None:
     from urllib.parse import parse_qs, urlsplit
 
     config = DeepgramConfig(api_key="test-key")
     url = config.transcription_url(sample_rate=16000, channels=1)
-    assert parse_qs(urlsplit(url).query)["endpointing"] == ["false"]
+    assert parse_qs(urlsplit(url).query)["endpointing"] == ["200"]
+
+
+@pytest.mark.parametrize("provider", ["deepgram", "assemblyai"])
+def test_live_turn_signals_are_distinct_from_transcript_finality(provider, monkeypatch):
+    from runtime.providers.events import TranscriptEvent
+
+    async def scenario():
+        if provider == "deepgram":
+            import runtime.providers.deepgram.stt as adapter
+
+            recognizer = DeepgramSpeechRecognizer(DeepgramConfig(api_key="test"))
+            messages = [
+                {
+                    "type": "Results",
+                    "is_final": True,
+                    "speech_final": False,
+                    "channel": {"alternatives": [{"transcript": "first"}]},
+                },
+                {
+                    "type": "Results",
+                    "is_final": True,
+                    "speech_final": True,
+                    "channel": {"alternatives": [{"transcript": ""}]},
+                },
+            ]
+            expected = [TranscriptEvent("first", True), TranscriptEvent("", True, True)]
+        else:
+            import runtime.providers.assemblyai.stt as adapter
+
+            recognizer = AssemblyAISpeechRecognizer(AssemblyAIConfig(api_key="test"))
+            messages = [
+                {"type": "Turn", "transcript": "hel", "end_of_turn": False},
+                {"type": "Turn", "transcript": "hello", "end_of_turn": True},
+            ]
+            expected = [TranscriptEvent("hel", False), TranscriptEvent("hello", True, True)]
+
+        class Socket:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                pass
+
+            async def __aiter__(self):
+                for message in messages:
+                    yield json.dumps(message)
+
+            async def send(self, data):
+                pass
+
+        async def audio():
+            yield b"audio"
+
+        monkeypatch.setattr(adapter, "connect", lambda *args, **kwargs: Socket())
+        assert [
+            e async for e in recognizer.stream_transcribe(audio(), sample_rate=8000)
+        ] == expected
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("provider", ["cartesia", "elevenlabs"])
+def test_timed_speech_tracks_only_transmitted_words(monkeypatch, provider):
+    from base64 import b64encode
+    from unittest.mock import AsyncMock, MagicMock
+
+    from runtime.providers.cartesia import tts as cartesia
+    from runtime.providers.elevenlabs import tts as elevenlabs
+
+    async def scenario():
+        socket = MagicMock()
+        socket.send = AsyncMock()
+        connection = MagicMock()
+        connection.__aenter__.return_value = socket
+        audio = b64encode(bytes(960)).decode()
+        if provider == "cartesia":
+            module = cartesia
+            voice = cartesia.CartesiaSpeechSynthesizer(
+                cartesia.CartesiaConfig("test"), voice_id="v"
+            )
+            events = [
+                {"data": audio},
+                {"word_timestamps": {"words": ["Hi", "all"], "end": [0.02, 0.04]}},
+                {"data": audio},
+                {"done": True},
+            ]
+        else:
+            module = elevenlabs
+            voice = elevenlabs.ElevenLabsSpeechSynthesizer(
+                elevenlabs.ElevenLabsConfig("test"), voice_id="v"
+            )
+            events = [
+                {
+                    "audio": audio,
+                    "alignment": {
+                        "chars": list(part),
+                        "charStartTimesMs": [0, 10, 15],
+                        "charDurationsMs": [10, 10, 5],
+                    },
+                }
+                for part in ("Hi ", "all")
+            ]
+            events.append({"isFinal": True})
+        socket.__aiter__.return_value = [json.dumps(e) for e in events]
+        connect = MagicMock(return_value=connection)
+        monkeypatch.setattr(module, "connect", connect)
+        delivered = []
+
+        async def output(frame):
+            delivered.append(frame)
+
+        pipeline = Pipeline((TTSProcessor(voice), AudioOutputProcessor(output)))
+        context = PipelineContext("call", "agent")
+        await pipeline.process(TextFrame("call", 0, "Hi all", True, "assistant"), context)
+        assert len(delivered) == 2
+        if provider == "cartesia":
+            assert "test" not in connect.call_args.args[0]
+            assert connect.call_args.kwargs["additional_headers"]["X-API-Key"] == "test"
+            assert "test" not in repr(cartesia.CartesiaConfig("test"))
+        assert context.speech.spoken(159) == ""
+        assert context.speech.spoken(160) == "Hi"
+        assert context.speech.spoken(320) == "Hi all"
+
+    asyncio.run(scenario())
+
+
+def test_alignment_rejects_invented_words_and_invalid_times():
+    from runtime.providers.events import WordAlignment
+
+    for words, ends in [(["other"], [1]), (["Hi"], [float("nan")]), (["Hi", "all"], [1, 0.5])]:
+        assert WordAlignment("Hi all", 24000).update(words, ends) == ()
+
+
+def test_sse_handles_multiline_and_unterminated_events():
+    from runtime.providers.common import iter_sse
+
+    async def scenario():
+        response = httpx.Response(
+            200, text='data: {"value":\ndata: 1}\n\ndata: [DONE]\n\ndata: {"value": 2}'
+        )
+        assert [event async for event in iter_sse(response)] == [{"value": 1}, {"value": 2}]
+        for ending in ("", "\n\n"):
+            with pytest.raises(ProviderError, match="malformed SSE JSON"):
+                await anext(iter_sse(httpx.Response(200, text="data: invalid" + ending)))
+
+    asyncio.run(scenario())

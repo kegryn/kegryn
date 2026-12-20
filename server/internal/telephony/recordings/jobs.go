@@ -2,13 +2,15 @@ package recordings
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log"
-	"mime"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,7 +89,18 @@ func (j *ReconciliationJob) Reconcile(ctx context.Context) (jobErr error) {
 	}
 
 	for _, recording := range stale {
-		_, err := j.repo.MarkReadyForUpload(ctx, recording, j.now().UTC())
+		// A dead producer cannot finalize a partial WAV. Never upload it.
+		var err error
+		if recording.SourcePath != nil {
+			_, err = os.Lstat(*recording.SourcePath)
+		} else {
+			err = os.ErrNotExist
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			_, err = j.repo.Fail(ctx, recording)
+		} else if err == nil {
+			err = j.repo.observe(ctx, recording, true, j.now().UTC())
+		}
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("reconcile recording %s: %w", recording.ID, err)
 		}
@@ -174,137 +187,130 @@ func (j *IngestionJob) Ingest(ctx context.Context) (jobErr error) {
 	ctx, end := observability.StartJob(ctx, "recording_ingest")
 	defer func() { end(jobErr) }()
 
-	now := j.now().UTC()
-	items, err := j.repo.ListForUpload(
-		ctx,
-		now,
-		now.Add(j.config.Lease),
-		j.config.BatchSize,
-	)
-	if err != nil {
-		return fmt.Errorf("claim recording uploads: %w", err)
-	}
-	for _, item := range items {
-		if err := j.ingestOne(ctx, item); err != nil {
-			return err
+	result := j.scan(ctx, j.now().UTC())
+	// Claim just before each PUT. A slow object should not consume the leases
+	// of every other file waiting behind it.
+	for range j.config.BatchSize {
+		now := j.now().UTC()
+		items, err := j.repo.ListForUpload(ctx, now, now.Add(j.config.Lease), 1)
+		if err != nil {
+			return errors.Join(result, fmt.Errorf("claim recording upload: %w", err))
+		}
+		if len(items) == 0 {
+			break
+		}
+		if err = j.ingestOne(ctx, items[0]); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			result = errors.Join(result, err)
 		}
 	}
-	return nil
+	return result
 }
 
 func (j *IngestionJob) ingestOne(
 	ctx context.Context,
 	recording sqlc.Recording,
 ) error {
-	path, err := j.safeSourcePath(recording)
+	path := filepath.Join(j.config.StagingPath, recording.ID.String()+".wav")
+	if recording.SourcePath == nil || filepath.Base(*recording.SourcePath) != filepath.Base(path) || recording.StorageKey == nil ||
+		validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+		return j.retryOrFail(ctx, recording, errors.New("invalid recording destination"))
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return j.retryOrFail(ctx, recording, err)
 	}
-	file, err := os.Open(path)
+	defer file.Close()
+	size, err := validateWAV(file)
 	if err != nil {
-		return j.retryOrFail(
-			ctx,
-			recording,
-			fmt.Errorf("open staged recording: %w", err),
-		)
+		return j.retryOrFail(ctx, recording, err)
 	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return j.retryOrFail(
-			ctx,
-			recording,
-			fmt.Errorf("stat staged recording: %w", err),
-		)
-	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 {
-		return j.retryOrFail(
-			ctx,
-			recording,
-			fmt.Errorf("staged recording is not a non-empty regular file"),
-		)
-	}
-
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
-	if ext == "" {
-		ext = "bin"
-	}
-
-	key := ""
-	if recording.StorageKey != nil {
-		key = *recording.StorageKey
-	} else {
-		key, err = recordingObjectKey(
-			recording.OrganizationID,
-			recording.ID,
-			j.now().UTC(),
-			ext,
-		)
-		if err != nil {
-			return j.retryOrFail(ctx, recording, err)
-		}
-
-		pinned, err := j.repo.PinUpload(ctx, recording, key)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return j.retryOrFail(ctx, recording, fmt.Errorf("no active S3 destination is available for this upload"))
-		}
-		if err != nil {
-			return j.retryOrFail(
-				ctx,
-				recording,
-				fmt.Errorf("pin recording upload destination: %w", err),
-			)
-		}
-		recording = pinned
-	}
-
-	contentType := mime.TypeByExtension("." + ext)
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
 	client, err := j.storage.ForRecording(ctx, recording.OrganizationID, recording.StorageIntegrationID)
 	if err != nil {
 		return j.retryOrFail(ctx, recording, err)
 	}
-	if err := client.PutObject(ctx, key, contentType, file, info.Size()); err != nil {
+	upload, cancel := context.WithDeadline(ctx, recording.NextUploadAt.Time.Add(-time.Second))
+	defer cancel()
+	if err = client.PutRecording(upload, *recording.StorageKey, file, size); err != nil {
 		return j.retryOrFail(ctx, recording, err)
 	}
-	if _, err := j.repo.CompleteUpload(ctx, recording, ext, info.Size()); err != nil {
-		return fmt.Errorf("complete recording upload %s: %w", recording.ID, err)
+	if _, err = j.repo.CompleteUpload(ctx, recording, "wav", size); err != nil {
+		return err
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("remove staged recording %s: %v", recording.ID, err)
-	}
-	return nil
+	return removeStage(path)
 }
 
-func (j *IngestionJob) safeSourcePath(
-	recording sqlc.Recording,
-) (string, error) {
-	if recording.SourcePath == nil {
-		return "", fmt.Errorf("recording source path is missing")
-	}
-	path := filepath.Clean(strings.TrimSpace(*recording.SourcePath))
-	relative, err := filepath.Rel(j.config.StagingPath, path)
-	if err != nil || relative == "." || relative == ".." ||
-		strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("recording source path is outside staging directory")
-	}
-	resolvedRoot, err := filepath.EvalSymlinks(j.config.StagingPath)
+func validateWAV(file *os.File) (int64, error) {
+	info, err := file.Stat()
 	if err != nil {
-		return "", fmt.Errorf("resolve recording staging directory: %w", err)
+		return 0, err
 	}
-	resolvedPath, err := filepath.EvalSymlinks(path)
+	var h [44]byte
+	size := info.Size()
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || size <= 44 || (size-44)%640 != 0 {
+		return 0, errors.New("invalid staged recording")
+	}
+	if _, err = io.ReadFull(file, h[:]); err != nil {
+		return 0, err
+	}
+	le := binary.LittleEndian
+	if string(h[:4]) != "RIFF" || int64(le.Uint32(h[4:])) != size-8 || string(h[8:16]) != "WAVEfmt " ||
+		le.Uint32(h[16:]) != 16 || le.Uint16(h[20:]) != 1 || le.Uint16(h[22:]) != 2 || le.Uint32(h[24:]) != 8000 ||
+		le.Uint32(h[28:]) != 32000 || le.Uint16(h[32:]) != 4 || le.Uint16(h[34:]) != 16 ||
+		string(h[36:40]) != "data" || int64(le.Uint32(h[40:])) != size-44 {
+		return 0, errors.New("invalid recording WAV header")
+	}
+	_, err = file.Seek(0, io.SeekStart)
+	return size, err
+}
+
+func removeStage(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// Replay filesystem transitions after a worker restart. Only pre-authorized
+// session IDs can advance, and only an atomically published WAV can upload.
+func (j *IngestionJob) scan(ctx context.Context, now time.Time) error {
+	entries, err := os.ReadDir(j.config.StagingPath)
 	if err != nil {
-		return "", fmt.Errorf("resolve staged recording: %w", err)
+		return err
 	}
-	resolvedRelative, err := filepath.Rel(resolvedRoot, resolvedPath)
-	if err != nil || resolvedRelative == "." || resolvedRelative == ".." ||
-		strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("recording source path resolves outside staging directory")
+	var result error
+	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		name := entry.Name()
+		ext := filepath.Ext(name)
+		if ext != ".part" && ext != ".wav" {
+			continue
+		}
+		id, err := uuid.Parse(strings.TrimSuffix(name, ext))
+		if err != nil || id.String()+ext != name {
+			continue
+		}
+		path := filepath.Join(j.config.StagingPath, name)
+		row, err := j.repo.queries.StagedRecording(ctx, sqlc.StagedRecordingParams{ID: id})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			err = removeStage(path)
+		case err != nil:
+		case row.Status == "completed" || row.Status == "failed" || row.Status == "deleted":
+			err = removeStage(path)
+		case row.Status == "reserved" || row.Status == "recording":
+			err = j.repo.observe(ctx, row, ext == ".wav", now)
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			result = errors.Join(result, err)
+		}
 	}
-	return resolvedPath, nil
+	return result
 }
 
 func (j *IngestionJob) retryOrFail(
@@ -340,29 +346,4 @@ func (j *IngestionJob) retryOrFail(
 		return fmt.Errorf("schedule recording upload retry %s: %w", recording.ID, err)
 	}
 	return nil
-}
-
-func recordingObjectKey(
-	organizationID uuid.UUID,
-	recordingID uuid.UUID,
-	occurredAt time.Time,
-	extension string,
-) (string, error) {
-	prefix, err := recordingStoragePrefix(organizationID)
-	if err != nil {
-		return "", err
-	}
-	if recordingID == uuid.Nil {
-		return "", fmt.Errorf("recording id is required")
-	}
-	extension = strings.TrimPrefix(strings.TrimSpace(extension), ".")
-	if extension == "" {
-		extension = "bin"
-	}
-	if strings.ContainsAny(extension, `/\\`) {
-		return "", fmt.Errorf("recording extension is invalid")
-	}
-
-	return prefix + occurredAt.UTC().Format("2006/01/02") + "/" +
-		recordingID.String() + "." + extension, nil
 }

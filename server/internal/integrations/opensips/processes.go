@@ -2,14 +2,14 @@ package opensips
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
-	"encoding/json"
-	"net/url"
-
+	"github.com/emiago/sipgo/sip"
 	"github.com/google/uuid"
 )
 
@@ -200,7 +200,7 @@ func (c *Client) Originate(ctx context.Context, req OriginateRequest) (Originate
 		"X-Kegryn-Pinned-IP: " + pinned,
 	}, "\r\n") + "\r\n"
 
-	_, err = c.Command(ctx, Command{
+	reply, err := c.Command(ctx, Command{
 		Name: CommandOriginate,
 		Params: map[string]any{
 			"method":   "INVITE",
@@ -212,6 +212,16 @@ func (c *Client) Originate(ctx context.Context, req OriginateRequest) (Originate
 	})
 	if err != nil {
 		return OriginateResult{}, fmt.Errorf("submit outbound INVITE to OpenSIPS: %w", err)
+	}
+	result, _ := reply.Result.(map[string]any)
+	status, _ := result["Status"].(string)
+	token, _, _ := strings.Cut(status, " ")
+	code, err := strconv.Atoi(token)
+	if err != nil || len(token) != 3 || code < 200 || code > 699 {
+		return OriginateResult{}, fmt.Errorf("invalid OpenSIPS origination status")
+	}
+	if code >= 300 {
+		return OriginateResult{}, fmt.Errorf("carrier rejected INVITE with SIP %d", code)
 	}
 	return OriginateResult{SIPCallID: req.SIPCallID}, nil
 }
@@ -230,17 +240,18 @@ func (c *Client) Hangup(ctx context.Context, sipCallID string) error {
 
 func outboundURI(value, host string) (string, error) {
 	value = strings.TrimSpace(value)
-	if value == "" || strings.ContainsAny(value, "\r\n<>") {
+	if value == "" || strings.ContainsAny(value, "\r\n<>? \t\x00") {
 		return "", fmt.Errorf("SIP URI is required")
 	}
 	if strings.HasPrefix(strings.ToLower(value), "sip:") || strings.HasPrefix(strings.ToLower(value), "sips:") {
-		parsed, err := url.Parse(value)
-		if err != nil || parsed.User == nil || parsed.Host == "" {
+		var parsed sip.Uri
+		if err := sip.ParseUri(value, &parsed); err != nil || parsed.User == "" || parsed.Host == "" || parsed.Password != "" ||
+			parsed.HierarhicalSlashes || strings.Count(value, "@") != 1 {
 			return "", fmt.Errorf("invalid SIP URI")
 		}
 		return value, nil
 	}
-	if strings.ContainsAny(value, "@;? ") || strings.Contains(value, ":") {
+	if strings.ContainsAny(value, "@;:") {
 		return "", fmt.Errorf("invalid SIP address")
 	}
 	return "sip:" + value + "@" + host, nil

@@ -68,6 +68,7 @@ jobs:
       - run: go test ./...
         env:
           BILLING_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
+          BYOC_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
           IDENTITY_TEST_VALKEY_ADDRESS: localhost:6379
           IDENTITY_TEST_DATABASE_URL: postgres://postgres:billing-test@localhost:5432/kegryn_test?sslmode=disable
         working-directory: server
@@ -97,10 +98,10 @@ jobs:
         env:
           GRAFANA_PASSWORD: ci-placeholder
         run: python -m unittest scripts.deployment.test_host
-      - name: Validate observability overlay
+      - name: Verify Grafana dashboards, Prometheus targets and webhook delivery
         env:
           GRAFANA_PASSWORD: ci-placeholder
-        run: docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/observability.yaml config -q
+        run: bash scripts/deployment/monitoring.sh
       - run: docker compose --env-file .env -f deploy/compose/compose.yaml build server
       - name: Reject an unauthenticated container on the private bridge
         run: |

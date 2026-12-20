@@ -254,7 +254,13 @@ func TestOutboundDispatchAndEmergencyStop(t *testing.T) {
 			return
 		}
 		commands <- cmd
-		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": cmd.ID, "result": "OK"})
+		reply := opensips.Response{JSONRPC: "2.0", ID: cmd.ID, Result: "OK"}
+		if cmd.Method == opensips.CommandOriginate {
+			reply.Result = map[string]string{"Status": "200 OK"}
+		}
+		if err := json.NewEncoder(w).Encode(reply); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 	defer cancel()

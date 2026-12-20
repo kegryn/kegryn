@@ -3,17 +3,16 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from runtime.agent import Agent, AgentConfig
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ControlFrame,
-    Frame,
-    PipelineContext,
-    Processor,
-    TextFrame,
-)
-from runtime.pipeline.tts import AudioOutputProcessor, TTSProcessor
-from runtime.pipeline.voice import Pipeline
+from runtime.agents.model import Agent, AgentConfig
+from runtime.frames.audio import AudioFrame
+from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
+from runtime.processors.output import AudioOutputProcessor
+from runtime.processors.tts import TTSProcessor
 from runtime.runtime import Runtime
 
 
@@ -122,9 +121,9 @@ class FrameRecorder(Processor):
 def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.ingress import AudioInput
         from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
+        from runtime.transports.input import AudioInput
 
         class AudioSource:
             source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
@@ -170,9 +169,9 @@ def test_runtime_audio_ingress_speech_start_dispatches_interrupt_before_audio() 
 def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None:
     async def scenario() -> None:
         from runtime.audio.codecs import AudioFormat, SampleFormat
-        from runtime.audio.ingress import AudioInput
         from runtime.audio.streaming import AudioChunkResult
         from runtime.audio.vad import VADResult
+        from runtime.transports.input import AudioInput
 
         class VADSource:
             source_format = AudioFormat(16000, 1, SampleFormat.PCM_S16LE)
@@ -239,6 +238,13 @@ def test_vad_detection_interrupts_active_generation_and_flushes_output() -> None
         assert synthesizer.cancelled.is_set()
         assert flushed == [session.session_id]
         assert runtime.metrics.counter("runtime_turn_interruptions_total").value == 1
+        assert runtime.metrics.histogram("runtime_interruption_seconds").snapshot().count == 1
+        lane = {"lane": "interrupt"}
+        assert runtime.metrics.gauge("runtime_pipeline_waiters", lane).value == 0
+        assert (
+            runtime.metrics.histogram("runtime_pipeline_queue_wait_seconds", lane).snapshot().count
+            == 1
+        )
         await runtime.close()
 
     asyncio.run(scenario())

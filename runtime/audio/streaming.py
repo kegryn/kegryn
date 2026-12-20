@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..execution import NativePool
+from ..execution.executor import NativePool
 from ..telemetry.metrics import MetricRegistry
 from .codecs import PACKET_SAMPLES, TELEPHONY_RATE, AudioFormat, FloatAudio, decode_pcm, encode_pcm
 from .resampling import SOXR_QUALITIES, StreamingResampler

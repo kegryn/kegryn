@@ -44,6 +44,10 @@ COPY --from=builder /server/runtime/.venv /server/runtime/.venv
 COPY --from=builder /server/kegryn /server/kegryn
 COPY --chmod=u=rwX,go=rX runtime /server/runtime
 
+RUN mkdir -p /var/lib/kegryn/recordings \
+    && chown 10001:10001 /var/lib/kegryn/recordings \
+    && chmod 0700 /var/lib/kegryn/recordings
+
 USER 10001:10001
 
 EXPOSE 8090

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +17,21 @@ import (
 	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 )
 
+var e164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+
 func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5070})
+	if err != nil {
+		return err
+	}
+	return serve(ctx, control, conn)
+}
+
+func serve(ctx context.Context, control pb.MediaControlServiceClient, conn *net.UDPConn) error {
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	port := conn.LocalAddr().(*net.UDPAddr).Port
 	ua, err := sipgo.NewUA()
 	if err != nil {
 		return err
@@ -32,7 +47,7 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 	}
 	dialogs := sipgo.NewDialogServerCache(
 		client,
-		sip.ContactHeader{Address: sip.Uri{Scheme: "sip", User: "voice", Host: "127.0.0.1", Port: 5070}},
+		sip.ContactHeader{Address: sip.Uri{Scheme: "sip", User: "voice", Host: "127.0.0.1", Port: port}},
 	)
 	srv.OnAck(func(req *sip.Request, tx sip.ServerTransaction) { _ = dialogs.ReadAck(req, tx) })
 	srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
@@ -42,10 +57,13 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 	})
 	srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
 		id, target, found := strings.Cut(req.Recipient.User, ".")
-		_, idErr := uuid.Parse(id)
+		admissionID, idErr := uuid.Parse(id)
 		trunk, number, ok := strings.Cut(target, ".")
+		trunkID, trunkErr := uuid.Parse(trunk)
 		port, err := relayPort(string(req.Body()))
-		if !found || idErr != nil || !ok || err != nil || req.CallID() == nil || req.From() == nil || req.Contact() == nil {
+		if !found || idErr != nil || admissionID == uuid.Nil ||
+			!ok || trunkErr != nil || trunkID == uuid.Nil || !e164.MatchString(number) ||
+			err != nil || req.CallID() == nil || req.From() == nil || req.Contact() == nil {
 			_ = tx.Respond(sip.NewResponseFromRequest(req, 488, "PCMU required", nil))
 			return
 		}
@@ -79,7 +97,7 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 			return err == nil && response.Live
 		}
 		defer observe(false, true)
-		if err != nil || net.ParseIP(answer.MediaHost).To4() == nil || answer.LocalPort == 0 {
+		if err != nil || answer == nil || net.ParseIP(answer.MediaHost).To4() == nil || answer.LocalPort == 0 || answer.LocalPort > 65535 {
 			_ = dialog.Respond(503, "Voice unavailable", nil)
 			return
 		}
@@ -101,7 +119,7 @@ func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
 		defer done()
 		_ = dialog.Bye(bye)
 	})
-	return srv.ListenAndServe(ctx, "udp", "127.0.0.1:5070")
+	return srv.ServeUDP(conn)
 }
 
 func audioAnswer(answer *pb.StartSessionResponse) []byte {
@@ -144,6 +162,19 @@ func relayPort(sdp string) (uint32, error) {
 				return 0, bad
 			}
 			port = v
+		case strings.HasPrefix(line, "a=rtpmap:"):
+			fields := strings.Fields(line)
+			if len(fields) != 2 {
+				return 0, bad
+			}
+			if fields[0] == "a=rtpmap:0" && !strings.EqualFold(fields[1], "PCMU/8000") && !strings.EqualFold(fields[1], "PCMU/8000/1") {
+				return 0, bad
+			}
+		case strings.HasPrefix(line, "a=maxptime:"):
+			maxTime, err := strconv.Atoi(strings.TrimPrefix(line, "a=maxptime:"))
+			if err != nil || maxTime < 20 {
+				return 0, bad
+			}
 		case strings.HasPrefix(line, "a=ptime:") && line != "a=ptime:20",
 			line == "a=inactive",
 			line == "a=sendonly",

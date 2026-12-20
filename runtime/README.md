@@ -11,14 +11,71 @@ response, the runtime cancels generation and clears queued playback.
 
 ## Providers
 
-| Role | Default providers |
+| Role | Supported providers |
 | --- | --- |
 | Streaming STT | AssemblyAI, Deepgram |
 | LLM | Gemini, OpenAI |
 | TTS | Deepgram, OpenAI |
 
-[Agent configuration](agent.py) selects a provider and model for each stage.
-[The voice pipeline](pipeline/voice.py) connects the stages.
+Customers select one provider and model per stage and supply their own keys.
+[Agent composition](agents/composer.py) requires all three selections. The
+[registry](registry.py) lists supported adapters. There is no automatic provider
+selection or fallback. Each worker accepts up to 32 concurrent calls by default.
+[The voice pipeline](pipeline/pipeline.py) connects the stages.
+
+## Customer recording storage
+
+Recording is off by default. After obtaining the necessary consent, an organization
+with BYOS can enable it on its active S3-compatible integration. The setting applies
+to newly admitted runtime calls. Send `false` to disable capture for future calls.
+
+```http
+PUT /v1/storage/{storage_integration_id}/recording
+Content-Type: application/json
+
+{"record_calls": true}
+```
+
+The Go server pins the destination during admission. The leased private RTPengine
+leg captures 8 kHz PCM16 stereo WAV with caller audio on the left and transmitted
+agent audio on the right. Calls bypassing the runtime are outside this capture path.
+Recordings contain original audio, including speech that transcript privacy checks
+may redact. Use encrypted host storage for the shared staging volume. Only the
+runtime and upload worker mount it. Allow about 115 MB per recorded call-hour,
+plus space for uploads awaiting retry.
+
+The worker processes finalized files only. S3 must honor conditional PUT with
+`If-None-Match: *`. A retry verifies the existing audio before marking an upload
+complete. The worker removes staged files after completion or terminal failure.
+An interrupted partial file is discarded after terminal reconciliation. Monitor
+`runtime_recording_failures_total` and recording failure events. Configure a
+recording retention policy and bucket lifecycle rules for noncurrent versions.
+
+## Turn telemetry
+
+Set OTEL_EXPORTER_OTLP_TRACES_ENDPOINT to export traces. The overlay scrapes metrics on
+the private telemetry network. The Grafana overview shows turn latency, queue
+waits, interruptions, provider usage and playback underruns. First audio means
+the first non-silent RTP packet sent locally. Speech-end latency includes the
+trailing silence measured by VAD. Endpoint latency excludes that silence.
+
+To enable cost estimates, mount a read-only JSON file at
+`/etc/kegryn/provider-rates.json` on each runtime worker. Use `provider/model`
+keys and USD per individual unit. This example uses illustrative rates.
+
+```json
+{
+  "openai/example-model": {"input_tokens": 0.000001, "output_tokens": 0.000002},
+  "deepgram/example-stt": {"audio_seconds": 0.0001},
+  "deepgram/example-tts": {"characters": 0.00001}
+}
+```
+
+Usage counts audio consumed by STT, submitted synthesis characters including
+retries, and token counts returned by OpenAI or Gemini. Missing rates leave
+usage marked `priced="no"`. Missing token reports increment
+`runtime_provider_missing_usage_total`. Estimates exclude unreported usage
+and do not affect customer credits or settlement.
 
 ## Development
 

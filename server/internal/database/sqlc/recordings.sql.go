@@ -27,15 +27,17 @@ WHERE organization_id = $4
   AND id = $5
   AND status = 'uploading'
   AND storage_key IS NOT NULL
+  AND next_upload_at IS NOT DISTINCT FROM $6::timestamptz
 RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
 `
 
 type CompleteRecordingParams struct {
-	FileSizeBytes   *int64    `db:"file_size_bytes" json:"file_size_bytes"`
-	Format          *string   `db:"format" json:"format"`
-	DurationSeconds *int32    `db:"duration_seconds" json:"duration_seconds"`
-	OrganizationID  uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID              uuid.UUID `db:"id" json:"id"`
+	FileSizeBytes   *int64             `db:"file_size_bytes" json:"file_size_bytes"`
+	Format          *string            `db:"format" json:"format"`
+	DurationSeconds *int32             `db:"duration_seconds" json:"duration_seconds"`
+	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
+	ID              uuid.UUID          `db:"id" json:"id"`
+	Lease           pgtype.Timestamptz `db:"lease" json:"lease"`
 }
 
 func (q *Queries) CompleteRecording(ctx context.Context, arg CompleteRecordingParams) (Recording, error) {
@@ -45,72 +47,7 @@ func (q *Queries) CompleteRecording(ctx context.Context, arg CompleteRecordingPa
 		arg.DurationSeconds,
 		arg.OrganizationID,
 		arg.ID,
-	)
-	var i Recording
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.CallID,
-		&i.Status,
-		&i.StorageKey,
-		&i.StorageIntegrationID,
-		&i.SourcePath,
-		&i.StoppedAt,
-		&i.UploadAttempts,
-		&i.NextUploadAt,
-		&i.UploadError,
-		&i.FileSizeBytes,
-		&i.Format,
-		&i.DurationSeconds,
-		&i.StartedAt,
-		&i.CompletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const createRecording = `-- name: CreateRecording :one
-INSERT INTO recordings (
-    organization_id,
-    call_id,
-    status,
-    source_path,
-    file_size_bytes,
-    format,
-    started_at
-) VALUES (
-    $1,
-    $2,
-    COALESCE($3, 'recording'),
-    $4,
-    $5,
-    $6,
-    COALESCE($7, NOW())
-)
-ON CONFLICT (call_id, source_path) WHERE source_path IS NOT NULL DO NOTHING
-RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
-`
-
-type CreateRecordingParams struct {
-	OrganizationID uuid.UUID   `db:"organization_id" json:"organization_id"`
-	CallID         uuid.UUID   `db:"call_id" json:"call_id"`
-	Status         interface{} `db:"status" json:"status"`
-	SourcePath     *string     `db:"source_path" json:"source_path"`
-	FileSizeBytes  *int64      `db:"file_size_bytes" json:"file_size_bytes"`
-	Format         *string     `db:"format" json:"format"`
-	StartedAt      interface{} `db:"started_at" json:"started_at"`
-}
-
-func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, createRecording,
-		arg.OrganizationID,
-		arg.CallID,
-		arg.Status,
-		arg.SourcePath,
-		arg.FileSizeBytes,
-		arg.Format,
-		arg.StartedAt,
+		arg.Lease,
 	)
 	var i Recording
 	err := row.Scan(
@@ -186,17 +123,19 @@ SET
     updated_at = NOW()
 WHERE organization_id = $1
   AND id = $2
-  AND status IN ('recording', 'uploading')
+  AND status IN ('reserved', 'recording', 'uploading')
+  AND next_upload_at IS NOT DISTINCT FROM $3::timestamptz
 RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
 `
 
 type FailRecordingParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+	Lease          pgtype.Timestamptz `db:"lease" json:"lease"`
 }
 
 func (q *Queries) FailRecording(ctx context.Context, arg FailRecordingParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, failRecording, arg.OrganizationID, arg.ID)
+	row := q.db.QueryRow(ctx, failRecording, arg.OrganizationID, arg.ID, arg.Lease)
 	var i Recording
 	err := row.Scan(
 		&i.ID,
@@ -237,45 +176,6 @@ type GetRecordingParams struct {
 
 func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Recording, error) {
 	row := q.db.QueryRow(ctx, getRecording, arg.OrganizationID, arg.ID)
-	var i Recording
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.CallID,
-		&i.Status,
-		&i.StorageKey,
-		&i.StorageIntegrationID,
-		&i.SourcePath,
-		&i.StoppedAt,
-		&i.UploadAttempts,
-		&i.NextUploadAt,
-		&i.UploadError,
-		&i.FileSizeBytes,
-		&i.Format,
-		&i.DurationSeconds,
-		&i.StartedAt,
-		&i.CompletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getRecordingBySourcePath = `-- name: GetRecordingBySourcePath :one
-SELECT id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
-FROM recordings
-WHERE call_id = $1
-  AND source_path = $2
-LIMIT 1
-`
-
-type GetRecordingBySourcePathParams struct {
-	CallID     uuid.UUID `db:"call_id" json:"call_id"`
-	SourcePath *string   `db:"source_path" json:"source_path"`
-}
-
-func (q *Queries) GetRecordingBySourcePath(ctx context.Context, arg GetRecordingBySourcePathParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, getRecordingBySourcePath, arg.CallID, arg.SourcePath)
 	var i Recording
 	err := row.Scan(
 		&i.ID,
@@ -413,10 +313,13 @@ func (q *Queries) ListRecordings(ctx context.Context, arg ListRecordingsParams) 
 const listRecordingsForReconciliation = `-- name: ListRecordingsForReconciliation :many
 SELECT r.id, r.organization_id, r.call_id, r.status, r.storage_key, r.storage_integration_id, r.source_path, r.stopped_at, r.upload_attempts, r.next_upload_at, r.upload_error, r.file_size_bytes, r.format, r.duration_seconds, r.started_at, r.completed_at, r.created_at, r.updated_at
 FROM recordings r
-JOIN calls c ON c.id = r.call_id
-WHERE r.status = 'recording'
-  AND c.state IN ('completed', 'failed', 'cancelled')
-  AND r.updated_at <= $1
+JOIN calls c ON c.id = r.call_id AND c.organization_id = r.organization_id
+LEFT JOIN runtime_sessions s ON s.id = r.id AND s.organization_id = r.organization_id
+WHERE r.status IN ('reserved', 'recording')
+  AND (
+      (c.state IN ('completed', 'failed', 'cancelled') AND c.updated_at <= $1)
+      OR (s.state IN ('completed', 'failed', 'cancelled') AND s.ended_at <= $1)
+  )
 ORDER BY r.updated_at ASC
 LIMIT $2
 `
@@ -574,31 +477,63 @@ func (q *Queries) MarkRecordingReadyForUpload(ctx context.Context, arg MarkRecor
 	return i, err
 }
 
-const pinRecordingUpload = `-- name: PinRecordingUpload :one
-UPDATE recordings AS r
-SET storage_key = $1,
-    storage_integration_id = s.id,
-    updated_at = NOW()
-FROM storage_integrations AS s
-WHERE r.organization_id = $2
-  AND r.id = $3
-  AND r.status = 'uploading'
-  AND r.storage_integration_id IS NULL
-  AND r.storage_key IS NULL
-  AND s.organization_id = r.organization_id
-  AND s.status = 'active'
-  AND length(btrim($1::text)) > 0
-RETURNING r.id, r.organization_id, r.call_id, r.status, r.storage_key, r.storage_integration_id, r.source_path, r.stopped_at, r.upload_attempts, r.next_upload_at, r.upload_error, r.file_size_bytes, r.format, r.duration_seconds, r.started_at, r.completed_at, r.created_at, r.updated_at
+const reserveRecording = `-- name: ReserveRecording :exec
+INSERT INTO recordings (
+    id, organization_id, call_id, status, source_path, storage_key, storage_integration_id
+)
+SELECT s.id, s.organization_id, s.call_id, 'reserved', $1,
+       $2, $3
+FROM runtime_sessions s
+WHERE s.id = $4 AND s.organization_id = $5
+  AND s.state = 'starting'
+ON CONFLICT (id) DO NOTHING
 `
 
-type PinRecordingUploadParams struct {
-	StorageKey     *string   `db:"storage_key" json:"storage_key"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	ID             uuid.UUID `db:"id" json:"id"`
+type ReserveRecordingParams struct {
+	SourcePath           *string    `db:"source_path" json:"source_path"`
+	StorageKey           *string    `db:"storage_key" json:"storage_key"`
+	StorageIntegrationID *uuid.UUID `db:"storage_integration_id" json:"storage_integration_id"`
+	ID                   uuid.UUID  `db:"id" json:"id"`
+	OrganizationID       uuid.UUID  `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) PinRecordingUpload(ctx context.Context, arg PinRecordingUploadParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, pinRecordingUpload, arg.StorageKey, arg.OrganizationID, arg.ID)
+func (q *Queries) ReserveRecording(ctx context.Context, arg ReserveRecordingParams) error {
+	_, err := q.db.Exec(ctx, reserveRecording,
+		arg.SourcePath,
+		arg.StorageKey,
+		arg.StorageIntegrationID,
+		arg.ID,
+		arg.OrganizationID,
+	)
+	return err
+}
+
+const retryRecordingUpload = `-- name: RetryRecordingUpload :one
+UPDATE recordings
+SET upload_attempts = upload_attempts + 1,
+    upload_error = $1,
+    next_upload_at = $2,
+    updated_at = NOW()
+WHERE id = $3
+  AND status = 'uploading'
+  AND next_upload_at IS NOT DISTINCT FROM $4::timestamptz
+RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
+`
+
+type RetryRecordingUploadParams struct {
+	UploadError  *string            `db:"upload_error" json:"upload_error"`
+	NextUploadAt pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
+	ID           uuid.UUID          `db:"id" json:"id"`
+	Lease        pgtype.Timestamptz `db:"lease" json:"lease"`
+}
+
+func (q *Queries) RetryRecordingUpload(ctx context.Context, arg RetryRecordingUploadParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, retryRecordingUpload,
+		arg.UploadError,
+		arg.NextUploadAt,
+		arg.ID,
+		arg.Lease,
+	)
 	var i Recording
 	err := row.Scan(
 		&i.ID,
@@ -623,25 +558,54 @@ func (q *Queries) PinRecordingUpload(ctx context.Context, arg PinRecordingUpload
 	return i, err
 }
 
-const retryRecordingUpload = `-- name: RetryRecordingUpload :one
+const stagedRecording = `-- name: StagedRecording :one
+SELECT id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at FROM recordings WHERE id = $1
+`
+
+type StagedRecordingParams struct {
+	ID uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) StagedRecording(ctx context.Context, arg StagedRecordingParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, stagedRecording, arg.ID)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CallID,
+		&i.Status,
+		&i.StorageKey,
+		&i.StorageIntegrationID,
+		&i.SourcePath,
+		&i.StoppedAt,
+		&i.UploadAttempts,
+		&i.NextUploadAt,
+		&i.UploadError,
+		&i.FileSizeBytes,
+		&i.Format,
+		&i.DurationSeconds,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const startRecording = `-- name: StartRecording :one
 UPDATE recordings
-SET upload_attempts = upload_attempts + 1,
-    upload_error = $1,
-    next_upload_at = $2,
-    updated_at = NOW()
-WHERE id = $3
-  AND status = 'uploading'
+SET status = 'recording', started_at = $1
+WHERE id = $2 AND status = 'reserved'
 RETURNING id, organization_id, call_id, status, storage_key, storage_integration_id, source_path, stopped_at, upload_attempts, next_upload_at, upload_error, file_size_bytes, format, duration_seconds, started_at, completed_at, created_at, updated_at
 `
 
-type RetryRecordingUploadParams struct {
-	UploadError  *string            `db:"upload_error" json:"upload_error"`
-	NextUploadAt pgtype.Timestamptz `db:"next_upload_at" json:"next_upload_at"`
-	ID           uuid.UUID          `db:"id" json:"id"`
+type StartRecordingParams struct {
+	StartedAt pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	ID        uuid.UUID          `db:"id" json:"id"`
 }
 
-func (q *Queries) RetryRecordingUpload(ctx context.Context, arg RetryRecordingUploadParams) (Recording, error) {
-	row := q.db.QueryRow(ctx, retryRecordingUpload, arg.UploadError, arg.NextUploadAt, arg.ID)
+func (q *Queries) StartRecording(ctx context.Context, arg StartRecordingParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, startRecording, arg.StartedAt, arg.ID)
 	var i Recording
 	err := row.Scan(
 		&i.ID,

@@ -13,7 +13,7 @@ class HostTest(unittest.TestCase):
     def test_budget(self):
         self.assertLess(worker_count(2, 16384, False), 1)
         self.assertEqual(worker_count(8, 16384, False), 5)
-        self.assertEqual(worker_count(8, 16384, True), 3)
+        self.assertEqual(worker_count(8, 16384, True), 4)
         self.assertEqual(worker_count(16, 10240, False), 2)
 
     def test_private_workers(self):
@@ -53,3 +53,27 @@ class HostTest(unittest.TestCase):
                 self.assertEqual(worker["stop_grace_period"], "1m30s")
             for service in services.values():
                 self.assertTrue(service["mem_limit"] and service["cpus"])
+                self.assertEqual(
+                    service["logging"],
+                    {
+                        "driver": "local",
+                        "options": {"max-size": "10m", "max-file": "3"},
+                    },
+                )
+            if not monitoring:
+                base = set(services)
+                continue
+            self.assertEqual(set(services) - base, {"prometheus", "grafana"})
+            prometheus = services["prometheus"]
+            self.assertNotIn("ports", prometheus)
+            self.assertIn("--storage.tsdb.retention.time=15d", prometheus["command"])
+            self.assertIn("--storage.tsdb.retention.size=4GB", prometheus["command"])
+            self.assertEqual(services["grafana"]["ports"][0]["host_ip"], "127.0.0.1")
+            for name in ("runtime", "runtime-2", "runtime-3"):
+                self.assertEqual(
+                    services[name]["networks"]["telemetry"]["aliases"],
+                    ["voice-metrics"],
+                )
+                self.assertEqual(
+                    services[name]["environment"]["RUNTIME_METRICS_PORT"], "8092"
+                )

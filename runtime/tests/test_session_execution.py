@@ -3,17 +3,15 @@
 import asyncio
 
 import pytest
-from runtime.pipeline.contracts import (
-    AudioFrame,
-    ControlFrame,
-    Frame,
-    PipelineContext,
-    Processor,
-    TextFrame,
-)
-from runtime.pipeline.llm import LLMGenerationProcessor
-from runtime.pipeline.voice import Pipeline
-from runtime.session import RuntimeSession
+from runtime.frames.audio import AudioFrame
+from runtime.frames.base import Frame
+from runtime.frames.control import ControlFrame
+from runtime.frames.text import TextFrame
+from runtime.pipeline.context import PipelineContext
+from runtime.pipeline.pipeline import Pipeline
+from runtime.pipeline.processor import Processor
+from runtime.processors.llm import LLMGenerationProcessor
+from runtime.sessions.session import RuntimeSession
 
 
 class RecordingProcessor(Processor):
@@ -245,5 +243,189 @@ def test_failed_stage_releases_next_submission() -> None:
             await first
         assert (await asyncio.wait_for(second, 1))[0].sequence == 1
         await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_full_queue_reserves_space_for_interruption_and_preserves_fifo() -> None:
+    from runtime.pipeline.worker import PipelineWorker
+    from runtime.telemetry.metrics import MetricRegistry
+
+    async def scenario() -> None:
+        gate = Gate()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+        metrics = MetricRegistry()
+        session.context.metrics = metrics
+        active = submit(session, 0)
+        await gate.started.wait()
+        limit = PipelineWorker.MAX_PENDING
+        pending = [submit(session, i) for i in range(1, limit + 1)]
+        await asyncio.sleep(0)
+        with pytest.raises(BufferError, match="queue full"):
+            await submit(session, limit + 1)
+        assert metrics.counter("runtime_pipeline_overflow_total").value == 1
+        await session.process(ControlFrame("a", limit + 2, "user_turn_started"))
+        await asyncio.gather(*pending)
+        assert active.cancelled()
+        assert [seq for _, seq in gate.seen] == [0, limit + 2, *range(1, limit + 1)]
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_priority_queue_is_bounded_and_controls_do_not_cancel_each_other() -> None:
+    from runtime.pipeline.worker import PipelineWorker
+
+    async def scenario() -> None:
+        gate = Gate()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+
+        def interrupt(seq: int):
+            return asyncio.create_task(session.process(ControlFrame("a", seq, "user_turn_started")))
+
+        active = interrupt(0)
+        await gate.started.wait()
+        ordinary = submit(session, 1)
+        limit = PipelineWorker.MAX_INTERRUPTS
+        controls = [interrupt(i) for i in range(2, limit + 2)]
+        with pytest.raises(BufferError):
+            await interrupt(limit + 2)
+        controls[1].cancel()
+        await asyncio.sleep(0)
+        gate.release.set()
+        await asyncio.gather(active, ordinary, *controls, return_exceptions=True)
+        assert controls[1].cancelled()
+        assert not active.cancelled()
+        assert [seq for _, seq in gate.seen] == [0, 2, *range(4, limit + 2), 1]
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_cancelled_close_waiter_does_not_release_session_before_cleanup() -> None:
+    async def scenario() -> None:
+        cleaning = asyncio.Event()
+        release = asyncio.Event()
+
+        class SlowCleanup(Gate):
+            async def on_session_end(self, session_id: str) -> None:
+                cleaning.set()
+                await release.wait()
+                await super().on_session_end(session_id)
+
+        gate = SlowCleanup()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+        active = submit(session, 0)
+        await gate.started.wait()
+        pending = submit(session, 1)
+        closing = asyncio.create_task(session.close())
+        await cleaning.wait()
+        closing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+        assert active.cancelled() and pending.cancelled()
+        assert session.state.value == "closing"
+        again = asyncio.create_task(session.close())
+        await asyncio.sleep(0)
+        assert not again.done()
+        release.set()
+        await again
+        assert gate.ended == ["a"]
+        assert session.state.value == "closed"
+
+    asyncio.run(scenario())
+
+
+def test_pipeline_emitters_are_scoped_and_batches_are_bounded() -> None:
+    async def scenario() -> None:
+        captured = []
+
+        class Burst(Processor):
+            async def process(self, frame, context):
+                assert context.emit is not None
+                captured.append(context.emit)
+                if frame.sequence == 0:
+                    return (frame,) * (Pipeline.MAX_STAGE_BATCH + 1)
+                await context.emit(frame)
+                return ()
+
+        sink = RecordingProcessor()
+        session = RuntimeSession("a", "agent", Pipeline((Burst(), sink)))
+        session.start()
+        with pytest.raises(BufferError, match="batch full"):
+            await submit(session, 0)
+        with pytest.raises(RuntimeError, match="outside"):
+            await captured[0](Frame("a", 0))
+        await submit(session, 1)
+        assert sink.sequences == [1]
+        assert session.context.emit is None
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_interrupt_and_producer_cancellation_wait_for_provider_cleanup() -> None:
+    async def scenario() -> None:
+        unwinding = asyncio.Event()
+        release = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        class SlowProvider(Gate):
+            async def process(self, frame, context):
+                try:
+                    return await super().process(frame, context)
+                finally:
+                    if frame.sequence == 0:
+                        unwinding.set()
+                        await release.wait()
+                        cleaned.set()
+
+        gate = SlowProvider()
+        session = RuntimeSession("a", "agent", Pipeline((gate,)))
+        session.start()
+        active = submit(session, 0)
+        await gate.started.wait()
+        interrupt = asyncio.create_task(session.process(ControlFrame("a", 1, "user_turn_started")))
+        await unwinding.wait()
+        active.cancel()
+        await asyncio.sleep(0)
+        assert not interrupt.done()
+        release.set()
+        await interrupt
+        assert active.cancelled() and cleaned.is_set()
+        assert gate.seen == [("a", 0), ("a", 1)]
+        await session.close()
+
+    asyncio.run(scenario())
+
+
+def test_pipeline_shutdown_joins_inflight_stage_and_shared_cleanup() -> None:
+    async def scenario() -> None:
+        closed = []
+
+        class ClosingGate(Gate):
+            async def close(self):
+                closed.append("closed")
+
+        gate = ClosingGate()
+        pipeline = Pipeline((gate,))
+        ctx = PipelineContext("a", "agent")
+        work = asyncio.create_task(pipeline.process(Frame("a", 0), ctx))
+        await gate.started.wait()
+        first = asyncio.create_task(pipeline.close())
+        second = asyncio.create_task(pipeline.close())
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert not second.done() and not closed
+        with pytest.raises(RuntimeError, match="closed"):
+            await pipeline.process(Frame("a", 1), ctx)
+        gate.release.set()
+        await asyncio.gather(work, second)
+        assert closed == ["closed"]
 
     asyncio.run(scenario())

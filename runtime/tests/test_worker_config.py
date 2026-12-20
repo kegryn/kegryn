@@ -1,8 +1,8 @@
 """Voice worker defaults and deployment overrides."""
 
 import pytest
-from runtime.audio.turns import SpeechConfig
 from runtime.config import WorkerConfig
+from runtime.turns.detection import SpeechConfig
 
 from runtime import config
 

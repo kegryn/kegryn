@@ -52,6 +52,12 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --filter @kegryn/email
+        working-directory: clients
+      - run: make email
       - name: Test Go and Python runtime over authenticated private gRPC
         working-directory: server
         env:

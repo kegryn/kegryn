@@ -12,7 +12,11 @@ import (
 // The existing transactional outbox delivers these events to organization webhooks.
 func Notify(ctx context.Context, q *sqlc.Queries, org uuid.UUID, subject string, amount int64) error {
 	payload, err := json.Marshal(
-		map[string]any{"organization_id": org, "occurred_at": time.Now().UTC(), "amount_micros": amount},
+		map[string]any{
+			"organization_id": org,
+			"occurred_at":     time.Now().UTC(),
+			"amount_micros":   amount,
+		},
 	)
 	if err != nil {
 		return err

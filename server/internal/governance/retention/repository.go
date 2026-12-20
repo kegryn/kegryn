@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -21,7 +20,10 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 }
 
 func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Policy, error) {
-	rows, err := r.queries.ListRetentionPolicies(ctx, sqlc.ListRetentionPoliciesParams{OrganizationID: organizationID})
+	rows, err := r.queries.ListRetentionPolicies(
+		ctx,
+		sqlc.ListRetentionPoliciesParams{OrganizationID: organizationID},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +34,12 @@ func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Poli
 	return out, nil
 }
 
-func (r *Repository) Upsert(ctx context.Context, organizationID uuid.UUID, resource string, req UpsertRequest) (Policy, error) {
+func (r *Repository) Upsert(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	resource string,
+	req UpsertRequest,
+) (Policy, error) {
 	row, err := r.queries.UpsertRetentionPolicy(ctx, sqlc.UpsertRetentionPolicyParams{
 		OrganizationID: organizationID,
 		Resource:       resource,
@@ -77,11 +84,8 @@ func (r *Repository) ListExpiredRecordings(
 ) ([]uuid.UUID, error) {
 	return r.queries.ListExpiredRecordingsForRetention(ctx, sqlc.ListExpiredRecordingsForRetentionParams{
 		OrganizationID: organizationID,
-		CreatedBefore: pgtype.Timestamptz{
-			Time:  before.UTC(),
-			Valid: true,
-		},
-		BatchSize: batchSize,
+		CreatedBefore:  pgconv.TimeToTimestamptz(before),
+		BatchSize:      batchSize,
 	})
 }
 

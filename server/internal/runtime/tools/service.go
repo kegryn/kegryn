@@ -23,7 +23,10 @@ type Service struct {
 }
 
 func NewService(repository *Repository, policy *entitlements.Service) *Service {
-	return &Service{repository: repository, policy: policy}
+	return &Service{
+		repository: repository,
+		policy:     policy,
+	}
 }
 
 func (s *Service) List(ctx context.Context, org, agent uuid.UUID) ([]Permission, error) {
@@ -36,7 +39,12 @@ func (s *Service) List(ctx context.Context, org, agent uuid.UUID) ([]Permission,
 		ttl = &row.TtlSeconds
 	}
 	return []Permission{
-		{Name: CallStatus, Operation: "read", Enabled: row.AllowCallStatus, TokenTTLSeconds: ttl},
+		{
+			Name:            CallStatus,
+			Operation:       "read",
+			Enabled:         row.AllowCallStatus,
+			TokenTTLSeconds: ttl,
+		},
 	}, nil
 }
 
@@ -56,7 +64,9 @@ func (s *Service) Set(
 	if req.TokenTTLSeconds != nil {
 		ttl = *req.TokenTTLSeconds
 		if !*req.Enabled || ttl < 1 || ttl > 9 {
-			return apperror.NewBadRequest("custom token TTL requires an enabled tool and must be 1 to 9 seconds")
+			return apperror.NewBadRequest(
+				"custom token TTL requires an enabled tool and must be 1 to 9 seconds",
+			)
 		}
 	}
 	if *req.Enabled {
@@ -80,8 +90,16 @@ type Gateway struct {
 	verifier authorization.Verifier
 }
 
-func NewGateway(queries *sqlc.Queries, verifier authorization.Verifier, policy *entitlements.Service) *Gateway {
-	return &Gateway{policy: policy, queries: queries, verifier: verifier}
+func NewGateway(
+	queries *sqlc.Queries,
+	verifier authorization.Verifier,
+	policy *entitlements.Service,
+) *Gateway {
+	return &Gateway{
+		policy:   policy,
+		queries:  queries,
+		verifier: verifier,
+	}
 }
 
 // Execute reads call_status and consumes the signed grant in one database
@@ -110,7 +128,8 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		return nil, authorization.ErrDenied
 	}
 	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_consume", pgx.ErrNoRows)
-	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{AllowCustomPolicy: custom,
+	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{
+		AllowCustomPolicy: custom,
 		ID:                claims.InvocationID,
 		OrganizationID:    claims.OrganizationID,
 		SessionID:         claims.SessionID,

@@ -19,7 +19,12 @@ func (c *Client) CreateCheckout(ctx context.Context, customer *string, price str
 	return c.CreateTransactionCheckout(ctx, customer, price, 1)
 }
 
-func (c *Client) CreateTransactionCheckout(ctx context.Context, customer *string, price string, quantity int) (Checkout, error) {
+func (c *Client) CreateTransactionCheckout(
+	ctx context.Context,
+	customer *string,
+	price string,
+	quantity int,
+) (Checkout, error) {
 	item := sdk.NewCreateTransactionItemsTransactionItemFromCatalog(&sdk.TransactionItemFromCatalog{
 		PriceID:  price,
 		Quantity: quantity,
@@ -39,14 +44,16 @@ func (c *Client) ResumeCheckout(ctx context.Context, id string) (Checkout, error
 	if err != nil {
 		return Checkout{}, err
 	}
-	if transaction == nil || transaction.ID != id || (transaction.Status != "draft" && transaction.Status != "ready") {
+	if transaction == nil || transaction.ID != id ||
+		(transaction.Status != "draft" && transaction.Status != "ready") {
 		return Checkout{}, ErrCheckoutUnavailable
 	}
 	return checkout(transaction)
 }
 
 func checkout(transaction *sdk.Transaction) (Checkout, error) {
-	if transaction == nil || transaction.ID == "" || transaction.Checkout == nil || transaction.Checkout.URL == nil {
+	if transaction == nil || transaction.ID == "" || transaction.Checkout == nil ||
+		transaction.Checkout.URL == nil {
 		return Checkout{}, ErrCheckoutUnavailable
 	}
 	raw := *transaction.Checkout.URL
@@ -54,5 +61,8 @@ func checkout(transaction *sdk.Transaction) (Checkout, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return Checkout{}, ErrCheckoutUnavailable
 	}
-	return Checkout{TransactionID: transaction.ID, URL: raw}, nil
+	return Checkout{
+		TransactionID: transaction.ID,
+		URL:           raw,
+	}, nil
 }

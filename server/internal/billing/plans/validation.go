@@ -6,10 +6,12 @@ import (
 )
 
 var productIDPattern = regexp.MustCompile(`^pro_[a-z0-9]{26}$`)
+
 var priceIDPattern = regexp.MustCompile(`^pri_[a-z0-9]{26}$`)
 
 func (cfg CatalogConfig) Validate() error {
-	if !productIDPattern.MatchString(cfg.StarterProductID) || !productIDPattern.MatchString(cfg.GrowthProductID) {
+	if !productIDPattern.MatchString(cfg.StarterProductID) ||
+		!productIDPattern.MatchString(cfg.GrowthProductID) {
 		return fmt.Errorf("invalid Paddle plan product ID")
 	}
 	if !priceIDPattern.MatchString(cfg.StarterPriceID) || !priceIDPattern.MatchString(cfg.GrowthPriceID) {
@@ -18,7 +20,8 @@ func (cfg CatalogConfig) Validate() error {
 	if !productIDPattern.MatchString(cfg.TopUpProductID) || !priceIDPattern.MatchString(cfg.TopUpPriceID) {
 		return fmt.Errorf("invalid Paddle top-up mapping")
 	}
-	if cfg.TopUpPriceID == cfg.GrowthPriceID || cfg.TopUpPriceID == cfg.StarterPriceID || cfg.StarterPriceID == cfg.GrowthPriceID {
+	if cfg.TopUpPriceID == cfg.GrowthPriceID || cfg.TopUpPriceID == cfg.StarterPriceID ||
+		cfg.StarterPriceID == cfg.GrowthPriceID {
 		return fmt.Errorf("Paddle plan price IDs must be distinct")
 	}
 	return nil

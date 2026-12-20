@@ -12,11 +12,17 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
-type Service struct{ queries *sqlc.Queries }
+type Service struct {
+	queries *sqlc.Queries
+}
 
-func NewService(db sqlc.DBTX) *Service { return &Service{queries: sqlc.New(db)} }
+func NewService(db sqlc.DBTX) *Service {
+	return &Service{queries: sqlc.New(db)}
+}
 
-func (s *Service) WithTx(tx pgx.Tx) *Service { return &Service{queries: s.queries.WithTx(tx)} }
+func (s *Service) WithTx(tx pgx.Tx) *Service {
+	return &Service{queries: s.queries.WithTx(tx)}
+}
 
 func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (plans.Plan, error) {
 	state, err := load(ctx, s.queries, org, now)
@@ -40,9 +46,16 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 
 // Lock and count in separate statements so a waiting transaction sees the
 // preceding commit at READ COMMITTED. The caller holds the lock through its write.
-func (s *Service) lockCapacity(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*sqlc.Queries, plans.Plan, error) {
+func (s *Service) lockCapacity(
+	ctx context.Context,
+	tx pgx.Tx,
+	org uuid.UUID,
+) (*sqlc.Queries, plans.Plan, error) {
 	bound := s.WithTx(tx)
-	if _, err := bound.queries.LockBillingCapacity(ctx, sqlc.LockBillingCapacityParams{OrganizationID: org}); err != nil {
+	if _, err := bound.queries.LockBillingCapacity(
+		ctx,
+		sqlc.LockBillingCapacityParams{OrganizationID: org},
+	); err != nil {
 		return nil, plans.Plan{}, err
 	}
 	plan, err := bound.Resolve(ctx, org, time.Now())
@@ -121,7 +134,8 @@ func (s *Service) LogWindow(ctx context.Context, org uuid.UUID) (time.Duration, 
 		return maxWindow, err
 	}
 	row, err := s.queries.GetRetentionPolicy(ctx, sqlc.GetRetentionPolicyParams{
-		OrganizationID: org, Resource: "conversations",
+		OrganizationID: org,
+		Resource:       "conversations",
 	})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !row.Enabled) {
 		return maxWindow, nil

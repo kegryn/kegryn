@@ -16,7 +16,10 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) ResolveBYOCOutbound(ctx context.Context, organizationID, trunkID uuid.UUID) (OutboundRoute, error) {
+func (r *Repository) ResolveBYOCOutbound(
+	ctx context.Context,
+	organizationID, trunkID uuid.UUID,
+) (OutboundRoute, error) {
 	endpoint, err := r.queries.GetActiveOutboundTrunkEndpoint(ctx, sqlc.GetActiveOutboundTrunkEndpointParams{
 		TrunkID:        trunkID,
 		OrganizationID: organizationID,

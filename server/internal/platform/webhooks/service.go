@@ -23,7 +23,11 @@ type Service struct {
 }
 
 func NewService(repo *Repository, db *pgxpool.Pool, emails *email.Service) *Service {
-	return &Service{repo: repo, db: db, emails: emails}
+	return &Service{
+		repo:   repo,
+		db:     db,
+		emails: emails,
+	}
 }
 
 func (s *Service) Create(
@@ -255,4 +259,6 @@ func newSigningSecret() ([]byte, error) {
 	return b, nil
 }
 
-func encodeSecret(secret []byte) string { return base64.RawURLEncoding.EncodeToString(secret) }
+func encodeSecret(secret []byte) string {
+	return base64.RawURLEncoding.EncodeToString(secret)
+}

@@ -21,8 +21,11 @@ type Repository struct {
 	queries *sqlc.Queries
 }
 
-func NewRepository(db Database, q *sqlc.Queries) *Repository {
-	return &Repository{db: db, queries: q}
+func NewRepository(db Database, queries *sqlc.Queries) *Repository {
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
 func (r *Repository) create(
@@ -115,7 +118,10 @@ func (r *Repository) active(
 ) (sqlc.GetActiveProviderCredentialRow, error) {
 	row, err := r.queries.GetActiveProviderCredential(
 		ctx,
-		sqlc.GetActiveProviderCredentialParams{OrganizationID: org, ID: id},
+		sqlc.GetActiveProviderCredentialParams{
+			OrganizationID: org,
+			ID:             id,
+		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, apperror.NewNotFound("active credential not found")
@@ -126,7 +132,10 @@ func (r *Repository) active(
 func (r *Repository) models(ctx context.Context, org, id uuid.UUID) ([]sqlc.ListCredentialModelsRow, error) {
 	return r.queries.ListCredentialModels(
 		ctx,
-		sqlc.ListCredentialModelsParams{OrganizationID: org, CredentialID: id},
+		sqlc.ListCredentialModelsParams{
+			OrganizationID: org,
+			CredentialID:   id,
+		},
 	)
 }
 
@@ -150,7 +159,10 @@ func (r *Repository) rotate(
 	}
 	current, err := q.ListCredentialModels(
 		ctx,
-		sqlc.ListCredentialModelsParams{OrganizationID: params.OrganizationID, CredentialID: params.ID},
+		sqlc.ListCredentialModelsParams{
+			OrganizationID: params.OrganizationID,
+			CredentialID:   params.ID,
+		},
 	)
 	if err != nil {
 		return err

@@ -21,7 +21,11 @@ type Service struct {
 }
 
 func NewService(db *pgxpool.Pool, catalog *plans.Catalog, client *paddle.Client) *Service {
-	return &Service{db: db, catalog: catalog, client: client}
+	return &Service{
+		db:      db,
+		catalog: catalog,
+		client:  client,
+	}
 }
 
 func (s *Service) Process(ctx context.Context, e Event) error {

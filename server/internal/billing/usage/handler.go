@@ -13,8 +13,8 @@ type Handler struct {
 	queries *sqlc.Queries
 }
 
-func NewHandler(q *sqlc.Queries) *Handler {
-	return &Handler{queries: q}
+func NewHandler(queries *sqlc.Queries) *Handler {
+	return &Handler{queries: queries}
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request, org uuid.UUID) {

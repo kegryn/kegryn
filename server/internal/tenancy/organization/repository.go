@@ -14,7 +14,10 @@ type Repository struct {
 }
 
 func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
-	return &Repository{pool: pool, queries: queries}
+	return &Repository{
+		pool:    pool,
+		queries: queries,
+	}
 }
 
 func (r *Repository) CreateWithOwner(
@@ -40,10 +43,16 @@ func (r *Repository) GetForMember(
 ) (sqlc.GetOrganizationForMemberRow, error) {
 	return r.queries.GetOrganizationForMember(
 		ctx,
-		sqlc.GetOrganizationForMemberParams{OrganizationID: orgID, UserID: userID},
+		sqlc.GetOrganizationForMemberParams{
+			OrganizationID: orgID,
+			UserID:         userID,
+		},
 	)
 }
 
-func (r *Repository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]sqlc.ListOrganizationsByUserIDRow, error) {
+func (r *Repository) ListByUserID(
+	ctx context.Context,
+	userID uuid.UUID,
+) ([]sqlc.ListOrganizationsByUserIDRow, error) {
 	return r.queries.ListOrganizationsByUserID(ctx, sqlc.ListOrganizationsByUserIDParams{UserID: userID})
 }

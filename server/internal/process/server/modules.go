@@ -195,7 +195,14 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize rate limit middleware: %w", err)
 	}
 
-	identityModule, err := identity.New(ctx, postgresClient.Pool(), cfg, rateLimitStore, reloopClient, mailQueue)
+	identityModule, err := identity.New(
+		ctx,
+		postgresClient.Pool(),
+		cfg,
+		rateLimitStore,
+		reloopClient,
+		mailQueue,
+	)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize identity: %w", err)
@@ -204,15 +211,21 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 	return &modules{
-		billing:              billingModule,
-		workers:              workers,
-		postgres:             postgresClient,
-		opensips:             opensipsClient,
-		valkey:               valkeyClient,
-		identity:             identityModule,
-		tenancy:              tenancyModule,
-		platform:             platformModule,
-		runtime:              runtimeapi.New(postgresClient.Pool(), queries, credentialCipher, workers, policy),
+		billing:  billingModule,
+		workers:  workers,
+		postgres: postgresClient,
+		opensips: opensipsClient,
+		valkey:   valkeyClient,
+		identity: identityModule,
+		tenancy:  tenancyModule,
+		platform: platformModule,
+		runtime: runtimeapi.New(
+			postgresClient.Pool(),
+			queries,
+			credentialCipher,
+			workers,
+			policy,
+		),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,
 		organizationsContext: organizationMiddleware,

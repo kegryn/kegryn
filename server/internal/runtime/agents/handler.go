@@ -71,7 +71,10 @@ func decode(r request, v any) error {
 }
 
 func response(row sqlc.ConfiguredAgent) agentResponse {
-	return agentResponse{ConfiguredAgent: row, Models: row.ModelConfiguration}
+	return agentResponse{
+		ConfiguredAgent: row,
+		Models:          row.ModelConfiguration,
+	}
 }
 
 func (h Handler) list(w http.ResponseWriter, r *http.Request) {

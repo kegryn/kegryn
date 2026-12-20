@@ -18,7 +18,10 @@ type Repository struct {
 }
 
 func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries) *Repository {
-	return &Repository{pool: pool, queries: queries}
+	return &Repository{
+		pool:    pool,
+		queries: queries,
+	}
 }
 
 func (r *Repository) create(

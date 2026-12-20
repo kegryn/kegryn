@@ -9,13 +9,16 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
@@ -31,6 +34,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		"retention_policies": values,
 	})
 }
+
 func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
@@ -49,6 +53,7 @@ func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, value)
 }
+
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {

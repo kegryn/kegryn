@@ -19,6 +19,7 @@ import (
 )
 
 const current = "$argon2id$v=19$m=65536,t=3,p=1$"
+
 const previous = "$argon2id$v=19$m=65536,t=2,p=1$"
 
 var encoding = base64.RawStdEncoding
@@ -113,7 +114,10 @@ func (s Service) SetPassword(
 	if err := validatePassword(input.Password); err != nil {
 		return "", err
 	}
-	rate := limiter.Rate{Period: 10 * time.Minute, Limit: 10}
+	rate := limiter.Rate{
+		Period: 10 * time.Minute,
+		Limit:  10,
+	}
 	budget, err := limiter.New(s.Store, rate).
 		Get(ctx, "identity:password-change:"+current.UserID.String())
 	if err != nil {
@@ -160,7 +164,10 @@ func (s Service) SetPassword(
 		if err != nil {
 			return err
 		}
-		if err := q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: action}); err != nil {
+		if err := q.AuditIdentity(ctx, sqlc.AuditIdentityParams{
+			UserID: account.User.ID,
+			Action: action,
+		}); err != nil {
 			return err
 		}
 		return s.queuePasswordEmail(ctx, tx, account.User.Email, create)

@@ -12,6 +12,7 @@ var ErrInvalidCredential = errors.New("invalid credential")
 type SessionResolver interface {
 	Resolve(context.Context, string) (uuid.UUID, uuid.UUID, error)
 }
+
 type OrganizationTokenResolver interface {
 	ResolveOrganizationToken(ctx context.Context, key string) (OrganizationToken, error)
 }
@@ -28,9 +29,17 @@ type Resolver struct {
 }
 
 func NewResolver(s SessionResolver, t OrganizationTokenResolver) *Resolver {
-	return &Resolver{sessions: s, organizationTokens: t}
+	return &Resolver{
+		sessions:           s,
+		organizationTokens: t,
+	}
 }
-func (r *Resolver) Resolve(ctx context.Context, credentialType CredentialType, token string) (Principal, error) {
+
+func (r *Resolver) Resolve(
+	ctx context.Context,
+	credentialType CredentialType,
+	token string,
+) (Principal, error) {
 	if token == "" {
 		return Principal{}, ErrInvalidCredential
 	}
@@ -57,8 +66,14 @@ func (r *Resolver) resolveSession(ctx context.Context, token string) (Principal,
 		return Principal{}, ErrInvalidCredential
 	}
 	return Principal{
-		Subject:    Subject{ID: userID, Type: SubjectUser},
-		Credential: Credential{ID: credentialID, Type: CredentialSession},
+		Subject: Subject{
+			ID:   userID,
+			Type: SubjectUser,
+		},
+		Credential: Credential{
+			ID:   credentialID,
+			Type: CredentialSession,
+		},
 	}, nil
 }
 
@@ -73,8 +88,14 @@ func (r *Resolver) resolveOrganizationToken(ctx context.Context, token string) (
 	}
 
 	return Principal{
-		Subject:        Subject{ID: organizationToken.ID, Type: SubjectOrganizationToken},
-		Credential:     Credential{ID: organizationToken.ID, Type: CredentialOrganizationToken},
+		Subject: Subject{
+			ID:   organizationToken.ID,
+			Type: SubjectOrganizationToken,
+		},
+		Credential: Credential{
+			ID:   organizationToken.ID,
+			Type: CredentialOrganizationToken,
+		},
 		OrganizationID: organizationToken.OrganizationID,
 		Scopes:         organizationToken.Scopes,
 	}, nil

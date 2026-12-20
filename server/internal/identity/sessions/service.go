@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -30,8 +29,6 @@ func Token() string {
 	return hex.EncodeToString(b)
 }
 
-func Timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-
 func Issue(ctx context.Context, q *sqlc.Queries, id uuid.UUID, method string) (string, error) {
 	token := Token()
 	_, err := q.CreateUserSession(
@@ -40,7 +37,7 @@ func Issue(ctx context.Context, q *sqlc.Queries, id uuid.UUID, method string) (s
 			UserID:               id,
 			TokenHash:            Digest(token),
 			AuthenticationMethod: method,
-			ExpiresAt:            Timestamp(time.Now().Add(Lifetime)),
+			ExpiresAt:            pgconv.TimeToTimestamptz(time.Now().Add(Lifetime)),
 		},
 	)
 	if err != nil {
@@ -59,7 +56,7 @@ func (s Service) Resolve(ctx context.Context, token string) (uuid.UUID, uuid.UUI
 		sqlc.TouchUserSessionParams{
 			ID:          row.ID,
 			UserID:      row.UserID,
-			TouchBefore: Timestamp(time.Now().Add(-time.Minute)),
+			TouchBefore: pgconv.TimeToTimestamptz(time.Now().Add(-time.Minute)),
 		},
 	)
 	return row.UserID, row.ID, err
@@ -102,7 +99,10 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 		} else {
 			_, err = q.RevokeUserSession(
 				ctx,
-				sqlc.RevokeUserSessionParams{ID: target, UserID: account.User.ID},
+				sqlc.RevokeUserSessionParams{
+					ID:     target,
+					UserID: account.User.ID,
+				},
 			)
 		}
 		if err != nil {
@@ -110,7 +110,10 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 		}
 		return q.AuditIdentity(
 			ctx,
-			sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity." + action},
+			sqlc.AuditIdentityParams{
+				UserID: account.User.ID,
+				Action: "identity." + action,
+			},
 		)
 	})
 }

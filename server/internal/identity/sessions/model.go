@@ -9,6 +9,7 @@ import (
 )
 
 const Cookie = "__Host-kegryn"
+
 const Lifetime = 30 * 24 * time.Hour
 
 var ErrInvalidSession = errors.New("invalid user session")

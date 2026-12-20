@@ -47,8 +47,11 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	transport.DialContext = dialer.DialContext
 
 	httpClient := &http.Client{
-		Transport: observability.Transport{Service: "opensips", Base: transport},
-		Timeout:   cfg.RequestTimeout,
+		Transport: observability.Transport{
+			Service: "opensips",
+			Base:    transport,
+		},
+		Timeout: cfg.RequestTimeout,
 	}
 
 	return &Client{
@@ -91,7 +94,10 @@ func (c *Client) Command(ctx context.Context, command Command) (Response, error)
 	// INVITE timer and a digest challenge without extending other MI calls.
 	client := c.httpClient
 	if command.Name == CommandOriginate && client.Timeout < 40*time.Second {
-		client = &http.Client{Transport: client.Transport, Timeout: 40 * time.Second}
+		client = &http.Client{
+			Transport: client.Transport,
+			Timeout:   40 * time.Second,
+		}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -102,7 +108,11 @@ func (c *Client) Command(ctx context.Context, command Command) (Response, error)
 	}()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return Response{}, fmt.Errorf("OpenSIPS MI command %q returned HTTP %d", command.Name, resp.StatusCode)
+		return Response{}, fmt.Errorf(
+			"OpenSIPS MI command %q returned HTTP %d",
+			command.Name,
+			resp.StatusCode,
+		)
 	}
 
 	var result Response

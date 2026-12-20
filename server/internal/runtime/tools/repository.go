@@ -18,10 +18,16 @@ type Repository struct {
 }
 
 func NewRepository(db Database, queries *sqlc.Queries) *Repository {
-	return &Repository{db: db, queries: queries}
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
-func (r *Repository) permission(ctx context.Context, org, agent uuid.UUID) (sqlc.GetAgentToolPermissionRow, error) {
+func (r *Repository) permission(
+	ctx context.Context,
+	org, agent uuid.UUID,
+) (sqlc.GetAgentToolPermissionRow, error) {
 	return r.queries.GetAgentToolPermission(ctx, sqlc.GetAgentToolPermissionParams{
 		OrganizationID: org,
 		ID:             agent,
@@ -47,7 +53,8 @@ func (r *Repository) set(ctx context.Context, org, agent uuid.UUID, enabled bool
 	}
 
 	if enabled {
-		err = q.EnableCallStatus(ctx, sqlc.EnableCallStatusParams{TtlSeconds: ttl,
+		err = q.EnableCallStatus(ctx, sqlc.EnableCallStatusParams{
+			TtlSeconds:     ttl,
 			OrganizationID: org,
 			AgentID:        agent,
 		})

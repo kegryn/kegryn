@@ -211,7 +211,8 @@ func (j *IngestionJob) ingestOne(
 	recording sqlc.Recording,
 ) error {
 	path := filepath.Join(j.config.StagingPath, recording.ID.String()+".wav")
-	if recording.SourcePath == nil || filepath.Base(*recording.SourcePath) != filepath.Base(path) || recording.StorageKey == nil ||
+	if recording.SourcePath == nil || filepath.Base(*recording.SourcePath) != filepath.Base(path) ||
+		recording.StorageKey == nil ||
 		validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return j.retryOrFail(ctx, recording, errors.New("invalid recording destination"))
 	}
@@ -254,7 +255,9 @@ func validateWAV(file *os.File) (int64, error) {
 	}
 	le := binary.LittleEndian
 	if string(h[:4]) != "RIFF" || int64(le.Uint32(h[4:])) != size-8 || string(h[8:16]) != "WAVEfmt " ||
-		le.Uint32(h[16:]) != 16 || le.Uint16(h[20:]) != 1 || le.Uint16(h[22:]) != 2 || le.Uint32(h[24:]) != 8000 ||
+		le.Uint32(
+			h[16:],
+		) != 16 || le.Uint16(h[20:]) != 1 || le.Uint16(h[22:]) != 2 || le.Uint32(h[24:]) != 8000 ||
 		le.Uint32(h[28:]) != 32000 || le.Uint16(h[32:]) != 4 || le.Uint16(h[34:]) != 16 ||
 		string(h[36:40]) != "data" || int64(le.Uint32(h[40:])) != size-44 {
 		return 0, errors.New("invalid recording WAV header")

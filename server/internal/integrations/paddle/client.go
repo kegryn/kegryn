@@ -41,7 +41,10 @@ func NewClient(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize Paddle SDK: %w", err)
 	}
-	return &Client{SDK: client, verifier: sdk.NewWebhookVerifier(cfg.WebhookSecret)}, nil
+	return &Client{
+		SDK:      client,
+		verifier: sdk.NewWebhookVerifier(cfg.WebhookSecret),
+	}, nil
 }
 
 // VerifyWebhook checks the signature and timestamp before the handler decodes the body.

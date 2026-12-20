@@ -15,7 +15,10 @@ type Service struct {
 }
 
 func NewService(repository *Repository, credentials *providers.Service) *Service {
-	return &Service{credentials: credentials, repository: repository}
+	return &Service{
+		credentials: credentials,
+		repository:  repository,
+	}
 }
 
 func (s *Service) Save(
@@ -29,7 +32,10 @@ func (s *Service) Save(
 	}
 	// A status-only activation must recheck the stored models as well.
 	if models == nil && req.Status != nil && *req.Status == "active" {
-		row, err := s.repository.queries.GetAgent(ctx, sqlc.GetAgentParams{OrganizationID: org, ID: id})
+		row, err := s.repository.queries.GetAgent(ctx, sqlc.GetAgentParams{
+			OrganizationID: org,
+			ID:             id,
+		})
 		if err != nil {
 			return sqlc.ConfiguredAgent{}, err
 		}

@@ -21,7 +21,10 @@ func (s Service) checkBudget(ctx context.Context, flow sqlc.AuthFlow, cmd Comman
 	if flow.Identifier == nil {
 		return ErrConflict
 	}
-	rate := limiter.Rate{Period: 10 * time.Minute, Limit: limit}
+	rate := limiter.Rate{
+		Period: 10 * time.Minute,
+		Limit:  limit,
+	}
 	key := "identity:" + class + ":" + sessions.Digest(*flow.Identifier)
 	budget, err := limiter.New(s.Store, rate).Get(ctx, key)
 	if err != nil {

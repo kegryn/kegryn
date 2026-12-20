@@ -37,7 +37,11 @@ type PublisherJob struct {
 	config    PublisherJobConfig
 }
 
-func NewPublisherJob(repo *Repository, publisher *Publisher, config PublisherJobConfig) (*PublisherJob, error) {
+func NewPublisherJob(
+	repo *Repository,
+	publisher *Publisher,
+	config PublisherJobConfig,
+) (*PublisherJob, error) {
 	if repo == nil {
 		return nil, fmt.Errorf("outbox repository is required")
 	}
@@ -65,7 +69,11 @@ func NewPublisherJob(repo *Repository, publisher *Publisher, config PublisherJob
 	if config.RetryMaxDelay < config.RetryBaseDelay {
 		config.RetryMaxDelay = 5 * time.Minute
 	}
-	return &PublisherJob{repo: repo, publisher: publisher, config: config}, nil
+	return &PublisherJob{
+		repo:      repo,
+		publisher: publisher,
+		config:    config,
+	}, nil
 }
 
 func (j *PublisherJob) Run(ctx context.Context) error {

@@ -18,7 +18,11 @@ type Repository struct {
 }
 
 func NewRepository(pool *pgxpool.Pool, queries *sqlc.Queries, policy *entitlements.Service) *Repository {
-	return &Repository{queries: queries, pool: pool, policy: policy}
+	return &Repository{
+		queries: queries,
+		pool:    pool,
+		policy:  policy,
+	}
 }
 
 func (r *Repository) Add(
@@ -73,6 +77,7 @@ func (r *Repository) ListByOrganizationID(
 
 func (r *Repository) lockRole(ctx context.Context, tx pgx.Tx, org, user uuid.UUID) (string, error) {
 	return r.queries.WithTx(tx).LockActiveOrganizationMember(ctx, sqlc.LockActiveOrganizationMemberParams{
-		OrganizationID: org, UserID: user,
+		OrganizationID: org,
+		UserID:         user,
 	})
 }

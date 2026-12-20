@@ -41,7 +41,9 @@ func NewOrganizationMiddleware(memberships ...membershipReader) *OrganizationMid
 
 // RequireAuthenticated returns middleware that accepts either a user session
 // paired with X-Organization-ID or an organization bearer token.
-func (m *OrganizationMiddleware) RequireAuthenticated(authnMiddleware *AuthnMiddleware) func(http.Handler) http.Handler {
+func (m *OrganizationMiddleware) RequireAuthenticated(
+	authnMiddleware *AuthnMiddleware,
+) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return authnMiddleware.RequireAuthenticated(m.Require(next))
 	}
@@ -109,7 +111,10 @@ func (m *OrganizationMiddleware) RequireAccess(resource string) func(http.Handle
 	}
 }
 
-func (m *OrganizationMiddleware) resolveOrganization(r *http.Request, principal authn.Principal) (organizationContext, error) {
+func (m *OrganizationMiddleware) resolveOrganization(
+	r *http.Request,
+	principal authn.Principal,
+) (organizationContext, error) {
 	organizationID, ok := resolveOrganizationID(r, principal)
 	if !ok {
 		return organizationContext{}, apperror.NewBadRequest("organization context required")
@@ -135,7 +140,10 @@ func (m *OrganizationMiddleware) resolveOrganization(r *http.Request, principal 
 	if !role.IsValid() {
 		return organizationContext{}, apperror.NewForbidden("organization membership is invalid")
 	}
-	return organizationContext{ID: organizationID, Role: role}, nil
+	return organizationContext{
+		ID:   organizationID,
+		Role: role,
+	}, nil
 }
 
 func hasScope(scopes []string, required string) bool {

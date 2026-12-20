@@ -22,6 +22,7 @@ type Handler struct {
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	org, err := middleware.RequireOrganizationID(r.Context())
 	if err != nil {
@@ -45,6 +46,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {
@@ -58,6 +60,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, recordingResponse(recording))
 }
+
 func (h *Handler) Playback(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {
@@ -71,6 +74,7 @@ func (h *Handler) Playback(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.OK(w, playback)
 }
+
 func (h *Handler) PlaybackContent(w http.ResponseWriter, r *http.Request) {
 	org, id, err := requestRecordingIDs(r)
 	if err != nil {

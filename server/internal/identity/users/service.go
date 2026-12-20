@@ -40,7 +40,10 @@ func rename(ctx context.Context, q *sqlc.Queries, id uuid.UUID, value string) (s
 	if err != nil {
 		return sqlc.User{}, err
 	}
-	return q.UpdateIdentityUserName(ctx, sqlc.UpdateIdentityUserNameParams{ID: id, Name: n})
+	return q.UpdateIdentityUserName(ctx, sqlc.UpdateIdentityUserNameParams{
+		ID:   id,
+		Name: n,
+	})
 }
 
 func (s Service) Profile(
@@ -60,7 +63,10 @@ func (s Service) Profile(
 		if err != nil {
 			return err
 		}
-		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity.profile"})
+		return q.AuditIdentity(ctx, sqlc.AuditIdentityParams{
+			UserID: account.User.ID,
+			Action: "identity.profile",
+		})
 	})
 	return profile, err
 }
@@ -79,7 +85,10 @@ func (s Service) Delete(ctx context.Context, current sessions.Current) error {
 		if owns {
 			return ErrOwner
 		}
-		if err := q.DeletePasswordCredential(ctx, sqlc.DeletePasswordCredentialParams{UserID: id}); err != nil {
+		if err := q.DeletePasswordCredential(
+			ctx,
+			sqlc.DeletePasswordCredentialParams{UserID: id},
+		); err != nil {
 			return err
 		}
 		if err := q.DeleteUserMemberships(ctx, sqlc.DeleteUserMembershipsParams{UserID: id}); err != nil {
@@ -106,7 +115,10 @@ func (s Service) Enable(ctx context.Context, id uuid.UUID) error {
 func (s Service) setDisabled(ctx context.Context, id uuid.UUID, disabled bool) error {
 	return pgx.BeginFunc(ctx, s.Repository.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		user, err := q.SetUserDisabled(ctx, sqlc.SetUserDisabledParams{ID: id, Disabled: disabled})
+		user, err := q.SetUserDisabled(ctx, sqlc.SetUserDisabledParams{
+			ID:       id,
+			Disabled: disabled,
+		})
 		if err != nil {
 			return err
 		}
@@ -127,7 +139,12 @@ func invalidateAccount(ctx context.Context, q *sqlc.Queries, id uuid.UUID, actio
 	if err := q.CancelEmailChanges(ctx, sqlc.CancelEmailChangesParams{UserID: &id}); err != nil {
 		return err
 	}
-	event := sqlc.AuditAccountChangeParams{ActorType: "user", ActorID: &id, TargetID: id, Action: action}
+	event := sqlc.AuditAccountChangeParams{
+		ActorType: "user",
+		ActorID:   &id,
+		TargetID:  id,
+		Action:    action,
+	}
 	if system {
 		event.ActorType = "system"
 		event.ActorID = nil
@@ -137,7 +154,10 @@ func invalidateAccount(ctx context.Context, q *sqlc.Queries, id uuid.UUID, actio
 
 func (s Service) notify(ctx context.Context, tx pgx.Tx, user sqlc.User, template, subject string) error {
 	now := time.Now().UTC()
-	data := email.Data{DetectedAt: &now, ConsoleURL: s.Emails.ConsoleURL()}
+	data := email.Data{
+		DetectedAt: &now,
+		ConsoleURL: s.Emails.ConsoleURL(),
+	}
 	if template == email.TemplateAccountDeletion {
 		data.Name = "there"
 		if user.Name != nil && *user.Name != "" {
@@ -145,11 +165,21 @@ func (s Service) notify(ctx context.Context, tx pgx.Tx, user sqlc.User, template
 		}
 		data.DeletedAt = &now
 	}
-	_, err := s.Emails.QueueTx(ctx, tx, email.Request{To: user.Email, Template: template, Subject: subject, Data: data})
+	_, err := s.Emails.QueueTx(ctx, tx, email.Request{
+		To:       user.Email,
+		Template: template,
+		Subject:  subject,
+		Data:     data,
+	})
 	return err
 }
 
-func (s Service) ChangeEmail(ctx context.Context, current sessions.Current, address string, resend bool) error {
+func (s Service) ChangeEmail(
+	ctx context.Context,
+	current sessions.Current,
+	address string,
+	resend bool,
+) error {
 	var flow sqlc.AuthFlow
 	var code string
 	if !resend {
@@ -186,7 +216,10 @@ func (s Service) ChangeEmail(ctx context.Context, current sessions.Current, addr
 			}
 			flow, err = q.AdvanceEmailChange(ctx, sqlc.AdvanceEmailChangeParams{ID: flow.ID})
 		} else {
-			if err = q.CancelEmailChanges(ctx, sqlc.CancelEmailChangesParams{UserID: &current.UserID}); err != nil {
+			if err = q.CancelEmailChanges(
+				ctx,
+				sqlc.CancelEmailChangesParams{UserID: &current.UserID},
+			); err != nil {
 				return err
 			}
 			flow, err = q.CreateEmailChange(ctx, sqlc.CreateEmailChangeParams{
@@ -230,7 +263,10 @@ func (s Service) limitChange(ctx context.Context, id uuid.UUID, address string) 
 		{"cooldown:" + id.String(), 45 * time.Second, 1},
 		{"send:" + sessions.Digest(address), 10 * time.Minute, 5},
 	} {
-		budget, err := limiter.New(s.Store, limiter.Rate{Period: rule.period, Limit: rule.limit}).
+		budget, err := limiter.New(s.Store, limiter.Rate{
+			Period: rule.period,
+			Limit:  rule.limit,
+		}).
 			Get(ctx, "identity:"+rule.key)
 		if err != nil {
 			return err
@@ -265,7 +301,10 @@ func (s Service) VerifyEmail(ctx context.Context, current sessions.Current, code
 			rejected = true
 			return nil
 		}
-		err = q.ReplaceUserEmail(ctx, sqlc.ReplaceUserEmailParams{ID: current.UserID, Email: *flow.Identifier})
+		err = q.ReplaceUserEmail(ctx, sqlc.ReplaceUserEmailParams{
+			ID:    current.UserID,
+			Email: *flow.Identifier,
+		})
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.Code == "23505" {
 			return ErrAlreadyRegistered

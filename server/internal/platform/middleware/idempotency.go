@@ -68,7 +68,10 @@ func (m *IdempotencyMiddleware) handle(next http.Handler, required bool) http.Ha
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		digest := sha256.Sum256(body)
 		request := idempotency.Request{
-			Scope: scope, Key: key, Method: r.Method, Path: r.URL.RequestURI(),
+			Scope:       scope,
+			Key:         key,
+			Method:      r.Method,
+			Path:        r.URL.RequestURI(),
 			RequestHash: hex.EncodeToString(digest[:]),
 		}
 
@@ -85,8 +88,10 @@ func (m *IdempotencyMiddleware) handle(next http.Handler, required bool) http.Ha
 		captured := newBufferedResponseWriter()
 		next.ServeHTTP(captured, r)
 		response := idempotency.Response{
-			Status: captured.status, Body: captured.body.Bytes(),
-			ContentType: captured.header.Get("Content-Type"), Headers: replayHeaders(captured.header),
+			Status:      captured.status,
+			Body:        captured.body.Bytes(),
+			ContentType: captured.header.Get("Content-Type"),
+			Headers:     replayHeaders(captured.header),
 		}
 		_ = m.service.Complete(r.Context(), request, claim.Lease, response)
 		writeBuffered(w, captured)

@@ -12,9 +12,14 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
-func NewHandler(s *Service) *Handler { return &Handler{s} }
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	org, ok := organization(w, r)
 	if !ok {

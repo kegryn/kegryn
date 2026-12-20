@@ -13,9 +13,13 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	org, ok := middleware.OrganizationIDFromContext(r.Context())

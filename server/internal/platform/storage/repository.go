@@ -14,10 +14,16 @@ type Repository struct {
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
-	return &Repository{db: db, queries: sqlc.New(db)}
+	return &Repository{
+		db:      db,
+		queries: sqlc.New(db),
+	}
 }
 
-func (r *Repository) create(ctx context.Context, params sqlc.CreateStorageIntegrationParams) (sqlc.StorageIntegration, error) {
+func (r *Repository) create(
+	ctx context.Context,
+	params sqlc.CreateStorageIntegrationParams,
+) (sqlc.StorageIntegration, error) {
 	var created sqlc.StorageIntegration
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		q := r.queries.WithTx(tx)

@@ -25,15 +25,23 @@ func NewClient(key, from string) (*Client, error) {
 	if strings.TrimSpace(key) == "" {
 		return nil, errors.New("missing RELOOP_KEY")
 	}
-	return &Client{options: sdk.ClientOptions{APIKey: strings.TrimSpace(key)}, from: from}, nil
+	return &Client{
+		options: sdk.ClientOptions{APIKey: strings.TrimSpace(key)},
+		from:    from,
+	}, nil
 }
 
 // Mail.Send in v2.0.1 does not take a context. Scope its transport to one
 // send while sharing the standard connection pool across deliveries.
-type transport struct{ ctx context.Context }
+type transport struct {
+	ctx context.Context
+}
 
 func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
-	return (observability.Transport{Service: "reloop", Base: http.DefaultTransport}).RoundTrip(r.WithContext(t.ctx))
+	return (observability.Transport{
+		Service: "reloop",
+		Base:    http.DefaultTransport,
+	}).RoundTrip(r.WithContext(t.ctx))
 }
 
 func (c *Client) Send(ctx context.Context, to, subject, html string) (string, error) {

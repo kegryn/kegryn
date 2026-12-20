@@ -17,6 +17,7 @@ func validateOrganizationID(id uuid.UUID) error {
 	}
 	return nil
 }
+
 func validatePagination(offset, limit int32) error {
 	if offset < 0 {
 		return apperror.NewBadRequest("offset cannot be negative")

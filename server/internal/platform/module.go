@@ -115,7 +115,10 @@ func New(
 			Service:    retentionService,
 			Handler:    retention.NewHandler(retentionService),
 		},
-		Storage: StorageModule{Service: storageService, Handler: storage.NewHandler(storageService)},
+		Storage: StorageModule{
+			Service: storageService,
+			Handler: storage.NewHandler(storageService),
+		},
 		Webhooks: WebhooksModule{
 			Repository: webhooksRepository,
 			Service:    webhooksService,

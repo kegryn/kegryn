@@ -132,7 +132,10 @@ func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelCon
 			return apperror.NewBadRequest("credential provider mismatch")
 		}
 		ref.verifiedCiphertext = row.Ciphertext
-		groups[id] = append(groups[id], sqlc.ListCredentialModelsRow{Role: stage.role, Model: ref.Model})
+		groups[id] = append(groups[id], sqlc.ListCredentialModelsRow{
+			Role:  stage.role,
+			Model: ref.Model,
+		})
 	}
 	for id, models := range groups {
 		row := credentials[id]
@@ -269,7 +272,10 @@ func (s *Service) verify(
 	}
 	selections := make([]*pb.ModelSelection, 0, len(models))
 	for _, m := range models {
-		selections = append(selections, &pb.ModelSelection{Role: m.Role, Model: m.Model})
+		selections = append(selections, &pb.ModelSelection{
+			Role:  m.Role,
+			Model: m.Model,
+		})
 	}
 	response, err := worker.CheckProvider(ctx, provider, key, selections)
 	if err != nil {

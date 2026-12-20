@@ -25,8 +25,18 @@ type Service struct {
 	funds   *wallet.Service
 }
 
-func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog, funds *wallet.Service) *Service {
-	return &Service{db: db, client: client, product: catalog.TopUp.ProductID, funds: funds}
+func NewService(
+	db *pgxpool.Pool,
+	client *paddle.Client,
+	catalog *plans.Catalog,
+	funds *wallet.Service,
+) *Service {
+	return &Service{
+		db:      db,
+		client:  client,
+		product: catalog.TopUp.ProductID,
+		funds:   funds,
+	}
 }
 
 func (s *Service) settings(ctx context.Context, org uuid.UUID) (sqlc.BillingWallet, error) {
@@ -105,7 +115,11 @@ func Fail(
 	q := sqlc.New(tx)
 	if err := q.SetBillingRechargeStatus(
 		ctx,
-		sqlc.SetBillingRechargeStatusParams{ID: r.ID, Status: status, TransactionID: transaction},
+		sqlc.SetBillingRechargeStatusParams{
+			ID:            r.ID,
+			Status:        status,
+			TransactionID: transaction,
+		},
 	); err != nil {
 		return err
 	}

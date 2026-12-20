@@ -10,17 +10,25 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p plans.Plan, c *plans.Catalog) error {
-	if d.Updated.IsZero() || d.Current != nil && (d.Current.Start.IsZero() || !d.Current.End.After(d.Current.Start)) {
+func syncSubscription(
+	ctx context.Context,
+	tx pgx.Tx,
+	created bool,
+	d Data,
+	p plans.Plan,
+	c *plans.Catalog,
+) error {
+	if d.Updated.IsZero() ||
+		d.Current != nil && (d.Current.Start.IsZero() || !d.Current.End.After(d.Current.Start)) {
 		return ErrInvalid
 	}
 	var org uuid.UUID
@@ -50,8 +58,11 @@ func syncSubscription(ctx context.Context, tx pgx.Tx, created bool, d Data, p pl
 		return err
 	}
 	_, err = sqlc.New(tx).ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{
-		OrganizationID: org, SubscriptionID: d.ID, PriceID: d.Items[0].Price.ID, PreviousPrice: previous.PriceID,
-		PeriodEnd: pgtype.Timestamptz{Time: d.Current.End, Valid: true},
+		OrganizationID: org,
+		SubscriptionID: d.ID,
+		PriceID:        d.Items[0].Price.ID,
+		PreviousPrice:  previous.PriceID,
+		PeriodEnd:      pgconv.TimeToTimestamptz(d.Current.End),
 	})
 	return err
 }
@@ -72,7 +83,10 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 		return ErrUnbound
 	}
 	state, price := sub.Status, sub.PaddlePriceID
-	period := Period{Start: sub.PeriodStart.Time, End: sub.PeriodEnd.Time}
+	period := Period{
+		Start: sub.PeriodStart.Time,
+		End:   sub.PeriodEnd.Time,
+	}
 	if d.Origin != "subscription_recurring" {
 		linked, err := matchesCheckout(ctx, tx, org, d.ID, price)
 		if err != nil {
@@ -100,7 +114,8 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 		return ErrInvalid
 	}
 	return wallet.Grant(ctx, tx, wallet.MonthlyGrant{
-		CustomerID: d.Customer, TotalCents: total,
+		CustomerID:     d.Customer,
+		TotalCents:     total,
 		OrganizationID: org,
 		TransactionID:  d.ID,
 		SubscriptionID: d.Subscription,
@@ -118,12 +133,19 @@ type Service struct {
 }
 
 func NewService(db sqlc.DBTX, client *paddle.Client, catalog *plans.Catalog) *Service {
-	return &Service{q: sqlc.New(db), client: client, catalog: catalog}
+	return &Service{
+		q:       sqlc.New(db),
+		client:  client,
+		catalog: catalog,
+	}
 }
 
 // Paddle accepts commands. Only signed events change local access or money.
 func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) error {
-	sub, err := s.q.GetCurrentBillingSubscription(ctx, sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org})
+	sub, err := s.q.GetCurrentBillingSubscription(
+		ctx,
+		sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
+	)
 	if err != nil {
 		return err
 	}
@@ -160,7 +182,10 @@ func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) er
 }
 
 func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, error) {
-	row, err := s.q.GetCurrentBillingSubscription(ctx, sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org})
+	row, err := s.q.GetCurrentBillingSubscription(
+		ctx,
+		sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -274,8 +299,14 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 		return ErrUnbound
 	}
 	if err = wallet.RecordFunding(ctx, tx, wallet.MonthlyGrant{
-		OrganizationID: org, TransactionID: d.ID, SubscriptionID: d.Subscription, CustomerID: d.Customer,
-		IsUpgrade: true, TotalCents: total, AmountMicros: amount, End: sub.PeriodEnd.Time,
+		OrganizationID: org,
+		TransactionID:  d.ID,
+		SubscriptionID: d.Subscription,
+		CustomerID:     d.Customer,
+		IsUpgrade:      true,
+		TotalCents:     total,
+		AmountMicros:   amount,
+		End:            sub.PeriodEnd.Time,
 	}); err != nil {
 		return err
 	}

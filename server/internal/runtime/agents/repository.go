@@ -21,7 +21,10 @@ type Repository struct {
 }
 
 func NewRepository(db Database, queries *sqlc.Queries) *Repository {
-	return &Repository{db: db, queries: queries}
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
 // Save instructions and all three stage bindings in the same transaction.

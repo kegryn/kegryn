@@ -24,7 +24,10 @@ type Service struct {
 }
 
 func NewService(repository *Repository, emails *email.Service) *Service {
-	return &Service{repository: repository, emails: emails}
+	return &Service{
+		repository: repository,
+		emails:     emails,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredential, error) {
@@ -51,7 +54,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreatedCredent
 	if err != nil {
 		return CreatedCredential{}, err
 	}
-	return CreatedCredential{Credential: credential, Token: token}, nil
+	return CreatedCredential{
+		Credential: credential,
+		Token:      token,
+	}, nil
 }
 
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (Credential, error) {

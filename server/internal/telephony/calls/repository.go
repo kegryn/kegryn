@@ -20,14 +20,17 @@ type Repository struct {
 
 type LifecycleSnapshot = sqlc.GetCallLifecycleSnapshotRow
 
-func NewRepository(queries *sqlc.Queries, db *pgxpool.Pool) *Repository {
+func NewRepository(db *pgxpool.Pool, queries *sqlc.Queries) *Repository {
 	if queries == nil {
 		panic("calls: queries are required")
 	}
 	if db == nil {
 		panic("calls: database is required")
 	}
-	return &Repository{db: db, queries: queries}
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
 func (r *Repository) Create(

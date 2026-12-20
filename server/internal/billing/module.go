@@ -34,8 +34,12 @@ func New(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Modul
 	reader := wallet.NewReader(db, funds)
 	subs := subscriptions.NewService(db, client, catalog)
 	return &Module{
-		Wallet:        reader,
-		Overview:      overview.Handler{Entitlements: local, Subscriptions: subs, Wallet: reader},
+		Wallet: reader,
+		Overview: overview.Handler{
+			Entitlements:  local,
+			Subscriptions: subs,
+			Wallet:        reader,
+		},
 		UsageHandler:  usage.NewHandler(sqlc.New(db)),
 		Automation:    automation.NewService(db, client, catalog, funds),
 		Subscriptions: subscriptions.NewHandler(subs),

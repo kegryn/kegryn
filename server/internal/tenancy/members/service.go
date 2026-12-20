@@ -21,7 +21,10 @@ type Service struct {
 }
 
 func NewService(repo *Repository, emails *email.Service) *Service {
-	return &Service{repo: repo, emails: emails}
+	return &Service{
+		repo:   repo,
+		emails: emails,
+	}
 }
 
 func (s *Service) Add(
@@ -81,7 +84,10 @@ func (s *Service) Get(
 
 	member, err := s.repo.Get(
 		ctx,
-		sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: memberID},
+		sqlc.GetOrganizationMemberParams{
+			OrganizationID: organizationID,
+			UserID:         memberID,
+		},
 	)
 	if err != nil {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization member not found")
@@ -134,7 +140,10 @@ func (s *Service) Update(
 			return apperror.NewConflict("organization owner cannot be demoted")
 		}
 		member, err = sqlc.New(tx).UpdateMemberRole(ctx, sqlc.UpdateMemberRoleParams{
-			OrganizationID: organizationID, UserID: memberID, Role: role, ActorUserID: requesterID,
+			OrganizationID: organizationID,
+			UserID:         memberID,
+			Role:           role,
+			ActorUserID:    requesterID,
 		})
 		if err != nil || previous == member.Role {
 			return err
@@ -168,7 +177,9 @@ func (s *Service) Delete(ctx context.Context, requesterID, organizationID, membe
 			return err
 		}
 		n, err := sqlc.New(tx).DisableOrganizationMember(ctx, sqlc.DisableOrganizationMemberParams{
-			OrganizationID: organizationID, UserID: memberID, ActorUserID: requesterID,
+			OrganizationID: organizationID,
+			UserID:         memberID,
+			ActorUserID:    requesterID,
 		})
 		if err == nil && n == 0 {
 			return pgx.ErrNoRows
@@ -193,7 +204,10 @@ func (s *Service) requireMember(
 
 	member, err := s.repo.Get(
 		ctx,
-		sqlc.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: requesterID},
+		sqlc.GetOrganizationMemberParams{
+			OrganizationID: organizationID,
+			UserID:         requesterID,
+		},
 	)
 	if err != nil {
 		return sqlc.OrganizationMember{}, apperror.NewNotFound("organization not found")
@@ -250,7 +264,10 @@ func (s *Service) queueMembershipEmail(
 		subject, template = "Your organization role changed", email.TemplateRoleChanged
 	}
 	recipient, err := sqlc.New(tx).
-		GetMemberEmailRecipient(ctx, sqlc.GetMemberEmailRecipientParams{OrganizationID: org, UserID: user})
+		GetMemberEmailRecipient(ctx, sqlc.GetMemberEmailRecipientParams{
+			OrganizationID: org,
+			UserID:         user,
+		})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

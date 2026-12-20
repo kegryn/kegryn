@@ -34,8 +34,11 @@ var (
 	pathSegment = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 	accessKeyID = regexp.MustCompile(`^[a-zA-Z0-9_+=.-]{1,256}$`)
 	httpClient  = &http.Client{
-		Transport: observability.Transport{Service: "s3", Base: egress.NewTransport()},
-		Timeout:   5 * time.Minute,
+		Transport: observability.Transport{
+			Service: "s3",
+			Base:    egress.NewTransport(),
+		},
+		Timeout: 5 * time.Minute,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -52,11 +55,15 @@ func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
 	}
 
 	sdk := awss3.New(awss3.Options{
-		BaseEndpoint:               aws.String(config.Endpoint),
-		Region:                     config.Region,
-		UsePathStyle:               config.UsePathStyle,
-		HTTPClient:                 transport,
-		Credentials:                credentials.NewStaticCredentialsProvider(config.AccessKey, config.SecretKey, ""),
+		BaseEndpoint: aws.String(config.Endpoint),
+		Region:       config.Region,
+		UsePathStyle: config.UsePathStyle,
+		HTTPClient:   transport,
+		Credentials: credentials.NewStaticCredentialsProvider(
+			config.AccessKey,
+			config.SecretKey,
+			"",
+		),
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
@@ -97,10 +104,12 @@ func validateConfig(config Config) error {
 	if !regionName.MatchString(config.Region) {
 		return fmt.Errorf("invalid S3 region")
 	}
-	if !bucketName.MatchString(config.Bucket) || strings.Contains(config.Bucket, "..") || net.ParseIP(config.Bucket) != nil {
+	if !bucketName.MatchString(config.Bucket) || strings.Contains(config.Bucket, "..") ||
+		net.ParseIP(config.Bucket) != nil {
 		return fmt.Errorf("invalid S3 bucket name")
 	}
-	if !accessKeyID.MatchString(config.AccessKey) || strings.TrimSpace(config.SecretKey) == "" || len(config.SecretKey) > 1024 {
+	if !accessKeyID.MatchString(config.AccessKey) || strings.TrimSpace(config.SecretKey) == "" ||
+		len(config.SecretKey) > 1024 {
 		return fmt.Errorf("invalid S3 credentials")
 	}
 	if config.ObjectPrefix != "" {

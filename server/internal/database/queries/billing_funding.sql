@@ -6,6 +6,7 @@ INSERT INTO billing_funding (
     subscription_id,
     period_end,
     total_cents,
+    line_quantity,
     granted_micros,
     is_upgrade
 )
@@ -16,6 +17,7 @@ VALUES (
     sqlc.narg(subscription_id),
     sqlc.narg(period_end),
     sqlc.arg(total_cents),
+    sqlc.arg(line_quantity),
     sqlc.arg(granted_micros),
     sqlc.arg(is_upgrade)
 );
@@ -53,6 +55,7 @@ SET
         f.granted_micros,
         ROUND(f.granted_micros * amounts.revoked / f.total_cents)
     )::bigint,
+    lines_reversed = f.line_quantity > 0 AND amounts.revoked > 0,
     disputed = amounts.disputed
 FROM amounts
 WHERE f.transaction_id = sqlc.arg(transaction_id)

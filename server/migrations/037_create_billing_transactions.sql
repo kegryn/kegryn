@@ -38,7 +38,11 @@ CREATE TABLE IF NOT EXISTS billing_funding (
     period_end TIMESTAMPTZ,
     is_upgrade BOOLEAN NOT NULL DEFAULT false,
     total_cents BIGINT NOT NULL CHECK (total_cents > 0),
-    granted_micros BIGINT NOT NULL CHECK (granted_micros > 0),
+    -- A standalone line purchase funds capacity without issuing usage credits.
+    line_quantity INTEGER NOT NULL DEFAULT 0 CHECK (line_quantity BETWEEN 0 AND 25),
+    granted_micros BIGINT NOT NULL CHECK (granted_micros >= 0),
+    CHECK (granted_micros > 0 OR (line_quantity > 0 AND subscription_id IS NOT NULL)),
+    lines_reversed BOOLEAN NOT NULL DEFAULT false,
     reversed_micros BIGINT NOT NULL DEFAULT 0 CHECK (reversed_micros BETWEEN 0 AND granted_micros),
     disputed BOOLEAN NOT NULL DEFAULT false,
     verify_after TIMESTAMPTZ NOT NULL DEFAULT now(),

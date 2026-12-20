@@ -78,6 +78,10 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 		return nil, err
 	}
 	return &Catalog{
+		Line: Mapping{
+			ProductID: cfg.LineProductID,
+			PriceID:   cfg.LinePriceID,
+		},
 		TopUp: Mapping{
 			ProductID: cfg.TopUpProductID,
 			PriceID:   cfg.TopUpPriceID,

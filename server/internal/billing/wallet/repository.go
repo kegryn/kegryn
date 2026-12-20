@@ -116,6 +116,7 @@ func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 // RecordFunding bounds future reversals to the credit issued by this payment.
 func RecordFunding(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 	return sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
+		LineQuantity:   g.LineQuantity,
 		TransactionID:  g.TransactionID,
 		CustomerID:     g.CustomerID,
 		OrganizationID: g.OrganizationID,
@@ -125,4 +126,24 @@ func RecordFunding(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 		GrantedMicros:  g.AmountMicros,
 		IsUpgrade:      g.IsUpgrade,
 	})
+}
+
+func FundLines(
+	ctx context.Context,
+	tx pgx.Tx,
+	org uuid.UUID,
+	subscription string,
+	end time.Time,
+	quantity int32,
+) error {
+	n, err := sqlc.New(tx).FundConcurrencyLines(ctx, sqlc.FundConcurrencyLinesParams{
+		OrganizationID: org,
+		SubscriptionID: subscription,
+		PeriodEnd:      pgconv.TimeToTimestamptz(end),
+		Quantity:       quantity,
+	})
+	if err == nil && n != 1 {
+		return pgx.ErrNoRows
+	}
+	return err
 }

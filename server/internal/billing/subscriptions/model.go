@@ -18,6 +18,11 @@ type Period struct {
 	End   time.Time `json:"ends_at"`
 }
 
+type BillingCycle struct {
+	Interval  string `json:"interval"`
+	Frequency int    `json:"frequency"`
+}
+
 type Item struct {
 	Proration *Proration `json:"proration"`
 	Quantity  int        `json:"quantity"`
@@ -25,16 +30,21 @@ type Item struct {
 		CustomData struct {
 			RechargeID string `json:"kegryn_recharge_id"`
 		} `json:"custom_data"`
-		BillingCycle *struct{} `json:"billing_cycle"`
-		ID           string    `json:"id"`
-		Product      string    `json:"product_id"`
+		UnitPrice struct {
+			Amount   string `json:"amount"`
+			Currency string `json:"currency_code"`
+		} `json:"unit_price"`
+		BillingCycle *BillingCycle `json:"billing_cycle"`
+		ID           string        `json:"id"`
+		Product      string        `json:"product_id"`
 	} `json:"price"`
 }
 
 type Data struct {
-	Scheduled *ScheduledChange `json:"scheduled_change"`
-	Action    string           `json:"action"`
-	Totals    struct {
+	ExtraLines int32            `json:"-"`
+	Scheduled  *ScheduledChange `json:"scheduled_change"`
+	Action     string           `json:"action"`
+	Totals     struct {
 		Total string `json:"total"`
 	} `json:"totals"`
 	Currency string `json:"currency_code"`
@@ -60,9 +70,14 @@ type Data struct {
 
 var ErrConflict = errors.New("subscription cannot accept this change")
 
+type LineRequest struct {
+	ExtraLines *int `json:"extra_lines"`
+}
+
 type ChangeRequest struct {
-	Action string     `json:"action"`
-	Plan   plans.Code `json:"plan"`
+	ExtraLines int        `json:"-"`
+	Action     string     `json:"action"`
+	Plan       plans.Code `json:"plan"`
 }
 
 type Proration struct {

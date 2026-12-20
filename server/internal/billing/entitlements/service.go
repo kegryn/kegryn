@@ -41,7 +41,11 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 	if !state.paid(now) {
 		return plans.Lookup(plans.Developer)
 	}
-	return plans.Lookup(state.Code)
+	plan, err := plans.Lookup(state.Code)
+	if plan.Code == plans.Growth {
+		plan.ConcurrentCalls += state.ExtraLines
+	}
+	return plan, err
 }
 
 // Lock and count in separate statements so a waiting transaction sees the

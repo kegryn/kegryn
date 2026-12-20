@@ -20,7 +20,13 @@ func (cfg CatalogConfig) Validate() error {
 	if !productIDPattern.MatchString(cfg.TopUpProductID) || !priceIDPattern.MatchString(cfg.TopUpPriceID) {
 		return fmt.Errorf("invalid Paddle top-up mapping")
 	}
-	if cfg.TopUpPriceID == cfg.GrowthPriceID || cfg.TopUpPriceID == cfg.StarterPriceID ||
+	if !productIDPattern.MatchString(cfg.LineProductID) || !priceIDPattern.MatchString(cfg.LinePriceID) {
+		return fmt.Errorf("invalid Paddle concurrency line mapping")
+	}
+	if cfg.LinePriceID == cfg.TopUpPriceID || cfg.LinePriceID == cfg.StarterPriceID ||
+		cfg.LinePriceID == cfg.GrowthPriceID ||
+		cfg.TopUpPriceID == cfg.GrowthPriceID ||
+		cfg.TopUpPriceID == cfg.StarterPriceID ||
 		cfg.StarterPriceID == cfg.GrowthPriceID {
 		return fmt.Errorf("Paddle plan price IDs must be distinct")
 	}

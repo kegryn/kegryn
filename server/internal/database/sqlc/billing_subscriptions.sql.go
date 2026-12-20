@@ -12,8 +12,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const fundConcurrencyLines = `-- name: FundConcurrencyLines :execrows
+UPDATE billing_subscriptions
+SET funded_lines = $1
+WHERE paddle_subscription_id = $2
+  AND organization_id = $3
+  AND period_end = $4::timestamptz
+  AND plan_code = 'growth'
+  AND status = 'active'
+  AND extra_lines >= $1
+`
+
+type FundConcurrencyLinesParams struct {
+	Quantity       int32              `db:"quantity" json:"quantity"`
+	SubscriptionID string             `db:"subscription_id" json:"subscription_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
+}
+
+func (q *Queries) FundConcurrencyLines(ctx context.Context, arg FundConcurrencyLinesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fundConcurrencyLines,
+		arg.Quantity,
+		arg.SubscriptionID,
+		arg.OrganizationID,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getBillingEntitlements = `-- name: GetBillingEntitlements :one
 SELECT
+    CASE WHEN s.status = 'active'
+        AND s.period_end = b.last_grant_end
+        AND s.period_start <= $1::timestamptz
+        AND s.period_end > $1::timestamptz
+        AND NOT EXISTS (
+            SELECT 1 FROM billing_funding lf
+            WHERE lf.organization_id = o.id
+              AND lf.subscription_id = s.paddle_subscription_id
+              AND lf.period_end = s.period_end
+              AND lf.line_quantity > 0
+              AND (lf.lines_reversed OR lf.disputed OR lf.payment_mismatch)
+        ) THEN s.funded_lines ELSE 0 END::int AS extra_lines,
     COALESCE(c.concurrent_calls, 0)::int AS concurrent_calls,
     COALESCE(c.seats, 0)::int AS seats,
     COALESCE(c.retention_days, 0)::int AS retention_days,
@@ -57,6 +100,7 @@ LEFT JOIN billing_wallets b ON b.organization_id = o.id
           AND f.subscription_id = s.paddle_subscription_id
           AND f.period_end = b.last_grant_end
           AND NOT f.is_upgrade
+          AND f.granted_micros > 0
           AND f.reversed_micros = f.granted_micros
     )
 WHERE o.id = $2
@@ -68,6 +112,7 @@ type GetBillingEntitlementsParams struct {
 }
 
 type GetBillingEntitlementsRow struct {
+	ExtraLines               int32              `db:"extra_lines" json:"extra_lines"`
 	ConcurrentCalls          int32              `db:"concurrent_calls" json:"concurrent_calls"`
 	Seats                    int32              `db:"seats" json:"seats"`
 	RetentionDays            int32              `db:"retention_days" json:"retention_days"`
@@ -88,6 +133,7 @@ func (q *Queries) GetBillingEntitlements(ctx context.Context, arg GetBillingEnti
 	row := q.db.QueryRow(ctx, getBillingEntitlements, arg.AsOf, arg.OrganizationID)
 	var i GetBillingEntitlementsRow
 	err := row.Scan(
+		&i.ExtraLines,
 		&i.ConcurrentCalls,
 		&i.Seats,
 		&i.RetentionDays,
@@ -107,7 +153,7 @@ func (q *Queries) GetBillingEntitlements(ctx context.Context, arg GetBillingEnti
 }
 
 const getBillingSubscriptionByPaddleID = `-- name: GetBillingSubscriptionByPaddleID :one
-SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
+SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, extra_lines, funded_lines, lines_reduced_at, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
 FROM billing_subscriptions
 WHERE paddle_subscription_id = $1
 `
@@ -125,6 +171,9 @@ func (q *Queries) GetBillingSubscriptionByPaddleID(ctx context.Context, arg GetB
 		&i.PaddleProductID,
 		&i.PaddlePriceID,
 		&i.PlanCode,
+		&i.ExtraLines,
+		&i.FundedLines,
+		&i.LinesReducedAt,
 		&i.Status,
 		&i.PeriodStart,
 		&i.PeriodEnd,
@@ -139,7 +188,7 @@ func (q *Queries) GetBillingSubscriptionByPaddleID(ctx context.Context, arg GetB
 }
 
 const getCurrentBillingSubscription = `-- name: GetCurrentBillingSubscription :one
-SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
+SELECT paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, extra_lines, funded_lines, lines_reduced_at, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
 FROM billing_subscriptions
 WHERE organization_id = $1
   AND status <> 'canceled'
@@ -158,6 +207,9 @@ func (q *Queries) GetCurrentBillingSubscription(ctx context.Context, arg GetCurr
 		&i.PaddleProductID,
 		&i.PaddlePriceID,
 		&i.PlanCode,
+		&i.ExtraLines,
+		&i.FundedLines,
+		&i.LinesReducedAt,
 		&i.Status,
 		&i.PeriodStart,
 		&i.PeriodEnd,
@@ -219,6 +271,24 @@ func (q *Queries) MarkBillingRenewalFailed(ctx context.Context, arg MarkBillingR
 	return result.RowsAffected(), nil
 }
 
+const tryBillingSubscriptionChange = `-- name: TryBillingSubscriptionChange :one
+SELECT pg_try_advisory_xact_lock(
+    hashtextextended('billing:subscription:' || $1::uuid::text, 0)
+)::boolean AS acquired
+`
+
+type TryBillingSubscriptionChangeParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+// Serialize Paddle read/modify/write commands without blocking webhook or admission locks.
+func (q *Queries) TryBillingSubscriptionChange(ctx context.Context, arg TryBillingSubscriptionChangeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tryBillingSubscriptionChange, arg.OrganizationID)
+	var acquired bool
+	err := row.Scan(&acquired)
+	return acquired, err
+}
+
 const upsertBillingSubscription = `-- name: UpsertBillingSubscription :one
 INSERT INTO billing_subscriptions (
     paddle_subscription_id,
@@ -226,6 +296,7 @@ INSERT INTO billing_subscriptions (
     paddle_product_id,
     paddle_price_id,
     plan_code,
+    extra_lines,
     status,
     period_start,
     period_end,
@@ -244,13 +315,24 @@ VALUES (
     $8,
     $9,
     $10,
-    $11
+    $11,
+    $12
 )
 ON CONFLICT (paddle_subscription_id) DO UPDATE
 SET
     paddle_product_id = EXCLUDED.paddle_product_id,
     paddle_price_id = EXCLUDED.paddle_price_id,
     plan_code = EXCLUDED.plan_code,
+    extra_lines = EXCLUDED.extra_lines,
+    funded_lines = CASE
+        WHEN billing_subscriptions.period_end IS DISTINCT FROM EXCLUDED.period_end THEN 0
+        ELSE LEAST(billing_subscriptions.funded_lines, EXCLUDED.extra_lines)
+    END,
+    lines_reduced_at = CASE
+        WHEN billing_subscriptions.period_end IS DISTINCT FROM EXCLUDED.period_end THEN NULL
+        WHEN EXCLUDED.extra_lines < billing_subscriptions.extra_lines THEN EXCLUDED.provider_updated_at
+        ELSE billing_subscriptions.lines_reduced_at
+    END,
     status = EXCLUDED.status,
     period_start = EXCLUDED.period_start,
     period_end = EXCLUDED.period_end,
@@ -259,7 +341,7 @@ SET
     provider_updated_at = EXCLUDED.provider_updated_at
 WHERE billing_subscriptions.organization_id = EXCLUDED.organization_id
   AND billing_subscriptions.provider_updated_at < EXCLUDED.provider_updated_at
-RETURNING paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
+RETURNING paddle_subscription_id, organization_id, paddle_product_id, paddle_price_id, plan_code, extra_lines, funded_lines, lines_reduced_at, status, period_start, period_end, scheduled_action, scheduled_at, failed_period_start, provider_updated_at, created_at, updated_at
 `
 
 type UpsertBillingSubscriptionParams struct {
@@ -268,6 +350,7 @@ type UpsertBillingSubscriptionParams struct {
 	PaddleProductID      string             `db:"paddle_product_id" json:"paddle_product_id"`
 	PaddlePriceID        string             `db:"paddle_price_id" json:"paddle_price_id"`
 	PlanCode             string             `db:"plan_code" json:"plan_code"`
+	ExtraLines           int32              `db:"extra_lines" json:"extra_lines"`
 	Status               string             `db:"status" json:"status"`
 	PeriodStart          pgtype.Timestamptz `db:"period_start" json:"period_start"`
 	PeriodEnd            pgtype.Timestamptz `db:"period_end" json:"period_end"`
@@ -283,6 +366,7 @@ func (q *Queries) UpsertBillingSubscription(ctx context.Context, arg UpsertBilli
 		arg.PaddleProductID,
 		arg.PaddlePriceID,
 		arg.PlanCode,
+		arg.ExtraLines,
 		arg.Status,
 		arg.PeriodStart,
 		arg.PeriodEnd,
@@ -297,6 +381,9 @@ func (q *Queries) UpsertBillingSubscription(ctx context.Context, arg UpsertBilli
 		&i.PaddleProductID,
 		&i.PaddlePriceID,
 		&i.PlanCode,
+		&i.ExtraLines,
+		&i.FundedLines,
+		&i.LinesReducedAt,
 		&i.Status,
 		&i.PeriodStart,
 		&i.PeriodEnd,

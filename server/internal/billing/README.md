@@ -20,6 +20,7 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/top-up` | Send an integer `amount_usd` and UUID `request_id` for a one-time checkout URL |
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
+| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra Growth lines (0–25) |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
 | `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
 | `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
@@ -51,7 +52,7 @@ pagination through `pkg/listquery`.
 
 ## Paddle setup
 
-Configure the API key, endpoint secret, environment and three product/price pairs
+Configure the API key, endpoint secret, environment and four product/price pairs
 from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
@@ -74,6 +75,30 @@ the customer through the locally recorded Paddle transaction ID. A payment
 that arrives before its subscription or matching period returns 503 so
 Paddle can retry. Replay failed events from Paddle after fixing configuration
 or delivery order. Event receipts and financial effects commit together.
+
+## Growth concurrency
+
+Set `PADDLE_LINE_PRODUCT_ID` and `PADDLE_LINE_PRICE_ID` to a recurring
+$5 USD monthly catalog price. Configure quantities 1–25, tax exclusive,
+with no trial or regional overrides. The Growth base item stays at quantity one.
+
+Send `PUT /v1/billing/subscription/concurrency` with `{"extra_lines":5}`
+for 30 concurrent calls and a $224 monthly subscription before tax.
+The quantity replaces the previous selection. Zero removes the add-on.
+Increases use immediate Paddle proration with `prevent_change` on failure.
+Decreases reduce new admission capacity when the subscription update arrives.
+There is no refund or wallet credit. Existing calls continue, and the lower
+quantity is billed on renewal. Switching to Starter removes all extra lines.
+
+HTTP 202 acknowledges the command. Read `extra_lines` and `funded_extra_lines`
+on the subscription for the provider quantity and payment progress. Use
+`GET /v1/billing/entitlements` for the effective concurrent call limit.
+An increase needs both the subscription update and a completed payment.
+The server retries out-of-order events. Extra lines expire at the funded
+period boundary even when base benefits enter renewal grace. Standalone
+line payments do not issue wallet credits. A dispute, reversal or payment
+mismatch on a line payment suspends all added capacity for that period
+until resolved. Worker and infrastructure limits remain independent.
 
 ## Subscription management
 

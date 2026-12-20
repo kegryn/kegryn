@@ -17,6 +17,10 @@ func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 			return
 		}
 		item := View(p)
+		if code == Growth {
+			item["extra_line_monthly_price_micros"] = LinePriceMicros
+			item["max_extra_lines"] = MaxExtraLines
+		}
 		item["monthly_price_micros"] = p.MonthlyPriceMicros
 		item["monthly_credit_micros"] = p.MonthlyCreditMicros
 		item["minimum_top_up_micros"] = MinimumTopUpMicros

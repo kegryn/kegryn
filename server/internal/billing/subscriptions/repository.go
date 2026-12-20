@@ -13,6 +13,7 @@ import (
 func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) (bool, error) {
 	item := d.Items[0]
 	params := sqlc.UpsertBillingSubscriptionParams{
+		ExtraLines:           d.ExtraLines,
 		OrganizationID:       org,
 		PaddleSubscriptionID: d.ID,
 		PaddlePriceID:        item.Price.ID,

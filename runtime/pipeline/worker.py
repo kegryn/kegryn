@@ -36,6 +36,8 @@ class PipelineWorker:
         # A second cancel can interrupt a provider's asynchronous finally block.
         if self._active is not None and not self._active.cancelling():
             self._active.cancel()
+        if self.context.playback:
+            self.context.playback.discard()
 
     def _advance(self) -> None:
         if self._active is not None:

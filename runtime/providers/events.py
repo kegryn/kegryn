@@ -28,3 +28,51 @@ class ToolCallEvent:
     call_id: str
     name: str
     arguments: Mapping[str, object]
+
+
+class WordAlignment:
+    """Match provider timing to the original, privacy-checked synthesis text."""
+
+    def __init__(self, text: str, rate: int) -> None:
+        self.text = text
+        self.rate = rate
+        self.offset = 0
+        self.last = 0
+        self.invalid = False
+
+    def update(
+        self, tokens: object, ends: object, *, origin: int = 0
+    ) -> tuple[tuple[int, int], ...]:
+        import math
+
+        if (
+            self.invalid
+            or not isinstance(tokens, list)
+            or not isinstance(ends, list)
+            or len(tokens) != len(ends)
+        ):
+            self.invalid = True
+            return ()
+        marks = []
+        for token, end in zip(tokens, ends, strict=True):
+            if (
+                not isinstance(token, str)
+                or not isinstance(end, (float, int))
+                or not 0 <= end <= 3600
+            ):
+                self.invalid = True
+                return ()
+            token = token.strip()
+            if not token:
+                continue
+            while self.offset < len(self.text) and self.text[self.offset].isspace():
+                self.offset += 1
+            sample = origin + math.ceil(end * self.rate)
+            if sample <= 0 or sample < self.last or not self.text.startswith(token, self.offset):
+                self.invalid = True
+                return ()
+            self.last = sample
+            self.offset += len(token)
+            if self.offset == len(self.text) or self.text[self.offset].isspace():
+                marks.append((self.offset, sample))
+        return tuple(marks)

@@ -550,3 +550,70 @@ def test_live_turn_signals_are_distinct_from_transcript_finality(provider, monke
         ] == expected
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("provider", ["cartesia", "elevenlabs"])
+def test_timed_speech_tracks_only_transmitted_words(monkeypatch, provider):
+    from base64 import b64encode
+    from unittest.mock import AsyncMock, MagicMock
+
+    from runtime.providers.cartesia import tts as cartesia
+    from runtime.providers.elevenlabs import tts as elevenlabs
+
+    async def scenario():
+        socket = MagicMock()
+        socket.send = AsyncMock()
+        connection = MagicMock()
+        connection.__aenter__.return_value = socket
+        audio = b64encode(bytes(960)).decode()
+        if provider == "cartesia":
+            module = cartesia
+            voice = cartesia.CartesiaSpeechSynthesizer(
+                cartesia.CartesiaConfig("test"), voice_id="v"
+            )
+            events = [
+                {"data": audio},
+                {"word_timestamps": {"words": ["Hi", "all"], "end": [0.02, 0.04]}},
+                {"data": audio},
+                {"done": True},
+            ]
+        else:
+            module = elevenlabs
+            voice = elevenlabs.ElevenLabsSpeechSynthesizer(
+                elevenlabs.ElevenLabsConfig("test"), voice_id="v"
+            )
+            events = [
+                {
+                    "audio": audio,
+                    "alignment": {
+                        "chars": list(part),
+                        "charStartTimesMs": [0, 10, 15],
+                        "charDurationsMs": [10, 10, 5],
+                    },
+                }
+                for part in ("Hi ", "all")
+            ]
+            events.append({"isFinal": True})
+        socket.__aiter__.return_value = [json.dumps(e) for e in events]
+        monkeypatch.setattr(module, "connect", lambda *a, **kw: connection)
+        delivered = []
+
+        async def output(frame):
+            delivered.append(frame)
+
+        pipeline = Pipeline((TTSProcessor(voice), AudioOutputProcessor(output)))
+        context = PipelineContext("call", "agent")
+        await pipeline.process(TextFrame("call", 0, "Hi all", True, "assistant"), context)
+        assert len(delivered) == 2
+        assert context.speech.spoken(159) == ""
+        assert context.speech.spoken(160) == "Hi"
+        assert context.speech.spoken(320) == "Hi all"
+
+    asyncio.run(scenario())
+
+
+def test_alignment_rejects_invented_words_and_invalid_times():
+    from runtime.providers.events import WordAlignment
+
+    for words, ends in [(["other"], [1]), (["Hi"], [float("nan")]), (["Hi", "all"], [1, 0.5])]:
+        assert WordAlignment("Hi all", 24000).update(words, ends) == ()

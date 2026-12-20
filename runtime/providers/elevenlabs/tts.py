@@ -12,7 +12,33 @@ from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
 from ..common import ProviderError
+from ..events import WordAlignment
 from .client import ElevenLabsConfig
+
+
+def _word_ends(
+    alignment: WordAlignment, timing: object, samples: int
+) -> tuple[tuple[int, int], ...]:
+    """ElevenLabs character timing is relative to each PCM block."""
+    marks = ()
+    if isinstance(timing, dict):
+        starts = timing.get("charStartTimesMs")
+        durations = timing.get("charDurationsMs")
+        if (
+            isinstance(starts, list)
+            and isinstance(durations, list)
+            and len(starts) == len(durations)
+        ):
+            ends = [
+                (a + b) / 1000
+                for a, b in zip(starts, durations, strict=True)
+                if isinstance(a, (int, float))
+                and isinstance(b, (int, float))
+                and 0 <= a <= 3600000
+                and 0 <= b <= 3600000
+            ]
+            marks = alignment.update(timing.get("chars"), ends, origin=samples)
+    return marks
 
 
 class ElevenLabsSpeechSynthesizer:
@@ -49,7 +75,7 @@ class ElevenLabsSpeechSynthesizer:
             {
                 "model_id": self._config.model_id,
                 "output_format": f"pcm_{self._sample_rate}",
-                "optimize_streaming_latency": 2,
+                "sync_alignment": "true",
             }
         )
         url = (
@@ -80,6 +106,8 @@ class ElevenLabsSpeechSynthesizer:
                 )
                 await websocket.send(json.dumps({"text": text}))
                 await websocket.send(json.dumps({"text": ""}))
+                alignment = WordAlignment(text, self._sample_rate)
+                samples = 0
                 index = 0
                 async for message in websocket:
                     if not isinstance(message, str):
@@ -91,15 +119,18 @@ class ElevenLabsSpeechSynthesizer:
                     if isinstance(encoded, str) and encoded:
                         audio = base64.b64decode(encoded, validate=True)
                         if audio:
+                            marks = _word_ends(alignment, event.get("alignment"), samples)
                             yield AudioFrame(
                                 session_id=session_id,
                                 sequence=sequence + index,
                                 data=audio,
                                 sample_rate=self._sample_rate,
                                 channels=1,
+                                word_ends=marks,
                             )
                             index += 1
-                    if event.get("is_final"):
+                            samples += len(audio) // 2
+                    if event.get("isFinal") or event.get("is_final"):
                         break
         except (WebSocketException, OSError, ValueError, json.JSONDecodeError) as error:
             raise ProviderError("ElevenLabs streaming synthesis failed") from error

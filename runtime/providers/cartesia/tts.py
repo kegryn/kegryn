@@ -13,6 +13,7 @@ from websockets.exceptions import WebSocketException
 
 from ...frames.audio import AudioFrame
 from ..common import ProviderError
+from ..events import WordAlignment
 from .client import CartesiaConfig
 
 
@@ -60,6 +61,7 @@ class CartesiaSpeechSynthesizer:
                 "sample_rate": self._sample_rate,
             },
             "context_id": context_id,
+            "add_timestamps": True,
         }
         try:
             async with connect(
@@ -69,6 +71,7 @@ class CartesiaSpeechSynthesizer:
                 max_size=None,
             ) as websocket:
                 await websocket.send(json.dumps(request))
+                alignment = WordAlignment(text, self._sample_rate)
                 index = 0
                 async for message in websocket:
                     if not isinstance(message, str):
@@ -78,7 +81,15 @@ class CartesiaSpeechSynthesizer:
                         raise ProviderError("Cartesia returned an invalid event")
                     if event.get("error"):
                         raise ProviderError("Cartesia synthesis request failed")
-                    encoded = event.get("audio")
+                    timing = event.get("word_timestamps")
+                    if isinstance(timing, dict):
+                        marks = alignment.update(timing.get("words"), timing.get("end"))
+                        if marks:
+                            yield AudioFrame(
+                                session_id, sequence + index, b"", self._sample_rate, 1, marks
+                            )
+                            index += 1
+                    encoded = event.get("data") or event.get("audio")
                     if isinstance(encoded, str) and encoded:
                         audio = base64.b64decode(encoded, validate=True)
                         if audio:
@@ -111,7 +122,7 @@ class CartesiaSpeechSynthesizer:
                 sequence=sequence,
             )
         ]
-        if not chunks:
+        if not any(chunks):
             raise ProviderError("Cartesia returned no audio")
         return AudioFrame(
             session_id=session_id,

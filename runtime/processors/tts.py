@@ -120,6 +120,7 @@ class TTSProcessor(Processor):
             buffered,
             final=frame.is_final,
             max_chunk_chars=self._max_chunk_chars,
+            first=context.speech.samples == 0,
         )
         self._session_state.set_text_buffer(session_id, remainder)
 
@@ -147,6 +148,7 @@ class TTSProcessor(Processor):
         try:
             for text in chunks:
                 before = context.speech.samples
+                first_mark = len(context.speech.chunks)
                 if hasattr(self._synthesizer, "stream_synthesize"):
                     synthesizer = cast(StreamingSpeechSynthesizer, self._synthesizer)
                     stream = synthesizer.stream_synthesize(
@@ -158,6 +160,9 @@ class TTSProcessor(Processor):
                         bounded_stream(lambda stream=stream: stream)
                     ) as audio_stream:
                         async for audio in audio_stream:
+                            context.speech.align(text, before, audio.word_ends)
+                            if not audio.data:
+                                continue
                             emitted = AudioFrame(
                                 session_id=audio.session_id,
                                 sequence=next_sequence,
@@ -191,8 +196,9 @@ class TTSProcessor(Processor):
                     await emitter(emitted)
                     context.speech.record(len(audio.data), audio.channels, audio.sample_rate)
                     next_sequence += 1
-                if context.speech.samples > before:
-                    context.speech.chunks.append((context.speech.samples, text))
+                if context.speech.samples == before:
+                    raise RuntimeError("synthesis returned no audio")
+                context.speech.finish_chunk(text, first_mark)
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise

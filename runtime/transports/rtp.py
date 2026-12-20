@@ -79,6 +79,11 @@ class MediaLeg(asyncio.DatagramProtocol):
         }
         self._sent = registry.counter("runtime_rtp_sent_total")
         self._gaps = registry.counter("runtime_rtp_playout_gaps_total")
+        self._empty = registry.counter("runtime_rtp_empty_ticks_total")
+        self._holes = registry.counter("runtime_rtp_sequence_gaps_total")
+        self._silence = registry.counter("runtime_rtp_silence_frames_total")
+        self._paused = registry.counter("runtime_rtp_pause_samples_total")
+        self._previous: RTPPacket | None = None
         self.remote_ssrc: int | None = None
         self.ssrc = secrets.randbits(32)
         self.seq = secrets.randbits(16)
@@ -127,6 +132,27 @@ class MediaLeg(asyncio.DatagramProtocol):
         else:
             self._received["late"].increment()
 
+    def _decode(self, packet: RTPPacket | None) -> bytes:
+        if packet is None:
+            self._gaps.increment()
+            if self.buffer.packets:
+                self._holes.increment()
+            else:
+                self._empty.increment()
+            return _SILENCE
+
+        previous = self._previous
+        self._previous = packet
+        if previous and (packet.sequence - previous.sequence) & 65535 == 1:
+            # DTX keeps consecutive sequence numbers while the RTP clock advances.
+            elapsed = (packet.timestamp - previous.timestamp) & 0xFFFFFFFF
+            if PACKET_SAMPLES < elapsed < 2**31:
+                self._paused.increment(elapsed - PACKET_SAMPLES)
+        pcm = decode_g711(packet.payload, 0)
+        if pcm == _SILENCE:
+            self._silence.increment()
+        return pcm
+
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
         deadline = loop.time()
@@ -137,9 +163,7 @@ class MediaLeg(asyncio.DatagramProtocol):
                 continue
             packet = self.buffer.pop()
             if self.buffer.started:
-                if packet is None:
-                    self._gaps.increment()
-                pcm = decode_g711(packet.payload, 0) if packet else _SILENCE
+                pcm = self._decode(packet)
                 if not self.source.try_submit(
                     self.session_id, pcm, playing=not self.playback.outgoing.empty()
                 ):

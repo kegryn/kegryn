@@ -187,6 +187,7 @@ async def exercise(args):
                     if pos == len(frames) - 1:
                         call.ends.append(time.monotonic())
                 peak_queue = max(peak_queue, source.queue_depth)
+            active_gaps = int(metrics.counter("runtime_rtp_playout_gaps_total").value)
             await asyncio.sleep(0.15)
             await asyncio.wait_for(source.join(), 10)
         finally:
@@ -200,10 +201,17 @@ async def exercise(args):
                 "audio_discarded_chunks",
                 "audio_ingress_failures",
                 "rtp_playout_gaps",
+                "rtp_empty_ticks",
+                "rtp_sequence_gaps",
+                "rtp_silence_frames",
+                "rtp_pause_samples",
                 "event_loop_stalls",
             )
         }
         counters.update(
+            pending_rtp_packets=sum(len(leg.buffer.packets) for *_, leg in calls),
+            active_gaps=active_gaps,
+            drain_gaps=counters["rtp_playout_gaps"] - active_gaps,
             sent=cycle * args.turns * len(calls),
             received=int(
                 metrics.counter("runtime_rtp_received_total", {"outcome": "accepted"}).value

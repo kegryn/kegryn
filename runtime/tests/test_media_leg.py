@@ -284,3 +284,24 @@ def test_udp_resumes_after_silence_without_endless_synthetic_audio():
                 await leg.close()
 
     asyncio.run(asyncio.wait_for(scenario(), 4))
+
+
+def test_playout_distinguishes_holes_silence_and_timestamp_pause():
+    from runtime.telemetry.metrics import MetricRegistry
+
+    metrics = MetricRegistry()
+    leg = MediaLeg("call", Mock(spec=AudioInput), metrics)
+    silence = bytes([255]) * 160
+    leg._decode(RTPPacket(65535, 0xFFFFFF60, 42, 0, silence))
+    leg._decode(None)
+    leg._decode(RTPPacket(0, 320, 42, 0, silence))
+    leg.buffer.push(RTPPacket(2, 640, 42, 0, silence))
+    leg._decode(None)
+    for key, count in (
+        ("silence_frames", 2),
+        ("pause_samples", 320),
+        ("empty_ticks", 1),
+        ("sequence_gaps", 1),
+        ("playout_gaps", 2),
+    ):
+        assert metrics.counter(f"runtime_rtp_{key}_total").value == count

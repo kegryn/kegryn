@@ -83,13 +83,20 @@ class AudioPlayback:
         finally:
             self._writer = None
 
+    def discard(self) -> None:
+        """Fence queued packets immediately, before awaiting provider cleanup."""
+        self._resampler = None
+        self._pending = b""
+        while not self.outgoing.empty():
+            self.outgoing.get_nowait()
+            self.outgoing.task_done()
+
     async def flush(self, session_id: str) -> None:
-        if session_id == self.session_id:
-            self._resampler = None
-            self._pending = b""
-            if self._writer is not None:
-                self._writer.cancel()
-                await asyncio.gather(self._writer, return_exceptions=True)
-            while not self.outgoing.empty():
-                self.outgoing.get_nowait()
-                self.outgoing.task_done()
+        if session_id != self.session_id:
+            return
+        writer = self._writer
+        if writer and not writer.cancelling():
+            writer.cancel()
+        self.discard()
+        if writer:
+            await asyncio.gather(writer, return_exceptions=True)

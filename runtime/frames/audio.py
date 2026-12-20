@@ -12,3 +12,5 @@ class AudioFrame(Frame):
     data: bytes
     sample_rate: int
     channels: int
+    # Exclusive text offsets and PCM sample ends relative to this TTS request.
+    word_ends: tuple[tuple[int, int], ...] = ()

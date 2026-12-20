@@ -27,12 +27,10 @@ func New(name string) *Tracer {
 }
 
 // Start starts a new span and returns the derived context and span.
-func (t *Tracer) Start(ctx context.Context, name string, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
+func (t *Tracer) Start(
+	ctx context.Context,
+	name string,
+	opts ...trace.SpanStartOption,
+) (context.Context, trace.Span) {
 	return t.tracer.Start(ctx, name, opts...)
-}
-
-// Tracer returns the underlying OpenTelemetry tracer for integrations that
-// need direct access to OpenTelemetry APIs.
-func (t *Tracer) Tracer() trace.Tracer {
-	return t.tracer
 }

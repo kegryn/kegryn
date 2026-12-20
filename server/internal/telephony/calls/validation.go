@@ -1,6 +1,7 @@
 package calls
 
 import (
+	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
@@ -38,7 +39,9 @@ func normalizeCreateRequest(req CreateRequest) (CreateRequest, error) {
 
 	if len(req.FallbackTrunkIDs) > 0 {
 		if req.TrunkID == nil || len(req.FallbackTrunkIDs) > 8 {
-			return CreateRequest{}, apperror.NewBadRequest("fallback requires a primary trunk and at most eight alternatives")
+			return CreateRequest{}, apperror.NewBadRequest(
+				"fallback requires a primary trunk and at most eight alternatives",
+			)
 		}
 		seen := map[uuid.UUID]bool{*req.TrunkID: true}
 		for _, id := range req.FallbackTrunkIDs {
@@ -77,29 +80,25 @@ func validateListRequest(req ListRequest) error {
 	if req.Offset < 0 {
 		return apperror.NewBadRequest("offset must not be negative")
 	}
-	if req.Limit < 1 || req.Limit > 200 {
-		return apperror.NewBadRequest("limit must be between 1 and 200")
+	if req.Limit < 1 || req.Limit > 100 {
+		return apperror.NewBadRequest("limit must be between 1 and 100")
 	}
 	if req.State == nil {
 		return nil
 	}
 	state := State(strings.TrimSpace(*req.State))
 	switch state {
-	case StateInitiating, StateRinging, StateAnswered, StateActive, StateCompleted, StateFailed, StateCancelled:
+	case StateInitiating,
+		StateRinging,
+		StateAnswered,
+		StateActive,
+		StateCompleted,
+		StateFailed,
+		StateCancelled:
 		return nil
 	default:
 		return apperror.NewBadRequest("invalid call state")
 	}
-}
-
-func validateRouteAttribution(route RouteAttribution) error {
-	if route.TrunkID != nil && *route.TrunkID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_id is invalid")
-	}
-	if route.TrunkEndpointID != nil && *route.TrunkEndpointID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_endpoint_id is invalid")
-	}
-	return nil
 }
 
 func normalizeOptionalReason(reason *string) *string {
@@ -120,5 +119,26 @@ func validateFilters(req ListRequest) error {
 	if err := listquery.ID("trunk_id", req.TrunkID); err != nil {
 		return err
 	}
-	return listquery.Range(req.CreatedFrom, req.CreatedBefore)
+	return listquery.Range(req.From, req.To)
+}
+
+func parseFilters(r *http.Request) (ListRequest, error) {
+	p := listquery.Parser{Values: r.URL.Query()}
+	page, err := listquery.ParsePage(
+		p.Values,
+		[]string{"created_at", "started_at", "state"},
+		"state",
+		"direction",
+		"trunk_id",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	req := ListRequest{
+		Page:      page,
+		State:     p.Text("state"),
+		Direction: p.Text("direction"),
+		TrunkID:   p.UUID("trunk_id"),
+	}
+	return req, p.Err
 }

@@ -8,14 +8,26 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-type observedClient struct{ valkeygo.Client }
+type observedClient struct {
+	valkeygo.Client
+}
 
 func (c observedClient) Do(ctx context.Context, cmd valkeygo.Completed) valkeygo.ValkeyResult {
 	// Commands are recycled after Do. Only inspect the verb before dispatch.
 	verb := "OTHER"
 	if args := cmd.Commands(); len(args) > 0 {
 		switch args[0] {
-		case "GET", "SET", "DEL", "EXISTS", "PING", "SCAN", "EVAL", "EVALSHA", "HGETALL", "ZCARD", "ZREMRANGEBYSCORE":
+		case "GET",
+			"SET",
+			"DEL",
+			"EXISTS",
+			"PING",
+			"SCAN",
+			"EVAL",
+			"EVALSHA",
+			"HGETALL",
+			"ZCARD",
+			"ZREMRANGEBYSCORE":
 			verb = args[0]
 		}
 	}

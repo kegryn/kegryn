@@ -90,40 +90,6 @@ func (q *Queries) ListEffectiveRecordingRetention(ctx context.Context) ([]ListEf
 	return items, nil
 }
 
-const listEnabledRetentionPolicies = `-- name: ListEnabledRetentionPolicies :many
-SELECT organization_id, resource, retention_days, enabled, created_at, updated_at
-FROM retention_policies
-WHERE enabled
-ORDER BY organization_id, resource
-`
-
-func (q *Queries) ListEnabledRetentionPolicies(ctx context.Context) ([]RetentionPolicy, error) {
-	rows, err := q.db.Query(ctx, listEnabledRetentionPolicies)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []RetentionPolicy{}
-	for rows.Next() {
-		var i RetentionPolicy
-		if err := rows.Scan(
-			&i.OrganizationID,
-			&i.Resource,
-			&i.RetentionDays,
-			&i.Enabled,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExpiredRecordingsForRetention = `-- name: ListExpiredRecordingsForRetention :many
 SELECT id
 FROM recordings

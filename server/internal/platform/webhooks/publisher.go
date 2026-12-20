@@ -3,6 +3,9 @@ package webhooks
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,8 +30,11 @@ type HTTPSender struct {
 
 func newWebhookClient() *http.Client {
 	return &http.Client{
-		Transport: observability.Transport{Service: "webhook", Base: egress.NewTransport()},
-		Timeout:   10 * time.Second,
+		Transport: observability.Transport{
+			Service: "webhook",
+			Base:    egress.NewTransport(),
+		},
+		Timeout: 10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -75,7 +81,10 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	status := int32(resp.StatusCode)
 	bodyText := string(responseBody)
-	attempt := DeliveryAttempt{StatusCode: &status, Body: &bodyText}
+	attempt := DeliveryAttempt{
+		StatusCode: &status,
+		Body:       &bodyText,
+	}
 	if readErr != nil {
 		attempt.Err = fmt.Errorf("read webhook response: %w", readErr)
 	}
@@ -83,7 +92,14 @@ func (s *HTTPSender) Send(ctx context.Context, delivery sqlc.ClaimWebhookDeliver
 }
 
 func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
-	body, err := json.Marshal(map[string]any{"id": "test", "type": "webhook.test", "occurred_at": time.Now().UTC(), "data": map[string]bool{"test": true}})
+	body, err := json.Marshal(
+		map[string]any{
+			"id":          "test",
+			"type":        "webhook.test",
+			"occurred_at": time.Now().UTC(),
+			"data":        map[string]bool{"test": true},
+		},
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -108,4 +124,13 @@ func sendTest(c context.Context, endpoint sqlc.WebhookEndpoint) (int, error) {
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBody))
 	return resp.StatusCode, nil
+}
+
+const signatureHeader = "X-Kegryn-Signature"
+
+func sign(secret, body []byte, timestamp time.Time) string {
+	payload := fmt.Sprintf("%d.%s", timestamp.Unix(), body)
+	mac := hmac.New(sha256.New, secret)
+	_, _ = mac.Write([]byte(payload))
+	return "v1=" + hex.EncodeToString(mac.Sum(nil))
 }

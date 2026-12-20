@@ -22,7 +22,11 @@ func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 		item["minimum_top_up_micros"] = MinimumTopUpMicros
 		items = append(items, item)
 	}
-	items = append(items, map[string]any{"plan": Enterprise, "custom_terms": true, "minimum_concurrent_calls": 250})
+	items = append(items, map[string]any{
+		"plan":                     Enterprise,
+		"custom_terms":             true,
+		"minimum_concurrent_calls": 250,
+	})
 	httputil.OK(w, map[string]any{"currency": "USD", "plans": items})
 }
 

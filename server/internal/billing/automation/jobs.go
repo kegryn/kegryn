@@ -94,7 +94,11 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) (sqlc.BillingRecharge, error) {
+func (s *Service) inspect(
+	ctx context.Context,
+	tx pgx.Tx,
+	b sqlc.BillingWallet,
+) (sqlc.BillingRecharge, error) {
 	var none sqlc.BillingRecharge
 	q := sqlc.New(tx)
 	org := b.OrganizationID
@@ -125,7 +129,10 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 		}
 	}
 	if err = q.ObserveBillingWallet(ctx, sqlc.ObserveBillingWalletParams{
-		OrganizationID: org, LowBalance: low, LedgerMismatch: mismatch, Audited: audit,
+		OrganizationID: org,
+		LowBalance:     low,
+		LedgerMismatch: mismatch,
+		Audited:        audit,
 	}); err != nil {
 		return none, err
 	}
@@ -135,7 +142,10 @@ func (s *Service) inspect(ctx context.Context, tx pgx.Tx, b sqlc.BillingWallet) 
 	}
 	attempt, err := q.BeginBillingRecharge(
 		ctx,
-		sqlc.BeginBillingRechargeParams{OrganizationID: org, ProductID: s.product},
+		sqlc.BeginBillingRechargeParams{
+			OrganizationID: org,
+			ProductID:      s.product,
+		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, nil

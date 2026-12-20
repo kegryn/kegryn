@@ -28,6 +28,7 @@ type authorizationServer struct {
 }
 
 var denied = status.Error(codes.PermissionDenied, "operation denied")
+
 var unavailable = status.Error(codes.Unavailable, "control plane unavailable")
 
 // CheckControlPlane is authenticated with the same workload identity as lease renewals.

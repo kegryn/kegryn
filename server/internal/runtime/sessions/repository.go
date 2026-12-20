@@ -19,24 +19,10 @@ type Repository struct {
 }
 
 func NewRepository(db Database, queries *sqlc.Queries) *Repository {
-	return &Repository{db: db, queries: queries}
-}
-
-func (r *Repository) Create(
-	ctx context.Context,
-	organizationID, callID, agentID uuid.UUID,
-) (sqlc.RuntimeSession, error) {
-	return transition(
-		ctx,
-		r.db,
-		(*sqlc.Queries).CreateRuntimeSession,
-		sqlc.CreateRuntimeSessionParams{
-			OrganizationID: organizationID,
-			CallID:         callID,
-			AgentID:        agentID,
-		},
-		1,
-	)
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
 func (r *Repository) Get(ctx context.Context, organizationID, id string) (Session, error) {
@@ -169,7 +155,9 @@ func (r *Repository) confirmActive(ctx context.Context, s Session) error {
 		return err
 	}
 	assignment, err := r.queries.RuntimeAssignmentState(ctx, sqlc.RuntimeAssignmentStateParams{
-		SessionID: id, InstanceID: instance, Generation: s.Generation,
+		SessionID:  id,
+		InstanceID: instance,
+		Generation: s.Generation,
 	})
 	if err != nil {
 		return conflict(err)
@@ -243,11 +231,17 @@ func (r *Repository) FinishInbound(ctx context.Context, id uuid.UUID, sipID stri
 	}
 	defer tx.Rollback(ctx)
 	q := r.queries.WithTx(tx)
-	_, err = q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{ID: id, SipCallID: sipID})
+	_, err = q.FinishVoiceCall(ctx, sqlc.FinishVoiceCallParams{
+		ID:        id,
+		SipCallID: sipID,
+	})
 	if err != nil {
 		return Session{}, err
 	}
-	row, err := q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{ID: id, SipCallID: sipID})
+	row, err := q.EndedInboundSession(ctx, sqlc.EndedInboundSessionParams{
+		ID:        id,
+		SipCallID: sipID,
+	})
 	if err != nil {
 		return Session{}, err
 	}
@@ -287,7 +281,10 @@ func Renew(ctx context.Context, db Database, p sqlc.RenewRuntimeSessionParams) e
 	if !errors.Is(err, wallet.ErrFunds) && !errors.Is(err, entitlements.ErrDenied) {
 		return err
 	}
-	failed, e := q.FailUnfundedSession(ctx, sqlc.FailUnfundedSessionParams{ID: row.ID, Generation: row.Generation})
+	failed, e := q.FailUnfundedSession(ctx, sqlc.FailUnfundedSessionParams{
+		ID:         row.ID,
+		Generation: row.Generation,
+	})
 	if e != nil {
 		return e
 	}

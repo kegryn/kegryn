@@ -248,9 +248,14 @@ WHERE organization_id = $1
   AND ($3::uuid IS NULL OR call_id = $3::uuid)
   AND ($4::timestamptz IS NULL OR created_at >= $4::timestamptz)
   AND ($5::timestamptz IS NULL OR created_at < $5::timestamptz)
-ORDER BY created_at DESC, id DESC
-LIMIT $7
-OFFSET $6
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN $6::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT $8
+OFFSET $7
 `
 
 type ListRecordingsParams struct {
@@ -259,6 +264,7 @@ type ListRecordingsParams struct {
 	CallID         *uuid.UUID         `db:"call_id" json:"call_id"`
 	CreatedFrom    pgtype.Timestamptz `db:"created_from" json:"created_from"`
 	CreatedBefore  pgtype.Timestamptz `db:"created_before" json:"created_before"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
 	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
@@ -270,6 +276,7 @@ func (q *Queries) ListRecordings(ctx context.Context, arg ListRecordingsParams) 
 		arg.CallID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
+		arg.SortKey,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

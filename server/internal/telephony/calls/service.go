@@ -2,12 +2,16 @@ package calls
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/admission"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
@@ -16,6 +20,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"go.opentelemetry.io/otel/trace"
+	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	common "go.opentelemetry.io/proto/otlp/common/v1"
+	resource "go.opentelemetry.io/proto/otlp/resource/v1"
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 type Service struct {
@@ -89,17 +98,6 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRe
 	return items, nil
 }
 
-func (s *Service) SetRouteAttribution(ctx context.Context, organizationID, id uuid.UUID, route RouteAttribution) (sqlc.Call, error) {
-	if err := validateIDs(organizationID, id); err != nil {
-		return sqlc.Call{}, err
-	}
-	if err := validateRouteAttribution(route); err != nil {
-		return sqlc.Call{}, err
-	}
-	call, err := s.repo.SetRouteAttribution(ctx, organizationID, id, route)
-	return call, translateMutationError(err)
-}
-
 func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) (resultErr error) {
 	ctx, finish := observability.Begin(ctx, "telephony", "hangup", trace.SpanKindInternal)
 	defer func() { finish(resultErr) }()
@@ -160,7 +158,12 @@ func (s *Service) ObserveLifecycle(ctx context.Context, event LifecycleEvent) (r
 	}
 	if snapshot.Direction == string(DirectionOutbound) {
 		if sipCallID := strings.TrimSpace(event.SIPCallID); sipCallID != "" {
-			if err := s.repo.BindOutboundSIPCallID(ctx, snapshot.OrganizationID, event.CallID, sipCallID); err != nil {
+			if err := s.repo.BindOutboundSIPCallID(
+				ctx,
+				snapshot.OrganizationID,
+				event.CallID,
+				sipCallID,
+			); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return apperror.NewConflict("outbound SIP Call-ID conflicts with existing call identity")
 				}
@@ -206,7 +209,8 @@ func lifecycleAlreadyApplied(snapshot LifecycleSnapshot, eventType LifecycleEven
 	case LifecycleRinging:
 		return snapshot.State != string(StateInitiating)
 	case LifecycleAnswered:
-		return snapshot.State == string(StateAnswered) || snapshot.State == string(StateActive) || isTerminalState(snapshot.State)
+		return snapshot.State == string(StateAnswered) || snapshot.State == string(StateActive) ||
+			isTerminalState(snapshot.State)
 	case LifecycleActive:
 		return snapshot.State == string(StateActive) || isTerminalState(snapshot.State)
 	case LifecycleHeld:
@@ -218,10 +222,6 @@ func lifecycleAlreadyApplied(snapshot LifecycleSnapshot, eventType LifecycleEven
 	default:
 		return false
 	}
-}
-
-func isTerminalLifecycle(eventType LifecycleEventType) bool {
-	return eventType == LifecycleCompleted || eventType == LifecycleFailed || eventType == LifecycleCancelled
 }
 
 func isTerminalState(state string) bool {
@@ -299,26 +299,160 @@ func (s *Service) transition(
 	return call, translateMutationError(err)
 }
 
-// ResolveLifecycleCall returns the canonical call row for an internal
-// lifecycle event without requiring the worker to already know tenant context.
-// Unknown or stale event identities are ignored.
-func (s *Service) ResolveLifecycleCall(ctx context.Context, id uuid.UUID) (sqlc.Call, error) {
-	if id == uuid.Nil {
-		return sqlc.Call{}, apperror.NewBadRequest("call lifecycle event requires call id")
+func (s *Service) Create(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req CreateRequest,
+) (_ sqlc.Call, resultErr error) {
+	ctx, finish := observability.Begin(ctx, "telephony", "originate", trace.SpanKindInternal)
+	defer func() { finish(resultErr) }()
+
+	if err := validateOrganizationID(organizationID); err != nil {
+		return sqlc.Call{}, err
 	}
-	snapshot, err := s.repo.GetLifecycleSnapshot(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Call{}, nil
+
+	req, err := normalizeCreateRequest(req)
+	if err != nil {
+		return sqlc.Call{}, err
+	}
+
+	routeRequest := routing.OutboundRequest{
+		OrganizationID:   organizationID,
+		TrunkID:          req.TrunkID,
+		Destination:      req.ToURI,
+		FallbackTrunkIDs: req.FallbackTrunkIDs,
+	}
+	// Resolve paid routing before creating a call so a denied request leaves no record.
+	var route routing.OutboundRoute
+	if len(req.FallbackTrunkIDs) > 0 {
+		route, err = s.router.ResolveOutbound(ctx, routeRequest)
+		if err != nil {
+			return sqlc.Call{}, err
+		}
+	}
+
+	sipCallID := uuid.NewString() + "@kegryn.invalid"
+	req.SIPCallID = &sipCallID
+
+	call, err := s.repo.Create(ctx, organizationID, req)
+	if err != nil {
+		return sqlc.Call{}, apperror.NewInternal("create call", err)
+	}
+
+	// Keep the existing failure history for ordinary single-trunk calls.
+	if len(req.FallbackTrunkIDs) == 0 {
+		route, err = s.router.ResolveOutbound(ctx, routeRequest)
 	}
 	if err != nil {
-		return sqlc.Call{}, apperror.NewInternal("resolve lifecycle call", err)
+		reason := "route_resolution_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
+		return sqlc.Call{}, err
 	}
-	call, err := s.repo.Get(ctx, snapshot.OrganizationID, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return sqlc.Call{}, nil
-	}
+
+	trunkID := route.TrunkID
+	endpointID := route.TrunkEndpointID
+	_, err = s.repo.SetRouteAttribution(ctx, organizationID, call.ID, RouteAttribution{
+		TrunkID:         &trunkID,
+		TrunkEndpointID: &endpointID,
+	})
 	if err != nil {
-		return sqlc.Call{}, apperror.NewInternal("get lifecycle call", err)
+		return sqlc.Call{}, apperror.NewInternal("set outbound route attribution", err)
 	}
-	return call, nil
+
+	addresses, err := s.egressPolicy.ResolveHost(ctx, route.Host)
+	if err != nil || len(addresses) == 0 {
+		reason := "trunk_resolution_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
+		if err == nil {
+			err = fmt.Errorf("trunk endpoint resolved to no addresses")
+		}
+		return sqlc.Call{}, apperror.NewBadRequest(fmt.Sprintf("resolve SIP trunk endpoint: %v", err))
+	}
+
+	_, err = s.repo.queries.CommitOutboundTraffic(ctx, sqlc.CommitOutboundTrafficParams{
+		OrganizationID: organizationID,
+		ID:             call.ID,
+	})
+	if err != nil {
+		reason := "traffic_admission_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
+		if admission.TrafficDenied(err) {
+			return sqlc.Call{}, apperror.NewForbidden("traffic limit reached")
+		}
+		return sqlc.Call{}, apperror.NewServiceUnavailable("authorize outbound traffic", err)
+	}
+
+	_, err = s.opensips.Originate(ctx, opensipsintegration.OriginateRequest{
+		CallID:          call.ID,
+		SIPCallID:       sipCallID,
+		TrunkID:         route.TrunkID,
+		TrunkEndpointID: route.TrunkEndpointID,
+		Destination:     req.ToURI,
+		CallerID:        req.FromURI,
+		EndpointHost:    route.Host,
+		EndpointPort:    route.Port,
+		Transport:       route.Transport,
+		PinnedIP:        net.IP(addresses[0].AsSlice()),
+	})
+	if err != nil {
+		reason := "originate_submission_failed"
+		_, _ = s.repo.MarkFailed(ctx, organizationID, call.ID, &reason)
+		return sqlc.Call{}, apperror.NewServiceUnavailable("submit SIP origination", err)
+	}
+
+	return s.repo.Get(ctx, organizationID, call.ID)
+}
+
+func (s *Service) ExportTrace(ctx context.Context, org, id uuid.UUID) ([]byte, error) {
+	if err := s.policy.CheckTraceExport(ctx, org); err != nil {
+		return nil, err
+	}
+	call, err := s.Get(ctx, org, id)
+	if err != nil {
+		return nil, err
+	}
+	return callTrace(call)
+}
+
+// Build a stable lifecycle span from persisted timestamps. Never expose SIP
+// addresses, media, credentials, or process-wide telemetry to a tenant.
+func callTrace(call sqlc.Call) ([]byte, error) {
+	if !call.StartedAt.Valid || !call.EndedAt.Valid || call.EndedAt.Time.Before(call.StartedAt.Time) {
+		return nil, apperror.NewConflict("completed call timestamps required for trace export")
+	}
+	attr := func(k, v string) *common.KeyValue {
+		return &common.KeyValue{
+			Key:   k,
+			Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: v}},
+		}
+	}
+	digest := sha256.Sum256([]byte("kegryn.call/" + call.ID.String()))
+	span := &tracepb.Span{
+		TraceId:           digest[:16],
+		SpanId:            digest[16:24],
+		Name:              "kegryn.call",
+		Kind:              tracepb.Span_SPAN_KIND_INTERNAL,
+		StartTimeUnixNano: uint64(call.StartedAt.Time.UnixNano()),
+		EndTimeUnixNano:   uint64(call.EndedAt.Time.UnixNano()),
+		Attributes: []*common.KeyValue{
+			attr("call.id", call.ID.String()),
+			attr("call.direction", call.Direction),
+			attr("call.state", call.State),
+		},
+	}
+	if call.AnsweredAt.Valid && !call.AnsweredAt.Time.Before(call.StartedAt.Time) &&
+		!call.AnsweredAt.Time.After(call.EndedAt.Time) {
+		span.Events = []*tracepb.Span_Event{{
+			Name:         "answered",
+			TimeUnixNano: uint64(call.AnsweredAt.Time.UnixNano()),
+		}}
+	}
+	batch := &tracepb.ResourceSpans{
+		Resource: &resource.Resource{Attributes: []*common.KeyValue{attr("service.name", "kegryn")}},
+		ScopeSpans: []*tracepb.ScopeSpans{{
+			Scope: &common.InstrumentationScope{Name: "kegryn.telephony"},
+			Spans: []*tracepb.Span{span},
+		}},
+	}
+	return proto.Marshal(&collector.ExportTraceServiceRequest{ResourceSpans: []*tracepb.ResourceSpans{batch}})
 }

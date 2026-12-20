@@ -34,7 +34,12 @@ func NewService(
 	policy *entitlements.Service,
 	emails *email.Service,
 ) *Service {
-	return &Service{emails: emails, repo: repo, cipher: cipher, policy: policy}
+	return &Service{
+		emails: emails,
+		repo:   repo,
+		cipher: cipher,
+		policy: policy,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
@@ -130,13 +135,16 @@ func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, cred
 	if err != nil {
 		return apperror.NewInternal("encrypt S3 credentials", err)
 	}
-	_, err = s.repo.queries.RotateStorageIntegrationCredentials(ctx, sqlc.RotateStorageIntegrationCredentialsParams{
-		OrganizationID:            org,
-		ID:                        id,
-		ExpectedUpdatedAt:         row.UpdatedAt,
-		AccessKeyID:               credentials.AccessKeyID,
-		SecretAccessKeyCiphertext: sealed,
-	})
+	_, err = s.repo.queries.RotateStorageIntegrationCredentials(
+		ctx,
+		sqlc.RotateStorageIntegrationCredentialsParams{
+			OrganizationID:            org,
+			ID:                        id,
+			ExpectedUpdatedAt:         row.UpdatedAt,
+			AccessKeyID:               credentials.AccessKeyID,
+			SecretAccessKeyCiphertext: sealed,
+		},
+	)
 	return changeError(err, "rotate storage integration credentials")
 }
 
@@ -216,7 +224,11 @@ func normalizeName(name string) (string, error) {
 	return name, nil
 }
 
-func (s *Service) ForRecording(ctx context.Context, org uuid.UUID, integrationID *uuid.UUID) (*s3.Client, error) {
+func (s *Service) ForRecording(
+	ctx context.Context,
+	org uuid.UUID,
+	integrationID *uuid.UUID,
+) (*s3.Client, error) {
 	return s.recordingClient(ctx, org, integrationID, false)
 }
 
@@ -277,7 +289,10 @@ func (s *Service) client(row sqlc.StorageIntegration) (*s3.Client, error) {
 	if err != nil {
 		return nil, apperror.NewInternal("decrypt S3 credentials", err)
 	}
-	return clientFor(row, Credentials{AccessKeyID: row.AccessKeyID, SecretAccessKey: secret})
+	return clientFor(row, Credentials{
+		AccessKeyID:     row.AccessKeyID,
+		SecretAccessKey: secret,
+	})
 }
 
 func credentialScope(row sqlc.StorageIntegration) string {
@@ -351,6 +366,10 @@ func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, ena
 			return err
 		}
 	}
-	_, err := s.repo.queries.SetRecordingPolicy(ctx, sqlc.SetRecordingPolicyParams{ID: id, OrganizationID: org, RecordCalls: enabled})
+	_, err := s.repo.queries.SetRecordingPolicy(ctx, sqlc.SetRecordingPolicyParams{
+		ID:             id,
+		OrganizationID: org,
+		RecordCalls:    enabled,
+	})
 	return changeError(err, "set call recording policy")
 }

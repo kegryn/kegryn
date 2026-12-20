@@ -20,14 +20,17 @@ type Repository struct {
 
 type LifecycleSnapshot = sqlc.GetCallLifecycleSnapshotRow
 
-func NewRepository(queries *sqlc.Queries, db *pgxpool.Pool) *Repository {
+func NewRepository(db *pgxpool.Pool, queries *sqlc.Queries) *Repository {
 	if queries == nil {
 		panic("calls: queries are required")
 	}
 	if db == nil {
 		panic("calls: database is required")
 	}
-	return &Repository{db: db, queries: queries}
+	return &Repository{
+		db:      db,
+		queries: queries,
+	}
 }
 
 func (r *Repository) Create(
@@ -48,7 +51,11 @@ func (r *Repository) Create(
 }
 
 // BindOutboundSIPCallID records the SIP dialog identity for an outbound call.
-func (r *Repository) BindOutboundSIPCallID(ctx context.Context, organizationID, callID uuid.UUID, sipCallID string) error {
+func (r *Repository) BindOutboundSIPCallID(
+	ctx context.Context,
+	organizationID, callID uuid.UUID,
+	sipCallID string,
+) error {
 	_, err := r.queries.SetOutboundCallSIPCallID(ctx, sqlc.SetOutboundCallSIPCallIDParams{
 		SipCallID:      &sipCallID,
 		OrganizationID: organizationID,
@@ -86,15 +93,17 @@ func (r *Repository) List(
 		cutoff = &v
 	}
 	return r.queries.ListCalls(ctx, sqlc.ListCallsParams{
+		SortKey: req.SortKey,
+
 		LogCutoff:      pgconv.NullableTimestamptz(cutoff),
 		OrganizationID: organizationID,
 		State:          req.State,
 		Direction:      req.Direction,
 		TrunkID:        req.TrunkID,
-		CreatedFrom:    pgconv.NullableTimestamptz(req.CreatedFrom),
-		CreatedBefore:  pgconv.NullableTimestamptz(req.CreatedBefore),
+		CreatedFrom:    pgconv.NullableTimestamptz(req.From),
+		CreatedBefore:  pgconv.NullableTimestamptz(req.To),
 		PageOffset:     req.Offset,
-		PageLimit:      req.Limit,
+		PageLimit:      req.Limit + 1,
 	})
 }
 

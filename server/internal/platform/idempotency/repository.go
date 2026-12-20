@@ -8,11 +8,18 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-type Repository struct{ queries *sqlc.Queries }
+type Repository struct {
+	queries *sqlc.Queries
+}
 
-func NewRepository(queries *sqlc.Queries) *Repository { return &Repository{queries: queries} }
+func NewRepository(queries *sqlc.Queries) *Repository {
+	return &Repository{queries: queries}
+}
 
-func (r *Repository) Claim(ctx context.Context, params sqlc.ClaimIdempotencyKeyParams) (sqlc.Idempotency, bool, error) {
+func (r *Repository) Claim(
+	ctx context.Context,
+	params sqlc.ClaimIdempotencyKeyParams,
+) (sqlc.Idempotency, bool, error) {
 	record, err := r.queries.ClaimIdempotencyKey(ctx, params)
 	if err == nil {
 		return record, true, nil
@@ -21,7 +28,8 @@ func (r *Repository) Claim(ctx context.Context, params sqlc.ClaimIdempotencyKeyP
 		return sqlc.Idempotency{}, false, err
 	}
 	record, err = r.queries.GetIdempotencyKey(ctx, sqlc.GetIdempotencyKeyParams{
-		Scope: params.Scope, IdempotencyKey: params.IdempotencyKey,
+		Scope:          params.Scope,
+		IdempotencyKey: params.IdempotencyKey,
 	})
 	return record, false, err
 }

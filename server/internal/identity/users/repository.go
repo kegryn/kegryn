@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
-type Repository struct{ Q *sqlc.Queries }
+type Repository struct {
+	Q *sqlc.Queries
+}
 
 func (s Repository) ByEmail(ctx context.Context, email string) (sqlc.User, error) {
 	address, err := Normalize(email)
@@ -19,10 +20,6 @@ func (s Repository) ByEmail(ctx context.Context, email string) (sqlc.User, error
 		return sqlc.User{}, err
 	}
 	return s.Q.GetActiveIdentityUserByEmail(ctx, sqlc.GetActiveIdentityUserByEmailParams{Email: address})
-}
-
-func (s Repository) ByID(ctx context.Context, id uuid.UUID) (sqlc.User, error) {
-	return s.Q.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: id})
 }
 
 func (repo Repository) createVerified(ctx context.Context, email string, name *string) (sqlc.User, error) {
@@ -38,7 +35,10 @@ func (repo Repository) createVerified(ctx context.Context, email string, name *s
 }
 
 func lockChange(ctx context.Context, q *sqlc.Queries, current sessions.Current) (sqlc.AuthFlow, error) {
-	flow, err := q.LockEmailChange(ctx, sqlc.LockEmailChangeParams{UserID: &current.UserID, ChangeSessionID: &current.SessionID})
+	flow, err := q.LockEmailChange(ctx, sqlc.LockEmailChangeParams{
+		UserID:          &current.UserID,
+		ChangeSessionID: &current.SessionID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return flow, ErrChange
 	}

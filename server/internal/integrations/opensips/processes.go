@@ -14,13 +14,8 @@ import (
 )
 
 const (
-	CommandListDialogs     = "dialog:list"
 	CommandTerminateDialog = "dialog:end_dlg"
 )
-
-func (c *Client) ListDialogs(ctx context.Context) (Response, error) {
-	return c.Command(ctx, Command{Name: CommandListDialogs})
-}
 
 func (c *Client) TerminateDialog(ctx context.Context, dialogID string) (Response, error) {
 	dialogID = strings.TrimSpace(dialogID)
@@ -78,7 +73,10 @@ func (c *Client) ListenEvents(address string, handler EventHandler) (*EventListe
 	if err != nil {
 		return nil, fmt.Errorf("listen for OpenSIPS events on %s: %w", address, err)
 	}
-	return &EventListener{conn: conn, handler: handler}, nil
+	return &EventListener{
+		conn:    conn,
+		handler: handler,
+	}, nil
 }
 
 func (l *EventListener) Serve(ctx context.Context) error {
@@ -243,10 +241,15 @@ func outboundURI(value, host string) (string, error) {
 	if value == "" || strings.ContainsAny(value, "\r\n<>? \t\x00") {
 		return "", fmt.Errorf("SIP URI is required")
 	}
-	if strings.HasPrefix(strings.ToLower(value), "sip:") || strings.HasPrefix(strings.ToLower(value), "sips:") {
+	if strings.HasPrefix(strings.ToLower(value), "sip:") ||
+		strings.HasPrefix(strings.ToLower(value), "sips:") {
 		var parsed sip.Uri
-		if err := sip.ParseUri(value, &parsed); err != nil || parsed.User == "" || parsed.Host == "" || parsed.Password != "" ||
-			parsed.HierarhicalSlashes || strings.Count(value, "@") != 1 {
+		if err := sip.ParseUri(
+			value,
+			&parsed,
+		); err != nil || parsed.User == "" || parsed.Host == "" || parsed.Password != "" ||
+			parsed.HierarhicalSlashes ||
+			strings.Count(value, "@") != 1 {
 			return "", fmt.Errorf("invalid SIP URI")
 		}
 		return value, nil

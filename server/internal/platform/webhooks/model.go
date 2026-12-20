@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type CreateRequest struct {
@@ -14,6 +15,7 @@ type CreateRequest struct {
 	SubscribedEvents []string `json:"subscribed_events"`
 	Enabled          *bool    `json:"enabled,omitempty"`
 }
+
 type UpdateRequest struct {
 	URL              *string   `json:"url,omitempty"`
 	SubscribedEvents *[]string `json:"subscribed_events,omitempty"`
@@ -56,9 +58,7 @@ type EndpointResponse struct {
 	LastFailureAt       *time.Time `json:"last_failure_at,omitempty"`
 	DisabledReason      *string    `json:"disabled_reason,omitempty"`
 }
-type SecretResponse struct {
-	SigningSecret string `json:"signing_secret"`
-}
+
 type DeliveryResponse struct {
 	ID             uuid.UUID  `json:"id"`
 	EventID        uuid.UUID  `json:"event_id"`
@@ -111,4 +111,14 @@ func deliveryResponse(delivery sqlc.WebhookDelivery) DeliveryResponse {
 		CreatedAt:      pgconv.TimestamptzToTime(delivery.CreatedAt),
 		UpdatedAt:      pgconv.TimestamptzToTime(delivery.UpdatedAt),
 	}
+}
+
+type ListRequest struct {
+	listquery.Page
+	Enabled *bool
+}
+
+type DeliveryListRequest struct {
+	listquery.Page
+	Status *string
 }

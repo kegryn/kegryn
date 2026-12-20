@@ -20,7 +20,11 @@ type Service struct {
 }
 
 func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Service {
-	return &Service{db: db, client: client, catalog: catalog}
+	return &Service{
+		db:      db,
+		client:  client,
+		catalog: catalog,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req Request) (string, error) {
@@ -76,7 +80,10 @@ func (s *Service) TopUp(ctx context.Context, org uuid.UUID, r TopUpRequest) (str
 		return "", err
 	}
 	q := sqlc.New(tx)
-	prior, err := q.FindBillingTopup(ctx, sqlc.FindBillingTopupParams{OrganizationID: org, RequestID: r.RequestID})
+	prior, err := q.FindBillingTopup(ctx, sqlc.FindBillingTopupParams{
+		OrganizationID: org,
+		RequestID:      r.RequestID,
+	})
 	if err == nil {
 		if prior.AmountMicros != amount || prior.CreditedAt.Valid {
 			return "", accounts.ErrConflict
@@ -92,8 +99,12 @@ func (s *Service) TopUp(ctx context.Context, org uuid.UUID, r TopUpRequest) (str
 		return "", err
 	}
 	err = q.CreateBillingTopup(ctx, sqlc.CreateBillingTopupParams{
-		TransactionID: created.TransactionID, OrganizationID: org, RequestID: r.RequestID,
-		AmountMicros: amount, ProductID: mapping.ProductID, PriceID: mapping.PriceID,
+		TransactionID:  created.TransactionID,
+		OrganizationID: org,
+		RequestID:      r.RequestID,
+		AmountMicros:   amount,
+		ProductID:      mapping.ProductID,
+		PriceID:        mapping.PriceID,
 	})
 	if err != nil {
 		return "", err

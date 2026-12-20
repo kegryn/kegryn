@@ -99,7 +99,8 @@ func (s *Service) Start(
 	}
 	// Recheck retries as well as fresh admissions before contacting the worker.
 	live, err := s.repository.queries.TrafficLive(ctx, sqlc.TrafficLiveParams{
-		OrganizationID: org, CallID: uuid.MustParse(session.CallID),
+		OrganizationID: org,
+		CallID:         uuid.MustParse(session.CallID),
 	})
 	if err != nil {
 		return nil, err
@@ -107,7 +108,10 @@ func (s *Service) Start(
 	if !live {
 		return nil, entitlements.ErrDenied
 	}
-	capture, err := s.repository.queries.GetRecording(ctx, sqlc.GetRecordingParams{OrganizationID: org, ID: uuid.MustParse(session.ID)})
+	capture, err := s.repository.queries.GetRecording(ctx, sqlc.GetRecordingParams{
+		OrganizationID: org,
+		ID:             uuid.MustParse(session.ID),
+	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -296,7 +300,10 @@ func (c *Controller) Stop(ctx context.Context, org, id string, generation int64)
 	if err != nil {
 		return err
 	}
-	request := &runtimepb.StopSessionRequest{SessionId: row.ID, Generation: uint64(generation)}
+	request := &runtimepb.StopSessionRequest{
+		SessionId:  row.ID,
+		Generation: uint64(generation),
+	}
 	response, err := client.StopSession(ctx, request)
 	if retryAcknowledgement(ctx, err) {
 		response, err = client.StopSession(ctx, request)

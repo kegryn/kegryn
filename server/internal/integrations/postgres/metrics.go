@@ -11,10 +11,15 @@ import (
 )
 
 type queryTracer struct{}
+
 type queryKey struct{}
 
 // Record only the SQL verb, never statement text, parameters or server errors.
-func (queryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+func (queryTracer) TraceQueryStart(
+	ctx context.Context,
+	_ *pgx.Conn,
+	data pgx.TraceQueryStartData,
+) context.Context {
 	sql := strings.TrimSpace(data.SQL)
 	if strings.HasPrefix(sql, "-- name:") {
 		_, sql, _ = strings.Cut(sql, "\n")

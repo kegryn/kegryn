@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createWebhookEndpoint = `-- name: CreateWebhookEndpoint :one
@@ -148,15 +149,44 @@ const listWebhookEndpointsByOrganizationID = `-- name: ListWebhookEndpointsByOrg
 SELECT id, organization_id, url, signing_secret, enabled, subscribed_events, created_at, updated_at, disabled_at, consecutive_failures, last_failure_at, disabled_reason
 FROM webhook_endpoints
 WHERE organization_id = $1
-ORDER BY created_at DESC
+  AND ($2::timestamptz IS NULL OR created_at >= $2)
+  AND ($3::timestamptz IS NULL OR created_at < $3)
+  AND ($4::text IS NULL OR strpos(lower(url::text), lower($4::text)) > 0)
+  AND ($5::boolean IS NULL OR enabled = $5::boolean)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'url:asc' THEN url END ASC NULLS LAST,
+    CASE WHEN $6::text = 'url:desc' THEN url END DESC NULLS LAST,
+    CASE WHEN $6::text = 'updated_at:asc' THEN updated_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'updated_at:desc' THEN updated_at END DESC NULLS LAST,
+    id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListWebhookEndpointsByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	Enabled        *bool              `db:"enabled" json:"enabled"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListWebhookEndpointsByOrganizationID(ctx context.Context, arg ListWebhookEndpointsByOrganizationIDParams) ([]WebhookEndpoint, error) {
-	rows, err := q.db.Query(ctx, listWebhookEndpointsByOrganizationID, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listWebhookEndpointsByOrganizationID,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.Enabled,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

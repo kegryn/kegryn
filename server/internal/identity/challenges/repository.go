@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
-func compact(id uuid.UUID) string { return hex.EncodeToString(id[:]) }
+func compact(id uuid.UUID) string {
+	return hex.EncodeToString(id[:])
+}
 
 func (k Keys) Create(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, p Purpose) (string, error) {
 	c, code, err := k.services[k.active].Issue(compact(f.ID), f.Version, p)
@@ -29,7 +31,7 @@ func (k Keys) Create(ctx context.Context, q *sqlc.Queries, f sqlc.AuthFlow, p Pu
 			CodeDigest:  c.Digest[:],
 			KeyID:       k.active,
 			MaxAttempts: MaxAttempts,
-			ExpiresAt:   sessions.Timestamp(c.ExpiresAt),
+			ExpiresAt:   pgconv.TimeToTimestamptz(c.ExpiresAt),
 		},
 	)
 	return code, err
@@ -44,7 +46,10 @@ func (k Keys) Verify(
 ) (Purpose, bool, error) {
 	r, err := q.LockActiveAuthChallenge(
 		ctx,
-		sqlc.LockActiveAuthChallengeParams{FlowID: f.ID, FlowVersion: f.Version},
+		sqlc.LockActiveAuthChallengeParams{
+			FlowID:      f.ID,
+			FlowVersion: f.Version,
+		},
 	)
 	if err != nil {
 		return "", false, err
@@ -66,7 +71,11 @@ func (k Keys) Verify(
 	_, checkErr := s.Check(c, c.FlowID, f.Version, c.Purpose, code)
 	_, err = q.RecordAuthChallengeAttempt(
 		ctx,
-		sqlc.RecordAuthChallengeAttemptParams{ID: r.ID, ExpectedVersion: r.Version, Verified: checkErr == nil},
+		sqlc.RecordAuthChallengeAttemptParams{
+			ID:              r.ID,
+			ExpectedVersion: r.Version,
+			Verified:        checkErr == nil,
+		},
 	)
 	return c.Purpose, checkErr == nil, err
 }

@@ -6,7 +6,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func RegisterRoutes(router chi.Router, handler *Handler, requireSession, requireMembers func(http.Handler) http.Handler) {
+func RegisterRoutes(
+	router chi.Router,
+	handler *Handler,
+	requireSession, requireMembers func(http.Handler) http.Handler,
+) {
 	router.Route("/organizations/{organization_id}/invitations", func(r chi.Router) {
 		r.Use(requireMembers)
 		r.Post("/", handler.Create)

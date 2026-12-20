@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
@@ -74,7 +73,7 @@ func (r *Repository) MarkReadyForUpload(
 ) (sqlc.Recording, error) {
 	return r.mutate(ctx, EventRecordingStopped, func(repo *Repository) (sqlc.Recording, error) {
 		return repo.queries.MarkRecordingReadyForUpload(ctx, sqlc.MarkRecordingReadyForUploadParams{
-			StoppedAt:      pgtype.Timestamptz{Time: stoppedAt.UTC(), Valid: true},
+			StoppedAt:      pgconv.TimeToTimestamptz(stoppedAt),
 			OrganizationID: recording.OrganizationID,
 			ID:             recording.ID,
 		})
@@ -87,9 +86,9 @@ func (r *Repository) ListForUpload(
 	batchSize int32,
 ) ([]sqlc.Recording, error) {
 	return r.queries.ListRecordingsForUpload(ctx, sqlc.ListRecordingsForUploadParams{
-		ClaimedAt:        pgtype.Timestamptz{Time: claimedAt.UTC(), Valid: true},
+		ClaimedAt:        pgconv.TimeToTimestamptz(claimedAt),
 		BatchSize:        batchSize,
-		UploadLeaseUntil: pgtype.Timestamptz{Time: leaseUntil.UTC(), Valid: true},
+		UploadLeaseUntil: pgconv.TimeToTimestamptz(leaseUntil),
 	})
 }
 
@@ -102,7 +101,7 @@ func (r *Repository) RetryUpload(
 	_, err := r.queries.RetryRecordingUpload(ctx, sqlc.RetryRecordingUploadParams{
 		Lease:        recording.NextUploadAt,
 		UploadError:  &message,
-		NextUploadAt: pgtype.Timestamptz{Time: next.UTC(), Valid: true},
+		NextUploadAt: pgconv.TimeToTimestamptz(next),
 		ID:           recording.ID,
 	})
 	return err
@@ -114,13 +113,15 @@ func (r *Repository) List(
 	req ListRequest,
 ) ([]sqlc.Recording, error) {
 	return r.queries.ListRecordings(ctx, sqlc.ListRecordingsParams{
+		SortKey: req.SortKey,
+
 		OrganizationID: organizationID,
 		PageOffset:     req.Offset,
-		PageLimit:      req.Limit,
+		PageLimit:      req.Limit + 1,
 		Status:         req.Status,
 		CallID:         req.CallID,
-		CreatedFrom:    pgconv.NullableTimestamptz(req.CreatedFrom),
-		CreatedBefore:  pgconv.NullableTimestamptz(req.CreatedBefore),
+		CreatedFrom:    pgconv.NullableTimestamptz(req.From),
+		CreatedBefore:  pgconv.NullableTimestamptz(req.To),
 	})
 }
 
@@ -130,17 +131,20 @@ func (r *Repository) ListForReconciliation(
 	batchSize int32,
 ) ([]sqlc.Recording, error) {
 	return r.queries.ListRecordingsForReconciliation(ctx, sqlc.ListRecordingsForReconciliationParams{
-		UpdatedBefore: pgtype.Timestamptz{
-			Time:  updatedBefore,
-			Valid: true,
-		},
-		BatchSize: batchSize,
+		UpdatedBefore: pgconv.TimeToTimestamptz(updatedBefore),
+		BatchSize:     batchSize,
 	})
 }
 
 func (r *Repository) Start(ctx context.Context, id uuid.UUID, at time.Time) (sqlc.Recording, error) {
 	return r.mutate(ctx, EventRecordingStarted, func(repo *Repository) (sqlc.Recording, error) {
-		return repo.queries.StartRecording(ctx, sqlc.StartRecordingParams{ID: id, StartedAt: pgtype.Timestamptz{Time: at, Valid: true}})
+		return repo.queries.StartRecording(
+			ctx,
+			sqlc.StartRecordingParams{
+				ID:        id,
+				StartedAt: pgconv.TimeToTimestamptz(at),
+			},
+		)
 	})
 }
 
@@ -250,7 +254,12 @@ func (r *Repository) mutate(
 
 // Reserve pins the destination before media can flow. A rejected assignment
 // may be retried on another worker with the same session ID.
-func Reserve(ctx context.Context, q *sqlc.Queries, policy *entitlements.Service, org, session uuid.UUID) error {
+func Reserve(
+	ctx context.Context,
+	q *sqlc.Queries,
+	policy *entitlements.Service,
+	org, session uuid.UUID,
+) error {
 	destination, err := q.RecordingDestination(ctx, sqlc.RecordingDestinationParams{OrganizationID: org})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

@@ -21,7 +21,10 @@ func NewService(repo *Repository, storage *storage.Service) *Service {
 	if repo == nil {
 		panic("recordings: repository is required")
 	}
-	return &Service{repo: repo, storage: storage}
+	return &Service{
+		repo:    repo,
+		storage: storage,
+	}
 }
 
 func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.Recording, error) {
@@ -32,7 +35,11 @@ func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.R
 	return recording, readError(err)
 }
 
-func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]sqlc.Recording, error) {
+func (s *Service) List(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req ListRequest,
+) ([]sqlc.Recording, error) {
 	if err := validateFilters(req); err != nil {
 		return nil, err
 	}
@@ -69,7 +76,10 @@ func (s *Service) OpenPlayback(ctx context.Context, organizationID, id uuid.UUID
 	return object, nil
 }
 
-func (s *Service) playbackObject(ctx context.Context, organizationID, id uuid.UUID) (*s3.Client, string, error) {
+func (s *Service) playbackObject(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (*s3.Client, string, error) {
 	recording, err := s.Get(ctx, organizationID, id)
 	if err != nil {
 		return nil, "", err
@@ -88,7 +98,8 @@ func (s *Service) validateDestination(recording sqlc.Recording) error {
 	if s.storage == nil || recording.StorageIntegrationID == nil {
 		return apperror.NewServiceUnavailable("recording storage is unavailable", nil)
 	}
-	if recording.StorageKey == nil || validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
+	if recording.StorageKey == nil ||
+		validateRecordingObjectKey(recording.OrganizationID, *recording.StorageKey) != nil {
 		return apperror.NewServiceUnavailable("recording storage key is invalid", nil)
 	}
 	return nil
@@ -109,7 +120,8 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 	if recording.Status == string(StatusDeleted) {
 		return nil
 	}
-	if recording.Status == string(StatusReserved) || recording.Status == string(StatusRecording) || recording.Status == string(StatusUploading) {
+	if recording.Status == string(StatusReserved) || recording.Status == string(StatusRecording) ||
+		recording.Status == string(StatusUploading) {
 		return apperror.NewConflict("recording cannot be deleted before upload completes")
 	}
 	// A failed conditional PUT may refer to an object we never wrote.
@@ -117,7 +129,12 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 		if err := s.validateDestination(recording); err != nil {
 			return err
 		}
-		if err := s.storage.DeleteRecordingObject(ctx, organizationID, recording.StorageIntegrationID, *recording.StorageKey); err != nil {
+		if err := s.storage.DeleteRecordingObject(
+			ctx,
+			organizationID,
+			recording.StorageIntegrationID,
+			*recording.StorageKey,
+		); err != nil {
 			return apperror.NewServiceUnavailable("delete recording object", err)
 		}
 	}

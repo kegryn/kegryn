@@ -43,13 +43,9 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: go mod tidy
         working-directory: server
-      - run: |
-          unformatted="$(gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            printf 'Unformatted Go files:\\n%s\\n' "$unformatted"
-            exit 1
-          fi
-        working-directory: server
+      - name: Check Go formatting and line wrapping
+        run: bash scripts/server/format.sh --check
+
       - run: go build ./...
         working-directory: server
 

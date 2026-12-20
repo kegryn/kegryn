@@ -9,9 +9,13 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type Handler struct{ queries *sqlc.Queries }
+type Handler struct {
+	queries *sqlc.Queries
+}
 
-func NewHandler(q *sqlc.Queries) *Handler { return &Handler{queries: q} }
+func NewHandler(queries *sqlc.Queries) *Handler {
+	return &Handler{queries: queries}
+}
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	params, err := usageParams(r.URL.Query(), org)
@@ -24,5 +28,5 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, listquery.PageData("usage", rows, params.PageSize-1, params.PageOffset))
+	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, params.PageSize-1, params.PageOffset))
 }

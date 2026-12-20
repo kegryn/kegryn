@@ -70,7 +70,11 @@ func NewDeliveryJob(service *Service, sender DeliverySender, config DeliveryJobC
 	if config.AutoDisableAfter <= 0 {
 		config.AutoDisableAfter = 5
 	}
-	return &DeliveryJob{service: service, sender: sender, config: config}, nil
+	return &DeliveryJob{
+		service: service,
+		sender:  sender,
+		config:  config,
+	}, nil
 }
 
 func (j *DeliveryJob) Run(ctx context.Context) error {
@@ -112,7 +116,12 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
 		}
 		attempt := j.sender.Send(ctx, delivery)
 		if deliverySucceeded(attempt) {
-			if err := j.service.repo.MarkDeliverySucceeded(ctx, j.config.WorkerID, delivery.ID, attempt); err != nil {
+			if err := j.service.repo.MarkDeliverySucceeded(
+				ctx,
+				j.config.WorkerID,
+				delivery.ID,
+				attempt,
+			); err != nil {
 				return fmt.Errorf("mark webhook delivery %s succeeded: %w", delivery.ID, err)
 			}
 			metrics.RecordDelivery(ctx, "webhook", "sent")
@@ -149,7 +158,8 @@ func (j *DeliveryJob) deliverBatch(ctx context.Context) (jobErr error) {
 }
 
 func deliverySucceeded(attempt DeliveryAttempt) bool {
-	return attempt.Err == nil && attempt.StatusCode != nil && *attempt.StatusCode >= 200 && *attempt.StatusCode < 300
+	return attempt.Err == nil && attempt.StatusCode != nil && *attempt.StatusCode >= 200 &&
+		*attempt.StatusCode < 300
 }
 
 func retryableDelivery(attempt DeliveryAttempt) bool {

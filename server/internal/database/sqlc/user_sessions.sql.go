@@ -87,11 +87,31 @@ FROM user_sessions
 WHERE user_id = $1
   AND revoked_at IS NULL
   AND expires_at > now()
-ORDER BY last_seen_at DESC, id
+  AND ($2::timestamptz IS NULL OR created_at >= $2)
+  AND ($3::timestamptz IS NULL OR created_at < $3)
+  AND ($4::text IS NULL OR authentication_method = $4::text)
+ORDER BY
+    CASE WHEN $5::text = 'last_seen_at:asc' THEN last_seen_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'last_seen_at:desc' THEN last_seen_at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'expires_at:asc' THEN expires_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'expires_at:desc' THEN expires_at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'authenticated_at:asc' THEN authenticated_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'authenticated_at:desc' THEN authenticated_at END DESC NULLS LAST,
+    id DESC
+LIMIT $7::int
+OFFSET $6::int
 `
 
 type ListActiveUserSessionsParams struct {
-	UserID uuid.UUID `db:"user_id" json:"user_id"`
+	UserID               uuid.UUID          `db:"user_id" json:"user_id"`
+	DateFrom             pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo               pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	AuthenticationMethod *string            `db:"authentication_method" json:"authentication_method"`
+	SortKey              string             `db:"sort_key" json:"sort_key"`
+	PageOffset           int32              `db:"page_offset" json:"page_offset"`
+	PageLimit            int32              `db:"page_limit" json:"page_limit"`
 }
 
 type ListActiveUserSessionsRow struct {
@@ -107,7 +127,15 @@ type ListActiveUserSessionsRow struct {
 }
 
 func (q *Queries) ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error) {
-	rows, err := q.db.Query(ctx, listActiveUserSessions, arg.UserID)
+	rows, err := q.db.Query(ctx, listActiveUserSessions,
+		arg.UserID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.AuthenticationMethod,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

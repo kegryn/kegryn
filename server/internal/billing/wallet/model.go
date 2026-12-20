@@ -29,11 +29,6 @@ type Balance struct {
 	PrepaidMicros int64
 }
 
-type Usage struct {
-	RuntimeSeconds      int64
-	AuthorizationTokens int64
-}
-
 var ErrFunds = errors.New("insufficient available credit")
 
 type Settings struct {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -37,7 +37,10 @@ func available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Balance, error) {
 	if state.Disputed {
 		return Balance{}, ErrFunds
 	}
-	v := Balance{Now: state.ObservedAt.Time, PrepaidMicros: b.PrepaidMicros}
+	v := Balance{
+		Now:           state.ObservedAt.Time,
+		PrepaidMicros: b.PrepaidMicros,
+	}
 	if b.UsageLimitMicros > 0 || b.DailyLimitMicros > 0 {
 		held, err := sqlc.New(tx).BillingHeldMicros(ctx, sqlc.BillingHeldMicrosParams{OrganizationID: org})
 		if err != nil {
@@ -77,7 +80,11 @@ func Spent(b sqlc.BillingWallet, now time.Time) int64 {
 }
 
 func ReturnCredits(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
-	n, err := sqlc.New(tx).AddBillingCredits(ctx, sqlc.AddBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
+	n, err := sqlc.New(tx).AddBillingCredits(ctx, sqlc.AddBillingCreditsParams{
+		OrganizationID: org,
+		Monthly:        m,
+		Prepaid:        p,
+	})
 	if err == nil && n != 1 {
 		return pgx.ErrNoRows
 	}
@@ -85,7 +92,11 @@ func ReturnCredits(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) er
 }
 
 func Debit(ctx context.Context, tx pgx.Tx, org uuid.UUID, m, p int64) error {
-	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{OrganizationID: org, Monthly: m, Prepaid: p})
+	return sqlc.New(tx).DebitBillingCredits(ctx, sqlc.DebitBillingCreditsParams{
+		OrganizationID: org,
+		Monthly:        m,
+		Prepaid:        p,
+	})
 }
 
 func lockBalance(ctx context.Context, tx pgx.Tx, org uuid.UUID) (sqlc.BillingWallet, error) {
@@ -96,7 +107,7 @@ func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 	return sqlc.New(tx).GrantBillingCredits(ctx, sqlc.GrantBillingCreditsParams{
 		OrganizationID: g.OrganizationID,
 		Amount:         g.AmountMicros,
-		PeriodEnd:      pgtype.Timestamptz{Time: g.End, Valid: true},
+		PeriodEnd:      pgconv.TimeToTimestamptz(g.End),
 		SubscriptionID: g.SubscriptionID,
 		PriceID:        g.PriceID,
 	})
@@ -105,8 +116,13 @@ func applyGrant(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 // RecordFunding bounds future reversals to the credit issued by this payment.
 func RecordFunding(ctx context.Context, tx pgx.Tx, g MonthlyGrant) error {
 	return sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
-		TransactionID: g.TransactionID, CustomerID: g.CustomerID, OrganizationID: g.OrganizationID,
-		SubscriptionID: &g.SubscriptionID, PeriodEnd: pgtype.Timestamptz{Time: g.End, Valid: true},
-		TotalCents: g.TotalCents, GrantedMicros: g.AmountMicros, IsUpgrade: g.IsUpgrade,
+		TransactionID:  g.TransactionID,
+		CustomerID:     g.CustomerID,
+		OrganizationID: g.OrganizationID,
+		SubscriptionID: &g.SubscriptionID,
+		PeriodEnd:      pgconv.TimeToTimestamptz(g.End),
+		TotalCents:     g.TotalCents,
+		GrantedMicros:  g.AmountMicros,
+		IsUpgrade:      g.IsUpgrade,
 	})
 }

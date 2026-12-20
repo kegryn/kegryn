@@ -9,9 +9,9 @@ import (
 )
 
 type Config struct {
-	LogLevel         string  `env:"LOG_LEVEL" envDefault:"info"`
+	LogLevel         string  `env:"LOG_LEVEL"                          envDefault:"info"`
 	TraceEndpoint    string  `env:"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"`
-	TraceSampleRatio float64 `env:"TRACE_SAMPLE_RATIO" envDefault:"0.1"`
+	TraceSampleRatio float64 `env:"TRACE_SAMPLE_RATIO"                 envDefault:"0.1"`
 }
 
 func (c Config) validate() (slog.Level, error) {

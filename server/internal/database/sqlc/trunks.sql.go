@@ -379,6 +379,55 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 	return i, err
 }
 
+const getActiveOutboundTrunkEndpoint = `-- name: GetActiveOutboundTrunkEndpoint :one
+SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
+FROM trunk_endpoints AS te
+JOIN trunks AS t
+  ON t.id = te.trunk_id
+ AND t.organization_id = te.organization_id
+WHERE t.id = $1
+  AND t.organization_id = $2
+  AND t.status = 'active'
+  AND t.direction IN ('outbound', 'bidirectional')
+  AND te.enabled = true
+  AND te.direction IN ('outbound', 'bidirectional')
+  AND te.health_status <> 'unhealthy'
+ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
+LIMIT 1
+`
+
+type GetActiveOutboundTrunkEndpointParams struct {
+	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) GetActiveOutboundTrunkEndpoint(ctx context.Context, arg GetActiveOutboundTrunkEndpointParams) (TrunkEndpoint, error) {
+	row := q.db.QueryRow(ctx, getActiveOutboundTrunkEndpoint, arg.TrunkID, arg.OrganizationID)
+	var i TrunkEndpoint
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.TrunkID,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.Direction,
+		&i.Priority,
+		&i.Weight,
+		&i.Enabled,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getTrunkByID = `-- name: GetTrunkByID :one
 SELECT id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
 FROM trunks
@@ -498,66 +547,6 @@ func (q *Queries) InsertTrunkDigestCredential(ctx context.Context, arg InsertTru
 		arg.OrganizationID,
 	)
 	return err
-}
-
-const listActiveOutboundTrunkEndpoints = `-- name: ListActiveOutboundTrunkEndpoints :many
-SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE t.id = $1
-  AND t.organization_id = $2
-  AND t.status = 'active'
-  AND t.direction IN ('outbound', 'bidirectional')
-  AND te.enabled = true
-  AND te.direction IN ('outbound', 'bidirectional')
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
-`
-
-type ListActiveOutboundTrunkEndpointsParams struct {
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) ListActiveOutboundTrunkEndpoints(ctx context.Context, arg ListActiveOutboundTrunkEndpointsParams) ([]TrunkEndpoint, error) {
-	rows, err := q.db.Query(ctx, listActiveOutboundTrunkEndpoints, arg.TrunkID, arg.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TrunkEndpoint{}
-	for rows.Next() {
-		var i TrunkEndpoint
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.TrunkID,
-			&i.Host,
-			&i.Port,
-			&i.Transport,
-			&i.Direction,
-			&i.Priority,
-			&i.Weight,
-			&i.Enabled,
-			&i.HealthStatus,
-			&i.ConsecutiveFailures,
-			&i.LastCheckedAt,
-			&i.LastResponseCode,
-			&i.LastLatencyMs,
-			&i.LastError,
-			&i.CooldownUntil,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listTrunkEndpoints = `-- name: ListTrunkEndpoints :many
@@ -730,14 +719,32 @@ WHERE organization_id = $1
   AND ($2::text IS NULL OR status = $2::text)
   AND ($3::text IS NULL OR direction = $3::text)
   AND ($4::boolean IS NULL OR inbound_enabled = $4::boolean)
-ORDER BY created_at DESC, id DESC
+  AND ($5::timestamptz IS NULL OR created_at >= $5)
+  AND ($6::timestamptz IS NULL OR created_at < $6)
+  AND ($7::text IS NULL OR strpos(lower(name), lower($7::text)) > 0)
+ORDER BY
+    CASE WHEN $8::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $8::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $8::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN $8::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN $8::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN $8::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT $10::int
+OFFSET $9::int
 `
 
 type ListTrunksByOrganizationIDParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	Status         *string   `db:"status" json:"status"`
-	Direction      *string   `db:"direction" json:"direction"`
-	InboundEnabled *bool     `db:"inbound_enabled" json:"inbound_enabled"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Status         *string            `db:"status" json:"status"`
+	Direction      *string            `db:"direction" json:"direction"`
+	InboundEnabled *bool              `db:"inbound_enabled" json:"inbound_enabled"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunksByOrganizationIDParams) ([]Trunk, error) {
@@ -746,6 +753,12 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 		arg.Status,
 		arg.Direction,
 		arg.InboundEnabled,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err

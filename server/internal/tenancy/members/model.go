@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Response struct {
@@ -21,4 +22,9 @@ type CreateRequest struct {
 
 type UpdateRequest struct {
 	Role string `json:"role"`
+}
+
+type ListRequest struct {
+	listquery.Page
+	Role *string
 }

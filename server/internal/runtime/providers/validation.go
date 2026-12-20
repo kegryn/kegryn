@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/url"
 	"strings"
 
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 // DecodeModelConfiguration rejects unknown fields, including inline secrets.
@@ -48,4 +50,44 @@ func validateKey(key string) error {
 		return apperror.NewBadRequest("invalid provider key")
 	}
 	return nil
+}
+
+func parseFilters(values url.Values) (ListRequest, error) {
+	page, err := listquery.ParsePage(
+		values,
+		[]string{"created_at", "name", "provider", "verified_at"},
+		"provider",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	req := ListRequest{
+		Page:     page,
+		Provider: p.Text("provider"),
+	}
+	if req.Provider != nil && len(*req.Provider) > 64 {
+		return ListRequest{}, apperror.NewBadRequest("provider exceeds 64 bytes")
+	}
+	return req, p.Err
+}
+
+func parseCatalogFilters(values url.Values) (CatalogRequest, error) {
+	if values.Has("from") || values.Has("to") {
+		return CatalogRequest{}, apperror.NewBadRequest("provider catalog does not support date filters")
+	}
+	page, err := listquery.ParsePage(values, []string{"name"}, "role", "search")
+	if err != nil {
+		return CatalogRequest{}, err
+	}
+	p := listquery.Parser{Values: values}
+	role := p.Text("role")
+	if err := listquery.Enum("role", role, "stt", "llm", "tts"); err != nil {
+		return CatalogRequest{}, err
+	}
+	return CatalogRequest{
+		Page: page,
+		Role: role,
+	}, p.Err
 }

@@ -59,7 +59,8 @@ func (m *mediaServer) OfferInbound(
 		return nil, denied
 	}
 	allowed, err := q.InboundTrafficAllowed(ctx, sqlc.InboundTrafficAllowedParams{
-		OrganizationID: route.OrganizationID, ID: id,
+		OrganizationID: route.OrganizationID,
+		ID:             id,
 	})
 	if err != nil || !allowed {
 		return nil, denied

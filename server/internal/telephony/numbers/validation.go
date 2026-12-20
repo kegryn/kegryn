@@ -1,6 +1,7 @@
 package numbers
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -66,4 +67,32 @@ func validateFilters(req ListRequest) error {
 		return err
 	}
 	return nil
+}
+
+func parseFilters(r *http.Request) (ListRequest, error) {
+	p := listquery.Parser{Values: r.URL.Query()}
+	page, err := listquery.ParsePage(
+		p.Values,
+		[]string{"created_at", "number", "status"},
+		"status",
+		"country_code",
+		"trunk_id",
+		"voice_enabled",
+		"search",
+	)
+	if err != nil {
+		return ListRequest{}, err
+	}
+	req := ListRequest{
+		Page:         page,
+		Status:       p.Text("status"),
+		CountryCode:  p.Text("country_code"),
+		TrunkID:      p.UUID("trunk_id"),
+		VoiceEnabled: p.Bool("voice_enabled"),
+	}
+	if req.CountryCode != nil {
+		value := strings.ToUpper(*req.CountryCode)
+		req.CountryCode = &value
+	}
+	return req, p.Err
 }

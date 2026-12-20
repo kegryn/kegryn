@@ -23,12 +23,18 @@ type RateLimitMiddleware struct {
 	store          limiter.Store
 }
 
-func NewRateLimitMiddleware(store limiter.Store, trustedProxies ...netip.Prefix) (*RateLimitMiddleware, error) {
+func NewRateLimitMiddleware(
+	store limiter.Store,
+	trustedProxies ...netip.Prefix,
+) (*RateLimitMiddleware, error) {
 	if store == nil {
 		return nil, fmt.Errorf("rate limit store is required")
 	}
 
-	return &RateLimitMiddleware{store: store, trustedProxies: trustedProxies}, nil
+	return &RateLimitMiddleware{
+		store:          store,
+		trustedProxies: trustedProxies,
+	}, nil
 }
 
 // Handle separates ordinary reads and writes into independent budgets.
@@ -38,8 +44,14 @@ func (m *RateLimitMiddleware) Handle(next http.Handler) http.Handler {
 			m.handle(
 				next,
 				"read",
-				limiter.Rate{Period: time.Minute, Limit: 1200},
-				limiter.Rate{Period: time.Minute, Limit: 600},
+				limiter.Rate{
+					Period: time.Minute,
+					Limit:  1200,
+				},
+				limiter.Rate{
+					Period: time.Minute,
+					Limit:  600,
+				},
 			).ServeHTTP(w, r)
 			return
 		}
@@ -47,8 +59,14 @@ func (m *RateLimitMiddleware) Handle(next http.Handler) http.Handler {
 		m.handle(
 			next,
 			"write",
-			limiter.Rate{Period: time.Minute, Limit: 600},
-			limiter.Rate{Period: time.Minute, Limit: 300},
+			limiter.Rate{
+				Period: time.Minute,
+				Limit:  600,
+			},
+			limiter.Rate{
+				Period: time.Minute,
+				Limit:  300,
+			},
 		).ServeHTTP(w, r)
 	})
 }
@@ -86,7 +104,9 @@ func (m *RateLimitMiddleware) handle(
 
 		credentialLimit, err := limiter.New(m.store, credentialRate).Get(
 			r.Context(),
-			"http:organization:"+organizationID.String()+":credential:"+principal.Credential.ID.String()+":"+class,
+			"http:organization:"+organizationID.String()+
+				":credential:"+principal.Credential.ID.String()+
+				":"+class,
 		)
 		if err != nil {
 			httputil.Error(w, apperror.NewServiceUnavailable("rate limit service unavailable", err))
@@ -136,7 +156,11 @@ func (m *RateLimitMiddleware) HandleAuth(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		budget, err := limiter.New(m.store, limiter.Rate{Period: time.Minute, Limit: 30}).Get(r.Context(), "http:auth:peer:"+address.String())
+		budget, err := limiter.New(m.store, limiter.Rate{
+			Period: time.Minute,
+			Limit:  30,
+		}).
+			Get(r.Context(), "http:auth:peer:"+address.String())
 		if err != nil {
 			httputil.Error(w, apperror.NewInternal("rate limit service unavailable", err))
 			return

@@ -1,27 +1,3 @@
--- name: CreateWebhookDelivery :one
-INSERT INTO webhook_deliveries (
-    event_id,
-    endpoint_id,
-    status,
-    next_attempt_at
-)
-SELECT
-    webhook_events.id,
-    webhook_endpoints.id,
-    'pending',
-    sqlc.arg(next_attempt_at)
-FROM webhook_events
-JOIN webhook_endpoints ON webhook_endpoints.id = sqlc.arg(endpoint_id)
-JOIN organizations ON organizations.id = webhook_events.organization_id
-WHERE webhook_events.id = sqlc.arg(event_id)
-  AND webhook_endpoints.organization_id = webhook_events.organization_id
-  AND webhook_endpoints.enabled = true
-  AND webhook_endpoints.disabled_at IS NULL
-  AND organizations.status = 'active'
-ON CONFLICT (event_id, endpoint_id) DO UPDATE
-SET status = EXCLUDED.status
-RETURNING *;
-
 -- name: CreateWebhookDeliveriesForEvent :execrows
 INSERT INTO webhook_deliveries (event_id, endpoint_id, status, next_attempt_at)
 SELECT
@@ -264,6 +240,16 @@ JOIN organizations ON organizations.id = webhook_events.organization_id
 WHERE webhook_deliveries.endpoint_id = sqlc.arg(endpoint_id)
   AND webhook_events.organization_id = sqlc.arg(organization_id)
   AND organizations.status = 'active'
-ORDER BY webhook_deliveries.created_at DESC
-LIMIT sqlc.arg(limit_count)
-OFFSET sqlc.arg(offset_count);
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR webhook_deliveries.created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR webhook_deliveries.created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(status)::text IS NULL OR webhook_deliveries.status = sqlc.narg(status)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN webhook_deliveries.created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN webhook_deliveries.created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:asc' THEN webhook_deliveries.status END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:desc' THEN webhook_deliveries.status END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'attempt_count:asc' THEN webhook_deliveries.attempt_count END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'attempt_count:desc' THEN webhook_deliveries.attempt_count END DESC NULLS LAST,
+    webhook_deliveries.id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;

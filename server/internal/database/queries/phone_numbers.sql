@@ -55,7 +55,19 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(country_code)::text IS NULL OR country_code = sqlc.narg(country_code)::text)
   AND (sqlc.narg(trunk_id)::uuid IS NULL OR trunk_id = sqlc.narg(trunk_id)::uuid)
   AND (sqlc.narg(voice_enabled)::boolean IS NULL OR voice_enabled = sqlc.narg(voice_enabled)::boolean)
-ORDER BY created_at DESC, id DESC;
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(number), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'number:asc' THEN number END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'number:desc' THEN number END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'status:desc' THEN status END DESC NULLS LAST,
+    id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListPhoneNumbersByCountry :many
 SELECT *

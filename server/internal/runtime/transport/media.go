@@ -87,7 +87,10 @@ func (m *mediaServer) Attach(
 	return response, nil
 }
 
-func (m *mediaServer) Detach(ctx context.Context, r *pb.DetachRequest) (_ *pb.StopSessionResponse, resultErr error) {
+func (m *mediaServer) Detach(
+	ctx context.Context,
+	r *pb.DetachRequest,
+) (_ *pb.StopSessionResponse, resultErr error) {
 	ctx, finish := observability.BeginDecision(ctx, "telephony", "media_detach", denied)
 	defer func() { finish(resultErr) }()
 

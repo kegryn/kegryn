@@ -1,19 +1,13 @@
 package auditlog
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/security/authn"
-)
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 
-type Actor struct {
-	Type string
-	ID   uuid.UUID
-}
+	"github.com/google/uuid"
+)
 
 type Event struct {
 	ID             uuid.UUID       `json:"id"`
@@ -27,33 +21,11 @@ type Event struct {
 	OccurredAt     time.Time       `json:"occurred_at"`
 }
 
-func ActorFromContext(ctx context.Context) (Actor, error) {
-	principal, ok := authn.PrincipalFromContext(ctx)
-	if !ok {
-		return Actor{}, fmt.Errorf("authenticated audit actor is required")
-	}
-	return Actor{Type: string(principal.Subject.Type), ID: principal.Subject.ID}, nil
-}
-
-func NewEvent(organizationID uuid.UUID, actor Actor, action, targetType string, targetID uuid.UUID, metadata any) (Event, error) {
-	if organizationID == uuid.Nil || actor.ID == uuid.Nil || actor.Type == "" || action == "" || targetType == "" || targetID == uuid.Nil {
-		return Event{}, fmt.Errorf("complete audit event attribution is required")
-	}
-	encoded, err := json.Marshal(metadata)
-	if err != nil {
-		return Event{}, fmt.Errorf("encode audit metadata: %w", err)
-	}
-	return Event{OrganizationID: organizationID, ActorType: actor.Type, ActorID: actor.ID, Action: action, TargetType: targetType, TargetID: targetID, Metadata: encoded}, nil
-}
-
 type ListRequest struct {
-	Action         *string
-	ActorType      *string
-	ActorID        *uuid.UUID
-	TargetType     *string
-	TargetID       *uuid.UUID
-	OccurredFrom   *time.Time
-	OccurredBefore *time.Time
-	Offset         int32
-	Limit          int32
+	listquery.Page
+	Action     *string
+	ActorType  *string
+	ActorID    *uuid.UUID
+	TargetType *string
+	TargetID   *uuid.UUID
 }

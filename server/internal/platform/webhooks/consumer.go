@@ -23,32 +23,43 @@ type Consumer struct {
 }
 
 func NewConsumer(client *natsintegration.Client, service *Service) *Consumer {
-	return &Consumer{client: client, service: service}
+	return &Consumer{
+		client:  client,
+		service: service,
+	}
 }
 
 func (c *Consumer) Run(ctx context.Context) error {
-	consumer, err := c.client.CreateOrUpdateConsumer(ctx, natsintegration.EventsStreamName, natsjs.ConsumerConfig{
-		Name:          webhookConsumerName,
-		Durable:       webhookConsumerName,
-		FilterSubject: natsintegration.EventsSubject,
-		AckPolicy:     natsjs.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		MaxDeliver:    20,
-	})
+	consumer, err := c.client.CreateOrUpdateConsumer(
+		ctx,
+		natsintegration.EventsStreamName,
+		natsjs.ConsumerConfig{
+			Name:          webhookConsumerName,
+			Durable:       webhookConsumerName,
+			FilterSubject: natsintegration.EventsSubject,
+			AckPolicy:     natsjs.AckExplicitPolicy,
+			AckWait:       30 * time.Second,
+			MaxDeliver:    20,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("initialize webhook NATS consumer: %w", err)
 	}
 
-	err = c.client.Consume(ctx, consumer, func(messageCtx context.Context, message natsjs.Msg) (natsintegration.AckAction, error) {
-		event, err := inboundEventFromMessage(message)
-		if err != nil {
-			return natsintegration.Term, err
-		}
-		if err := c.service.Ingest(messageCtx, event); err != nil {
-			return natsintegration.Nak, err
-		}
-		return natsintegration.Ack, nil
-	})
+	err = c.client.Consume(
+		ctx,
+		consumer,
+		func(messageCtx context.Context, message natsjs.Msg) (natsintegration.AckAction, error) {
+			event, err := inboundEventFromMessage(message)
+			if err != nil {
+				return natsintegration.Term, err
+			}
+			if err := c.service.Ingest(messageCtx, event); err != nil {
+				return natsintegration.Nak, err
+			}
+			return natsintegration.Ack, nil
+		},
+	)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return nil
 	}
@@ -76,7 +87,11 @@ func inboundEventFromMessage(message natsjs.Msg) (InboundEvent, error) {
 	}
 
 	var objectID *uuid.UUID
-	if value := eventHeader(headers, natsintegration.AggregateIDHeader, "X-Leamout-Aggregate-ID"); value != "" {
+	if value := eventHeader(
+		headers,
+		natsintegration.AggregateIDHeader,
+		"X-Leamout-Aggregate-ID",
+	); value != "" {
 		parsed, err := uuid.Parse(value)
 		if err != nil {
 			return InboundEvent{}, fmt.Errorf("invalid webhook object id: %w", err)

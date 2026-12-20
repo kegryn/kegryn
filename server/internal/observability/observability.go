@@ -21,7 +21,8 @@ func Start(ctx context.Context, cfg Config, process, environment string) (*Obser
 		return nil, err
 	}
 	service := "kegryn-" + process
-	logger := logging.NewAtLevel(level).With("service", service, "process", process, "environment", environment)
+	logger := logging.NewAtLevel(level).
+		With("service", service, "process", process, "environment", environment)
 	provider, err := tracing.NewProvider(ctx, tracing.ExporterConfig{
 		ServiceName: service,
 		Environment: environment,
@@ -31,8 +32,18 @@ func Start(ctx context.Context, cfg Config, process, environment string) (*Obser
 	if err != nil {
 		return nil, err
 	}
-	logger.Info(ctx, "observability initialized", "trace_export", cfg.TraceEndpoint != "", "sample_ratio", cfg.TraceSampleRatio)
-	return &Observability{Logger: logger, provider: provider}, nil
+	logger.Info(
+		ctx,
+		"observability initialized",
+		"trace_export",
+		cfg.TraceEndpoint != "",
+		"sample_ratio",
+		cfg.TraceSampleRatio,
+	)
+	return &Observability{
+		Logger:   logger,
+		provider: provider,
+	}, nil
 }
 
 // Shutdown runs after application workloads stop, independently of cancellation.

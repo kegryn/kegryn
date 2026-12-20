@@ -40,7 +40,10 @@ func Transition(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, ownerGene
 }
 
 func Renew(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
-	live, err := sqlc.New(tx).TrafficLive(ctx, sqlc.TrafficLiveParams{OrganizationID: s.OrganizationID, CallID: s.CallID})
+	live, err := sqlc.New(tx).TrafficLive(ctx, sqlc.TrafficLiveParams{
+		OrganizationID: s.OrganizationID,
+		CallID:         s.CallID,
+	})
 	if err != nil {
 		return err
 	}
@@ -53,8 +56,10 @@ func Renew(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession) error {
 func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) error {
 	q := sqlc.New(tx)
 	h, err := q.TakeBillingReservation(ctx, sqlc.TakeBillingReservationParams{
-		OrganizationID: s.OrganizationID, CallID: s.CallID,
-		SessionID: s.ID, Generation: s.Generation,
+		OrganizationID: s.OrganizationID,
+		CallID:         s.CallID,
+		SessionID:      s.ID,
+		Generation:     s.Generation,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if final {
@@ -76,7 +81,10 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 	end := now.Time
 	if final && s.EndedAt.Valid {
 		end = s.EndedAt.Time
-		stopped, err := q.GetBillingCallEnd(ctx, sqlc.GetBillingCallEndParams{OrganizationID: s.OrganizationID, ID: s.CallID})
+		stopped, err := q.GetBillingCallEnd(ctx, sqlc.GetBillingCallEndParams{
+			OrganizationID: s.OrganizationID,
+			ID:             s.CallID,
+		})
 		if err != nil {
 			return err
 		}
@@ -108,7 +116,13 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 		if p > h.PrepaidMicros {
 			return wallet.ErrFunds
 		}
-		r := usage.Record{OrganizationID: s.OrganizationID, Source: key, Meter: "runtime_second", Quantity: delta, Occurred: end}
+		r := usage.Record{
+			OrganizationID: s.OrganizationID,
+			Source:         key,
+			Meter:          "runtime_second",
+			Quantity:       delta,
+			Occurred:       end,
+		}
 		if err = usage.Post(ctx, tx, r, h.UnitPriceMicros, m, p); err != nil {
 			return err
 		}
@@ -117,7 +131,15 @@ func settle(ctx context.Context, tx pgx.Tx, s sqlc.RuntimeSession, final bool) e
 	}
 	// A concurrent grant may have replaced this allocation while it was held.
 	if h.MonthlyMicros > 0 && !h.GrantEnd.Time.Equal(b.MonthlyExpiresAt.Time) {
-		if err = wallet.Post(ctx, tx, s.OrganizationID, "monthly", "expiry", "escrow:"+key, -h.MonthlyMicros); err != nil {
+		if err = wallet.Post(
+			ctx,
+			tx,
+			s.OrganizationID,
+			"monthly",
+			"expiry",
+			"escrow:"+key,
+			-h.MonthlyMicros,
+		); err != nil {
 			return err
 		}
 		h.MonthlyMicros = 0

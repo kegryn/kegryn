@@ -173,11 +173,33 @@ const listProviderCredentials = `-- name: ListProviderCredentials :many
 SELECT id, provider, name, created_at, verified_at, revoked_at
 FROM provider_credentials
 WHERE organization_id = $1
-ORDER BY created_at DESC, id
+  AND ($2::timestamptz IS NULL OR created_at >= $2)
+  AND ($3::timestamptz IS NULL OR created_at < $3)
+  AND ($4::text IS NULL OR strpos(lower(name::text), lower($4::text)) > 0)
+  AND ($5::text IS NULL OR provider = $5::text)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN $6::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN $6::text = 'provider:asc' THEN provider END ASC NULLS LAST,
+    CASE WHEN $6::text = 'provider:desc' THEN provider END DESC NULLS LAST,
+    CASE WHEN $6::text = 'verified_at:asc' THEN verified_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'verified_at:desc' THEN verified_at END DESC NULLS LAST,
+    id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListProviderCredentialsParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	Provider       *string            `db:"provider" json:"provider"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 type ListProviderCredentialsRow struct {
@@ -190,7 +212,16 @@ type ListProviderCredentialsRow struct {
 }
 
 func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error) {
-	rows, err := q.db.Query(ctx, listProviderCredentials, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listProviderCredentials,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.Provider,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

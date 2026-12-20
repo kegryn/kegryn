@@ -20,7 +20,10 @@ import (
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 
 func Serve(ctx context.Context, control pb.MediaControlServiceClient) error {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5070})
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{
+		IP:   net.IPv4(127, 0, 0, 1),
+		Port: 5070,
+	})
 	if err != nil {
 		return err
 	}
@@ -47,7 +50,12 @@ func serve(ctx context.Context, control pb.MediaControlServiceClient, conn *net.
 	}
 	dialogs := sipgo.NewDialogServerCache(
 		client,
-		sip.ContactHeader{Address: sip.Uri{Scheme: "sip", User: "voice", Host: "127.0.0.1", Port: port}},
+		sip.ContactHeader{Address: sip.Uri{
+			Scheme: "sip",
+			User:   "voice",
+			Host:   "127.0.0.1",
+			Port:   port,
+		}},
 	)
 	srv.OnAck(func(req *sip.Request, tx sip.ServerTransaction) { _ = dialogs.ReadAck(req, tx) })
 	srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
@@ -92,12 +100,19 @@ func serve(ctx context.Context, control pb.MediaControlServiceClient, conn *net.
 			defer done()
 			response, err := control.ObserveInbound(
 				callCtx,
-				&pb.InboundEvent{Id: id, SipCallId: call, Confirmed: confirmed, Ended: ended},
+				&pb.InboundEvent{
+					Id:        id,
+					SipCallId: call,
+					Confirmed: confirmed,
+					Ended:     ended,
+				},
 			)
 			return err == nil && response.Live
 		}
 		defer observe(false, true)
-		if err != nil || answer == nil || net.ParseIP(answer.MediaHost).To4() == nil || answer.LocalPort == 0 || answer.LocalPort > 65535 {
+		if err != nil || answer == nil || net.ParseIP(answer.MediaHost).To4() == nil ||
+			answer.LocalPort == 0 ||
+			answer.LocalPort > 65535 {
 			_ = dialog.Respond(503, "Voice unavailable", nil)
 			return
 		}
@@ -167,7 +182,8 @@ func relayPort(sdp string) (uint32, error) {
 			if len(fields) != 2 {
 				return 0, bad
 			}
-			if fields[0] == "a=rtpmap:0" && !strings.EqualFold(fields[1], "PCMU/8000") && !strings.EqualFold(fields[1], "PCMU/8000/1") {
+			if fields[0] == "a=rtpmap:0" && !strings.EqualFold(fields[1], "PCMU/8000") &&
+				!strings.EqualFold(fields[1], "PCMU/8000/1") {
 				return 0, bad
 			}
 		case strings.HasPrefix(line, "a=maxptime:"):

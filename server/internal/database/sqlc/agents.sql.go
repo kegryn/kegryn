@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const archiveAgent = `-- name: ArchiveAgent :one
@@ -107,15 +108,46 @@ SELECT id, organization_id, name, instructions, status, created_at, updated_at, 
 FROM configured_agents
 WHERE organization_id = $1
   AND deleted_at IS NULL
-ORDER BY created_at DESC, id
+  AND ($2::timestamptz IS NULL OR created_at >= $2)
+  AND ($3::timestamptz IS NULL OR created_at < $3)
+  AND ($4::text IS NULL OR strpos(lower(name::text), lower($4::text)) > 0)
+  AND ($5::text IS NULL OR status = $5::text)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN $6::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN $6::text = 'status:asc' THEN status END ASC NULLS LAST,
+    CASE WHEN $6::text = 'status:desc' THEN status END DESC NULLS LAST,
+    CASE WHEN $6::text = 'updated_at:asc' THEN updated_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'updated_at:desc' THEN updated_at END DESC NULLS LAST,
+    id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListAgentsParams struct {
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Search         *string            `db:"search" json:"search"`
+	Status         *string            `db:"status" json:"status"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ConfiguredAgent, error) {
-	rows, err := q.db.Query(ctx, listAgents, arg.OrganizationID)
+	rows, err := q.db.Query(ctx, listAgents,
+		arg.OrganizationID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Search,
+		arg.Status,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

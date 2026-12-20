@@ -3,7 +3,6 @@ package webrtc
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -17,7 +16,6 @@ import (
 
 // ErrIssueRateLimited indicates that an organization exhausted its shared
 // credential-issuance quota.
-var ErrIssueRateLimited = errors.New("TURN credential issuance rate limit exceeded")
 
 // IssueLimiter coordinates credential quotas across API replicas.
 type IssueLimiter interface {
@@ -42,7 +40,13 @@ func NewService(coturnClient *coturn.Client, limiter IssueLimiter, queries *sqlc
 	if limiter == nil {
 		return nil, fmt.Errorf("TURN credential issue limiter is required")
 	}
-	return &Service{queries: queries, coturn: coturnClient, now: time.Now, random: rand.Reader, limiter: limiter}, nil
+	return &Service{
+		queries: queries,
+		coturn:  coturnClient,
+		now:     time.Now,
+		random:  rand.Reader,
+		limiter: limiter,
+	}, nil
 }
 
 // Issue applies organization-scoped rate limiting before delegating TURN
@@ -71,7 +75,10 @@ func (s *Service) Issue(ctx context.Context, organizationID uuid.UUID) (_ ICECre
 	}
 
 	now := s.now()
-	seconds, err := s.queries.CommitTurnTraffic(ctx, sqlc.CommitTurnTrafficParams{OrganizationID: organizationID})
+	seconds, err := s.queries.CommitTurnTraffic(
+		ctx,
+		sqlc.CommitTurnTrafficParams{OrganizationID: organizationID},
+	)
 	if err != nil {
 		return ICECredentials{}, err
 	}

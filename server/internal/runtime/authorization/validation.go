@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"math"
 	"strings"
 
@@ -35,8 +34,6 @@ func (r Request) validate() error {
 	}
 	return nil
 }
-
-var errInvalidSignature = errors.New("invalid hybrid signature")
 
 // Verify authenticates both signatures before decoding the grant.
 func (k *Keys) Verify(ctx context.Context, token string) (_ Claims, resultErr error) {

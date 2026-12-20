@@ -16,8 +16,23 @@ RETURNING id, provider, name, created_at, verified_at;
 -- name: ListProviderCredentials :many
 SELECT id, provider, name, created_at, verified_at, revoked_at
 FROM provider_credentials
-WHERE organization_id = $1
-ORDER BY created_at DESC, id;
+WHERE organization_id = sqlc.arg(organization_id)
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(name::text), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(provider)::text IS NULL OR provider = sqlc.narg(provider)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:asc' THEN name END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:desc' THEN name END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'provider:asc' THEN provider END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'provider:desc' THEN provider END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'verified_at:asc' THEN verified_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'verified_at:desc' THEN verified_at END DESC NULLS LAST,
+    id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: GetProviderCredential :one
 SELECT ciphertext

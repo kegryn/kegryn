@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -18,12 +19,17 @@ type Handler struct {
 }
 
 func (h Handler) Catalog(w http.ResponseWriter, r *http.Request) {
-	catalog, err := h.service.Catalog(r.Context())
+	req, err := parseCatalogFilters(r.URL.Query())
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, catalog)
+	catalog, err := h.service.Catalog(r.Context(), req)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(catalog, req.Limit, req.Offset))
 }
 
 func organization(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
@@ -63,13 +69,18 @@ func (h Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.service.List(r.Context(), org)
+	req, err := parseFilters(r.URL.Query())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	rows, err := h.service.List(r.Context(), org, req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
 
-	httputil.OK(w, rows)
+	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, req.Limit, req.Offset))
 }
 
 func (h Handler) Revoke(w http.ResponseWriter, r *http.Request) {

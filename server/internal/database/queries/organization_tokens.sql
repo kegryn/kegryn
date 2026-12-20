@@ -71,9 +71,24 @@ FROM organization_tokens AS ot
 JOIN organizations AS o ON o.id = ot.organization_id
 LEFT JOIN users AS u ON u.id = ot.created_by
 WHERE ot.organization_id = sqlc.arg(organization_id)
-AND o.status = 'active'
-AND o.deleted_at IS NULL
-ORDER BY ot.created_at DESC;
+  AND o.status = 'active'
+  AND o.deleted_at IS NULL
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR ot.created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR ot.created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(ot.name::text), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(disabled)::boolean IS NULL OR (ot.disabled_at IS NOT NULL) = sqlc.narg(disabled)::boolean)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN ot.created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN ot.created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:asc' THEN ot.name END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'name:desc' THEN ot.name END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'last_used_at:asc' THEN ot.last_used_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'last_used_at:desc' THEN ot.last_used_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'expires_at:asc' THEN ot.expires_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'expires_at:desc' THEN ot.expires_at END DESC NULLS LAST,
+    ot.id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: UpdateOrganizationToken :one
 UPDATE organization_tokens AS target

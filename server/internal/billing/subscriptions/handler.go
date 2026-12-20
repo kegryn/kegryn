@@ -11,9 +11,13 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+}
 
-func NewHandler(s *Service) *Handler { return &Handler{service: s} }
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
 
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	req, err := helper.DecodeJSON[ChangeRequest](r)

@@ -90,7 +90,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 	billingPolicy := entitlements.NewService(postgresClient.Pool())
 	mailQueue := email.NewService(cipher, cfg.FrontendURL)
-	recordingStorage := storage.NewService(storage.NewRepository(postgresClient.Pool()), cipher, billingPolicy, mailQueue)
+	recordingStorage := storage.NewService(
+		storage.NewRepository(postgresClient.Pool()),
+		cipher,
+		billingPolicy,
+		mailQueue,
+	)
 	recordingsService := recordings.NewService(recordingsRepository, recordingStorage)
 	recordingIngestion, err := recordings.NewIngestionJob(
 		recordingsRepository,
@@ -170,8 +175,12 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	}
 
 	return &modules{
-		metrics:                 metrics.New(),
-		emailDelivery:           email.NewDeliveryJob(email.NewRepository(postgresClient.Pool()), cipher, client),
+		metrics: metrics.New(),
+		emailDelivery: email.NewDeliveryJob(
+			email.NewRepository(postgresClient.Pool()),
+			cipher,
+			client,
+		),
 		postgres:                postgresClient,
 		valkey:                  valkeyClient,
 		nats:                    natsClient,

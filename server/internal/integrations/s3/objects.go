@@ -34,7 +34,13 @@ func (c *Client) PutRecording(ctx context.Context, key string, body io.ReadSeeke
 	return c.put(ctx, key, "audio/wav", body, size, true)
 }
 
-func (c *Client) put(ctx context.Context, key, contentType string, body io.ReadSeeker, size int64, exclusive bool) error {
+func (c *Client) put(
+	ctx context.Context,
+	key, contentType string,
+	body io.ReadSeeker,
+	size int64,
+	exclusive bool,
+) error {
 	objectKey, err := c.objectKey(key)
 	if err != nil {
 		return err

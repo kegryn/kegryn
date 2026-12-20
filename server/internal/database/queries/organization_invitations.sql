@@ -49,9 +49,24 @@ LIMIT 1;
 SELECT i.*
 FROM organization_invitations AS i
 WHERE i.organization_id = sqlc.arg(organization_id)
-AND i.status = 'pending'
-AND i.expires_at > NOW()
-ORDER BY i.created_at DESC;
+  AND i.status = 'pending'
+  AND i.expires_at > NOW()
+  AND (sqlc.narg(date_from)::timestamptz IS NULL OR i.created_at >= sqlc.narg(date_from))
+  AND (sqlc.narg(date_to)::timestamptz IS NULL OR i.created_at < sqlc.narg(date_to))
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(i.email::text), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(role)::text IS NULL OR i.role = sqlc.narg(role)::text)
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN i.created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN i.created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'role:asc' THEN i.role END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'role:desc' THEN i.role END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'email:asc' THEN i.email END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'email:desc' THEN i.email END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'expires_at:asc' THEN i.expires_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'expires_at:desc' THEN i.expires_at END DESC NULLS LAST,
+    i.id DESC
+LIMIT sqlc.arg(page_limit)::int
+OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListInvitationsForEmail :many
 SELECT i.*, t.name AS organization_name

@@ -38,5 +38,8 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{LockTTL: 5 * time.Minute, RecordTTL: 24 * time.Hour}
+	return Config{
+		LockTTL:   5 * time.Minute,
+		RecordTTL: 24 * time.Hour,
+	}
 }

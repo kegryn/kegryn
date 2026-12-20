@@ -4,13 +4,20 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 )
 
-func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Data, emails *email.Service) error {
+func Consume(
+	ctx context.Context,
+	tx pgx.Tx,
+	c *plans.Catalog,
+	kind string,
+	d Data,
+	emails *email.Service,
+) error {
 	if kind == "transaction.canceled" {
 		return cancelCheckout(ctx, tx, d.ID)
 	}
@@ -27,7 +34,8 @@ func Consume(ctx context.Context, tx pgx.Tx, c *plans.Catalog, kind string, d Da
 		}
 		q := sqlc.New(tx)
 		n, err := q.MarkBillingRenewalFailed(ctx, sqlc.MarkBillingRenewalFailedParams{
-			SubscriptionID: d.Subscription, PeriodStart: pgtype.Timestamptz{Time: d.Paid.Start, Valid: true},
+			SubscriptionID: d.Subscription,
+			PeriodStart:    pgconv.TimeToTimestamptz(d.Paid.Start),
 		})
 		if err != nil || n == 0 {
 			return err

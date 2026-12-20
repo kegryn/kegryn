@@ -28,7 +28,10 @@ func NewService(key []byte) (*Service, error) {
 	if len(key) < 32 {
 		return nil, fmt.Errorf("challenge HMAC key must be at least 32 bytes")
 	}
-	return &Service{key: append([]byte(nil), key...), now: time.Now}, nil
+	return &Service{
+		key: append([]byte(nil), key...),
+		now: time.Now,
+	}, nil
 }
 
 // Issue creates challenge material. The returned code is for delivery only;
@@ -162,7 +165,13 @@ func Deliver(ctx context.Context, q *sqlc.Queries, mail *reloop.Client, d Delive
 	return nil
 }
 
-func sendCode(ctx context.Context, mail *reloop.Client, recipient string, purpose Purpose, code string) error {
+func sendCode(
+	ctx context.Context,
+	mail *reloop.Client,
+	recipient string,
+	purpose Purpose,
+	code string,
+) error {
 	var name, subject string
 	switch purpose {
 	case PurposeEmailLogin:

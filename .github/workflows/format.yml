@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "server/**"
+      - "scripts/server/format.sh"
       - "clients/packages/email/**"
       - "clients/bun.lock"
       - "Makefile"
@@ -61,8 +62,7 @@ jobs:
         run: go mod tidy
 
       - name: Format Go sources
-        working-directory: server
-        run: find . -type f -name '*.go' -print0 | xargs -0 gofmt -w
+        run: bash scripts/server/format.sh --write
 
       - name: Regenerate sqlc
         working-directory: server
@@ -88,14 +88,8 @@ jobs:
           git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Verify formatting
-        working-directory: server
-        run: |
-          unformatted="$(gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            printf 'Unformatted Go files:\n%s\n' "$unformatted"
-            exit 1
-          fi
+      - name: Check Go formatting and line wrapping
+        run: bash scripts/server/format.sh --check
 
       - name: Verify sqlc output is reproducible
         working-directory: server

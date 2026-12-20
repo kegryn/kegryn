@@ -29,8 +29,16 @@ end
 return {count, ttl}
 `)
 
-func (c *Client) AllowFixedWindow(ctx context.Context, key string, limit int64, period time.Duration) (bool, error) {
-	result, err := c.rateLimit(ctx, rateLimitPrefix+"fixed:", key, 1, limiter.Rate{Limit: limit, Period: period})
+func (c *Client) AllowFixedWindow(
+	ctx context.Context,
+	key string,
+	limit int64,
+	period time.Duration,
+) (bool, error) {
+	result, err := c.rateLimit(ctx, rateLimitPrefix+"fixed:", key, 1, limiter.Rate{
+		Limit:  limit,
+		Period: period,
+	})
 	return err == nil && !result.Reached, err
 }
 
@@ -64,11 +72,21 @@ func (s rateLimitStore) Reset(ctx context.Context, key string, rate limiter.Rate
 	return common.GetContextFromState(now, rate, now.Add(rate.Period), 0), nil
 }
 
-func (s rateLimitStore) Increment(ctx context.Context, key string, count int64, rate limiter.Rate) (limiter.Context, error) {
+func (s rateLimitStore) Increment(
+	ctx context.Context,
+	key string,
+	count int64,
+	rate limiter.Rate,
+) (limiter.Context, error) {
 	return s.client.rateLimit(ctx, rateLimitPrefix+"http:", key, count, rate)
 }
 
-func (c *Client) rateLimit(ctx context.Context, prefix, key string, count int64, rate limiter.Rate) (limiter.Context, error) {
+func (c *Client) rateLimit(
+	ctx context.Context,
+	prefix, key string,
+	count int64,
+	rate limiter.Rate,
+) (limiter.Context, error) {
 	if err := c.validateCacheRequest(ctx, key); err != nil {
 		return limiter.Context{}, err
 	}

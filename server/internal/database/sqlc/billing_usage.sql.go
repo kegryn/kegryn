@@ -107,15 +107,25 @@ FROM billing_usage
 WHERE organization_id = $1
   AND ($2::timestamptz IS NULL OR occurred_at >= $2)
   AND ($3::timestamptz IS NULL OR occurred_at < $3)
-ORDER BY occurred_at DESC, id
-LIMIT $5::int
-OFFSET $4::int
+  AND ($4::text IS NULL OR meter = $4::text)
+ORDER BY
+    CASE WHEN $5::text = 'occurred_at:asc' THEN occurred_at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'occurred_at:desc' THEN occurred_at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'amount_micros:asc' THEN amount_micros END ASC NULLS LAST,
+    CASE WHEN $5::text = 'amount_micros:desc' THEN amount_micros END DESC NULLS LAST,
+    CASE WHEN $5::text = 'quantity:asc' THEN quantity END ASC NULLS LAST,
+    CASE WHEN $5::text = 'quantity:desc' THEN quantity END DESC NULLS LAST,
+    id DESC
+LIMIT $7::int
+OFFSET $6::int
 `
 
 type ListBillingUsageParams struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
 	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Meter          *string            `db:"meter" json:"meter"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
 	PageSize       int32              `db:"page_size" json:"page_size"`
 }
@@ -134,6 +144,8 @@ func (q *Queries) ListBillingUsage(ctx context.Context, arg ListBillingUsagePara
 		arg.OrganizationID,
 		arg.DateFrom,
 		arg.DateTo,
+		arg.Meter,
+		arg.SortKey,
 		arg.PageOffset,
 		arg.PageSize,
 	)

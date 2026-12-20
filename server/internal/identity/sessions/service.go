@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -29,8 +29,6 @@ func Token() string {
 	return hex.EncodeToString(b)
 }
 
-func Timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-
 func Issue(ctx context.Context, q *sqlc.Queries, id uuid.UUID, method string) (string, error) {
 	token := Token()
 	_, err := q.CreateUserSession(
@@ -39,7 +37,7 @@ func Issue(ctx context.Context, q *sqlc.Queries, id uuid.UUID, method string) (s
 			UserID:               id,
 			TokenHash:            Digest(token),
 			AuthenticationMethod: method,
-			ExpiresAt:            Timestamp(time.Now().Add(Lifetime)),
+			ExpiresAt:            pgconv.TimeToTimestamptz(time.Now().Add(Lifetime)),
 		},
 	)
 	if err != nil {
@@ -58,7 +56,7 @@ func (s Service) Resolve(ctx context.Context, token string) (uuid.UUID, uuid.UUI
 		sqlc.TouchUserSessionParams{
 			ID:          row.ID,
 			UserID:      row.UserID,
-			TouchBefore: Timestamp(time.Now().Add(-time.Minute)),
+			TouchBefore: pgconv.TimeToTimestamptz(time.Now().Add(-time.Minute)),
 		},
 	)
 	return row.UserID, row.ID, err
@@ -69,12 +67,24 @@ func RevokeAll(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
 	return err
 }
 
-func (s Service) List(ctx context.Context, current Current) ([]sqlc.ListActiveUserSessionsRow, error) {
+func (s Service) List(
+	ctx context.Context,
+	current Current,
+	req ListRequest,
+) ([]sqlc.ListActiveUserSessionsRow, error) {
 	var rows []sqlc.ListActiveUserSessionsRow
 	err := s.Repository.WithCurrent(ctx, current, func(tx pgx.Tx, account Account) error {
 		q := sqlc.New(tx)
 		var err error
-		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{UserID: account.User.ID})
+		rows, err = q.ListActiveUserSessions(ctx, sqlc.ListActiveUserSessionsParams{
+			UserID:               account.User.ID,
+			DateFrom:             pgconv.NullableTimestamptz(req.From),
+			DateTo:               pgconv.NullableTimestamptz(req.To),
+			AuthenticationMethod: req.AuthenticationMethod,
+			SortKey:              req.SortKey,
+			PageLimit:            req.Limit + 1,
+			PageOffset:           req.Offset,
+		})
 		return err
 	})
 	return rows, err
@@ -87,14 +97,23 @@ func (s Service) Revoke(ctx context.Context, current Current, target uuid.UUID, 
 		if action == "logout-all" {
 			err = RevokeAll(ctx, q, account.User.ID)
 		} else {
-			_, err = q.RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{ID: target, UserID: account.User.ID})
+			_, err = q.RevokeUserSession(
+				ctx,
+				sqlc.RevokeUserSessionParams{
+					ID:     target,
+					UserID: account.User.ID,
+				},
+			)
 		}
 		if err != nil {
 			return err
 		}
 		return q.AuditIdentity(
 			ctx,
-			sqlc.AuditIdentityParams{UserID: account.User.ID, Action: "identity." + action},
+			sqlc.AuditIdentityParams{
+				UserID: account.User.ID,
+				Action: "identity." + action,
+			},
 		)
 	})
 }

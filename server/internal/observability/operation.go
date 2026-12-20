@@ -14,18 +14,32 @@ import (
 
 // Begin accepts fixed operation names only. Errors are classified without
 // recording their text, which may contain credentials or customer data.
-func Begin(ctx context.Context, component, operation string, kind trace.SpanKind) (context.Context, func(error)) {
+func Begin(
+	ctx context.Context,
+	component, operation string,
+	kind trace.SpanKind,
+) (context.Context, func(error)) {
 	return begin(ctx, component, operation, kind, nil)
 }
 
 // BeginDecision separates expected rejections from operational failures.
-func BeginDecision(ctx context.Context, component, operation string, denied error) (context.Context, func(error)) {
+func BeginDecision(
+	ctx context.Context,
+	component, operation string,
+	denied error,
+) (context.Context, func(error)) {
 	return begin(ctx, component, operation, trace.SpanKindInternal, denied)
 }
 
-func begin(ctx context.Context, component, operation string, kind trace.SpanKind, denied error) (context.Context, func(error)) {
+func begin(
+	ctx context.Context,
+	component, operation string,
+	kind trace.SpanKind,
+	denied error,
+) (context.Context, func(error)) {
 	finish := metrics.StartOperation(ctx, component, operation)
-	ctx, span := tracing.New("").Start(ctx, component+"."+strings.TrimPrefix(operation, "/"), trace.WithSpanKind(kind))
+	ctx, span := tracing.New("").
+		Start(ctx, component+"."+strings.TrimPrefix(operation, "/"), trace.WithSpanKind(kind))
 	return ctx, func(err error) {
 		outcome := "success"
 		switch {

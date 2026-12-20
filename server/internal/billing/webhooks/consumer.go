@@ -7,11 +7,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/subscriptions"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -72,7 +72,11 @@ func (s *Service) recharge(ctx context.Context, tx pgx.Tx, e Event) error {
 	}
 	return q.SetBillingRechargeStatus(
 		ctx,
-		sqlc.SetBillingRechargeStatusParams{ID: id, TransactionID: &d.ID, Status: "completed"},
+		sqlc.SetBillingRechargeStatusParams{
+			ID:            id,
+			TransactionID: &d.ID,
+			Status:        "completed",
+		},
 	)
 }
 
@@ -80,7 +84,9 @@ func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subsc
 	totals := d.Details.Totals
 	cents := amount / 10000
 	total, err := strconv.ParseInt(totals.Total, 10, 64)
-	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) || totals.Discount != "0" || totals.Credit != "0" ||
+	if err != nil || total < cents || totals.Subtotal != strconv.FormatInt(cents, 10) ||
+		totals.Discount != "0" ||
+		totals.Credit != "0" ||
 		d.Customer == "" ||
 		d.Status != "completed" ||
 		d.Currency != "USD" ||
@@ -97,7 +103,11 @@ func credit(ctx context.Context, tx pgx.Tx, org uuid.UUID, amount int64, d subsc
 		return err
 	}
 	if err := sqlc.New(tx).RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
-		TransactionID: d.ID, OrganizationID: org, CustomerID: d.Customer, TotalCents: total, GrantedMicros: amount,
+		TransactionID:  d.ID,
+		OrganizationID: org,
+		CustomerID:     d.Customer,
+		TotalCents:     total,
+		GrantedMicros:  amount,
 	}); err != nil {
 		return err
 	}
@@ -129,8 +139,12 @@ func adjust(ctx context.Context, tx pgx.Tx, e Event) error {
 		return subscriptions.ErrUnbound
 	}
 	n, err := q.SaveBillingAdjustment(ctx, sqlc.SaveBillingAdjustmentParams{
-		AdjustmentID: d.ID, TransactionID: d.Transaction, Action: d.Action, Status: d.Status, AmountCents: amount,
-		ProviderUpdatedAt: pgtype.Timestamptz{Time: d.Updated, Valid: true},
+		AdjustmentID:      d.ID,
+		TransactionID:     d.Transaction,
+		Action:            d.Action,
+		Status:            d.Status,
+		AmountCents:       amount,
+		ProviderUpdatedAt: pgconv.TimeToTimestamptz(d.Updated),
 	})
 	if err != nil || n == 0 {
 		return err
@@ -139,7 +153,10 @@ func adjust(ctx context.Context, tx pgx.Tx, e Event) error {
 	if err != nil {
 		return err
 	}
-	reversed, err := q.ReconcileBillingFunding(ctx, sqlc.ReconcileBillingFundingParams{TransactionID: d.Transaction})
+	reversed, err := q.ReconcileBillingFunding(
+		ctx,
+		sqlc.ReconcileBillingFundingParams{TransactionID: d.Transaction},
+	)
 	if err != nil || reversed == f.ReversedMicros {
 		return err
 	}

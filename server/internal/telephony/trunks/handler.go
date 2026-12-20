@@ -63,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		result = append(result, response(item))
 	}
-	httputil.OK(w, map[string]any{"trunks": result})
+	httputil.JSON(w, http.StatusOK, listquery.Collection(result, req.Limit, req.Offset))
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -201,24 +201,6 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 		organizationID,
 		trunkID,
 		req,
-	); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *Handler) ClearInboundAuth(w http.ResponseWriter, r *http.Request) {
-	organizationID, trunkID, err := trunkIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-
-	if err := h.service.ClearInboundAuth(
-		r.Context(),
-		organizationID,
-		trunkID,
 	); err != nil {
 		httputil.Error(w, err)
 		return
@@ -463,14 +445,4 @@ func endpointIDs(
 		)
 	}
 	return organizationID, trunkID, endpointID, nil
-}
-
-func parseFilters(r *http.Request) (ListRequest, error) {
-	p := listquery.Parser{Values: r.URL.Query()}
-	req := ListRequest{
-		Status:         p.Text("status"),
-		Direction:      p.Text("direction"),
-		InboundEnabled: p.Bool("inbound_enabled"),
-	}
-	return req, p.Err
 }

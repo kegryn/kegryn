@@ -39,7 +39,10 @@ func (j *RecoveryJob) Serve(ctx context.Context, report func(error)) {
 	}
 }
 
-func (j *RecoveryJob) Run(ctx context.Context, params sqlc.ListRuntimeRecoveryCandidatesParams) (jobErr error) {
+func (j *RecoveryJob) Run(
+	ctx context.Context,
+	params sqlc.ListRuntimeRecoveryCandidatesParams,
+) (jobErr error) {
 	ctx, end := observability.StartJob(ctx, "session_recovery")
 	defer func() { end(jobErr) }()
 

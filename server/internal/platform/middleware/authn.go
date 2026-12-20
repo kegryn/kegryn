@@ -28,7 +28,11 @@ func (m *AuthnMiddleware) RequireUser(next http.Handler) http.Handler {
 	return m.requireCredential(next, authn.CredentialSession, "authenticated user required")
 }
 
-func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.CredentialType, message string) http.Handler {
+func (m *AuthnMiddleware) requireCredential(
+	next http.Handler,
+	required authn.CredentialType,
+	message string,
+) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearerToken(r)
 		credentialType := authn.CredentialOrganizationToken
@@ -48,7 +52,9 @@ func (m *AuthnMiddleware) requireCredential(next http.Handler, required authn.Cr
 
 		principal, err := m.resolver.Resolve(r.Context(), credentialType, token)
 		if err != nil {
-			if credentialType == authn.CredentialSession && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, authn.ErrInvalidCredential) && !errors.Is(err, sessions.ErrInvalidSession) {
+			if credentialType == authn.CredentialSession && !errors.Is(err, pgx.ErrNoRows) &&
+				!errors.Is(err, authn.ErrInvalidCredential) &&
+				!errors.Is(err, sessions.ErrInvalidSession) {
 				httputil.Error(w, apperror.NewInternal("session lookup failed", err))
 				return
 			}

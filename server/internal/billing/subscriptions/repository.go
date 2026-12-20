@@ -5,8 +5,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
@@ -19,19 +19,18 @@ func save(ctx context.Context, tx pgx.Tx, org uuid.UUID, d Data, p plans.Plan) (
 		PaddleProductID:      item.Price.Product,
 		Status:               d.Status,
 		PlanCode:             string(p.Code),
-		ProviderUpdatedAt: pgtype.Timestamptz{Time: d.Updated,
-			Valid: true},
+		ProviderUpdatedAt:    pgconv.TimeToTimestamptz(d.Updated),
 	}
 	if d.Scheduled != nil {
 		if d.Scheduled.At.IsZero() {
 			return false, ErrInvalid
 		}
 		params.ScheduledAction = &d.Scheduled.Action
-		params.ScheduledAt = pgtype.Timestamptz{Time: d.Scheduled.At, Valid: true}
+		params.ScheduledAt = pgconv.TimeToTimestamptz(d.Scheduled.At)
 	}
 	if d.Current != nil {
-		params.PeriodStart = pgtype.Timestamptz{Time: d.Current.Start, Valid: true}
-		params.PeriodEnd = pgtype.Timestamptz{Time: d.Current.End, Valid: true}
+		params.PeriodStart = pgconv.TimeToTimestamptz(d.Current.Start)
+		params.PeriodEnd = pgconv.TimeToTimestamptz(d.Current.End)
 	}
 	_, err := sqlc.New(tx).UpsertBillingSubscription(ctx, params)
 	if err == pgx.ErrNoRows {
@@ -65,7 +64,8 @@ func completeCheckout(ctx context.Context, tx pgx.Tx, d Data) (uuid.UUID, error)
 }
 
 func subscription(ctx context.Context, tx pgx.Tx, id string) (sqlc.BillingSubscription, error) {
-	return sqlc.New(tx).GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: id})
+	return sqlc.New(tx).
+		GetBillingSubscriptionByPaddleID(ctx, sqlc.GetBillingSubscriptionByPaddleIDParams{PaddleSubscriptionID: id})
 }
 
 func matchesCheckout(ctx context.Context, tx pgx.Tx, org uuid.UUID, id, price string) (bool, error) {

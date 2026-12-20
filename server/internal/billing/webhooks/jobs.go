@@ -54,7 +54,11 @@ func (s *Service) replay(ctx context.Context, e Event) error {
 		if marshalErr != nil {
 			return marshalErr
 		}
-		return sqlc.New(s.db).DeferBillingEvent(ctx, sqlc.DeferBillingEventParams{EventID: e.ID, EventType: e.Type, Payload: data})
+		return sqlc.New(s.db).DeferBillingEvent(ctx, sqlc.DeferBillingEventParams{
+			EventID:   e.ID,
+			EventType: e.Type,
+			Payload:   data,
+		})
 	}
 	return nil
 }
@@ -79,12 +83,26 @@ func (s *Service) retry(ctx context.Context) error {
 func (s *Service) events(ctx context.Context, cursor string) error {
 	order := sdk.OrderByIDAsc
 	size := 100
-	req := &sdk.ListEventsRequest{PerPage: &size, OrderBy: &order, EventType: []sdk.EventTypeName{
-		"transaction.completed", "transaction.canceled", "transaction.payment_failed", "transaction.past_due",
-		"subscription.created", "subscription.activated", "subscription.updated", "subscription.canceled",
-		"subscription.paused", "subscription.resumed", "subscription.past_due", "subscription.trialing",
-		"adjustment.created", "adjustment.updated",
-	}}
+	req := &sdk.ListEventsRequest{
+		PerPage: &size,
+		OrderBy: &order,
+		EventType: []sdk.EventTypeName{
+			"transaction.completed",
+			"transaction.canceled",
+			"transaction.payment_failed",
+			"transaction.past_due",
+			"subscription.created",
+			"subscription.activated",
+			"subscription.updated",
+			"subscription.canceled",
+			"subscription.paused",
+			"subscription.resumed",
+			"subscription.past_due",
+			"subscription.trialing",
+			"adjustment.created",
+			"adjustment.updated",
+		},
+	}
 	if cursor != "" {
 		req.After = &cursor
 	}
@@ -105,7 +123,10 @@ func (s *Service) events(ctx context.Context, cursor string) error {
 		if err = s.replay(ctx, e); err != nil {
 			return false, err
 		}
-		n, err := sqlc.New(s.db).AdvanceBillingReplay(ctx, sqlc.AdvanceBillingReplayParams{PreviousID: cursor, NextID: e.ID})
+		n, err := sqlc.New(s.db).AdvanceBillingReplay(ctx, sqlc.AdvanceBillingReplayParams{
+			PreviousID: cursor,
+			NextID:     e.ID,
+		})
 		cursor = e.ID
 		count++
 		return n == 1 && count < 500, err
@@ -139,24 +160,42 @@ func (s *Service) verify(ctx context.Context) error {
 	for _, f := range funds {
 		d, err := s.transaction(ctx, f.TransactionID)
 		if err != nil {
-			delayErr := q.DelayBillingVerification(ctx, sqlc.DelayBillingVerificationParams{TransactionID: f.TransactionID})
+			delayErr := q.DelayBillingVerification(
+				ctx,
+				sqlc.DelayBillingVerificationParams{TransactionID: f.TransactionID},
+			)
 			failures = append(failures, errors.Join(err, delayErr))
 			continue
 		}
 		mismatch := d.Status != "completed" || d.Currency != "USD" || d.Customer != f.CustomerID ||
-			d.Details.Totals.Total != strconv.FormatInt(f.TotalCents, 10) || d.Subscription != f.ExpectedSubscription
+			d.Details.Totals.Total != strconv.FormatInt(
+				f.TotalCents,
+				10,
+			) || d.Subscription != f.ExpectedSubscription
 		err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 			q := sqlc.New(tx)
-			locked, err := q.LockBillingFunding(ctx, sqlc.LockBillingFundingParams{TransactionID: f.TransactionID})
+			locked, err := q.LockBillingFunding(
+				ctx,
+				sqlc.LockBillingFundingParams{TransactionID: f.TransactionID},
+			)
 			if err != nil {
 				return err
 			}
 			if mismatch && !locked.PaymentMismatch {
-				if err = automation.Notify(ctx, q, f.OrganizationID, "payment_mismatch", f.GrantedMicros); err != nil {
+				if err = automation.Notify(
+					ctx,
+					q,
+					f.OrganizationID,
+					"payment_mismatch",
+					f.GrantedMicros,
+				); err != nil {
 					return err
 				}
 			}
-			return q.VerifyBillingFunding(ctx, sqlc.VerifyBillingFundingParams{TransactionID: f.TransactionID, PaymentMismatch: mismatch})
+			return q.VerifyBillingFunding(ctx, sqlc.VerifyBillingFundingParams{
+				TransactionID:   f.TransactionID,
+				PaymentMismatch: mismatch,
+			})
 		})
 		if err != nil {
 			failures = append(failures, err)
@@ -172,7 +211,11 @@ func (s *Service) verify(ctx context.Context) error {
 			if d.Subscription != "" {
 				err = subscriptions.ErrInvalid
 			} else {
-				err = s.Process(ctx, Event{ID: "reconcile:" + id, Type: "transaction.completed", Data: d})
+				err = s.Process(ctx, Event{
+					ID:   "reconcile:" + id,
+					Type: "transaction.completed",
+					Data: d,
+				})
 			}
 		}
 		if err != nil {
@@ -180,7 +223,10 @@ func (s *Service) verify(ctx context.Context) error {
 			failures = append(failures, errors.Join(fmt.Errorf("verify checkout: %w", err), delayErr))
 			continue
 		}
-		if err = q.VerifyBillingTopup(ctx, sqlc.VerifyBillingTopupParams{TransactionID: id, Canceled: d.Status == "canceled"}); err != nil {
+		if err = q.VerifyBillingTopup(ctx, sqlc.VerifyBillingTopupParams{
+			TransactionID: id,
+			Canceled:      d.Status == "canceled",
+		}); err != nil {
 			return err
 		}
 	}

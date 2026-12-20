@@ -3,6 +3,8 @@ package recordings
 import (
 	"time"
 
+	"github.com/kegryn/kegryn/server/pkg/listquery"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -74,12 +76,9 @@ func recordingResponse(recording sqlc.Recording) RecordingResponse {
 }
 
 type ListRequest struct {
-	Status        *string
-	CallID        *uuid.UUID
-	CreatedFrom   *time.Time
-	CreatedBefore *time.Time
-	Offset        int32
-	Limit         int32
+	listquery.Page
+	Status *string
+	CallID *uuid.UUID
 }
 
 type ReconciliationJobConfig struct {

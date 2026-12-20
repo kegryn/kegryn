@@ -23,13 +23,6 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
 LIMIT 1;
 
--- name: GetCallBySIPCallID :one
-SELECT *
-FROM calls
-WHERE organization_id = sqlc.arg(organization_id)
-  AND sip_call_id = sqlc.arg(sip_call_id)
-LIMIT 1;
-
 -- name: GetCallLifecycleSnapshot :one
 SELECT
     c.organization_id,
@@ -53,32 +46,17 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND (sqlc.narg(trunk_id)::uuid IS NULL OR trunk_id = sqlc.narg(trunk_id)::uuid)
   AND (sqlc.narg(created_from)::timestamptz IS NULL OR created_at >= sqlc.narg(created_from)::timestamptz)
   AND (sqlc.narg(created_before)::timestamptz IS NULL OR created_at < sqlc.narg(created_before)::timestamptz)
-ORDER BY created_at DESC, id DESC
+ORDER BY
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'started_at:asc' THEN started_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'started_at:desc' THEN started_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'state:asc' THEN state END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_key)::text = 'state:desc' THEN state END DESC NULLS LAST,
+    id DESC
 LIMIT sqlc.arg(page_limit)
 OFFSET sqlc.arg(page_offset);
 
-
--- name: GetInboundCallContext :one
-SELECT
-    t.max_cps,
-    t.max_concurrent_calls
-FROM phone_numbers AS pn
-JOIN trunks AS t
-  ON t.id = pn.trunk_id
- AND t.organization_id = pn.organization_id
-JOIN organizations AS o
-  ON o.id = pn.organization_id
-WHERE pn.id = sqlc.arg(phone_number_id)
-  AND pn.organization_id = sqlc.arg(organization_id)
-  AND pn.number = sqlc.arg(called_number)
-  AND pn.trunk_id = sqlc.arg(trunk_id)
-  AND pn.status = 'active'
-  AND pn.voice_enabled = true
-  AND t.status = 'active'
-  AND t.inbound_enabled = true
-  AND o.status = 'active'
-  AND o.deleted_at IS NULL
-LIMIT 1;
 
 -- name: SetCallRouteAttribution :one
 UPDATE calls

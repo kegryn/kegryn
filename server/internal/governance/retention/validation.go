@@ -10,6 +10,7 @@ func validateResource(resource string) error {
 		return apperror.NewBadRequest("unsupported retention resource")
 	}
 }
+
 func validateUpsert(req UpsertRequest) error {
 	if req.RetentionDays < 1 || req.RetentionDays > 3650 {
 		return apperror.NewBadRequest("retention_days must be between 1 and 3650")

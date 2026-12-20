@@ -2,6 +2,7 @@ package auditlog
 
 import (
 	"context"
+
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 
 	"github.com/google/uuid"
@@ -14,7 +15,10 @@ type Service struct {
 }
 
 func NewService(repo *Repository, policy *entitlements.Service) *Service {
-	return &Service{repo: repo, policy: policy}
+	return &Service{
+		repo:   repo,
+		policy: policy,
+	}
 }
 
 func (s *Service) Export(ctx context.Context, org uuid.UUID, req ListRequest) ([]Event, error) {

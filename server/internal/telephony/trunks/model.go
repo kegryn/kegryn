@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/kegryn/kegryn/server/pkg/listquery"
+
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
@@ -212,6 +214,7 @@ func endpointResponse(endpoint sqlc.TrunkEndpoint) EndpointResponse {
 }
 
 type ListRequest struct {
+	listquery.Page
 	Status         *string
 	Direction      *string
 	InboundEnabled *bool

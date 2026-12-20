@@ -93,15 +93,27 @@ FROM billing_ledger
 WHERE organization_id = $1
   AND ($2::timestamptz IS NULL OR created_at >= $2)
   AND ($3::timestamptz IS NULL OR created_at < $3)
-ORDER BY created_at DESC, id
-LIMIT $5::int
-OFFSET $4::int
+  AND ($4::text IS NULL OR kind = $4::text)
+  AND ($5::text IS NULL OR bucket = $5::text)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'amount_micros:asc' THEN amount_micros END ASC NULLS LAST,
+    CASE WHEN $6::text = 'amount_micros:desc' THEN amount_micros END DESC NULLS LAST,
+    CASE WHEN $6::text = 'kind:asc' THEN kind END ASC NULLS LAST,
+    CASE WHEN $6::text = 'kind:desc' THEN kind END DESC NULLS LAST,
+    id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListBillingLedgerParams struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
 	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Kind           *string            `db:"kind" json:"kind"`
+	Bucket         *string            `db:"bucket" json:"bucket"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
 	PageOffset     int32              `db:"page_offset" json:"page_offset"`
 	PageSize       int32              `db:"page_size" json:"page_size"`
 }
@@ -119,6 +131,9 @@ func (q *Queries) ListBillingLedger(ctx context.Context, arg ListBillingLedgerPa
 		arg.OrganizationID,
 		arg.DateFrom,
 		arg.DateTo,
+		arg.Kind,
+		arg.Bucket,
+		arg.SortKey,
 		arg.PageOffset,
 		arg.PageSize,
 	)

@@ -503,16 +503,6 @@ func (s *Service) SetInboundAuth(
 	)
 }
 
-func (s *Service) ClearInboundAuth(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-) error {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return err
-	}
-	return s.repo.SetInboundIP(ctx, organizationID, id)
-}
-
 func (s *Service) CreateSourceIP(
 	ctx context.Context,
 	organizationID, id uuid.UUID,

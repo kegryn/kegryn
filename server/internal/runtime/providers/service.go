@@ -3,11 +3,14 @@ package providers
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	pb "github.com/kegryn/kegryn/server/gen/kegryn/runtime"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -27,8 +30,12 @@ func NewService(repo *Repository, cipher *encryption.Cipher, workers ...Registry
 	}
 }
 
-func (s *Service) List(ctx context.Context, org uuid.UUID) ([]sqlc.ListProviderCredentialsRow, error) {
-	return s.repository.list(ctx, org)
+func (s *Service) List(
+	ctx context.Context,
+	org uuid.UUID,
+	req ListRequest,
+) ([]sqlc.ListProviderCredentialsRow, error) {
+	return s.repository.list(ctx, org, req)
 }
 
 func (s *Service) Revoke(ctx context.Context, org, id uuid.UUID) error {
@@ -125,7 +132,10 @@ func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelCon
 			return apperror.NewBadRequest("credential provider mismatch")
 		}
 		ref.verifiedCiphertext = row.Ciphertext
-		groups[id] = append(groups[id], sqlc.ListCredentialModelsRow{Role: stage.role, Model: ref.Model})
+		groups[id] = append(groups[id], sqlc.ListCredentialModelsRow{
+			Role:  stage.role,
+			Model: ref.Model,
+		})
 	}
 	for id, models := range groups {
 		row := credentials[id]
@@ -189,4 +199,98 @@ func (s *Service) verifyCredential(ctx context.Context, org, id uuid.UUID, repla
 		Previous:       row.Ciphertext,
 		Replacement:    encrypted,
 	}, models)
+}
+
+type Registry interface {
+	ListProviders(context.Context) (*pb.ListProvidersResponse, error)
+	CheckProvider(context.Context, string, string, []*pb.ModelSelection) (*pb.VerificationResponse, error)
+}
+
+type registryPool struct {
+	workers []Registry
+	next    atomic.Uint64
+}
+
+// Provisioning does not consume voice capacity. Avoid replaying checks on
+// another worker after a timeout, since a provider may have opened a stream.
+func (p *registryPool) worker() (Registry, error) {
+	if len(p.workers) == 0 {
+		return nil, apperror.NewServiceUnavailable("runtime registry unavailable", nil)
+	}
+	return p.workers[(p.next.Add(1)-1)%uint64(len(p.workers))], nil
+}
+
+func (s *Service) Catalog(ctx context.Context, req CatalogRequest) ([]Provider, error) {
+	worker, err := s.registry.worker()
+	if err != nil {
+		return nil, err
+	}
+	response, err := worker.ListProviders(ctx)
+	if err != nil {
+		return nil, apperror.NewServiceUnavailable("runtime registry unavailable", nil)
+	}
+	return filterCatalog(response, req), nil
+}
+
+func filterCatalog(response *pb.ListProvidersResponse, req CatalogRequest) []Provider {
+	search := ""
+	if req.Search != nil {
+		search = strings.ToLower(*req.Search)
+	}
+	result := make([]Provider, 0, len(response.GetProviders()))
+	for _, item := range response.GetProviders() {
+		if req.Role != nil && !slices.Contains(item.GetRoles(), *req.Role) {
+			continue
+		}
+		if !strings.Contains(strings.ToLower(item.GetName()), search) {
+			continue
+		}
+		result = append(result, Provider{
+			Name:                   item.GetName(),
+			Roles:                  item.GetRoles(),
+			CredentialVerification: item.GetCredentialVerification(),
+			ModelValidation:        item.GetModelValidation(),
+		})
+	}
+	slices.SortFunc(result, func(a, b Provider) int {
+		if req.SortKey == "name:desc" {
+			return strings.Compare(b.Name, a.Name)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return result[min(len(result), int(req.Offset)):]
+}
+
+func (s *Service) verify(
+	ctx context.Context,
+	provider, key string,
+	models []sqlc.ListCredentialModelsRow,
+) error {
+	worker, err := s.registry.worker()
+	if err != nil {
+		return err
+	}
+	selections := make([]*pb.ModelSelection, 0, len(models))
+	for _, m := range models {
+		selections = append(selections, &pb.ModelSelection{
+			Role:  m.Role,
+			Model: m.Model,
+		})
+	}
+	response, err := worker.CheckProvider(ctx, provider, key, selections)
+	if err != nil {
+		return apperror.NewServiceUnavailable("provider verification unavailable", nil)
+	}
+	switch response.GetResult() {
+	case pb.VerificationResponse_RESULT_VERIFIED:
+		return nil
+	case pb.VerificationResponse_RESULT_CREDENTIAL_REJECTED:
+		return errRejectedCredential
+	case pb.VerificationResponse_RESULT_MODEL_UNAVAILABLE:
+		return apperror.NewBadRequest("model unavailable for this credential or pipeline stage")
+	case pb.VerificationResponse_RESULT_UNSUPPORTED:
+		return apperror.NewBadRequest("provider or verification capability unsupported")
+	default:
+		return apperror.NewServiceUnavailable("provider verification unavailable", nil)
+	}
 }

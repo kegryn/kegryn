@@ -165,62 +165,6 @@ func (q *Queries) CreateWebhookDeliveriesForEvent(ctx context.Context, arg Creat
 	return result.RowsAffected(), nil
 }
 
-const createWebhookDelivery = `-- name: CreateWebhookDelivery :one
-INSERT INTO webhook_deliveries (
-    event_id,
-    endpoint_id,
-    status,
-    next_attempt_at
-)
-SELECT
-    webhook_events.id,
-    webhook_endpoints.id,
-    'pending',
-    $1
-FROM webhook_events
-JOIN webhook_endpoints ON webhook_endpoints.id = $2
-JOIN organizations ON organizations.id = webhook_events.organization_id
-WHERE webhook_events.id = $3
-  AND webhook_endpoints.organization_id = webhook_events.organization_id
-  AND webhook_endpoints.enabled = true
-  AND webhook_endpoints.disabled_at IS NULL
-  AND organizations.status = 'active'
-ON CONFLICT (event_id, endpoint_id) DO UPDATE
-SET status = EXCLUDED.status
-RETURNING id, event_id, endpoint_id, status, attempt_count, replay_count, next_attempt_at, last_attempt_at, last_replayed_at, response_status, response_body, last_error, delivered_at, locked_at, locked_by, created_at, updated_at
-`
-
-type CreateWebhookDeliveryParams struct {
-	NextAttemptAt pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	EndpointID    uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
-	EventID       uuid.UUID          `db:"event_id" json:"event_id"`
-}
-
-func (q *Queries) CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) (WebhookDelivery, error) {
-	row := q.db.QueryRow(ctx, createWebhookDelivery, arg.NextAttemptAt, arg.EndpointID, arg.EventID)
-	var i WebhookDelivery
-	err := row.Scan(
-		&i.ID,
-		&i.EventID,
-		&i.EndpointID,
-		&i.Status,
-		&i.AttemptCount,
-		&i.ReplayCount,
-		&i.NextAttemptAt,
-		&i.LastAttemptAt,
-		&i.LastReplayedAt,
-		&i.ResponseStatus,
-		&i.ResponseBody,
-		&i.LastError,
-		&i.DeliveredAt,
-		&i.LockedAt,
-		&i.LockedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getWebhookDelivery = `-- name: GetWebhookDelivery :one
 SELECT webhook_deliveries.id, webhook_deliveries.event_id, webhook_deliveries.endpoint_id, webhook_deliveries.status, webhook_deliveries.attempt_count, webhook_deliveries.replay_count, webhook_deliveries.next_attempt_at, webhook_deliveries.last_attempt_at, webhook_deliveries.last_replayed_at, webhook_deliveries.response_status, webhook_deliveries.response_body, webhook_deliveries.last_error, webhook_deliveries.delivered_at, webhook_deliveries.locked_at, webhook_deliveries.locked_by, webhook_deliveries.created_at, webhook_deliveries.updated_at
 FROM webhook_deliveries
@@ -270,24 +214,42 @@ JOIN organizations ON organizations.id = webhook_events.organization_id
 WHERE webhook_deliveries.endpoint_id = $1
   AND webhook_events.organization_id = $2
   AND organizations.status = 'active'
-ORDER BY webhook_deliveries.created_at DESC
-LIMIT $4
-OFFSET $3
+  AND ($3::timestamptz IS NULL OR webhook_deliveries.created_at >= $3)
+  AND ($4::timestamptz IS NULL OR webhook_deliveries.created_at < $4)
+  AND ($5::text IS NULL OR webhook_deliveries.status = $5::text)
+ORDER BY
+    CASE WHEN $6::text = 'created_at:asc' THEN webhook_deliveries.created_at END ASC NULLS LAST,
+    CASE WHEN $6::text = 'created_at:desc' THEN webhook_deliveries.created_at END DESC NULLS LAST,
+    CASE WHEN $6::text = 'status:asc' THEN webhook_deliveries.status END ASC NULLS LAST,
+    CASE WHEN $6::text = 'status:desc' THEN webhook_deliveries.status END DESC NULLS LAST,
+    CASE WHEN $6::text = 'attempt_count:asc' THEN webhook_deliveries.attempt_count END ASC NULLS LAST,
+    CASE WHEN $6::text = 'attempt_count:desc' THEN webhook_deliveries.attempt_count END DESC NULLS LAST,
+    webhook_deliveries.id DESC
+LIMIT $8::int
+OFFSET $7::int
 `
 
 type ListWebhookDeliveriesForEndpointParams struct {
-	EndpointID     uuid.UUID `db:"endpoint_id" json:"endpoint_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-	OffsetCount    int32     `db:"offset_count" json:"offset_count"`
-	LimitCount     int32     `db:"limit_count" json:"limit_count"`
+	EndpointID     uuid.UUID          `db:"endpoint_id" json:"endpoint_id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DateFrom       pgtype.Timestamptz `db:"date_from" json:"date_from"`
+	DateTo         pgtype.Timestamptz `db:"date_to" json:"date_to"`
+	Status         *string            `db:"status" json:"status"`
+	SortKey        string             `db:"sort_key" json:"sort_key"`
+	PageOffset     int32              `db:"page_offset" json:"page_offset"`
+	PageLimit      int32              `db:"page_limit" json:"page_limit"`
 }
 
 func (q *Queries) ListWebhookDeliveriesForEndpoint(ctx context.Context, arg ListWebhookDeliveriesForEndpointParams) ([]WebhookDelivery, error) {
 	rows, err := q.db.Query(ctx, listWebhookDeliveriesForEndpoint,
 		arg.EndpointID,
 		arg.OrganizationID,
-		arg.OffsetCount,
-		arg.LimitCount,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Status,
+		arg.SortKey,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err

@@ -32,6 +32,9 @@ jobs:
           git diff -- bun.lock
       - run: bun run lint
         working-directory: clients
+      - name: Test console HTTP contracts
+        working-directory: clients/apps/console
+        run: bun test
       - name: Typecheck clients
         working-directory: clients
         env:

@@ -1,0 +1,8 @@
+export const keys = {
+  session: ["session"] as const,
+  flow: ["flow"] as const,
+  organizations: (sessionId: string) =>
+    ["private", sessionId, "organizations"] as const,
+  organization: (sessionId: string, organizationId: string) =>
+    ["private", sessionId, "organization", organizationId] as const,
+};

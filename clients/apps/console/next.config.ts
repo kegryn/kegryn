@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Session-gated layouts cannot render their child segments during static validation.
+  experimental: { instantInsights: { validationLevel: "manual-warning" } },
   async rewrites() {
     const backend = new URL(process.env.BACKEND_URL ?? "");
     if (

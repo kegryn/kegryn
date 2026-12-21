@@ -7,4 +7,6 @@ export const keys = {
     ["private", sessionId, "organization", organizationId] as const,
   billing: (sessionId: string, organizationId: string) =>
     [...keys.organization(sessionId, organizationId), "billing"] as const,
+  agents: (sessionId: string, organizationId: string) =>
+    [...keys.organization(sessionId, organizationId), "agents"] as const,
 };

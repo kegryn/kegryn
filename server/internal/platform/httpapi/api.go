@@ -22,8 +22,9 @@ func New(sessionCookie, flowCookie string) huma.Config {
 	config.SchemasPath = ""
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"session": {Type: "apiKey", In: "cookie", Name: sessionCookie},
-		"flow":    {Type: "apiKey", In: "cookie", Name: flowCookie},
+		"session":           {Type: "apiKey", In: "cookie", Name: sessionCookie},
+		"organizationToken": {Type: "http", Scheme: "bearer"},
+		"flow":              {Type: "apiKey", In: "cookie", Name: flowCookie},
 	}
 	return config
 }

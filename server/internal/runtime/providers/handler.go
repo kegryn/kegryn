@@ -2,12 +2,12 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -46,21 +46,25 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req CredentialRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF {
+	req := httpapi.Decode[CredentialRequest](w, r, 16<<10)
+	if req == nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid credential request"))
 		return
 	}
 
-	row, err := h.service.CreateCredential(r.Context(), org, req)
+	row, err := h.service.CreateCredential(r.Context(), org, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
 
-	httputil.Created(w, row)
+	httputil.Created(w, ProviderCredential{
+		ID:         row.ID,
+		Provider:   row.Provider,
+		Name:       row.Name,
+		CreatedAt:  row.CreatedAt.Time,
+		VerifiedAt: pgconv.TimestamptzToTimePtr(row.VerifiedAt),
+	})
 }
 
 func (h Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +84,20 @@ func (h Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, req.Limit, req.Offset))
+	items := make([]ListedCredential, len(rows))
+	for i, row := range rows {
+		items[i] = ListedCredential{
+			ProviderCredential: ProviderCredential{
+				ID:         row.ID,
+				Provider:   row.Provider,
+				Name:       row.Name,
+				CreatedAt:  row.CreatedAt.Time,
+				VerifiedAt: pgconv.TimestamptzToTimePtr(row.VerifiedAt),
+			},
+			RevokedAt: pgconv.TimestamptzToTimePtr(row.RevokedAt),
+		}
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, req.Limit, req.Offset))
 }
 
 func (h Handler) Revoke(w http.ResponseWriter, r *http.Request) {
@@ -115,12 +132,27 @@ func (h Handler) credentialAction(
 
 func (h Handler) Rotate(w http.ResponseWriter, r *http.Request) {
 	h.credentialAction(w, r, func(ctx context.Context, org, id uuid.UUID) error {
-		var req RotationRequest
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF {
+		req := httpapi.Decode[RotationRequest](w, r, 16<<10)
+		if req == nil {
 			return apperror.NewBadRequest("invalid rotation request")
 		}
 		return h.service.Rotate(ctx, org, id, req.Key)
 	})
+}
+
+func (h Handler) VerifyModels(w http.ResponseWriter, r *http.Request) {
+	org, ok := organization(w, r)
+	if !ok {
+		return
+	}
+	cfg := httpapi.Decode[ModelConfiguration](w, r, 16<<10)
+	if cfg == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid model configuration"))
+		return
+	}
+	if err := h.service.VerifyModels(r.Context(), org, cfg); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

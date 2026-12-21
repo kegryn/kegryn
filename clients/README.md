@@ -68,15 +68,20 @@ to one column on small screens.
 
 ## API contracts
 
-Run `make contracts` from the repository root after installing client and Go
-dependencies. This renders the embedded email templates, writes the OpenAPI
+From the repository root, run `buf generate proto --template proto/buf.gen.yaml`
+on a fresh checkout and after protobuf changes. This step uses remote plugins.
+With the generated Go bindings and client and Go dependencies installed,
+run `make contracts`. This renders the embedded email templates, writes the OpenAPI
 3.1 document to `server/openapi.json` and generates the types in
 `clients/packages/api/src/schema.d.ts`. Commit both generated files. CI checks
 that they match the Go operations. With dependencies cached, generation runs
 offline without a running server, database or credentials.
 
 The document covers identity, organizations, ownership transfers, members,
-invitations and billing. For tenancy reads, use the generated React Query options from
+invitations, billing, agents, provider credentials, model verification and tools.
+Use `lib/api/agents.ts` for agent operations. Keep provider keys out of query
+keys and cached mutation variables.
+For tenancy reads, use the generated React Query options from
 `lib/api/tenancy.ts` in the console. They scope caches by session and tenant
 and pair organization path parameters with the required header. Use the
 membership provider's actions to refresh those caches after writes.

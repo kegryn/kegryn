@@ -34,6 +34,8 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - uses: bufbuild/buf-setup-action@v1
+      - run: buf generate proto --template proto/buf.gen.yaml
       - name: Verify generated API contracts
         run: |
           make contracts

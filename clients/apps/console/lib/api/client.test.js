@@ -7,6 +7,7 @@ import {
   listSessions,
   revokeSession,
 } from "@/lib/auth/session";
+import { agentActions, agentQueries } from "./agents";
 import { billingActions, billingQueries } from "./billing";
 import { request } from "./client";
 import {
@@ -296,4 +297,105 @@ test("partial billing limits preserve zero and omit unchanged settings", async (
     return new Response(null, { status: 204 });
   };
   await actions.updateLimits({ daily_limit_micros: 0 });
+});
+
+test("provider rotation keeps the key in the body and never retries a rejection", async () => {
+  const org = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  let calls = 0;
+  let refreshed = 0;
+  const actions = agentActions(org, async () => {
+    refreshed++;
+  });
+  globalThis.fetch = async (req) => {
+    calls++;
+    expect(req.url).toBe(
+      `https://console.example.test/api/v1/provider-credentials/${id}/rotate`,
+    );
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    expect(req.headers.has("Authorization")).toBe(false);
+    expect(await req.json()).toEqual({ api_key: "fixture-value" });
+    return new Response(null, { status: 400 });
+  };
+  await expect(
+    actions.rotateCredential(id, { api_key: "fixture-value" }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(calls).toBe(1);
+  expect(refreshed).toBe(0);
+  globalThis.fetch = async () => new Response(null, { status: 400 });
+  await expect(actions.verifyCredential(id)).rejects.toMatchObject({
+    status: 400,
+  });
+  expect(refreshed).toBe(1);
+});
+
+test("credential reads reject unexpected secret fields before caching", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const options = agentQueries("session", crypto.randomUUID()).credentials({
+    provider: "fixture",
+  });
+  globalThis.fetch = async () =>
+    Response.json({
+      success: true,
+      data: [
+        {
+          id: crypto.randomUUID(),
+          name: "test",
+          provider: "fixture",
+          created_at: new Date().toISOString(),
+          verified_at: null,
+          revoked_at: null,
+          api_key: "unexpected",
+        },
+      ],
+      pagination: { limit: 10, offset: 0, has_more: false },
+    });
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+});
+
+test("model verification sends only customer-selected bindings and does not save", async () => {
+  const actions = agentActions(crypto.randomUUID(), async () => {
+    throw new Error("unexpected refresh");
+  });
+  const binding = {
+    provider: "fixture",
+    model: "customer-selection",
+    credential_id: crypto.randomUUID(),
+  };
+  const cfg = { stt: binding, llm: binding, tts: binding };
+  let calls = 0;
+  globalThis.fetch = async (req) => {
+    calls++;
+    expect(new URL(req.url).pathname).toBe("/api/v1/providers/verify-models");
+    expect(await req.json()).toEqual(cfg);
+    return new Response(null, { status: 204 });
+  };
+  await actions.verifyModels(cfg);
+  await expect(
+    actions.verifyModels({ ...cfg, stt: { ...binding, api_key: "inline" } }),
+  ).rejects.toThrow();
+  expect(calls).toBe(1);
+});
+
+test("tool changes refresh the selected agent and accept an empty response", async () => {
+  const id = crypto.randomUUID();
+  let count = 0;
+  const actions = agentActions(crypto.randomUUID(), async () => {
+    count++;
+  });
+  globalThis.fetch = async (req) => {
+    expect(req.method).toBe("PUT");
+    expect(new URL(req.url).pathname).toBe(
+      `/api/v1/agents/${id}/tools/call_status`,
+    );
+    expect(await req.json()).toEqual({ enabled: false });
+    return new Response(null, { status: 204 });
+  };
+  await actions.setTool(id, "call_status", { enabled: false });
+  expect(count).toBe(1);
 });

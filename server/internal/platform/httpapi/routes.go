@@ -12,20 +12,21 @@ import (
 // Route uses Huma's Chi adapter directly for handlers that own strict JSON
 // decoding, cookie rotation and multiple success or error representations.
 type Route struct {
-	ID               string
-	Method           string
-	Path             string
-	Tag              string
-	Security         string
-	OptionalSecurity bool
-	Input            any
-	Output           any
-	Status           int
-	Summary          string
-	Parameters       []*huma.Param
-	Errors           []int
-	NoContent        bool
-	ErrorBodies      map[int]any
+	ID                string
+	Method            string
+	Path              string
+	Tag               string
+	Security          string
+	OptionalSecurity  bool
+	OrganizationToken bool
+	Input             any
+	Output            any
+	Status            int
+	Summary           string
+	Parameters        []*huma.Param
+	Errors            []int
+	NoContent         bool
+	ErrorBodies       map[int]any
 }
 
 func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
@@ -40,6 +41,9 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 	}
 	if r.Security != "" {
 		op.Security = []map[string][]string{{r.Security: {}}}
+		if r.OrganizationToken {
+			op.Security = append(op.Security, map[string][]string{"organizationToken": {}})
+		}
 		if r.OptionalSecurity {
 			op.Security = append(op.Security, map[string][]string{})
 		}
@@ -121,16 +125,62 @@ func OrganizationParams(ids ...string) []*huma.Param {
 }
 
 func PageParams(sort ...any) []*huma.Param {
-	return []*huma.Param{
+	return pageParams(true, sort)
+}
+
+func SortableParams(sort ...any) []*huma.Param {
+	return pageParams(false, sort)
+}
+
+func pageParams(dates bool, sort []any) []*huma.Param {
+	params := []*huma.Param{
 		{
 			Name:   "limit",
 			In:     "query",
 			Schema: &huma.Schema{Type: "integer", Minimum: new(1.0), Maximum: new(100.0)},
 		},
 		{Name: "offset", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: new(0.0)}},
-		{Name: "from", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
-		{Name: "to", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
-		{Name: "order", In: "query", Schema: &huma.Schema{Type: "string", Enum: []any{"asc", "desc"}}},
-		{Name: "sort", In: "query", Schema: &huma.Schema{Type: "string", Enum: sort}},
+	}
+	if dates {
+		params = append(params,
+			&huma.Param{Name: "from", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
+			&huma.Param{Name: "to", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
+		)
+	}
+	return append(
+		params,
+		&huma.Param{
+			Name:   "order",
+			In:     "query",
+			Schema: &huma.Schema{Type: "string", Enum: []any{"asc", "desc"}},
+		},
+		&huma.Param{Name: "sort", In: "query", Schema: &huma.Schema{Type: "string", Enum: sort}},
+	)
+}
+
+// RegisterOrganization describes the access policy enforced by the Chi group.
+// A scoped bearer token supplies its own organization. Sessions require the header.
+func (r Route) RegisterOrganization(api MountedAPI, handler http.HandlerFunc) {
+	description := "Organization ID for the current session."
+	if r.OrganizationToken {
+		description += " Omit when using an organization bearer token."
+	}
+	r.Parameters = append(r.Parameters, &huma.Param{
+		Name:        "X-Organization-ID",
+		In:          "header",
+		Required:    !r.OrganizationToken,
+		Description: description,
+		Schema:      &huma.Schema{Type: "string", Format: "uuid"},
+	})
+	r.Errors = append(r.Errors, 400, 404)
+	r.RegisterSession(api, handler)
+}
+
+func UUIDPath(name string) *huma.Param {
+	return &huma.Param{
+		Name:     name,
+		In:       "path",
+		Required: true,
+		Schema:   &huma.Schema{Type: "string", Format: "uuid"},
 	}
 }

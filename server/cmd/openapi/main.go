@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/identity"
+	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/tenancy"
 	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
 )
@@ -29,6 +30,7 @@ func main() {
 		access,
 	)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
+	runtimeapi.RegisterOperations(router, config, &runtimeapi.Module{}, access, access)
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")
 	if err != nil {
 		log.Fatal(err)

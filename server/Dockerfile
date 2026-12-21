@@ -9,9 +9,9 @@ COPY clients/package.json clients/bun.lock ./
 COPY clients/apps/console/package.json apps/console/package.json
 COPY clients/apps/web/package.json apps/web/package.json
 COPY clients/packages/ui/package.json packages/ui/package.json
-COPY clients/packages/utils/package.json packages/utils/package.json
 COPY clients/packages/email/package.json packages/email/package.json
 RUN bun install --frozen-lockfile --filter @kegryn/email
+COPY clients/tsconfig.base.json ./
 COPY clients/packages/email/ packages/email/
 RUN cd packages/email && bun run build
 

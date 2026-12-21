@@ -32,6 +32,11 @@ jobs:
           git diff -- bun.lock
       - run: bun run lint
         working-directory: clients
+      - name: Typecheck clients
+        working-directory: clients
+        env:
+          BACKEND_URL: https://api.example.test
+        run: bun run typecheck
       - name: Build clients
         working-directory: clients
         env:

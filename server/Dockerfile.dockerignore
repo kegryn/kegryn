@@ -6,6 +6,7 @@
 !clients/
 !clients/package.json
 !clients/bun.lock
+!clients/tsconfig.base.json
 !clients/apps/
 !clients/apps/console/
 !clients/apps/console/package.json
@@ -14,8 +15,6 @@
 !clients/packages/
 !clients/packages/ui/
 !clients/packages/ui/package.json
-!clients/packages/utils/
-!clients/packages/utils/package.json
 !clients/packages/email/
 !clients/packages/email/**
 **/node_modules/

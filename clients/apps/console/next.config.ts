@@ -1,18 +1,28 @@
 import type { NextConfig } from "next";
-import { env } from "./env";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   async rewrites() {
+    const backend = new URL(process.env.BACKEND_URL ?? "");
+    if (
+      !["http:", "https:"].includes(backend.protocol) ||
+      backend.username ||
+      backend.password ||
+      backend.pathname !== "/" ||
+      backend.search ||
+      backend.hash
+    ) {
+      throw new Error("BACKEND_URL must be an HTTP or HTTPS origin");
+    }
     return [
       {
         source: "/api/v1/:path*",
-        destination: new URL("/v1/:path*", env.BACKEND_URL).href,
+        destination: `${backend.origin}/v1/:path*`,
       },
     ];
   },
-  transpilePackages: ["@kegryn/ui", "@kegryn/utils"],
+  transpilePackages: ["@kegryn/ui"],
 };
 
 export default nextConfig;

@@ -17,27 +17,6 @@ func RegisterRoutes(
 	router chi.Router,
 	config huma.Config,
 	module *Module,
-	organizationAccess func(string) func(http.Handler) http.Handler,
-	idempotency func(http.Handler) http.Handler,
-) {
-	RegisterOperations(router, config, module, organizationAccess, idempotency)
-	recordings.RegisterRoutes(
-		router,
-		module.Recordings.Handler,
-		organizationAccess("recordings"),
-	)
-
-	webrtc.RegisterRoutes(
-		router,
-		module.WebRTC.Handler,
-		organizationAccess("webrtc"),
-	)
-}
-
-func RegisterOperations(
-	router chi.Router,
-	config huma.Config,
-	module *Module,
 	access func(string) func(http.Handler) http.Handler,
 	idempotency func(http.Handler) http.Handler,
 ) {
@@ -52,5 +31,13 @@ func RegisterOperations(
 	router.Route("/trunks", func(r chi.Router) {
 		r.Use(access("trunks"))
 		trunks.RegisterRoutes(httpapi.Mount(r, config, "/trunks"), module.Trunks.Handler)
+	})
+	router.Route("/recordings", func(r chi.Router) {
+		r.Use(access("recordings"))
+		recordings.RegisterRoutes(httpapi.Mount(r, config, "/recordings"), module.Recordings.Handler)
+	})
+	router.Route("/webrtc", func(r chi.Router) {
+		r.Use(access("webrtc"))
+		webrtc.RegisterRoutes(httpapi.Mount(r, config, "/webrtc"), module.WebRTC.Handler)
 	})
 }

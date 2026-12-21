@@ -10,6 +10,7 @@ import {
 import { agentActions, agentQueries } from "./agents";
 import { billingActions, billingQueries } from "./billing";
 import { request } from "./client";
+import { mediaActions, mediaQueries } from "./media";
 import { telephonyActions, telephonyQueries } from "./telephony";
 import {
   acceptInvitation,
@@ -471,4 +472,118 @@ test("SIP credentials travel only in the request body and refresh after saving",
   await actions.setInboundAuth(crypto.randomUUID(), body);
   await actions.setOutboundAuth(crypto.randomUUID(), body);
   expect(refreshed).toBe(2);
+});
+
+test("stale session stops refresh once without retrying another generation", async () => {
+  let calls = 0;
+  let refreshes = 0;
+  const actions = mediaActions(crypto.randomUUID(), async () => {
+    refreshes++;
+  });
+  globalThis.fetch = async (req) => {
+    calls++;
+    expect(await req.json()).toEqual({ generation: 3 });
+    return new Response(null, { status: 409 });
+  };
+  await expect(
+    actions.stopRuntimeSession(crypto.randomUUID(), { generation: 3 }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(calls).toBe(1);
+  expect(refreshes).toBe(1);
+});
+
+test("playback rejects foreign URLs and active content, then streams authenticated audio", async () => {
+  const id = crypto.randomUUID();
+  const org = crypto.randomUUID();
+  const actions = mediaActions(org, async () => {});
+  globalThis.fetch = async () =>
+    Response.json({
+      success: true,
+      data: { url: "https://example.org/audio" },
+    });
+  await expect(actions.getPlayback(id)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  globalThis.fetch = async () =>
+    new Response("html", { headers: { "Content-Type": "text/html" } });
+  await expect(actions.streamRecording(id)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  globalThis.fetch = async (req) => {
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    expect(req.url).toEndWith(`/v1/recordings/${id}/playback/content`);
+    return new Response(new Uint8Array([0, 255]), {
+      headers: { "Content-Type": "audio/wav" },
+    });
+  };
+  const response = await actions.streamRecording(id);
+  expect(response.bodyUsed).toBe(false);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+    new Uint8Array([0, 255]),
+  );
+});
+
+test("recording queries reject cross-tenant data and deletion refreshes metadata", async () => {
+  const org = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const options = mediaQueries("session", org).getRecording(id);
+  const now = new Date().toISOString();
+  globalThis.fetch = async () =>
+    Response.json({
+      success: true,
+      data: {
+        id,
+        organization_id: crypto.randomUUID(),
+        call_id: crypto.randomUUID(),
+        created_at: now,
+        updated_at: now,
+        status: "completed",
+      },
+    });
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+  let refreshed = false;
+  globalThis.fetch = async (req) => {
+    expect(req.method).toBe("DELETE");
+    return Response.json({
+      success: true,
+      data: { message: "recording deleted" },
+    });
+  };
+  await mediaActions(org, async () => {
+    refreshed = true;
+  }).deleteRecording(id);
+  expect(refreshed).toBe(true);
+});
+
+test("ICE requests bypass caching and include only the active organization", async () => {
+  const org = crypto.randomUUID();
+  const actions = mediaActions(org, async () => {});
+  let count = 0;
+  globalThis.fetch = async (req) => {
+    expect(req.method).toBe("POST");
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    expect(req.cache).toBe("no-store");
+    return Response.json({
+      success: true,
+      data: {
+        ice_servers: [
+          {
+            urls: ["turn:example.org"],
+            username: "user",
+            credential: String(++count),
+          },
+        ],
+        expires_at: new Date(Date.now() + 60000).toISOString(),
+      },
+    });
+  };
+  await actions.issueICECredentials();
+  await actions.issueICECredentials();
+  expect(count).toBe(2);
 });

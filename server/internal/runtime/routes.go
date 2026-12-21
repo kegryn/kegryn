@@ -18,19 +18,10 @@ func RegisterRoutes(
 	m *Module,
 	access, userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	RegisterOperations(router, config, m, access, userAccess)
-	sessions.RegisterRoutes(router.With(access("calls")), m.Sessions)
-}
-
-func RegisterOperations(
-	router chi.Router,
-	config huma.Config,
-	m *Module,
-	access, userAccess func(string) func(http.Handler) http.Handler,
-) {
 	api := httpapi.Mount(router.With(access("voice-agents")), config, "")
 	credentials := httpapi.Mount(router.With(userAccess("credentials")), config, "")
 	agents.RegisterRoutes(api, m.Agents)
 	tools.RegisterRoutes(api, m.Tools)
 	providers.RegisterRoutes(api, credentials, m.Providers)
+	sessions.RegisterRoutes(httpapi.Mount(router.With(access("calls")), config, ""), m.Sessions)
 }

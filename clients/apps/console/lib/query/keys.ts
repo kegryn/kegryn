@@ -11,4 +11,6 @@ export const keys = {
     [...keys.organization(sessionId, organizationId), "agents"] as const,
   telephony: (sessionId: string, organizationId: string) =>
     [...keys.organization(sessionId, organizationId), "telephony"] as const,
+  media: (sessionId: string, organizationId: string) =>
+    [...keys.organization(sessionId, organizationId), "media"] as const,
 };

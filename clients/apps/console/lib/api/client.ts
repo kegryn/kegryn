@@ -114,7 +114,10 @@ async function send<T>(
   signal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(15000);
+  // Bound connection setup without aborting a stream after headers arrive.
+  const controller = new AbortController();
+  const timeout = controller.signal;
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     return await run(signal ? AbortSignal.any([signal, timeout]) : timeout);
   } catch (error) {
@@ -128,7 +131,39 @@ async function send<T>(
         "Unexpected server response.",
       );
     throw new ApiError(0, "NETWORK", "Unable to reach Kegryn.");
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+export function stream(
+  call: (
+    client: typeof api,
+    options: { baseUrl: string; signal: AbortSignal; parseAs: "stream" },
+  ) => Promise<{ response: Response }>,
+  signal?: AbortSignal,
+) {
+  return send(signal, async (combined) => {
+    const { response } = await call(api, {
+      baseUrl: baseUrl(),
+      signal: combined,
+      parseAs: "stream",
+    });
+    const type = response.headers
+      .get("Content-Type")
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase();
+    if (
+      response.status !== 200 ||
+      !response.body ||
+      !(type?.startsWith("audio/") || type === "application/octet-stream")
+    ) {
+      await response.body?.cancel();
+      throw invalidResponse(response);
+    }
+    return response;
+  });
 }
 
 function invalidResponse(response: Response) {

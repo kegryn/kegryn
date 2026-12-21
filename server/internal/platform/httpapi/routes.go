@@ -21,6 +21,7 @@ type Route struct {
 	OrganizationToken bool
 	Input             any
 	Output            any
+	BinaryTypes       []string
 	Status            int
 	Summary           string
 	Parameters        []*huma.Param
@@ -65,7 +66,13 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 			Content:     content(r.Output),
 		}
 	}
-	if r.Output == nil && r.Status != 0 {
+	if len(r.BinaryTypes) > 0 {
+		media := make(map[string]*huma.MediaType, len(r.BinaryTypes))
+		for _, kind := range r.BinaryTypes {
+			media[kind] = &huma.MediaType{Schema: &huma.Schema{Type: "string", Format: "binary"}}
+		}
+		op.Responses["200"] = &huma.Response{Description: http.StatusText(http.StatusOK), Content: media}
+	} else if r.Output == nil && r.Status != 0 {
 		op.Responses[strconv.Itoa(r.Status)] = &huma.Response{Description: http.StatusText(r.Status)}
 	} else if r.Output == nil || r.NoContent {
 		op.Responses["204"] = &huma.Response{Description: "No Content"}

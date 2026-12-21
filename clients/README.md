@@ -79,6 +79,8 @@ offline without a running server, database or credentials.
 
 The document covers identity, organizations, ownership transfers, members,
 invitations, billing, agents, provider credentials, model verification, tools, SIP trunks, numbers and calls.
+Use `useMedia()` for runtime sessions, WebRTC credentials and recordings.
+Use `streamRecording` with an AbortSignal to keep playback authenticated and cancellable.
 Use `useTelephony()` for routing and call controls. Generate a unique key per
 call creation, hangup or number creation and reuse it only for retries of that action.
 Use `lib/api/agents.ts` for agent operations. Keep provider keys out of query

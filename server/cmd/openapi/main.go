@@ -31,8 +31,8 @@ func main() {
 		access,
 	)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
-	runtimeapi.RegisterOperations(router, config, &runtimeapi.Module{}, access, access)
-	telephony.RegisterOperations(router, config, &telephony.Module{}, access, pass)
+	runtimeapi.RegisterRoutes(router, config, &runtimeapi.Module{}, access, access)
+	telephony.RegisterRoutes(router, config, &telephony.Module{}, access, pass)
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")
 	if err != nil {
 		log.Fatal(err)

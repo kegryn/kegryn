@@ -109,3 +109,7 @@ type IngestionJob struct {
 	config  IngestionConfig
 	now     func() time.Time
 }
+
+type DeletionResult struct {
+	Message string `json:"message"`
+}

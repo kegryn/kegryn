@@ -41,7 +41,11 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 	if !state.paid(now) {
 		return plans.Lookup(plans.Developer)
 	}
-	return plans.Lookup(state.Code)
+	plan, err := plans.Lookup(state.Code)
+	if plan.Code == plans.Growth {
+		plan.ConcurrentCalls += state.ExtraLines
+	}
+	return plan, err
 }
 
 // Lock and count in separate statements so a waiting transaction sees the
@@ -58,24 +62,29 @@ func (s *Service) lockCapacity(
 	); err != nil {
 		return nil, plans.Plan{}, err
 	}
-	plan, err := bound.Resolve(ctx, org, time.Now())
+	// Sample after waiting for the lock, on the same clock as wallet expiry.
+	now, err := bound.queries.GetBillingClock(ctx)
+	if err != nil {
+		return nil, plans.Plan{}, err
+	}
+	plan, err := bound.Resolve(ctx, org, now.Time)
 	return bound.queries, plan, err
 }
 
 // CheckSession runs in the transaction that moves a pending session to starting.
-func (s *Service) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+func (s *Service) CheckSession(ctx context.Context, tx pgx.Tx, org uuid.UUID) (plans.Plan, error) {
 	q, plan, err := s.lockCapacity(ctx, tx, org)
 	if err != nil {
-		return err
+		return plans.Plan{}, err
 	}
 	count, err := q.CountBillingCalls(ctx, sqlc.CountBillingCallsParams{OrganizationID: org})
 	if err != nil {
-		return err
+		return plans.Plan{}, err
 	}
 	if count >= int64(plan.ConcurrentCalls) {
-		return ErrCallLimit
+		return plans.Plan{}, ErrCallLimit
 	}
-	return nil
+	return plan, nil
 }
 
 // CheckSeat counts active members. An invitation does not reserve a seat.
@@ -108,13 +117,10 @@ func (s *Service) CustomTokenPolicies(ctx context.Context, org uuid.UUID) (bool,
 	return plan.CustomAuthorizationPolicies, err
 }
 
-func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID, kmsKeyID string) error {
+func (s *Service) CheckStorage(ctx context.Context, org uuid.UUID) error {
 	plan, err := s.Resolve(ctx, org, time.Now())
 	if err != nil {
 		return err
-	}
-	if kmsKeyID != "" && !plan.CustomerManagedKMS {
-		return apperror.NewForbidden("plan does not include customer-managed KMS")
 	}
 	if !plan.BYOSAudio {
 		return apperror.NewForbidden("plan does not include external audio storage")
@@ -153,28 +159,6 @@ func (s *Service) CheckFailover(ctx context.Context, org uuid.UUID) error {
 	}
 	if !plan.MultiTrunkFailover {
 		return apperror.NewForbidden("plan does not include multi-trunk failover")
-	}
-	return nil
-}
-
-func (s *Service) CheckAuditExport(ctx context.Context, org uuid.UUID) error {
-	plan, err := s.Resolve(ctx, org, time.Now())
-	if err != nil {
-		return err
-	}
-	if !plan.AdvancedAuditGovernance {
-		return apperror.NewForbidden("plan does not include audit export")
-	}
-	return nil
-}
-
-func (s *Service) CheckTraceExport(ctx context.Context, org uuid.UUID) error {
-	plan, err := s.Resolve(ctx, org, time.Now())
-	if err != nil {
-		return err
-	}
-	if !plan.TraceExport {
-		return apperror.NewForbidden("plan does not include trace export")
 	}
 	return nil
 }

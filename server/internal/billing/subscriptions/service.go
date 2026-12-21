@@ -6,11 +6,14 @@ import (
 	"math/big"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
+	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/pgconv"
@@ -97,14 +100,18 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 		}
 	}
 	if d.Paid != nil {
-		if d.Paid.End.Before(period.End) {
+		start, end := d.Paid.Start.Truncate(time.Microsecond), d.Paid.End.Truncate(time.Microsecond)
+		if end.Before(period.End) {
 			return nil
 		}
-		if !d.Paid.Start.Equal(period.Start) || !d.Paid.End.Equal(period.End) {
+		if !start.Equal(period.Start) || !end.Equal(period.End) {
 			return ErrUnbound
 		}
 	} else if d.Origin == "subscription_recurring" || d.Updated.Before(period.Start) || !d.Updated.Before(period.End) {
 		return ErrInvalid
+	}
+	if d.ExtraLines > sub.ExtraLines && !sub.LinesReducedAt.Valid {
+		return ErrUnbound
 	}
 	if state != "active" || price != d.Items[0].Price.ID {
 		return ErrUnbound
@@ -114,6 +121,7 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 		return ErrInvalid
 	}
 	return wallet.Grant(ctx, tx, wallet.MonthlyGrant{
+		LineQuantity:   min(d.ExtraLines, sub.ExtraLines),
 		CustomerID:     d.Customer,
 		TotalCents:     total,
 		OrganizationID: org,
@@ -127,13 +135,15 @@ func grant(ctx context.Context, tx pgx.Tx, d Data, p plans.Plan) error {
 }
 
 type Service struct {
+	db      *pgxpool.Pool
 	q       *sqlc.Queries
 	client  *paddle.Client
 	catalog *plans.Catalog
 }
 
-func NewService(db sqlc.DBTX, client *paddle.Client, catalog *plans.Catalog) *Service {
+func NewService(db *pgxpool.Pool, client *paddle.Client, catalog *plans.Catalog) *Service {
 	return &Service{
+		db:      db,
 		q:       sqlc.New(db),
 		client:  client,
 		catalog: catalog,
@@ -142,7 +152,29 @@ func NewService(db sqlc.DBTX, client *paddle.Client, catalog *plans.Catalog) *Se
 
 // Paddle accepts commands. Only signed events change local access or money.
 func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) error {
-	sub, err := s.q.GetCurrentBillingSubscription(
+	if r.Action == "concurrency" && (r.ExtraLines < 0 || r.ExtraLines > plans.MaxExtraLines) {
+		return ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		acquired, err := q.TryBillingSubscriptionChange(
+			ctx,
+			sqlc.TryBillingSubscriptionChangeParams{OrganizationID: org},
+		)
+		if err != nil {
+			return err
+		}
+		if !acquired {
+			return ErrConflict
+		}
+		return s.change(ctx, tx, org, r)
+	})
+}
+
+func (s *Service) change(ctx context.Context, tx pgx.Tx, org uuid.UUID, r ChangeRequest) error {
+	sub, err := s.q.WithTx(tx).GetCurrentBillingSubscription(
 		ctx,
 		sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
 	)
@@ -153,6 +185,9 @@ func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) er
 		return ErrConflict
 	}
 	id := sub.PaddleSubscriptionID
+	if r.Action == "concurrency" {
+		return s.changeLines(ctx, tx, org, sub, r.ExtraLines)
+	}
 	if r.Action == "change_plan" {
 		m, err := s.catalog.Mapping(r.Plan)
 		if err != nil {
@@ -181,6 +216,42 @@ func (s *Service) Change(ctx context.Context, org uuid.UUID, r ChangeRequest) er
 	return s.client.Schedule(ctx, id, r.Action)
 }
 
+func (s *Service) changeLines(
+	ctx context.Context,
+	tx pgx.Tx,
+	org uuid.UUID,
+	sub sqlc.BillingSubscription,
+	target int,
+) error {
+	growth, err := s.catalog.Mapping(plans.Growth)
+	if err != nil {
+		return err
+	}
+	if sub.Status != "active" || sub.PlanCode != string(plans.Growth) ||
+		sub.PaddlePriceID != growth.PriceID || sub.PaddleProductID != growth.ProductID ||
+		!sub.PeriodEnd.Valid || !time.Now().Before(sub.PeriodEnd.Time) {
+		return ErrConflict
+	}
+	if target == int(sub.ExtraLines) {
+		return nil
+	}
+	if target > int(sub.ExtraLines) {
+		plan, err := entitlements.NewService(tx).Resolve(ctx, org, time.Now())
+		if err != nil {
+			return err
+		}
+		if plan.Code != plans.Growth || sub.FundedLines != sub.ExtraLines {
+			return ErrConflict
+		}
+	}
+	return s.client.ChangeLines(ctx, sub.PaddleSubscriptionID, paddle.LineChange{
+		BasePrice: growth.PriceID,
+		Line:      s.catalog.LinePrice(),
+		Current:   int(sub.ExtraLines),
+		Target:    target,
+	})
+}
+
 func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, error) {
 	row, err := s.q.GetCurrentBillingSubscription(
 		ctx,
@@ -194,6 +265,8 @@ func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, e
 	}
 	return map[string]any{
 		"plan":                row.PlanCode,
+		"extra_lines":         row.ExtraLines,
+		"funded_extra_lines":  row.FundedLines,
 		"status":              row.Status,
 		"period_start":        row.PeriodStart,
 		"period_end":          row.PeriodEnd,
@@ -349,4 +422,82 @@ func queuePaymentFailureEmail(ctx context.Context, tx pgx.Tx, org uuid.UUID, ema
 			ConsoleURL: emails.ConsoleURL(),
 		},
 	})
+}
+
+// An add-on payment purchases capacity only. The subscription event supplies
+// the target quantity and the transaction supplies the paid increase.
+func fundLineChange(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
+	if d.Status != "completed" || d.ID == "" || d.Subscription == "" || d.Customer == "" ||
+		d.Currency != "USD" {
+		return ErrInvalid
+	}
+	total, err := strconv.ParseInt(d.Details.Totals.Total, 10, 64)
+	if err != nil || total <= 0 {
+		return ErrInvalid
+	}
+	org, err := owner(ctx, tx, d.Subscription, d.Customer)
+	if err != nil {
+		return err
+	}
+	q := sqlc.New(tx)
+	_, err = q.LockBillingFunding(ctx, sqlc.LockBillingFundingParams{TransactionID: d.ID})
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	sub, err := subscription(ctx, tx, d.Subscription)
+	if err != nil {
+		return err
+	}
+	if !sub.PeriodEnd.Valid || !sub.PeriodStart.Valid {
+		return ErrUnbound
+	}
+	var delta int
+	for _, item := range d.Items {
+		if !isLine(c, item) || !validLine(item) || item.Proration == nil {
+			return ErrInvalid
+		}
+		pr := item.Proration
+		start, end := pr.Period.Start, pr.Period.End.Truncate(time.Microsecond)
+		if !start.Before(end) || start.IsZero() {
+			return ErrInvalid
+		}
+		if end.Before(sub.PeriodEnd.Time) || !end.After(time.Now()) ||
+			sub.LinesReducedAt.Valid && !start.After(sub.LinesReducedAt.Time) {
+			return nil
+		}
+		if !end.Equal(sub.PeriodEnd.Time) || start.Before(sub.PeriodStart.Time) {
+			return ErrUnbound
+		}
+		if !decimalRate.MatchString(strings.TrimPrefix(pr.Rate, "-")) {
+			return ErrInvalid
+		}
+		rate, ok := new(big.Rat).SetString(pr.Rate)
+		if !ok || rate.Sign() == 0 || new(big.Rat).Abs(rate).Cmp(big.NewRat(1, 1)) > 0 {
+			return ErrInvalid
+		}
+		delta += rate.Sign() * item.Quantity
+	}
+	if delta <= 0 || delta > plans.MaxExtraLines {
+		return ErrInvalid
+	}
+	target := sub.FundedLines + int32(delta)
+	if sub.Status != "active" || sub.PlanCode != string(plans.Growth) || target > sub.ExtraLines {
+		// Retry a payment that arrived before its subscription snapshot.
+		return ErrUnbound
+	}
+	if err = q.RecordBillingFunding(ctx, sqlc.RecordBillingFundingParams{
+		TransactionID:  d.ID,
+		OrganizationID: org,
+		CustomerID:     d.Customer,
+		SubscriptionID: &d.Subscription,
+		PeriodEnd:      sub.PeriodEnd,
+		TotalCents:     total,
+		LineQuantity:   int32(delta),
+	}); err != nil {
+		return err
+	}
+	return wallet.FundLines(ctx, tx, org, d.Subscription, sub.PeriodEnd.Time, target)
 }

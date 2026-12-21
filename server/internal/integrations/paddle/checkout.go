@@ -61,6 +61,10 @@ func checkout(transaction *sdk.Transaction) (Checkout, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return Checkout{}, ErrCheckoutUnavailable
 	}
+	ids := u.Query()["_ptxn"]
+	if len(ids) != 1 || ids[0] != transaction.ID {
+		return Checkout{}, ErrCheckoutUnavailable
+	}
 	return Checkout{
 		TransactionID: transaction.ID,
 		URL:           raw,

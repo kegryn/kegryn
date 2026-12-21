@@ -10,7 +10,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 )
 
@@ -55,10 +54,6 @@ func (c *Client) put(
 		ContentType:   aws.String(contentType),
 		ContentLength: aws.Int64(size),
 		Body:          body,
-	}
-	if c.kmsKeyID != "" {
-		input.ServerSideEncryption = types.ServerSideEncryptionAwsKms
-		input.SSEKMSKeyId = aws.String(c.kmsKeyID)
 	}
 	if exclusive {
 		input.IfNoneMatch = aws.String("*")

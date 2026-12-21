@@ -19,9 +19,10 @@ func load(ctx context.Context, q *sqlc.Queries, org uuid.UUID, now time.Time) (S
 		return State{}, err
 	}
 	s := State{
-		Enabled: row.Enabled,
-		Code:    plans.Code(row.PlanCode),
-		Status:  row.Status,
+		ExtraLines: int(row.ExtraLines),
+		Enabled:    row.Enabled,
+		Code:       plans.Code(row.PlanCode),
+		Status:     row.Status,
 	}
 	if row.ConcurrentCalls > 0 {
 		plan := plans.Contract(int(row.ConcurrentCalls), int(row.Seats),

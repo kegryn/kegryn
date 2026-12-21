@@ -1,12 +1,15 @@
 package subscriptions
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
+	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -17,6 +20,20 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+func (h *Handler) SetConcurrency(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
+	var body LineRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&body) != nil || dec.Decode(new(any)) != io.EOF || body.ExtraLines == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	h.apply(w, r, org, ChangeRequest{
+		Action:     "concurrency",
+		ExtraLines: *body.ExtraLines,
+	})
 }
 
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
@@ -48,7 +65,9 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request, org uuid.UUID, r
 	switch {
 	case errors.Is(err, ErrInvalid):
 		w.WriteHeader(http.StatusBadRequest)
-	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ErrConflict):
+	case errors.Is(err, pgx.ErrNoRows),
+		errors.Is(err, ErrConflict),
+		errors.Is(err, paddle.ErrSubscriptionChanged):
 		w.WriteHeader(http.StatusConflict)
 	case err != nil:
 		w.WriteHeader(http.StatusBadGateway)

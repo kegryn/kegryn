@@ -12,6 +12,9 @@ const (
 )
 
 const (
+	MaxExtraLines                  = 7
+	MaximumTopUpUSD                = 999999
+	LinePriceMicros          int64 = 5_000_000
 	RuntimeSecondMicros      int64 = 500
 	AuthorizationTokenMicros int64 = 1_000
 	MinimumTopUpMicros       int64 = 10_000_000
@@ -29,16 +32,16 @@ type Plan struct {
 	ConcurrentCalls             int
 	Seats                       int
 	LogRetention                time.Duration
+	PIIRedaction                bool
 	BYOSAudio                   bool
-	CustomerManagedKMS          bool
 	MultiTrunkFailover          bool
 	CustomAuthorizationPolicies bool
-	AdvancedAuditGovernance     bool
-	TraceExport                 bool
 	CustomTerms                 bool
 }
 
 type CatalogConfig struct {
+	LineProductID    string `env:"PADDLE_LINE_PRODUCT_ID"`
+	LinePriceID      string `env:"PADDLE_LINE_PRICE_ID"`
 	TopUpProductID   string `env:"PADDLE_TOPUP_PRODUCT_ID"`
 	TopUpPriceID     string `env:"PADDLE_TOPUP_PRICE_ID"`
 	StarterProductID string `env:"PADDLE_STARTER_PRODUCT_ID"`
@@ -53,6 +56,7 @@ type Mapping struct {
 }
 
 type Catalog struct {
+	Line     Mapping
 	TopUp    Mapping
 	mappings map[Code]Mapping
 }

@@ -22,6 +22,17 @@ func Consume(
 		return cancelCheckout(ctx, tx, d.ID)
 	}
 	if kind == "transaction.payment_failed" || kind == "transaction.past_due" {
+		if d.Subscription != "" && d.Origin == "subscription_update" && hasLine(c, d.Items) {
+			// prevent_change keeps the previously funded quantity in place.
+			if kind != "transaction.payment_failed" {
+				return nil
+			}
+			org, err := owner(ctx, tx, d.Subscription, d.Customer)
+			if err != nil {
+				return err
+			}
+			return queuePaymentFailureEmail(ctx, tx, org, emails)
+		}
 		if d.Subscription == "" || d.Origin != "subscription_recurring" {
 			return nil
 		}
@@ -43,17 +54,16 @@ func Consume(
 		return queuePaymentFailureEmail(ctx, tx, org, emails)
 	}
 	if kind == "transaction.completed" && d.Origin == "subscription_update" {
+		if hasLine(c, d.Items) {
+			return fundLineChange(ctx, tx, c, d)
+		}
 		return upgrade(ctx, tx, c, d)
 	}
 	eligible := d.Origin == "api" || d.Origin == "web" || d.Origin == "subscription_recurring"
 	if kind == "transaction.completed" && (d.Subscription == "" || !eligible) {
 		return nil
 	}
-	if d.ID == "" || d.Customer == "" || len(d.Items) != 1 || d.Items[0].Quantity != 1 {
-		return ErrInvalid
-	}
-	price := d.Items[0].Price
-	p, err := c.Resolve(price.Product, price.ID)
+	p, err := d.resolveItems(c)
 	if err != nil {
 		return err
 	}

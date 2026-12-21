@@ -62,16 +62,20 @@ class PresidioAnalyzer:
         # locally, including private domains, with no network dependency.
         self._engine.registry.remove_recognizer("EmailRecognizer")
         for entity, expressions in _PATTERNS.items():
-            self._engine.registry.add_recognizer(
-                PatternRecognizer(
-                    name=f"Kegryn{entity}",
-                    supported_language=config.language,
-                    supported_entity=entity,
-                    patterns=[
-                        Pattern(f"{entity}_{i}", expr, 1.0) for i, expr in enumerate(expressions)
-                    ],
-                )
+            recognizer = PatternRecognizer(
+                name=f"Kegryn{entity}",
+                supported_language=config.language,
+                supported_entity=entity,
+                patterns=[
+                    Pattern(f"{entity}_{i}", expr, 1.0) for i, expr in enumerate(expressions)
+                ],
             )
+            self._engine.registry.add_recognizer(recognizer)
+            if entity == "CREDENTIAL":
+                self._credentials = recognizer
+
+    def credentials(self, text: str) -> list[RecognizerResult]:
+        return self._credentials.analyze(text, entities=["CREDENTIAL"])
 
     def analyze(
         self, text: str, *, artifacts: NlpArtifacts | None = None

@@ -14,6 +14,7 @@ var (
 )
 
 type State struct {
+	ExtraLines                                 int
 	Contract                                   *plans.Plan
 	Enabled                                    bool
 	Code                                       plans.Code

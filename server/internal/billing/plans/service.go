@@ -26,14 +26,14 @@ func Lookup(code Code) (Plan, error) {
 		plan.LogRetention = 24 * time.Hour
 	case Starter:
 		plan.MonthlyPriceMicros = 49_000_000
-		plan.MonthlyCreditMicros = 50_000_000
+		plan.MonthlyCreditMicros = 35_000_000
 		plan.ConcurrentCalls = 10
 		plan.Seats = 3
 		plan.LogRetention = 7 * 24 * time.Hour
 	case Growth:
 		plan.MonthlyPriceMicros = 199_000_000
-		plan.MonthlyCreditMicros = 220_000_000
-		plan.ConcurrentCalls = 50
+		plan.MonthlyCreditMicros = 150_000_000
+		plan.ConcurrentCalls = 25
 		plan.Seats = 10
 		plan.LogRetention = 30 * 24 * time.Hour
 	default:
@@ -56,6 +56,7 @@ func Contract(calls, seats int, retention time.Duration, runtimeRate, tokenRate 
 }
 
 func withFeatures(plan Plan) Plan {
+	plan.BYOSAudio = true
 	switch plan.Code {
 	case Enterprise:
 		plan.DedicatedInfrastructure = true
@@ -63,13 +64,10 @@ func withFeatures(plan Plan) Plan {
 		plan.SSO = true
 		fallthrough
 	case Growth:
-		plan.CustomerManagedKMS = true
 		plan.CustomAuthorizationPolicies = true
-		plan.AdvancedAuditGovernance = true
-		plan.TraceExport = true
 		fallthrough
 	case Starter:
-		plan.BYOSAudio = true
+		plan.PIIRedaction = true
 		plan.MultiTrunkFailover = true
 	}
 	return plan
@@ -80,6 +78,10 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 		return nil, err
 	}
 	return &Catalog{
+		Line: Mapping{
+			ProductID: cfg.LineProductID,
+			PriceID:   cfg.LinePriceID,
+		},
 		TopUp: Mapping{
 			ProductID: cfg.TopUpProductID,
 			PriceID:   cfg.TopUpPriceID,

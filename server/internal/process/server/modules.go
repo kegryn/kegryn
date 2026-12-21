@@ -70,6 +70,13 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize Paddle: %w", err)
 	}
 
+	catalogCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	err = billingCatalog.ValidatePrices(catalogCtx, paddleClient)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("validate Paddle catalog: %w", err)
+	}
+
 	postgresClient, err := postgres.New(ctx, postgres.DefaultConfig(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("initialize PostgreSQL: %w", err)

@@ -15,14 +15,14 @@ import (
 const createStorageIntegration = `-- name: CreateStorageIntegration :one
 INSERT INTO storage_integrations (
     id, organization_id, name, endpoint_url, region, bucket, object_prefix,
-    access_key_id, secret_access_key_ciphertext, kms_key_id, record_calls, use_path_style, status
+    access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
     $8, $9,
-    $10, $11, $12, 'active'
+    $10, $11, 'active'
 )
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, kms_key_id, record_calls, use_path_style, status, created_at, updated_at
+RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
 `
 
 type CreateStorageIntegrationParams struct {
@@ -35,7 +35,6 @@ type CreateStorageIntegrationParams struct {
 	ObjectPrefix              string    `db:"object_prefix" json:"object_prefix"`
 	AccessKeyID               string    `db:"access_key_id" json:"access_key_id"`
 	SecretAccessKeyCiphertext string    `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
-	KmsKeyID                  string    `db:"kms_key_id" json:"kms_key_id"`
 	RecordCalls               bool      `db:"record_calls" json:"record_calls"`
 	UsePathStyle              bool      `db:"use_path_style" json:"use_path_style"`
 }
@@ -51,7 +50,6 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 		arg.ObjectPrefix,
 		arg.AccessKeyID,
 		arg.SecretAccessKeyCiphertext,
-		arg.KmsKeyID,
 		arg.RecordCalls,
 		arg.UsePathStyle,
 	)
@@ -66,7 +64,6 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
-		&i.KmsKeyID,
 		&i.RecordCalls,
 		&i.UsePathStyle,
 		&i.Status,
@@ -77,7 +74,7 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 }
 
 const getStorageIntegration = `-- name: GetStorageIntegration :one
-SELECT id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, kms_key_id, record_calls, use_path_style, status, created_at, updated_at
+SELECT id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
 FROM storage_integrations
 WHERE organization_id = $1 AND id = $2
 `
@@ -100,7 +97,6 @@ func (q *Queries) GetStorageIntegration(ctx context.Context, arg GetStorageInteg
 		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
-		&i.KmsKeyID,
 		&i.RecordCalls,
 		&i.UsePathStyle,
 		&i.Status,
@@ -111,7 +107,7 @@ func (q *Queries) GetStorageIntegration(ctx context.Context, arg GetStorageInteg
 }
 
 const listStorageIntegrations = `-- name: ListStorageIntegrations :many
-SELECT id, name, endpoint_url, region, bucket, object_prefix, kms_key_id, record_calls, use_path_style, status, created_at, updated_at
+SELECT id, name, endpoint_url, region, bucket, object_prefix, record_calls, use_path_style, status, created_at, updated_at
 FROM storage_integrations
 WHERE organization_id = $1
 ORDER BY created_at DESC, id DESC
@@ -128,7 +124,6 @@ type ListStorageIntegrationsRow struct {
 	Region       string             `db:"region" json:"region"`
 	Bucket       string             `db:"bucket" json:"bucket"`
 	ObjectPrefix string             `db:"object_prefix" json:"object_prefix"`
-	KmsKeyID     string             `db:"kms_key_id" json:"kms_key_id"`
 	RecordCalls  bool               `db:"record_calls" json:"record_calls"`
 	UsePathStyle bool               `db:"use_path_style" json:"use_path_style"`
 	Status       string             `db:"status" json:"status"`
@@ -152,7 +147,6 @@ func (q *Queries) ListStorageIntegrations(ctx context.Context, arg ListStorageIn
 			&i.Region,
 			&i.Bucket,
 			&i.ObjectPrefix,
-			&i.KmsKeyID,
 			&i.RecordCalls,
 			&i.UsePathStyle,
 			&i.Status,
@@ -209,7 +203,7 @@ func (q *Queries) LockStorageOrganization(ctx context.Context, arg LockStorageOr
 }
 
 const recordingDestination = `-- name: RecordingDestination :one
-SELECT id, kms_key_id
+SELECT id
 FROM storage_integrations
 WHERE organization_id = $1
   AND status = 'active'
@@ -221,16 +215,11 @@ type RecordingDestinationParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-type RecordingDestinationRow struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	KmsKeyID string    `db:"kms_key_id" json:"kms_key_id"`
-}
-
-func (q *Queries) RecordingDestination(ctx context.Context, arg RecordingDestinationParams) (RecordingDestinationRow, error) {
+func (q *Queries) RecordingDestination(ctx context.Context, arg RecordingDestinationParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, recordingDestination, arg.OrganizationID)
-	var i RecordingDestinationRow
-	err := row.Scan(&i.ID, &i.KmsKeyID)
-	return i, err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const retireActiveStorageIntegration = `-- name: RetireActiveStorageIntegration :exec
@@ -286,7 +275,7 @@ SET record_calls = $1
 WHERE organization_id = $2
   AND id = $3
   AND status = 'active'
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, kms_key_id, record_calls, use_path_style, status, created_at, updated_at
+RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
 `
 
 type SetRecordingPolicyParams struct {
@@ -308,7 +297,6 @@ func (q *Queries) SetRecordingPolicy(ctx context.Context, arg SetRecordingPolicy
 		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
-		&i.KmsKeyID,
 		&i.RecordCalls,
 		&i.UsePathStyle,
 		&i.Status,

@@ -166,6 +166,8 @@ message AgentConfiguration {
   ModelReference llm = 3;
   ModelReference tts = 4;
   bool allow_call_status = 5;
+  // Older control planes keep full redaction by default.
+  bool credentials_only = 6;
 }
 
 message ExecuteToolRequest {

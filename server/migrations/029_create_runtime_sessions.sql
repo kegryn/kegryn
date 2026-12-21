@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     instructions TEXT NOT NULL,
     model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
     call_status_tool_id UUID,
+    -- Admission pins the privacy policy for retries of the same assignment.
+    pii_redaction BOOLEAN NOT NULL DEFAULT true,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
     generation BIGINT NOT NULL DEFAULT 1,

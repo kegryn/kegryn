@@ -24,7 +24,6 @@ type Config struct {
 	SecretKey    string
 	Bucket       string
 	ObjectPrefix string
-	KMSKeyID     string
 	UsePathStyle bool
 }
 
@@ -70,23 +69,12 @@ func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
 
 	return &Client{
 		sdk:          sdk,
-		kmsKeyID:     config.KMSKeyID,
 		bucket:       config.Bucket,
 		objectPrefix: config.ObjectPrefix,
 	}, nil
 }
 
-var kmsKeyARN = regexp.MustCompile(
-	`^arn:aws(-cn|-us-gov)?:kms:([a-z0-9-]+):[0-9]{12}:key/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|mrk-[a-f0-9]{32})$`,
-)
-
 func validateConfig(config Config) error {
-	if config.KMSKeyID != "" {
-		matches := kmsKeyARN.FindStringSubmatch(config.KMSKeyID)
-		if matches == nil || matches[2] != config.Region {
-			return fmt.Errorf("kms_key_id must be a KMS key ARN in the bucket region")
-		}
-	}
 	endpoint, err := url.Parse(config.Endpoint)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" ||
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" ||

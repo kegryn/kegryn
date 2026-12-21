@@ -20,6 +20,7 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | `POST /v1/billing/top-up` | Send an integer `amount_usd` and UUID `request_id` for a one-time checkout URL |
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
+| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra Growth lines (0–7) |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
 | `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
 | `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
@@ -51,10 +52,24 @@ pagination through `pkg/listquery`.
 
 ## Paddle setup
 
-Configure the API key, endpoint secret, environment and three product/price pairs
+Configure the API key, endpoint secret, environment and four product/price pairs
 from the same Paddle account. Use monthly Starter and Growth prices, one unit
 each, with an approved default payment link that loads Paddle.js. Sandbox
 and production require separate databases and credentials.
+
+Startup verifies the four active products and prices through Paddle. Grant
+price and product read access. Use standard tax-exclusive USD prices without
+trials or overrides. Starter ($49) and Growth ($199) require quantity 1.
+The one-time $1 credit price accepts 10 to 999999 units. A catalog mismatch
+or unavailable Paddle API prevents startup.
+
+Build the console with the public client-side token in
+`NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`. Approve `console.kegryn.com` in Paddle and
+set the production default payment link to `https://console.kegryn.com/checkout`.
+Use a separate sandbox build with a test token. Configure the production
+notification destination at `https://api.kegryn.com/v1/webhooks/paddle` and
+store its endpoint secret in `PADDLE_WEBHOOK_SECRET`. Use platform events
+only in production. Send simulations only to an isolated sandbox database.
 
 Open the checkout URL returned by the API. Kegryn reuses a pending checkout
 for the same plan. Cancel an abandoned transaction in Paddle before switching
@@ -75,6 +90,30 @@ that arrives before its subscription or matching period returns 503 so
 Paddle can retry. Replay failed events from Paddle after fixing configuration
 or delivery order. Event receipts and financial effects commit together.
 
+## Growth concurrency
+
+Set `PADDLE_LINE_PRODUCT_ID` and `PADDLE_LINE_PRICE_ID` to a recurring
+$5 USD monthly catalog price. Configure quantities 1–7, tax exclusive,
+with no trial or regional overrides. The Growth base item stays at quantity one.
+
+Send `PUT /v1/billing/subscription/concurrency` with `{"extra_lines":5}`
+for 30 concurrent calls and a $224 monthly subscription before tax.
+The quantity replaces the previous selection. Zero removes the add-on.
+Increases use immediate Paddle proration with `prevent_change` on failure.
+Decreases reduce new admission capacity when the subscription update arrives.
+There is no refund or wallet credit. Existing calls continue, and the lower
+quantity is billed on renewal. Switching to Starter removes all extra lines.
+
+HTTP 202 acknowledges the command. Read `extra_lines` and `funded_extra_lines`
+on the subscription for the provider quantity and payment progress. Use
+`GET /v1/billing/entitlements` for the effective concurrent call limit.
+An increase needs both the subscription update and a completed payment.
+The server retries out-of-order events. Extra lines expire at the funded
+period boundary even when base benefits enter renewal grace. Standalone
+line payments do not issue wallet credits. A dispute, reversal or payment
+mismatch on a line payment suspends all added capacity for that period
+until resolved. Worker and infrastructure limits remain independent.
+
 ## Subscription management
 
 Grant the backend Paddle subscription write and customer portal session
@@ -85,9 +124,9 @@ upgrade or `{"plan":"starter"}` for a downgrade. Paddle charges the prorated
 upgrade immediately. The lower price starts at renewal for a downgrade.
 Cancellation, pause and resume each use a separate POST without a body.
 
-A completed mid-period upgrade grants the remaining fraction of the $170
+A completed mid-period upgrade grants the remaining fraction of the $115
 difference in monthly allowances. Kegryn uses Paddle's item proration rate,
-rounded down to whole micros. A halfway upgrade adds $85. The original
+rounded down to whole micros. A halfway upgrade adds $57.50. The original
 expiry stays in place. Starter access continues while payment is pending.
 A scheduled pause or cancellation takes precedence over renewal grace.
 Paused and canceled organizations fall back to Developer with prepaid funds.
@@ -120,7 +159,7 @@ unmatched events after the original payment has been processed.
 
 ## Plan comparison
 
-All plans include BYOC SIP, KYOK, call-bound identity and PII redaction.
+All plans include BYOC SIP, KYOK, call-bound identity and BYOS audio storage.
 Developer, Starter and Growth share a $10 minimum top-up, $0.03 per runtime
 minute and $0.001 per authorization token. Enterprise contracts specify
 the minimum top-up, volume rates and auto-recharge terms.
@@ -128,19 +167,23 @@ the minimum top-up, volume rates and auto-recharge terms.
 | Commercial terms | Developer | Starter | Growth | Enterprise |
 | --- | ---: | ---: | ---: | ---: |
 | Monthly price | $0 | $49 | $199 | Custom |
-| Monthly usage credits | $0 | $50 | $220 | Contract |
-| Concurrent calls | 2 | 10 | 50 | 250+ |
+| Monthly credits (no rollover) | $0 | $35 | $150 | Contract |
+| Concurrent calls | 2 | 10 | 25 | 250+ |
 | Seats including the owner | 1 | 3 | 10 | Custom |
 | Log retention | 24 hours | 7 days | 30 days | Custom |
 | Support | Community | Email | Priority email | Dedicated |
+
+Unused included credits stop being spendable at the end of the funded period,
+even during renewal grace. A new grant replaces the previous monthly balance.
+Purchased prepaid credits remain separate.
 
 Each higher tier includes the capabilities of the previous tier.
 
 | Available from | Additional capabilities |
 | --- | --- |
 | Developer | Low-balance alerts and spending limits |
-| Starter | Optional automatic recharge, multi-trunk failover and BYOS audio storage |
-| Growth | Customer-managed KMS, custom token policies, advanced audit exports and OpenTelemetry export |
+| Starter | PII redaction, multi-trunk failover and subscription-based auto-recharge |
+| Growth | Custom token policies |
 | Enterprise | Dedicated infrastructure, private networking and SAML/OIDC SSO |
 
 ## Current enforcement
@@ -154,20 +197,20 @@ charges are enforced by default. Automatic recharge requires enrollment.
   with an outbound `trunk_id`. Kegryn picks the first eligible trunk in order
   before dialing. Database failures and ambiguous SIP outcomes stop selection.
   Multiple endpoints on a single trunk remain available to every plan.
-- Starter and above can configure and use BYOS. A Growth or Enterprise
-  integration can include `kms_key_id`, an AWS KMS key ARN in the bucket
-  region. Verification and audio uploads request SSE-KMS. Testing, rotation,
-  upload and playback recheck eligibility. Deletion remains available.
+- Every plan can record to customer-owned S3-compatible storage. Configure
+  encryption on the destination bucket. Recordings contain original audio.
+- Admission fixes the redaction policy for the session. Developer calls mask
+  credentials only. Starter, Growth and active Enterprise contracts also
+  redact personal information from transcripts, responses and tool data.
 - Growth and Enterprise may set `token_ttl_seconds` from 1 through 9 on an
   enabled tool. Omitting it on replacement restores the ten-second default.
   Issuance and redemption check the binding and the effective plan.
-- Growth and Enterprise can download `GET /audit-events/export` as NDJSON
-  with the list filters and pagination. `GET /calls/{id}/trace` returns an
-  OTLP protobuf lifecycle span from completed call timestamps within the
-  history window. It excludes SIP addresses and private platform traces.
 
 Admission counts distinct calls with starting, active or stopping sessions.
-Capacity checks serialize on the organization row using READ COMMITTED.
+New calls and subscription updates serialize on the organization row.
+Admission uses READ COMMITTED and checks database time after taking the lock.
+New calls are denied while usage meets or exceeds the current limit.
+Active calls can renew while funds, duration and traffic policies permit.
 Invitations check availability at creation and acceptance. Only active members
 consume seats. Existing sessions and members survive downgrades.
 

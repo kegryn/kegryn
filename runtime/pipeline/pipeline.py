@@ -10,7 +10,7 @@ from time import monotonic
 
 from ..execution.deadlines import Circuit
 from ..frames.base import Frame
-from ..privacy.processor import PIIAnonymizationProcessor
+from ..privacy.processor import PrivacyProcessor
 from ..processors.llm import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
 from ..processors.stt import STTProcessor
@@ -231,7 +231,7 @@ def build_voice_pipeline(
     output: AudioOutput,
     *,
     circuits: tuple[Circuit, Circuit, Circuit] | None = None,
-    privacy_processor: PIIAnonymizationProcessor | None = None,
+    privacy_processor: PrivacyProcessor | None = None,
     tool_authorizer: ToolAuthorizer | None = None,
     tool_gateway: ToolGateway | None = None,
 ) -> Pipeline:

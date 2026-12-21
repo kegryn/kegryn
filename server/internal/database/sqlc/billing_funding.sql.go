@@ -106,7 +106,7 @@ func (q *Queries) DelayBillingVerification(ctx context.Context, arg DelayBilling
 }
 
 const lockBillingFunding = `-- name: LockBillingFunding :one
-SELECT transaction_id, organization_id, customer_id, subscription_id, period_end, is_upgrade, total_cents, granted_micros, reversed_micros, disputed, verify_after, payment_mismatch
+SELECT transaction_id, organization_id, customer_id, subscription_id, period_end, is_upgrade, total_cents, line_quantity, granted_micros, lines_reversed, reversed_micros, disputed, verify_after, payment_mismatch
 FROM billing_funding
 WHERE transaction_id = $1
 FOR UPDATE
@@ -127,7 +127,9 @@ func (q *Queries) LockBillingFunding(ctx context.Context, arg LockBillingFunding
 		&i.PeriodEnd,
 		&i.IsUpgrade,
 		&i.TotalCents,
+		&i.LineQuantity,
 		&i.GrantedMicros,
+		&i.LinesReversed,
 		&i.ReversedMicros,
 		&i.Disputed,
 		&i.VerifyAfter,
@@ -161,6 +163,7 @@ SET
         f.granted_micros,
         ROUND(f.granted_micros * amounts.revoked / f.total_cents)
     )::bigint,
+    lines_reversed = f.line_quantity > 0 AND amounts.revoked > 0,
     disputed = amounts.disputed
 FROM amounts
 WHERE f.transaction_id = $1
@@ -188,6 +191,7 @@ INSERT INTO billing_funding (
     subscription_id,
     period_end,
     total_cents,
+    line_quantity,
     granted_micros,
     is_upgrade
 )
@@ -199,7 +203,8 @@ VALUES (
     $5,
     $6,
     $7,
-    $8
+    $8,
+    $9
 )
 `
 
@@ -210,6 +215,7 @@ type RecordBillingFundingParams struct {
 	SubscriptionID *string            `db:"subscription_id" json:"subscription_id"`
 	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
 	TotalCents     int64              `db:"total_cents" json:"total_cents"`
+	LineQuantity   int32              `db:"line_quantity" json:"line_quantity"`
 	GrantedMicros  int64              `db:"granted_micros" json:"granted_micros"`
 	IsUpgrade      bool               `db:"is_upgrade" json:"is_upgrade"`
 }
@@ -222,6 +228,7 @@ func (q *Queries) RecordBillingFunding(ctx context.Context, arg RecordBillingFun
 		arg.SubscriptionID,
 		arg.PeriodEnd,
 		arg.TotalCents,
+		arg.LineQuantity,
 		arg.GrantedMicros,
 		arg.IsUpgrade,
 	)

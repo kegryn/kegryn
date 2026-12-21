@@ -440,3 +440,27 @@ def test_parallel_tool_reads_redact_every_call_before_dispatch(engines):
             await privacy.shutdown()
 
     asyncio.run(scenario())
+
+
+def test_developer_and_paid_calls_share_engines_without_sharing_redaction_policy(engines):
+    from runtime.privacy.processor import CredentialProcessor
+
+    async def run():
+        paid = PIIAnonymizationProcessor(*engines)
+        developer = CredentialProcessor(paid)
+        try:
+            email = "person@example.org"
+            public, protected = await asyncio.gather(
+                developer.sanitize(email), paid.sanitize(email)
+            )
+            assert public == email
+            assert email not in protected
+            for processor in (developer, paid):
+                assert "sensitive" not in await processor.sanitize("password is sensitive")
+                payload = await processor.payload({"email": email, "api_key": "sensitive"})
+                assert payload["api_key"] == "<CREDENTIAL>"
+                assert payload["email"] == (email if processor is developer else "<PII>")
+        finally:
+            await paid.shutdown()
+
+    asyncio.run(run())

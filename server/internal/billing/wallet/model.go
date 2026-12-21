@@ -10,6 +10,7 @@ import (
 var ErrInvalidUsage = errors.New("negative usage or cost exceeds int64 micros")
 
 type MonthlyGrant struct {
+	LineQuantity   int32
 	OrganizationID uuid.UUID
 	TransactionID  string
 	CustomerID     string

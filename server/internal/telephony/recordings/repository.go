@@ -267,7 +267,7 @@ func Reserve(
 	if err != nil {
 		return err
 	}
-	if err = policy.CheckStorage(ctx, org, destination.KmsKeyID); err != nil {
+	if err = policy.CheckStorage(ctx, org); err != nil {
 		return err
 	}
 	path := filepath.Join(DefaultStagingPath, session.String()+".wav")
@@ -281,7 +281,7 @@ func Reserve(
 		OrganizationID:       org,
 		SourcePath:           &path,
 		StorageKey:           &key,
-		StorageIntegrationID: &destination.ID,
+		StorageIntegrationID: &destination,
 	})
 }
 

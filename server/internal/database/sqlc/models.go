@@ -132,7 +132,9 @@ type BillingFunding struct {
 	PeriodEnd       pgtype.Timestamptz `db:"period_end" json:"period_end"`
 	IsUpgrade       bool               `db:"is_upgrade" json:"is_upgrade"`
 	TotalCents      int64              `db:"total_cents" json:"total_cents"`
+	LineQuantity    int32              `db:"line_quantity" json:"line_quantity"`
 	GrantedMicros   int64              `db:"granted_micros" json:"granted_micros"`
+	LinesReversed   bool               `db:"lines_reversed" json:"lines_reversed"`
 	ReversedMicros  int64              `db:"reversed_micros" json:"reversed_micros"`
 	Disputed        bool               `db:"disputed" json:"disputed"`
 	VerifyAfter     pgtype.Timestamptz `db:"verify_after" json:"verify_after"`
@@ -195,6 +197,9 @@ type BillingSubscription struct {
 	PaddleProductID      string             `db:"paddle_product_id" json:"paddle_product_id"`
 	PaddlePriceID        string             `db:"paddle_price_id" json:"paddle_price_id"`
 	PlanCode             string             `db:"plan_code" json:"plan_code"`
+	ExtraLines           int32              `db:"extra_lines" json:"extra_lines"`
+	FundedLines          int32              `db:"funded_lines" json:"funded_lines"`
+	LinesReducedAt       pgtype.Timestamptz `db:"lines_reduced_at" json:"lines_reduced_at"`
 	Status               string             `db:"status" json:"status"`
 	PeriodStart          pgtype.Timestamptz `db:"period_start" json:"period_start"`
 	PeriodEnd            pgtype.Timestamptz `db:"period_end" json:"period_end"`
@@ -527,6 +532,7 @@ type RuntimeSession struct {
 	Instructions       string             `db:"instructions" json:"instructions"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
 	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
+	PiiRedaction       bool               `db:"pii_redaction" json:"pii_redaction"`
 	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	State              string             `db:"state" json:"state"`
 	Generation         int64              `db:"generation" json:"generation"`
@@ -546,7 +552,6 @@ type StorageIntegration struct {
 	ObjectPrefix              string             `db:"object_prefix" json:"object_prefix"`
 	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
 	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
-	KmsKeyID                  string             `db:"kms_key_id" json:"kms_key_id"`
 	RecordCalls               bool               `db:"record_calls" json:"record_calls"`
 	UsePathStyle              bool               `db:"use_path_style" json:"use_path_style"`
 	Status                    string             `db:"status" json:"status"`

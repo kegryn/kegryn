@@ -5,6 +5,7 @@ INSERT INTO billing_subscriptions (
     paddle_product_id,
     paddle_price_id,
     plan_code,
+    extra_lines,
     status,
     period_start,
     period_end,
@@ -18,6 +19,7 @@ VALUES (
     sqlc.arg(paddle_product_id),
     sqlc.arg(paddle_price_id),
     sqlc.arg(plan_code),
+    sqlc.arg(extra_lines),
     sqlc.arg(status),
     sqlc.narg(period_start),
     sqlc.narg(period_end),
@@ -30,6 +32,16 @@ SET
     paddle_product_id = EXCLUDED.paddle_product_id,
     paddle_price_id = EXCLUDED.paddle_price_id,
     plan_code = EXCLUDED.plan_code,
+    extra_lines = EXCLUDED.extra_lines,
+    funded_lines = CASE
+        WHEN billing_subscriptions.period_end IS DISTINCT FROM EXCLUDED.period_end THEN 0
+        ELSE LEAST(billing_subscriptions.funded_lines, EXCLUDED.extra_lines)
+    END,
+    lines_reduced_at = CASE
+        WHEN billing_subscriptions.period_end IS DISTINCT FROM EXCLUDED.period_end THEN NULL
+        WHEN EXCLUDED.extra_lines < billing_subscriptions.extra_lines THEN EXCLUDED.provider_updated_at
+        ELSE billing_subscriptions.lines_reduced_at
+    END,
     status = EXCLUDED.status,
     period_start = EXCLUDED.period_start,
     period_end = EXCLUDED.period_end,
@@ -52,15 +64,30 @@ FROM billing_subscriptions
 WHERE paddle_subscription_id = sqlc.arg(paddle_subscription_id);
 
 -- name: LockBillingSubscriptionOwner :one
+-- Share the organization admission fence with plan changes and line payments.
+-- NO KEY UPDATE permits foreign-key checks during reservation settlement.
 SELECT a.organization_id
 FROM billing_subscriptions s
 JOIN billing_accounts a ON a.organization_id = s.organization_id
+JOIN organizations o ON o.id = a.organization_id
 WHERE s.paddle_subscription_id = sqlc.arg(subscription_id)
   AND a.paddle_customer_id = sqlc.arg(customer_id)::text
-FOR UPDATE OF a;
+FOR NO KEY UPDATE OF a, o;
 
 -- name: GetBillingEntitlements :one
 SELECT
+    CASE WHEN s.status = 'active'
+        AND s.period_end = b.last_grant_end
+        AND s.period_start <= sqlc.arg(as_of)::timestamptz
+        AND s.period_end > sqlc.arg(as_of)::timestamptz
+        AND NOT EXISTS (
+            SELECT 1 FROM billing_funding lf
+            WHERE lf.organization_id = o.id
+              AND lf.subscription_id = s.paddle_subscription_id
+              AND lf.period_end = s.period_end
+              AND lf.line_quantity > 0
+              AND (lf.lines_reversed OR lf.disputed OR lf.payment_mismatch)
+        ) THEN s.funded_lines ELSE 0 END::int AS extra_lines,
     COALESCE(c.concurrent_calls, 0)::int AS concurrent_calls,
     COALESCE(c.seats, 0)::int AS seats,
     COALESCE(c.retention_days, 0)::int AS retention_days,
@@ -104,6 +131,7 @@ LEFT JOIN billing_wallets b ON b.organization_id = o.id
           AND f.subscription_id = s.paddle_subscription_id
           AND f.period_end = b.last_grant_end
           AND NOT f.is_upgrade
+          AND f.granted_micros > 0
           AND f.reversed_micros = f.granted_micros
     )
 WHERE o.id = sqlc.arg(organization_id);
@@ -120,3 +148,19 @@ WHERE paddle_subscription_id = sqlc.arg(subscription_id)
     WHERE b.paid_subscription_id = billing_subscriptions.paddle_subscription_id
       AND b.last_grant_end = sqlc.arg(period_start)
 );
+
+-- name: FundConcurrencyLines :execrows
+UPDATE billing_subscriptions
+SET funded_lines = sqlc.arg(quantity)
+WHERE paddle_subscription_id = sqlc.arg(subscription_id)
+  AND organization_id = sqlc.arg(organization_id)
+  AND period_end = sqlc.arg(period_end)::timestamptz
+  AND plan_code = 'growth'
+  AND status = 'active'
+  AND extra_lines >= sqlc.arg(quantity);
+
+-- name: TryBillingSubscriptionChange :one
+-- Serialize Paddle read/modify/write commands without blocking webhook or admission locks.
+SELECT pg_try_advisory_xact_lock(
+    hashtextextended('billing:subscription:' || sqlc.arg(organization_id)::uuid::text, 0)
+)::boolean AS acquired;

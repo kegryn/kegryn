@@ -3,29 +3,16 @@ package auditlog
 import (
 	"context"
 
-	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
-
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
 type Service struct {
-	repo   *Repository
-	policy *entitlements.Service
+	repo *Repository
 }
 
-func NewService(repo *Repository, policy *entitlements.Service) *Service {
-	return &Service{
-		repo:   repo,
-		policy: policy,
-	}
-}
-
-func (s *Service) Export(ctx context.Context, org uuid.UUID, req ListRequest) ([]Event, error) {
-	if err := s.policy.CheckAuditExport(ctx, org); err != nil {
-		return nil, err
-	}
-	return s.List(ctx, org, req)
+func NewService(repo *Repository) *Service {
+	return &Service{repo: repo}
 }
 
 func (s *Service) List(ctx context.Context, organizationID uuid.UUID, req ListRequest) ([]Event, error) {

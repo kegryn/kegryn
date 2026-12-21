@@ -17,6 +17,10 @@ func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 			return
 		}
 		item := View(p)
+		if code == Growth {
+			item["extra_line_monthly_price_micros"] = LinePriceMicros
+			item["max_extra_lines"] = MaxExtraLines
+		}
 		item["monthly_price_micros"] = p.MonthlyPriceMicros
 		item["monthly_credit_micros"] = p.MonthlyCreditMicros
 		item["minimum_top_up_micros"] = MinimumTopUpMicros
@@ -26,6 +30,7 @@ func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 		"plan":                     Enterprise,
 		"custom_terms":             true,
 		"minimum_concurrent_calls": 250,
+		"features":                 features(withFeatures(Plan{Code: Enterprise})),
 	})
 	httputil.OK(w, map[string]any{"currency": "USD", "plans": items})
 }
@@ -38,16 +43,18 @@ func View(plan Plan) map[string]any {
 		"max_log_retention_days":     int(plan.LogRetention / (24 * time.Hour)),
 		"runtime_second_micros":      plan.RuntimeSecondMicros,
 		"authorization_token_micros": plan.AuthorizationTokenMicros,
-		"features": map[string]bool{
-			"multi_trunk_failover":     plan.MultiTrunkFailover,
-			"byos_audio":               plan.BYOSAudio,
-			"customer_managed_kms":     plan.CustomerManagedKMS,
-			"custom_token_policies":    plan.CustomAuthorizationPolicies,
-			"audit_export":             plan.AdvancedAuditGovernance,
-			"trace_export":             plan.TraceExport,
-			"dedicated_infrastructure": plan.DedicatedInfrastructure,
-			"private_networking":       plan.PrivateNetworking,
-			"sso":                      plan.SSO,
-		},
+		"features":                   features(plan),
+	}
+}
+
+func features(plan Plan) map[string]bool {
+	return map[string]bool{
+		"multi_trunk_failover":     plan.MultiTrunkFailover,
+		"pii_redaction":            plan.PIIRedaction,
+		"byos_audio":               plan.BYOSAudio,
+		"custom_token_policies":    plan.CustomAuthorizationPolicies,
+		"dedicated_infrastructure": plan.DedicatedInfrastructure,
+		"private_networking":       plan.PrivateNetworking,
+		"sso":                      plan.SSO,
 	}
 }

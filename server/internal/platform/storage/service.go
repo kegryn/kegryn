@@ -43,7 +43,7 @@ func NewService(
 }
 
 func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
-	if err := s.policy.CheckStorage(ctx, org, req.KMSKeyID); err != nil {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
 		return Integration{}, err
 	}
 	name, err := normalizeName(req.Name)
@@ -63,7 +63,6 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Region:         region,
 		Bucket:         strings.TrimSpace(req.Bucket),
 		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
-		KmsKeyID:       req.KMSKeyID,
 		RecordCalls:    req.RecordCalls,
 		UsePathStyle:   req.UsePathStyle,
 	}
@@ -86,7 +85,6 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 		Region:                    row.Region,
 		Bucket:                    row.Bucket,
 		ObjectPrefix:              row.ObjectPrefix,
-		KmsKeyID:                  row.KmsKeyID,
 		RecordCalls:               row.RecordCalls,
 		UsePathStyle:              row.UsePathStyle,
 		AccessKeyID:               credentials.AccessKeyID,
@@ -121,7 +119,7 @@ func (s *Service) RotateCredentials(ctx context.Context, org, id uuid.UUID, cred
 	if err != nil {
 		return err
 	}
-	if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
 		return err
 	}
 	client, err := clientFor(row, credentials)
@@ -153,7 +151,7 @@ func (s *Service) Test(ctx context.Context, org, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
 		return err
 	}
 	client, err := s.client(row)
@@ -263,7 +261,7 @@ func (s *Service) recordingClient(
 		return nil, fmt.Errorf("recording storage destination is unavailable")
 	}
 	if !cleanup {
-		if err := s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+		if err := s.policy.CheckStorage(ctx, org); err != nil {
 			return nil, err
 		}
 	}
@@ -305,7 +303,6 @@ func clientFor(row sqlc.StorageIntegration, credentials Credentials) (*s3.Client
 		Region:       row.Region,
 		Bucket:       row.Bucket,
 		ObjectPrefix: row.ObjectPrefix,
-		KMSKeyID:     row.KmsKeyID,
 		UsePathStyle: row.UsePathStyle,
 		AccessKey:    credentials.AccessKeyID,
 		SecretKey:    credentials.SecretAccessKey,
@@ -358,11 +355,11 @@ func changeError(err error, operation string) error {
 
 func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, enabled bool) error {
 	if enabled {
-		row, err := s.get(ctx, org, id)
+		_, err := s.get(ctx, org, id)
 		if err != nil {
 			return err
 		}
-		if err = s.policy.CheckStorage(ctx, org, row.KmsKeyID); err != nil {
+		if err = s.policy.CheckStorage(ctx, org); err != nil {
 			return err
 		}
 	}

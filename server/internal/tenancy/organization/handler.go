@@ -29,7 +29,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[CreateRequest](r)
+	req, err := helper.DecodeJSON[CreateOrganization](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -67,7 +67,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateRequest](r)
+	req, err := helper.DecodeJSON[UpdateOrganization](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -134,7 +134,7 @@ func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewUnauthorized("user session required"))
 		return
 	}
-	req, err := helper.DecodeJSON[TransferRequest](r)
+	req, err := helper.DecodeJSON[TransferOwnership](r)
 	if err == nil {
 		err = h.service.Transfer(r.Context(), current, id, req.UserID)
 	}

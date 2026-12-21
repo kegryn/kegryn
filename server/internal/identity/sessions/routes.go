@@ -62,28 +62,12 @@ func RegisterRoutes(
 }
 
 func sessionFilters() []*huma.Param {
-	return []*huma.Param{
-		{
-			Name:   "limit",
-			In:     "query",
-			Schema: &huma.Schema{Type: "integer", Minimum: new(1.0), Maximum: new(100.0)},
-		},
-		{Name: "offset", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: new(0.0)}},
-		{Name: "from", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
-		{Name: "to", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
-		{Name: "order", In: "query", Schema: &huma.Schema{Type: "string", Enum: []any{"asc", "desc"}}},
-		{
-			Name: "sort",
-			In:   "query",
-			Schema: &huma.Schema{
-				Type: "string",
-				Enum: []any{"last_seen_at", "created_at", "expires_at", "authenticated_at"},
-			},
-		},
-		{
+	return append(
+		httpapi.PageParams("last_seen_at", "created_at", "expires_at", "authenticated_at"),
+		&huma.Param{
 			Name:   "authentication_method",
 			In:     "query",
 			Schema: &huma.Schema{Type: "string", Enum: []any{"password", "email_otp"}},
 		},
-	}
+	)
 }

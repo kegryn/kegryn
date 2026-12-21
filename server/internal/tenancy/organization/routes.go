@@ -20,24 +20,68 @@ func RegisterRoutes(
 	router.Route(route, func(r chi.Router) {
 		r.Use(authMiddleware)
 
-		r.Post("/", handler.Create)
-		RegisterOperations(r, config, handler)
-		r.With(organizationAccess).Get("/{organization_id}", handler.Get)
-		r.With(organizationAccess).Patch("/{organization_id}", handler.Update)
-		r.With(organizationAccess).Post("/{organization_id}/transfer", handler.Transfer)
-		r.With(organizationAccess).Delete("/{organization_id}", handler.Delete)
-	})
-}
+		api := httpapi.Mount(r, config, route)
+		httpapi.Route{
+			ID:     "createOrganization",
+			Method: http.MethodPost,
+			Path:   "/",
+			Tag:    "Organizations",
+			Input:  CreateOrganization{},
+			Output: httpapi.Success[Organization]{},
+			Status: http.StatusCreated,
+			Errors: []int{400},
+		}.RegisterSession(api, handler.Create)
 
-func RegisterOperations(r chi.Router, config huma.Config, handler *Handler) {
-	api := httpapi.Mount(r, config, route)
-	huma.Register(api, huma.Operation{
-		OperationID: "listOrganizations",
-		Method:      http.MethodGet,
-		Path:        "/",
-		Summary:     "List active organizations for the signed-in user",
-		Tags:        []string{"Organizations"},
-		Security:    []map[string][]string{{"session": {}}},
-		Errors:      []int{http.StatusUnauthorized},
-	}, handler.List)
+		huma.Register(api, huma.Operation{
+			OperationID: "listOrganizations",
+			Method:      http.MethodGet,
+			Path:        "/",
+			Summary:     "List active organizations for the signed-in user",
+			Tags:        []string{"Organizations"},
+			Security:    []map[string][]string{{"session": {}}},
+			Errors:      []int{http.StatusUnauthorized},
+		}, handler.List)
+
+		scoped := httpapi.Mount(r.With(organizationAccess), config, route)
+		httpapi.Route{
+			ID:         "getOrganization",
+			Method:     http.MethodGet,
+			Path:       "/{organization_id}",
+			Tag:        "Organizations",
+			Output:     httpapi.Success[Organization]{},
+			Parameters: httpapi.OrganizationParams(),
+			Errors:     []int{400, 404},
+		}.RegisterSession(scoped, handler.Get)
+
+		httpapi.Route{
+			ID:         "updateOrganization",
+			Method:     http.MethodPatch,
+			Path:       "/{organization_id}",
+			Tag:        "Organizations",
+			Input:      UpdateOrganization{},
+			Output:     httpapi.Success[Organization]{},
+			Parameters: httpapi.OrganizationParams(),
+			Errors:     []int{400, 404},
+		}.RegisterSession(scoped, handler.Update)
+
+		httpapi.Route{
+			ID:         "transferOwnership",
+			Method:     http.MethodPost,
+			Path:       "/{organization_id}/transfer",
+			Tag:        "Organizations",
+			Summary:    "Transfer ownership to an active member with recent owner authentication",
+			Input:      TransferOwnership{},
+			Parameters: httpapi.OrganizationParams(),
+			Errors:     []int{400, 404, 409},
+		}.RegisterSession(scoped, handler.Transfer)
+
+		httpapi.Route{
+			ID:         "deleteOrganization",
+			Method:     http.MethodDelete,
+			Path:       "/{organization_id}",
+			Tag:        "Organizations",
+			Parameters: httpapi.OrganizationParams(),
+			Errors:     []int{400, 404},
+		}.RegisterSession(scoped, handler.Delete)
+	})
 }

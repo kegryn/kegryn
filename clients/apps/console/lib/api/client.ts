@@ -1,5 +1,6 @@
-import { type components, createApiClient } from "@kegryn/api";
-import { z } from "zod";
+import { createApiClient } from "@kegryn/api";
+import createQueryClient from "openapi-react-query";
+import type { z } from "zod";
 import { ApiError } from "./error";
 import type { RequestOptions } from "./types";
 
@@ -15,21 +16,17 @@ const api = createApiClient({
   fetch: (input) => fetch(input),
 });
 
-const organizations = z.object({
-  success: z.literal(true),
-  data: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string(),
-      email: z.string(),
-      role: z.string(),
-      status: z.string(),
-      created_at: z.iso.datetime({ offset: true }),
-      updated_at: z.iso.datetime({ offset: true }),
-    }),
-  ),
-}) satisfies z.ZodType<components["schemas"]["SuccessListOrganization"]>;
+// Generated React Query functions throw the response body on HTTP errors.
+// Normalize failures first so status, retry metadata and request IDs survive.
+api.use({
+  async onResponse({ response }) {
+    if (response.ok) return;
+    const value = await response.json().catch(() => undefined);
+    throw ApiError.from(response, value);
+  },
+});
 
+export const queries = createQueryClient(api);
 export function contract<T>(
   schema: z.ZodType<T>,
   call: (
@@ -39,26 +36,16 @@ export function contract<T>(
   signal?: AbortSignal,
 ) {
   return send(signal, async (combined) => {
-    const { data, error, response } = await call(api, {
+    const { data, response } = await call(api, {
       baseUrl: `${location.origin}/api`,
       signal: combined,
     });
-    if (!response.ok) throw ApiError.from(response, error);
     if (response.status !== 204 && data === undefined)
       throw invalidResponse(response);
     const parsed = schema.safeParse(data);
     if (!parsed.success) throw invalidResponse(response);
     return parsed.data;
   });
-}
-
-export async function listOrganizations(signal: AbortSignal) {
-  const result = await contract(
-    organizations,
-    (api, options) => api.GET("/v1/organizations", options),
-    signal,
-  );
-  return result.data;
 }
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -115,7 +102,7 @@ export async function request<T>(
   return parsed.data;
 }
 
-async function send<T>(
+export async function send<T>(
   signal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {

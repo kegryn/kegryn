@@ -7,21 +7,21 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type Response struct {
-	UserID    uuid.UUID `json:"user_id"`
-	Role      string    `json:"role"`
+type Member struct {
+	UserID    uuid.UUID `json:"user_id"    format:"uuid"`
+	Role      string    `json:"role"                     enum:"owner,admin,member"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type CreateRequest struct {
-	UserID uuid.UUID `json:"user_id"`
-	Role   string    `json:"role"`
+type AddMember struct {
+	UserID uuid.UUID `json:"user_id"        format:"uuid"`
+	Role   string    `json:"role,omitempty"               enum:"admin,member"`
 }
 
-type UpdateRequest struct {
-	Role string `json:"role"`
+type UpdateMemberRole struct {
+	Role string `json:"role" enum:"admin,member"`
 }
 
 type ListRequest struct {

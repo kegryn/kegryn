@@ -9,18 +9,24 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/identity"
-	"github.com/kegryn/kegryn/server/internal/tenancy/organization"
+	"github.com/kegryn/kegryn/server/internal/tenancy"
+	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
 )
 
 func main() {
 	config := identity.Contracts()
-	identity.RegisterRoutes(
-		chi.NewRouter(),
+	pass := func(h http.Handler) http.Handler { return h }
+	access := func(string) func(http.Handler) http.Handler { return pass }
+	router := chi.NewRouter()
+	identity.RegisterRoutes(router, config, &identity.Module{}, pass)
+	tenancy.RegisterRoutes(
+		router,
 		config,
-		&identity.Module{},
-		func(h http.Handler) http.Handler { return h },
+		&tenancy.Module{Invitations: &invitations.Handler{}},
+		pass,
+		access,
+		access,
 	)
-	organization.RegisterOperations(chi.NewRouter(), config, &organization.Handler{})
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")
 	if err != nil {
 		log.Fatal(err)

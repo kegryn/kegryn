@@ -32,7 +32,11 @@ func NewService(repo *Repository, emails *email.Service) *Service {
 	}
 }
 
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateRequest) (Organization, error) {
+func (s *Service) Create(
+	ctx context.Context,
+	userID uuid.UUID,
+	req CreateOrganization,
+) (Organization, error) {
 	if userID == uuid.Nil {
 		return Organization{}, apperror.NewUnauthorized("authentication required")
 	}
@@ -68,7 +72,7 @@ func (s *Service) Get(ctx context.Context, userID, orgID uuid.UUID) (Organizatio
 func (s *Service) Update(
 	ctx context.Context,
 	userID, orgID uuid.UUID,
-	req UpdateRequest,
+	req UpdateOrganization,
 ) (Organization, error) {
 	if req.Name == nil && req.Email == nil {
 		return Organization{}, apperror.NewBadRequest("name or email required")

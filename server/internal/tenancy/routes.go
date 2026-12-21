@@ -20,7 +20,13 @@ func RegisterRoutes(
 	userOrganizationAccess func(string) func(http.Handler) http.Handler,
 ) {
 	if module.Invitations != nil {
-		invitations.RegisterRoutes(router, module.Invitations, requireUser, userOrganizationAccess("members"))
+		invitations.RegisterRoutes(
+			router,
+			config,
+			module.Invitations,
+			requireUser,
+			userOrganizationAccess("members"),
+		)
 	}
 	organization.RegisterRoutes(
 		router,
@@ -32,6 +38,7 @@ func RegisterRoutes(
 
 	members.RegisterRoutes(
 		router,
+		config,
 		module.Members.Handler,
 		userOrganizationAccess("members"),
 	)

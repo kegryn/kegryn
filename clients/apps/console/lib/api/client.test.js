@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { submitFlow } from "@/lib/auth/flow";
 import {
@@ -6,7 +7,13 @@ import {
   listSessions,
   revokeSession,
 } from "@/lib/auth/session";
-import { listOrganizations, request } from "./client";
+import { request } from "./client";
+import {
+  acceptInvitation,
+  organizationActions,
+  organizationList,
+  organizationQueries,
+} from "./tenancy";
 
 const original = globalThis.fetch;
 const previous = globalThis.location;
@@ -91,15 +98,19 @@ test("a failed OTP delivery can still advance the flow version", async () => {
 });
 
 test("generated organization requests preserve browser session and validate responses", async () => {
-  const signal = new AbortController().signal;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   globalThis.fetch = async (req) => {
     expect(req.url).toBe("https://console.example.test/api/v1/organizations");
     expect(req.cache).toBe("no-store");
     return Response.json({ success: true, data: [] });
   };
-  expect(await listOrganizations(signal)).toEqual([]);
+  expect((await client.fetchQuery(organizationList("user"))).data).toEqual([]);
   globalThis.fetch = async () => Response.json({ success: true, data: [{}] });
-  await expect(listOrganizations(signal)).rejects.toMatchObject({
+  await expect(
+    client.fetchQuery(organizationList("another")),
+  ).rejects.toMatchObject({
     code: "INVALID_RESPONSE",
   });
 });
@@ -128,4 +139,76 @@ test("flow proofs stay in the request body and stale versions surface as conflic
   await expect(
     submitFlow({ action: "verify", version: 3, code: "012345" }),
   ).rejects.toMatchObject({ status: 409 });
+});
+
+test("membership queries isolate sessions, organizations and filters", async () => {
+  const id = crypto.randomUUID();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const requests = [];
+  globalThis.fetch = async (req) => {
+    const url = new URL(req.url);
+    const org = req.headers.get("X-Organization-ID");
+    expect(url.pathname).toBe(`/api/v1/organizations/${org}/members`);
+    requests.push([org, url.searchParams.get("role")]);
+    return Response.json({
+      success: true,
+      data: [],
+      pagination: { limit: 10, offset: 0, has_more: false },
+    });
+  };
+  const other = crypto.randomUUID();
+  for (const [session, org, role] of [
+    ["first", id, "admin"],
+    ["first", id, "admin"],
+    ["first", id, "owner"],
+    ["first", other, "admin"],
+    ["second", id, "admin"],
+  ]) {
+    await client.fetchQuery(
+      organizationQueries(session, org).members({ role }),
+    );
+  }
+  expect(requests).toEqual([
+    [id, "admin"],
+    [id, "owner"],
+    [other, "admin"],
+    [id, "admin"],
+  ]);
+});
+
+test("ownership transfers carry matching scope and preserve permission failures", async () => {
+  const org = crypto.randomUUID();
+  const user_id = crypto.randomUUID();
+  globalThis.fetch = async (req) => {
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    expect(new URL(req.url).pathname).toBe(
+      `/api/v1/organizations/${org}/transfer`,
+    );
+    expect(await req.json()).toEqual({ user_id });
+    return Response.json(
+      {
+        error: { code: "FORBIDDEN", message: "recent authentication required" },
+      },
+      { status: 403 },
+    );
+  };
+  await expect(
+    organizationActions(org, async () => {
+      throw new Error("Unexpected refresh");
+    }).transfer({ user_id }),
+  ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+});
+
+test("invitation acceptance only sends the token in the body", async () => {
+  globalThis.fetch = async (req) => {
+    expect(req.url).toBe(
+      "https://console.example.test/api/v1/invitations/accept",
+    );
+    expect(req.headers.has("X-Organization-ID")).toBe(false);
+    expect(await req.json()).toEqual({ token: "fixture" });
+    return new Response(null, { status: 204 });
+  };
+  await acceptInvitation("fixture");
 });

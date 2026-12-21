@@ -9,7 +9,7 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-func validateCreate(req CreateRequest) (CreateRequest, error) {
+func validateCreate(req CreateInvitation) (CreateInvitation, error) {
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 	address, err := mail.ParseAddress(req.Email)
 	if err != nil || address.Address != req.Email {

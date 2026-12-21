@@ -7,19 +7,19 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type CreateRequest struct {
+type CreateInvitation struct {
 	Email string `json:"email"`
-	Role  string `json:"role"`
+	Role  string `json:"role,omitempty" enum:"admin,member"`
 }
 
-type AcceptRequest struct {
-	Token string `json:"token"`
+type AcceptInvitation struct {
+	Token string `json:"token" writeOnly:"true"`
 }
 
-type Response struct {
-	ID        uuid.UUID `json:"id"`
+type Invitation struct {
+	ID        uuid.UUID `json:"id"         format:"uuid"`
 	Email     string    `json:"email"`
-	Role      string    `json:"role"`
+	Role      string    `json:"role"                     enum:"admin,member"`
 	Status    string    `json:"status"`
 	ExpiresAt time.Time `json:"expires_at"`
 }

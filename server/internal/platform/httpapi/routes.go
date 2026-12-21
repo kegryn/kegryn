@@ -20,6 +20,8 @@ type Route struct {
 	OptionalSecurity bool
 	Input            any
 	Output           any
+	Status           int
+	Summary          string
 	Parameters       []*huma.Param
 	Errors           []int
 	NoContent        bool
@@ -31,6 +33,7 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 		Method:      r.Method,
 		Path:        r.Path,
 		OperationID: r.ID,
+		Summary:     r.Summary,
 		Tags:        []string{r.Tag},
 		Parameters:  r.Parameters,
 		Responses:   map[string]*huma.Response{},
@@ -49,7 +52,14 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 		op.RequestBody = &huma.RequestBody{Required: true, Content: content(r.Input)}
 	}
 	if r.Output != nil {
-		op.Responses["200"] = &huma.Response{Description: "OK", Content: content(r.Output)}
+		status := r.Status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		op.Responses[strconv.Itoa(status)] = &huma.Response{
+			Description: http.StatusText(status),
+			Content:     content(r.Output),
+		}
 	}
 	if r.Output == nil || r.NoContent {
 		op.Responses["204"] = &huma.Response{Description: "No Content"}
@@ -71,4 +81,54 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 		w.Header().Set("Cache-Control", "no-store")
 		handler(w, req)
 	}))
+}
+
+// RegisterSession documents the standard httputil error envelope. The parent
+// Chi group enforces the session and resource permissions.
+func (r Route) RegisterSession(api MountedAPI, handler http.HandlerFunc) {
+	r.Security = "session"
+	r.ErrorBodies = map[int]any{}
+	for _, status := range r.Errors {
+		r.ErrorBodies[status] = ErrorResponse{}
+	}
+	r.Register(api, handler)
+}
+
+func OrganizationParams(ids ...string) []*huma.Param {
+	params := []*huma.Param{
+		{
+			Name:        "X-Organization-ID",
+			In:          "header",
+			Required:    true,
+			Description: "Must match organization_id.",
+			Schema:      &huma.Schema{Type: "string", Format: "uuid"},
+		},
+	}
+	for _, id := range append([]string{"organization_id"}, ids...) {
+		params = append(
+			params,
+			&huma.Param{
+				Name:     id,
+				In:       "path",
+				Required: true,
+				Schema:   &huma.Schema{Type: "string", Format: "uuid"},
+			},
+		)
+	}
+	return params
+}
+
+func PageParams(sort ...any) []*huma.Param {
+	return []*huma.Param{
+		{
+			Name:   "limit",
+			In:     "query",
+			Schema: &huma.Schema{Type: "integer", Minimum: new(1.0), Maximum: new(100.0)},
+		},
+		{Name: "offset", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: new(0.0)}},
+		{Name: "from", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
+		{Name: "to", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},
+		{Name: "order", In: "query", Schema: &huma.Schema{Type: "string", Enum: []any{"asc", "desc"}}},
+		{Name: "sort", In: "query", Schema: &huma.Schema{Type: "string", Enum: sort}},
+	}
 }

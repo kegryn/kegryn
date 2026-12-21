@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
+	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/tenancy"
 	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
 )
@@ -31,6 +32,7 @@ func main() {
 	)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
 	runtimeapi.RegisterOperations(router, config, &runtimeapi.Module{}, access, access)
+	telephony.RegisterOperations(router, config, &telephony.Module{}, access, pass)
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")
 	if err != nil {
 		log.Fatal(err)

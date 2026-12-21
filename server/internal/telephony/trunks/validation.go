@@ -36,7 +36,7 @@ var (
 	}
 )
 
-func normalizeCreate(req *CreateRequest) error {
+func normalizeCreate(req *CreateTrunk) error {
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return err
@@ -103,7 +103,7 @@ func normalizeCreate(req *CreateRequest) error {
 	return nil
 }
 
-func normalizeUpdate(req *UpdateRequest) error {
+func normalizeUpdate(req *UpdateTrunk) error {
 	if req.Name == nil &&
 		req.Direction == nil &&
 		req.Status == nil &&

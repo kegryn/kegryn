@@ -89,6 +89,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		runtimeapi.RegisterRoutes(r, contracts, modules.runtime, organizationAccess, userOrganizationAccess)
 		telephony.RegisterRoutes(
 			r,
+			contracts,
 			modules.telephony,
 			organizationAccess,
 			modules.platform.Idempotency.Middleware.Handle,

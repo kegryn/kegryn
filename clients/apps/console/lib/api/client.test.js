@@ -10,6 +10,7 @@ import {
 import { agentActions, agentQueries } from "./agents";
 import { billingActions, billingQueries } from "./billing";
 import { request } from "./client";
+import { telephonyActions, telephonyQueries } from "./telephony";
 import {
   acceptInvitation,
   organizationActions,
@@ -398,4 +399,76 @@ test("tool changes refresh the selected agent and accept an empty response", asy
   };
   await actions.setTool(id, "call_status", { enabled: false });
   expect(count).toBe(1);
+});
+
+test("outbound actions preserve caller keys without retrying failed dispatch", async () => {
+  const org = crypto.randomUUID();
+  const actions = telephonyActions(org, async () => {});
+  const keys = [];
+  globalThis.fetch = async (req) => {
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    keys.push(req.headers.get("Idempotency-Key"));
+    return new Response(null, { status: 503 });
+  };
+  const body = { from_uri: "sip:a@example.org", to_uri: "sip:b@example.org" };
+  await expect(actions.createCall(body, "dispatch")).rejects.toMatchObject({
+    status: 503,
+  });
+  await expect(
+    actions.hangupCall(crypto.randomUUID(), "stop"),
+  ).rejects.toMatchObject({ status: 503 });
+  await expect(
+    actions.createNumber(
+      { number: "+12025550123", country_code: "US" },
+      "line",
+    ),
+  ).rejects.toMatchObject({ status: 503 });
+  expect(keys).toEqual(["dispatch", "stop", "line"]);
+});
+
+test("inbound agent assignments reject another tenant before caching", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const number = crypto.randomUUID();
+  const org = crypto.randomUUID();
+  const options = telephonyQueries("session", org).getNumberAgent(number);
+  globalThis.fetch = async (req) => {
+    expect(req.url).toEndWith(`/v1/numbers/${number}/agent`);
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    return Response.json({
+      success: true,
+      data: {
+        phone_number_id: number,
+        organization_id: crypto.randomUUID(),
+        agent_id: crypto.randomUUID(),
+      },
+    });
+  };
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+});
+
+test("SIP credentials travel only in the request body and refresh after saving", async () => {
+  let refreshed = 0;
+  const actions = telephonyActions(crypto.randomUUID(), async () => {
+    refreshed++;
+  });
+  const body = {
+    method: "digest",
+    username: "alice",
+    realm: "example.org",
+    secret: "fixture-secret",
+  };
+  globalThis.fetch = async (req) => {
+    expect(req.url).not.toContain(body.secret);
+    expect(JSON.stringify([...req.headers])).not.toContain(body.secret);
+    expect(await req.json()).toEqual(body);
+    return new Response(null, { status: 204 });
+  };
+  await actions.setInboundAuth(crypto.randomUUID(), body);
+  await actions.setOutboundAuth(crypto.randomUUID(), body);
+  expect(refreshed).toBe(2);
 });

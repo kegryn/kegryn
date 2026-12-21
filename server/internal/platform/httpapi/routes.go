@@ -184,3 +184,12 @@ func UUIDPath(name string) *huma.Param {
 		Schema:   &huma.Schema{Type: "string", Format: "uuid"},
 	}
 }
+
+func IdempotencyKey() *huma.Param {
+	return &huma.Param{
+		Name:        "Idempotency-Key",
+		In:          "header",
+		Description: "Reuse the same key when retrying the same operation.",
+		Schema:      &huma.Schema{Type: "string", MinLength: new(1), MaxLength: new(255)},
+	}
+}

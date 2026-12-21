@@ -30,7 +30,7 @@ func validateIDs(organizationID, callID uuid.UUID) error {
 	return validateCallID(callID)
 }
 
-func normalizeCreateRequest(req CreateRequest) (CreateRequest, error) {
+func normalizeCreateRequest(req CreateCall) (CreateCall, error) {
 	req.Direction = DirectionOutbound
 	req.FromURI = strings.TrimSpace(req.FromURI)
 	req.ToURI = strings.TrimSpace(req.ToURI)
@@ -39,36 +39,36 @@ func normalizeCreateRequest(req CreateRequest) (CreateRequest, error) {
 
 	if len(req.FallbackTrunkIDs) > 0 {
 		if req.TrunkID == nil || len(req.FallbackTrunkIDs) > 8 {
-			return CreateRequest{}, apperror.NewBadRequest(
+			return CreateCall{}, apperror.NewBadRequest(
 				"fallback requires a primary trunk and at most eight alternatives",
 			)
 		}
 		seen := map[uuid.UUID]bool{*req.TrunkID: true}
 		for _, id := range req.FallbackTrunkIDs {
 			if id == uuid.Nil || seen[id] {
-				return CreateRequest{}, apperror.NewBadRequest("trunk IDs must be distinct and nonzero")
+				return CreateCall{}, apperror.NewBadRequest("trunk IDs must be distinct and nonzero")
 			}
 			seen[id] = true
 		}
 	}
 	if req.FromURI == "" {
-		return CreateRequest{}, apperror.NewBadRequest("from_uri is required")
+		return CreateCall{}, apperror.NewBadRequest("from_uri is required")
 	}
 	if req.ToURI == "" {
-		return CreateRequest{}, apperror.NewBadRequest("to_uri is required")
+		return CreateCall{}, apperror.NewBadRequest("to_uri is required")
 	}
 	if req.TrunkID != nil && *req.TrunkID == uuid.Nil {
-		return CreateRequest{}, apperror.NewBadRequest("trunk_id is invalid")
+		return CreateCall{}, apperror.NewBadRequest("trunk_id is invalid")
 	}
 	switch req.DTMFMode {
 	case "", "rfc2833", "info", "none":
 	default:
-		return CreateRequest{}, apperror.NewBadRequest("dtmf_mode is invalid")
+		return CreateCall{}, apperror.NewBadRequest("dtmf_mode is invalid")
 	}
 	switch req.MediaEncryption {
 	case "", "none", "sdes_srtp":
 	default:
-		return CreateRequest{}, apperror.NewBadRequest("media_encryption is invalid")
+		return CreateCall{}, apperror.NewBadRequest("media_encryption is invalid")
 	}
 	return req, nil
 }

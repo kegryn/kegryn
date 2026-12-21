@@ -78,7 +78,9 @@ that they match the Go operations. With dependencies cached, generation runs
 offline without a running server, database or credentials.
 
 The document covers identity, organizations, ownership transfers, members,
-invitations, billing, agents, provider credentials, model verification and tools.
+invitations, billing, agents, provider credentials, model verification, tools, SIP trunks, numbers and calls.
+Use `useTelephony()` for routing and call controls. Generate a unique key per
+call creation, hangup or number creation and reuse it only for retries of that action.
 Use `lib/api/agents.ts` for agent operations. Keep provider keys out of query
 keys and cached mutation variables.
 For tenancy reads, use the generated React Query options from

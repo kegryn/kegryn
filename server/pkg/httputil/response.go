@@ -39,9 +39,14 @@ func Created(w http.ResponseWriter, data any) {
 
 // Error sends an error response based on AppError.
 func Error(w http.ResponseWriter, err error) {
+	status, detail := ErrorDetails(err)
+	JSON(w, status, Response{Error: &detail})
+}
+
+func ErrorDetails(err error) (int, ErrorObj) {
 	status := http.StatusInternalServerError
 
-	errObj := &ErrorObj{
+	errObj := ErrorObj{
 		Code:    "INTERNAL_ERROR",
 		Message: "An unexpected error occurred",
 	}
@@ -52,10 +57,7 @@ func Error(w http.ResponseWriter, err error) {
 		errObj.Message = appErr.Message
 	}
 
-	JSON(w, status, Response{
-		Success: false,
-		Error:   errObj,
-	})
+	return status, errObj
 }
 
 // JSON writes a JSON response.

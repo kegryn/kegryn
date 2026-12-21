@@ -4,11 +4,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-type Response struct {
+type ListOrganizationsOutput struct {
+	Body httpapi.Success[[]Organization]
+}
+
+type Organization struct {
 	Email     string    `json:"email"`
-	ID        uuid.UUID `json:"id"`
+	ID        uuid.UUID `json:"id"         format:"uuid"`
 	Name      string    `json:"name"`
 	Status    string    `json:"status"`
 	Role      string    `json:"role"`

@@ -10,6 +10,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/telephony"
@@ -65,7 +66,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		}
 	}
 
-	router.Route("/v1", func(r chi.Router) {
+	router.Route(httpapi.VersionPath, func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
 		r.Use(modules.rateLimit.HandleAuth)
 		identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
@@ -73,6 +74,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 
 		tenancy.RegisterRoutes(
 			r,
+			httpapi.New(),
 			modules.tenancy,
 			modules.authn.RequireUser,
 			organizationContextAccess,

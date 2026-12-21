@@ -1,6 +1,47 @@
-import type { z } from "zod";
+import { type components, createApiClient } from "@kegryn/api";
+import { z } from "zod";
 import { ApiError } from "./error";
 import type { RequestOptions } from "./types";
+
+const defaults = {
+  cache: "no-store",
+  credentials: "same-origin",
+  redirect: "error",
+} as const;
+
+const api = createApiClient({
+  ...defaults,
+  headers: { Accept: "application/json" },
+  fetch: (input) => fetch(input),
+});
+
+const organizations = z.object({
+  success: z.literal(true),
+  data: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      email: z.string(),
+      role: z.string(),
+      status: z.string(),
+      created_at: z.iso.datetime({ offset: true }),
+      updated_at: z.iso.datetime({ offset: true }),
+    }),
+  ),
+}) satisfies z.ZodType<components["schemas"]["SuccessListOrganization"]>;
+
+export function listOrganizations(signal: AbortSignal) {
+  return send(signal, async (combined) => {
+    const { data, error, response } = await api.GET("/v1/organizations", {
+      baseUrl: `${location.origin}/api`,
+      signal: combined,
+    });
+    if (!response.ok) throw ApiError.from(response, error);
+    const parsed = organizations.safeParse(data);
+    if (!parsed.success) throw invalidResponse(response);
+    return parsed.data.data;
+  });
+}
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -27,28 +68,18 @@ export async function request<T>(
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (organizationId) headers.set("X-Organization-ID", organizationId);
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
-  const timeout = AbortSignal.timeout(15000);
   const url = `/api/v1${path}${params.size ? `?${params}` : ""}`;
   const payload = JSON.stringify(body);
-  let response: Response;
-  let text: string;
-  try {
-    response = await fetch(url, {
+  const { response, text } = await send(signal, async (combined) => {
+    const response = await fetch(url, {
+      ...defaults,
       method,
       headers,
       body: payload,
-      cache: "no-store",
-      credentials: "same-origin",
-      redirect: "error",
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: combined,
     });
-    text = await response.text();
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    if (timeout.aborted)
-      throw new ApiError(0, "TIMEOUT", "The request timed out.");
-    throw new ApiError(0, "NETWORK", "Unable to reach Kegryn.");
-  }
+    return { response, text: await response.text() };
+  });
 
   let value: unknown;
   if (text) {
@@ -64,6 +95,27 @@ export async function request<T>(
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw invalidResponse(response);
   return parsed.data;
+}
+
+async function send<T>(
+  signal: AbortSignal | undefined,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(15000);
+  try {
+    return await run(signal ? AbortSignal.any([signal, timeout]) : timeout);
+  } catch (error) {
+    if (signal?.aborted || error instanceof ApiError) throw error;
+    if (timeout.aborted)
+      throw new ApiError(0, "TIMEOUT", "The request timed out.");
+    if (error instanceof SyntaxError)
+      throw new ApiError(
+        200,
+        "INVALID_RESPONSE",
+        "Unexpected server response.",
+      );
+    throw new ApiError(0, "NETWORK", "Unable to reach Kegryn.");
+  }
 }
 
 function invalidResponse(response: Response) {

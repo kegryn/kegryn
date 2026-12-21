@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@kegryn/api": "workspace:*",
     "@kegryn/ui": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "next": "16.4.6",

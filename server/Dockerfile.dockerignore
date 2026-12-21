@@ -13,6 +13,8 @@
 !clients/apps/web/
 !clients/apps/web/package.json
 !clients/packages/
+!clients/packages/api/
+!clients/packages/api/package.json
 !clients/packages/ui/
 !clients/packages/ui/package.json
 !clients/packages/email/

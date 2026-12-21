@@ -5,7 +5,7 @@ import {
   listSessions,
   revokeSession,
 } from "@/lib/auth/session";
-import { request } from "./client";
+import { listOrganizations, request } from "./client";
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -80,4 +80,24 @@ test("a failed OTP delivery can still advance the flow version", async () => {
   await expect(
     request("POST", "/auth/challenges", z.unknown(), { body: { version: 6 } }),
   ).rejects.toMatchObject({ code: "delivery_failed", flow });
+});
+
+test("generated organization requests preserve browser session and validate responses", async () => {
+  const previous = globalThis.location;
+  globalThis.location = new URL("https://console.example.test");
+  try {
+    const signal = new AbortController().signal;
+    globalThis.fetch = async (req) => {
+      expect(req.url).toBe("https://console.example.test/api/v1/organizations");
+      expect(req.cache).toBe("no-store");
+      return Response.json({ success: true, data: [] });
+    };
+    expect(await listOrganizations(signal)).toEqual([]);
+    globalThis.fetch = async () => Response.json({ success: true, data: [{}] });
+    await expect(listOrganizations(signal)).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  } finally {
+    globalThis.location = previous;
+  }
 });

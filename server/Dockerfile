@@ -8,6 +8,7 @@ WORKDIR /clients
 COPY clients/package.json clients/bun.lock ./
 COPY clients/apps/console/package.json apps/console/package.json
 COPY clients/apps/web/package.json apps/web/package.json
+COPY clients/packages/api/package.json packages/api/package.json
 COPY clients/packages/ui/package.json packages/ui/package.json
 COPY clients/packages/email/package.json packages/email/package.json
 RUN bun install --frozen-lockfile --filter @kegryn/email

@@ -1,33 +1,17 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { z } from "zod";
-import { type Method, request } from "@/lib/api/client";
+import type { z } from "zod";
+import { listOrganizations, type Method, request } from "@/lib/api/client";
 import type { RequestOptions } from "@/lib/api/types";
 import { keys } from "@/lib/query/keys";
-
-const organizations = z.object({
-  success: z.literal(true),
-  data: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string(),
-      email: z.string(),
-      role: z.string(),
-      status: z.string(),
-      created_at: z.iso.datetime({ offset: true }),
-      updated_at: z.iso.datetime({ offset: true }),
-    }),
-  ),
-});
 
 export function useMemberships(sessionId: string) {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string>();
   const query = useQuery({
     queryKey: keys.organizations(sessionId),
-    queryFn: async ({ signal }) =>
-      (await request("GET", "/organizations", organizations, { signal })).data,
+    queryFn: ({ signal }) => listOrganizations(signal),
   });
   const list = query.data ?? [];
   const active = selected ? list.find((org) => org.id === selected) : list[0];

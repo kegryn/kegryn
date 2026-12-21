@@ -65,3 +65,20 @@ to one column on small screens.
   for groups. The container already applies the page gutter.
 - Use labeled badges with `success`, `warning` or `destructive` variants for
   live, preview and blocked states. Keep the default button neutral.
+
+## API contracts
+
+Run `make contracts` from the repository root after installing client and Go
+dependencies. This renders the embedded email templates, writes the OpenAPI
+3.1 document to `server/openapi.json` and generates the types in
+`clients/packages/api/src/schema.d.ts`. Commit both generated files. CI checks
+that they match the Go operations. With dependencies cached, generation runs
+offline without a running server, database or credentials.
+
+The document currently covers `GET /v1/organizations`. Register new Huma
+operations in their Chi groups and include the same registrations in
+`server/cmd/openapi`. The console uses `@kegryn/api` through the same-origin
+`/api` proxy. Keep runtime response validation at the network boundary.
+
+The API workspace pins TypeScript 5.9 for the compiler API used by
+`openapi-typescript`. Other workspaces retain their existing compiler.

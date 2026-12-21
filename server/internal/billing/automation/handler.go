@@ -1,12 +1,11 @@
 package automation
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -38,27 +37,21 @@ func (s *Service) GetRecharge(w http.ResponseWriter, r *http.Request, org uuid.U
 }
 
 func (s *Service) PatchLimits(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	var patch LimitsPatch
-	if decode(w, r, &patch) {
-		writeResult(w, s.updateLimits(r.Context(), org, patch))
+	patch := httpapi.Decode[LimitsPatch](w, r, 4096)
+	if patch == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
 	}
+	writeResult(w, s.updateLimits(r.Context(), org, *patch))
 }
 
 func (s *Service) Update(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	var settings RechargeSettings
-	if decode(w, r, &settings) {
-		writeResult(w, s.configure(r.Context(), org, settings))
-	}
-}
-
-func decode[T any](w http.ResponseWriter, r *http.Request, req *T) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil || req == nil || decoder.Decode(new(any)) != io.EOF {
+	settings := httpapi.Decode[RechargeSettings](w, r, 4096)
+	if settings == nil {
 		w.WriteHeader(http.StatusBadRequest)
-		return false
+		return
 	}
-	return true
+	writeResult(w, s.configure(r.Context(), org, *settings))
 }
 
 func writeResult(w http.ResponseWriter, err error) {

@@ -20,9 +20,9 @@ type Limits struct {
 }
 
 type LimitsPatch struct {
-	Daily    *int64 `json:"daily_limit_micros"`
-	Monthly  *int64 `json:"monthly_limit_micros"`
-	Duration *int32 `json:"max_call_seconds"`
+	Daily    *int64 `json:"daily_limit_micros,omitempty"   minimum:"0"`
+	Monthly  *int64 `json:"monthly_limit_micros,omitempty" minimum:"0"`
+	Duration *int32 `json:"max_call_seconds,omitempty"     minimum:"0" maximum:"86400"`
 }
 
 func (p LimitsPatch) valid() bool {

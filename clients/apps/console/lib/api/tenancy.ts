@@ -1,13 +1,14 @@
 import type { components, operations } from "@kegryn/api";
-import {
-  type QueryFunction,
-  type QueryKey,
-  queryOptions,
-} from "@tanstack/react-query";
 import { z } from "zod";
 import { keys } from "@/lib/query/keys";
-import { contract, queries, send } from "./client";
-import { ApiError } from "./error";
+import {
+  baseUrl,
+  contract,
+  pagination,
+  queries,
+  scopedQuery,
+  success,
+} from "./client";
 
 type Schema = components["schemas"];
 const timestamp = z.iso.datetime({ offset: true });
@@ -35,15 +36,6 @@ const invitation = z.object({
   status: z.string(),
   expires_at: timestamp,
 }) satisfies z.ZodType<Schema["Invitation"]>;
-const pagination = z.object({
-  limit: z.number(),
-  offset: z.number(),
-  has_more: z.boolean(),
-});
-function success<T extends z.ZodType>(data: T) {
-  return z.object({ success: z.literal(true), data });
-}
-
 const orgPath = "/v1/organizations/{organization_id}";
 const membersPath = "/v1/organizations/{organization_id}/members";
 const memberPath = "/v1/organizations/{organization_id}/members/{user_id}";
@@ -55,38 +47,6 @@ function scope(id: string) {
     path: { organization_id },
     header: { "X-Organization-ID": organization_id },
   };
-}
-
-// Keep session and organization prefixes for logout and tenant switches.
-// The generated query function reads its HTTP method and URL from its own key.
-function scopedQuery<K extends QueryKey, T, U>(
-  prefix: QueryKey,
-  generated: { queryKey: K; queryFn: QueryFunction<T, K> },
-  schema: z.ZodType<U>,
-) {
-  return queryOptions({
-    queryKey: [...prefix, ...generated.queryKey],
-    queryFn: (ctx) =>
-      send(ctx.signal, async (signal) => {
-        const result = await generated.queryFn({
-          ...ctx,
-          queryKey: generated.queryKey,
-          signal,
-        });
-        const parsed = schema.safeParse(result);
-        if (!parsed.success)
-          throw new ApiError(
-            200,
-            "INVALID_RESPONSE",
-            "Unexpected server response.",
-          );
-        return parsed.data;
-      }),
-  });
-}
-
-function baseUrl() {
-  return typeof location === "undefined" ? "/api" : `${location.origin}/api`;
 }
 
 export function organizationList(session: string) {

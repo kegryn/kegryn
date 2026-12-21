@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/tenancy"
 	"github.com/kegryn/kegryn/server/internal/tenancy/invitations"
@@ -27,6 +28,7 @@ func main() {
 		access,
 		access,
 	)
+	billing.RegisterOperations(router, config, &billing.Module{}, access)
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")
 	if err != nil {
 		log.Fatal(err)

@@ -1,6 +1,11 @@
 import { createApiClient } from "@kegryn/api";
+import {
+  type QueryFunction,
+  type QueryKey,
+  queryOptions,
+} from "@tanstack/react-query";
 import createQueryClient from "openapi-react-query";
-import type { z } from "zod";
+import { z } from "zod";
 import { ApiError } from "./error";
 import type { RequestOptions } from "./types";
 
@@ -34,13 +39,16 @@ export function contract<T>(
     options: { baseUrl: string; signal: AbortSignal },
   ) => Promise<{ response: Response; data?: unknown; error?: unknown }>,
   signal?: AbortSignal,
+  expectedStatus?: number,
 ) {
   return send(signal, async (combined) => {
     const { data, response } = await call(api, {
       baseUrl: `${location.origin}/api`,
       signal: combined,
     });
-    if (response.status !== 204 && data === undefined)
+    if (expectedStatus !== undefined && response.status !== expectedStatus)
+      throw invalidResponse(response);
+    if (data === undefined && response.status !== 204 && expectedStatus !== 202)
       throw invalidResponse(response);
     const parsed = schema.safeParse(data);
     if (!parsed.success) throw invalidResponse(response);
@@ -102,7 +110,7 @@ export async function request<T>(
   return parsed.data;
 }
 
-export async function send<T>(
+async function send<T>(
   signal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
@@ -130,4 +138,45 @@ function invalidResponse(response: Response) {
     "Unexpected server response.",
     response.headers.get("X-Request-ID") ?? undefined,
   );
+}
+
+export const pagination = z.object({
+  limit: z.number(),
+  offset: z.number(),
+  has_more: z.boolean(),
+});
+export function success<T extends z.ZodType>(data: T) {
+  return z.object({ success: z.literal(true), data });
+}
+
+// Keep session and organization prefixes for logout and tenant switches.
+// The generated query function reads its HTTP method and URL from its own key.
+export function scopedQuery<K extends QueryKey, T, U>(
+  prefix: QueryKey,
+  generated: { queryKey: K; queryFn: QueryFunction<T, K> },
+  schema: z.ZodType<U>,
+) {
+  return queryOptions({
+    queryKey: [...prefix, ...generated.queryKey],
+    queryFn: (ctx) =>
+      send(ctx.signal, async (signal) => {
+        const result = await generated.queryFn({
+          ...ctx,
+          queryKey: generated.queryKey,
+          signal,
+        });
+        const parsed = schema.safeParse(result);
+        if (!parsed.success)
+          throw new ApiError(
+            200,
+            "INVALID_RESPONSE",
+            "Unexpected server response.",
+          );
+        return parsed.data;
+      }),
+  });
+}
+
+export function baseUrl() {
+  return typeof location === "undefined" ? "/api" : `${location.origin}/api`;
 }

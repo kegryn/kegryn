@@ -28,5 +28,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, params.PageSize-1, params.PageOffset))
+	entries := make([]UsageEntry, len(rows))
+	for i, row := range rows {
+		entries[i] = UsageEntry{
+			ID:              row.ID,
+			Meter:           row.Meter,
+			Quantity:        row.Quantity,
+			UnitPriceMicros: row.UnitPriceMicros,
+			AmountMicros:    row.AmountMicros,
+			OccurredAt:      row.OccurredAt.Time,
+		}
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(entries, params.PageSize-1, params.PageOffset))
 }

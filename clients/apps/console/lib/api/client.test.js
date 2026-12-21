@@ -7,6 +7,7 @@ import {
   listSessions,
   revokeSession,
 } from "@/lib/auth/session";
+import { billingActions, billingQueries } from "./billing";
 import { request } from "./client";
 import {
   acceptInvitation,
@@ -211,4 +212,88 @@ test("invitation acceptance only sends the token in the body", async () => {
     return new Response(null, { status: 204 });
   };
   await acceptInvitation("fixture");
+});
+
+test("billing queries isolate nullable subscriptions by session and organization", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const id = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const scopes = [];
+  globalThis.fetch = async (req) => {
+    scopes.push(req.headers.get("X-Organization-ID"));
+    return Response.json({ success: true, data: { subscription: null } });
+  };
+  for (const [session, org] of [
+    ["first", id],
+    ["first", id],
+    ["second", id],
+    ["first", other],
+  ]) {
+    const result = await client.fetchQuery(
+      billingQueries(session, org).subscription(),
+    );
+    expect(result.data.subscription).toBeNull();
+  }
+  expect(scopes).toEqual([id, id, other]);
+});
+
+test("concurrency writes refresh on 202 and do not retry a payment conflict", async () => {
+  const id = crypto.randomUUID();
+  let refreshed = 0;
+  let calls = 0;
+  const actions = billingActions(id, async () => {
+    refreshed++;
+  });
+  globalThis.fetch = async (req) => {
+    expect(req.headers.get("X-Organization-ID")).toBe(id);
+    expect(req.method).toBe("PUT");
+    expect(new URL(req.url).pathname).toBe(
+      "/api/v1/billing/subscription/concurrency",
+    );
+    expect(await req.json()).toEqual({ extra_lines: 0 });
+    calls++;
+    return new Response(null, { status: calls === 1 ? 202 : 409 });
+  };
+  await actions.setConcurrency({ extra_lines: 0 });
+  await expect(
+    actions.setConcurrency({ extra_lines: 0 }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(calls).toBe(2);
+  expect(refreshed).toBe(1);
+});
+
+test("top-up retries preserve the request ID and checkout links require HTTPS", async () => {
+  const actions = billingActions(crypto.randomUUID(), async () => {});
+  const input = { request_id: crypto.randomUUID(), amount_usd: 10 };
+  let calls = 0;
+  globalThis.fetch = async (req) => {
+    expect(await req.json()).toEqual(input);
+    calls++;
+    return Response.json(
+      {
+        success: true,
+        data: {
+          url: calls === 1 ? "http://example.org" : "https://example.org/pay",
+        },
+      },
+      { status: 201 },
+    );
+  };
+  await expect(actions.topUp(input)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect((await actions.topUp(input)).data.url).toBe("https://example.org/pay");
+  expect(calls).toBe(2);
+});
+
+test("partial billing limits preserve zero and omit unchanged settings", async () => {
+  const actions = billingActions(crypto.randomUUID(), async () => {});
+  globalThis.fetch = async (req) => {
+    expect(req.method).toBe("PATCH");
+    expect(await req.json()).toEqual({ daily_limit_micros: 0 });
+    return new Response(null, { status: 204 });
+  };
+  await actions.updateLimits({ daily_limit_micros: 0 });
 });

@@ -61,7 +61,9 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 			Content:     content(r.Output),
 		}
 	}
-	if r.Output == nil || r.NoContent {
+	if r.Output == nil && r.Status != 0 {
+		op.Responses[strconv.Itoa(r.Status)] = &huma.Response{Description: http.StatusText(r.Status)}
+	} else if r.Output == nil || r.NoContent {
 		op.Responses["204"] = &huma.Response{Description: "No Content"}
 	}
 	for _, code := range append([]int{401, 403, 429, 500}, r.Errors...) {

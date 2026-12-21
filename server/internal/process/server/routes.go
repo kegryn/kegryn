@@ -71,7 +71,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		r.Use(modules.rateLimit.HandleAuth)
 		contracts := identity.Contracts()
 		identity.RegisterRoutes(r, contracts, modules.identity, modules.authn.RequireUser)
-		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
+		billing.RegisterRoutes(router, r, contracts, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(
 			r,

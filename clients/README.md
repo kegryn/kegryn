@@ -75,8 +75,8 @@ dependencies. This renders the embedded email templates, writes the OpenAPI
 that they match the Go operations. With dependencies cached, generation runs
 offline without a running server, database or credentials.
 
-The document covers identity, organizations, ownership transfers, members and
-invitations. For tenancy reads, use the generated React Query options from
+The document covers identity, organizations, ownership transfers, members,
+invitations and billing. For tenancy reads, use the generated React Query options from
 `lib/api/tenancy.ts` in the console. They scope caches by session and tenant
 and pair organization path parameters with the required header. Use the
 membership provider's actions to refresh those caches after writes.
@@ -86,6 +86,11 @@ version, and an absent current flow returns HTTP 204. Register new Huma
 operations in their Chi groups and include the same registrations in
 `server/cmd/openapi`. The console uses `@kegryn/api` through the same-origin
 `/api` proxy. Keep runtime response validation at the network boundary.
+
+Use `useBilling()` inside the organization provider. Subscription writes
+return 202 while Paddle processes the change. Read entitlements for effective
+capacity and reuse the original request ID when retrying a top-up. The Paddle
+webhook stays outside the browser API.
 
 The API workspace pins TypeScript 5.9 for the compiler API used by
 `openapi-typescript`. Other workspaces retain their existing compiler.

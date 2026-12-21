@@ -45,3 +45,23 @@ bun run build
 
 Type checking generates Next.js route types before checking each app.
 Run `bun run format` to apply workspace formatting.
+
+## Design system
+
+Both apps set `className="dark"` on the root HTML element. Remove that class
+to use the light palette. Keep the theme on the root so portals and native
+controls use the same colors.
+
+Use `@kegryn/ui/components/*` for the shared shadcn Base Luma components.
+Use `Container` from `@kegryn/ui/components/layout` for compact forms, reading
+columns or wide pages. Its `width` options are `compact`, `reading` and `wide`.
+`Grid` fits as many 18rem columns as the available width permits and shrinks
+to one column on small screens.
+
+- Use `text-display`, `text-title` and `text-heading` for fluid heading sizes.
+  Choose the HTML heading level from the document structure.
+- Use `font-mono` for code and identifiers, and `tabular-nums` for live figures.
+- Use `px-gutter` for page edges, `py-section` for sections and `gap-stack`
+  for groups. The container already applies the page gutter.
+- Use labeled badges with `success`, `warning` or `destructive` variants for
+  live, preview and blocked states. Keep the default button neutral.

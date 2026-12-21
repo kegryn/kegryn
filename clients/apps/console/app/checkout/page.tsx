@@ -1,5 +1,8 @@
 "use client";
 
+import { buttonVariants } from "@kegryn/ui/components/button";
+import { Card, CardFooter, CardHeader } from "@kegryn/ui/components/card";
+import { Container } from "@kegryn/ui/components/layout";
 import Script from "next/script";
 import { useState } from "react";
 
@@ -30,16 +33,30 @@ function initialize() {
 export default function CheckoutPage() {
   const [failed, setFailed] = useState(false);
   return (
-    <main className="mx-auto my-auto max-w-md p-6">
-      <h1 className="text-xl font-semibold">Kegryn checkout</h1>
-      <p role="status">
-        {failed
-          ? "Checkout is unavailable. Return to billing to try again."
-          : "Complete your payment in the secure Paddle checkout."}
-      </p>
-      <a className="underline" href="/billing">
-        Return to billing
-      </a>
+    <main className="my-auto py-section">
+      <Container width="compact">
+        <Card>
+          <CardHeader>
+            <h1 className="text-heading font-semibold">Kegryn checkout</h1>
+            <p
+              role="status"
+              className={failed ? "text-danger-ink" : "text-muted-foreground"}
+            >
+              {failed
+                ? "Checkout is unavailable. Return to billing to try again."
+                : "Complete your payment in the secure Paddle checkout."}
+            </p>
+          </CardHeader>
+          <CardFooter>
+            <a
+              className={buttonVariants({ variant: "outline" })}
+              href="/billing"
+            >
+              Return to billing
+            </a>
+          </CardFooter>
+        </Card>
+      </Container>
       <Script
         src="https://cdn.paddle.com/paddle/v2/paddle.js"
         onLoad={() => setFailed(!initialize())}

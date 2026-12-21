@@ -28,8 +28,8 @@ type Service struct {
 	Store  limiter.Store
 }
 
-func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result, error) {
-	var out Result
+func (s Service) Execute(ctx context.Context, token string, cmd Command) (AuthFlow, error) {
+	var out AuthFlow
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		var err error
@@ -52,10 +52,10 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Result{}, s.flowFailure(ctx, token, ErrConflict)
+		return AuthFlow{}, s.flowFailure(ctx, token, ErrConflict)
 	}
 	if err != nil {
-		return Result{}, err
+		return AuthFlow{}, err
 	}
 	if out.delivery != "" {
 		err = challenges.Deliver(ctx, sqlc.New(s.DB), s.Mail, challenges.Delivery{
@@ -67,20 +67,20 @@ func (s Service) Execute(ctx context.Context, token string, cmd Command) (Result
 		}, out.delivery)
 		out.delivery = ""
 		if errors.Is(err, challenges.ErrSuperseded) {
-			return Result{}, s.flowFailure(ctx, token, ErrConflict)
+			return AuthFlow{}, s.flowFailure(ctx, token, ErrConflict)
 		}
 		if errors.Is(err, challenges.ErrDelivery) {
 			return out, ErrDelivery
 		}
 		if err != nil {
-			return Result{}, err
+			return AuthFlow{}, err
 		}
 	}
 	return out, nil
 }
 
-func view(flow sqlc.AuthFlow, err error) (Result, error) {
-	return Result{
+func view(flow sqlc.AuthFlow, err error) (AuthFlow, error) {
+	return AuthFlow{
 		State:     flow.State,
 		Version:   flow.Version,
 		Email:     flow.Identifier,
@@ -92,8 +92,8 @@ func view(flow sqlc.AuthFlow, err error) (Result, error) {
 // Lock order: flow, user, challenge or credential, sessions.
 // All operations here use the same transaction. An invalid OTP returns a
 // rejected result with no error so its attempt survives commit.
-func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (Result, error) {
-	var out Result
+func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd Command) (AuthFlow, error) {
+	var out AuthFlow
 	key := sessions.Digest(token)
 	flow, err := q.LockActiveAuthFlow(ctx, sqlc.LockActiveAuthFlowParams{TokenHash: key})
 	if err != nil {
@@ -194,7 +194,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 			return out, err
 		}
 		if !valid {
-			return Result{State: "rejected"}, nil
+			return AuthFlow{State: "rejected"}, nil
 		}
 		switch purpose {
 		case challenges.PurposeEmailVerification:
@@ -204,7 +204,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 			next = StateRegistration
 		case challenges.PurposeEmailLogin, challenges.PurposePasswordRecovery:
 			if id == nil {
-				return Result{State: "rejected"}, nil
+				return AuthFlow{State: "rejected"}, nil
 			}
 			if _, err = q.MarkIdentityUserEmailVerified(
 				ctx,
@@ -241,7 +241,7 @@ func (s Service) advance(ctx context.Context, q *sqlc.Queries, token string, cmd
 		}
 	}
 	if id == nil {
-		return Result{}, ErrDenied
+		return AuthFlow{}, ErrDenied
 	}
 	return complete(ctx, q, flow, *id, cmd)
 }
@@ -252,9 +252,9 @@ func complete(
 	flow sqlc.AuthFlow,
 	id uuid.UUID,
 	cmd Command,
-) (Result, error) {
+) (AuthFlow, error) {
 	if id == uuid.Nil || flow.Method == nil {
-		return Result{}, ErrDenied
+		return AuthFlow{}, ErrDenied
 	}
 	flow, err := q.CompleteVerifiedAuthFlow(ctx, sqlc.CompleteVerifiedAuthFlowParams{
 		ID:              flow.ID,
@@ -262,7 +262,7 @@ func complete(
 		UserID:          &id,
 	})
 	if err != nil {
-		return Result{}, err
+		return AuthFlow{}, err
 	}
 	if err = q.AuditIdentity(
 		ctx,
@@ -271,7 +271,7 @@ func complete(
 			Action: "identity." + cmd.Action,
 		},
 	); err != nil {
-		return Result{}, err
+		return AuthFlow{}, err
 	}
 	out, _ := view(flow, nil)
 	out.Session, err = sessions.Issue(ctx, q, id, *flow.Method)
@@ -284,7 +284,7 @@ func (s Service) selectMethod(
 	flow sqlc.AuthFlow,
 	action string,
 	purpose challenges.Purpose,
-) (Result, error) {
+) (AuthFlow, error) {
 	method := "email_otp"
 	if action == "password" {
 		method = "password"
@@ -302,10 +302,10 @@ func (s Service) selectMethod(
 	}
 	recent, err := q.RecentlySent(ctx, sqlc.RecentlySentParams{FlowID: flow.ID})
 	if err != nil {
-		return Result{}, err
+		return AuthFlow{}, err
 	}
 	if recent {
-		return Result{}, ErrLimited
+		return AuthFlow{}, ErrLimited
 	}
 	switch action {
 	case "otp":
@@ -313,7 +313,7 @@ func (s Service) selectMethod(
 		if errors.Is(err, pgx.ErrNoRows) {
 			purpose = challenges.PurposeEmailVerification
 		} else if err != nil {
-			return Result{}, err
+			return AuthFlow{}, err
 		} else {
 			purpose = challenges.PurposeEmailLogin
 		}

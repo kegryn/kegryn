@@ -8,7 +8,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
-	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -16,29 +15,30 @@ const VersionPath = "/v1"
 
 // New shares one schema registry across Chi groups without publishing docs or
 // injecting Huma's $schema field into existing responses.
-func New() huma.Config {
+func New(sessionCookie, flowCookie string) huma.Config {
 	config := huma.DefaultConfig("Kegryn API", "1.0.0")
 	config.OpenAPIPath = ""
 	config.DocsPath = ""
 	config.SchemasPath = ""
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"session": {Type: "apiKey", In: "cookie", Name: sessions.Cookie},
+		"session": {Type: "apiKey", In: "cookie", Name: sessionCookie},
+		"flow":    {Type: "apiKey", In: "cookie", Name: flowCookie},
 	}
 	return config
 }
 
-type mountedAPI struct {
+type MountedAPI struct {
 	huma.API
 	prefix string
 }
 
 // Mount preserves the middleware and relative paths of an existing Chi group.
-func Mount(r chi.Router, config huma.Config, prefix string) huma.API {
-	return mountedAPI{API: humachi.New(r, config), prefix: path.Join(VersionPath, prefix)}
+func Mount(r chi.Router, config huma.Config, prefix string) MountedAPI {
+	return MountedAPI{API: humachi.New(r, config), prefix: path.Join(VersionPath, prefix)}
 }
 
-func (a mountedAPI) DocumentOperation(op *huma.Operation) {
+func (a MountedAPI) DocumentOperation(op *huma.Operation) {
 	if op.Hidden {
 		return
 	}

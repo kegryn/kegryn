@@ -30,17 +30,35 @@ const organizations = z.object({
   ),
 }) satisfies z.ZodType<components["schemas"]["SuccessListOrganization"]>;
 
-export function listOrganizations(signal: AbortSignal) {
+export function contract<T>(
+  schema: z.ZodType<T>,
+  call: (
+    api: ReturnType<typeof createApiClient>,
+    options: { baseUrl: string; signal: AbortSignal },
+  ) => Promise<{ response: Response; data?: unknown; error?: unknown }>,
+  signal?: AbortSignal,
+) {
   return send(signal, async (combined) => {
-    const { data, error, response } = await api.GET("/v1/organizations", {
+    const { data, error, response } = await call(api, {
       baseUrl: `${location.origin}/api`,
       signal: combined,
     });
     if (!response.ok) throw ApiError.from(response, error);
-    const parsed = organizations.safeParse(data);
+    if (response.status !== 204 && data === undefined)
+      throw invalidResponse(response);
+    const parsed = schema.safeParse(data);
     if (!parsed.success) throw invalidResponse(response);
-    return parsed.data.data;
+    return parsed.data;
   });
+}
+
+export async function listOrganizations(signal: AbortSignal) {
+  const result = await contract(
+    organizations,
+    (api, options) => api.GET("/v1/organizations", options),
+    signal,
+  );
+  return result.data;
 }
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

@@ -69,12 +69,13 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 	router.Route(httpapi.VersionPath, func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
 		r.Use(modules.rateLimit.HandleAuth)
-		identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
+		contracts := identity.Contracts()
+		identity.RegisterRoutes(r, contracts, modules.identity, modules.authn.RequireUser)
 		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(
 			r,
-			httpapi.New(),
+			contracts,
 			modules.tenancy,
 			modules.authn.RequireUser,
 			organizationContextAccess,

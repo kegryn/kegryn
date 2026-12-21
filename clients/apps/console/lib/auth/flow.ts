@@ -1,8 +1,9 @@
 "use client";
+import type { paths as ApiPaths, components } from "@kegryn/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { refreshSession } from "@/hooks/use-session";
-import { request } from "@/lib/api/client";
+import { contract } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/error";
 import { keys } from "@/lib/query/keys";
 import { method } from "./session";
@@ -23,37 +24,54 @@ const flow = z.object({
   email: z.string().optional(),
   method: method.optional(),
   recovery: z.boolean().optional(),
-});
-export type Flow = z.infer<typeof flow>;
-type Command =
-  | { action: "start"; email?: string }
-  | ({ version: number } & (
-      | { action: "identify"; email: string }
-      | { action: "method"; method: z.infer<typeof method> }
-      | { action: "password" | "reset"; password: string }
-      | { action: "verify"; code: string }
-      | { action: "register"; name: string; password?: string }
-      | { action: "otp" | "resend" | "recover" | "cancel" }
-    ));
-
+}) satisfies z.ZodType<Flow>;
+export type Flow = components["schemas"]["AuthFlow"];
 const paths = {
-  start: "/auth/flows",
-  identify: "/auth/flows/identify",
-  method: "/auth/flows/method",
-  password: "/auth/flows/password",
-  register: "/auth/flows/register",
-  cancel: "/auth/flows/current",
-  otp: "/auth/challenges",
-  verify: "/auth/challenges/verify",
-  resend: "/auth/challenges/resend",
-  recover: "/auth/recovery",
-  reset: "/auth/recovery/reset",
+  start: "/v1/auth/flows",
+  identify: "/v1/auth/flows/identify",
+  method: "/v1/auth/flows/method",
+  password: "/v1/auth/flows/password",
+  register: "/v1/auth/flows/register",
+  cancel: "/v1/auth/flows/current",
+  otp: "/v1/auth/challenges",
+  verify: "/v1/auth/challenges/verify",
+  resend: "/v1/auth/challenges/resend",
+  recover: "/v1/auth/recovery",
+  reset: "/v1/auth/recovery/reset",
 } as const;
+
+type Action = keyof typeof paths;
+type Command = {
+  [K in Action]: { action: K } & (ApiPaths[(typeof paths)[K]][K extends "cancel"
+    ? "delete"
+    : "post"] extends {
+    requestBody: { content: { "application/json": infer Input } };
+  }
+    ? Input
+    : never);
+}[Action];
+
+export function submitFlow(command: Command) {
+  const { action, ...body } = command;
+  return contract(flow, (api, options) => {
+    if (command.action === "cancel") {
+      return api.DELETE(paths.cancel, {
+        ...options,
+        body: { version: command.version },
+      });
+    }
+    return api.POST(paths[command.action], { ...options, body });
+  });
+}
 
 async function restore(signal: AbortSignal) {
   try {
     return (
-      (await request("GET", paths.cancel, flow.optional(), { signal })) ?? null
+      (await contract(
+        flow.optional(),
+        (api, options) => api.GET(paths.cancel, options),
+        signal,
+      )) ?? null
     );
   } catch (error) {
     if (error instanceof ApiError && [401, 410].includes(error.status))
@@ -72,16 +90,11 @@ export function useAuthFlow() {
   });
 
   // Never put a submitted password or OTP in the mutation cache.
-  async function advance({ action, ...body }: Command) {
+  async function advance(command: Command) {
     const queryKey = keys.flow;
     await client.cancelQueries({ queryKey });
     try {
-      const result = await request(
-        action === "cancel" ? "DELETE" : "POST",
-        paths[action],
-        flow,
-        { body },
-      );
+      const result = await submitFlow(command);
       await client.cancelQueries({ queryKey });
       if (result.state === "completed") {
         await refreshSession(client);

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,9 +17,10 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/recovery"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 	"github.com/kegryn/kegryn/server/internal/identity/users"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-const flowCookie = "__Host-kegryn-flow"
+const FlowCookie = "__Host-kegryn-flow"
 
 type Handler struct {
 	Service Service
@@ -38,29 +38,36 @@ func (h *Handler) RequireOrigin(next http.Handler) http.Handler {
 	})
 }
 
-func (h *Handler) Action(action string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		h.flow(w, r, action)
-	}
+func bindAction[T any](
+	api httpapi.MountedAPI,
+	route httpapi.Route,
+	h *Handler,
+	action string,
+	command func(T) Command,
+) {
+	var input T
+	route.Input = input
+	route.Register(api, func(w http.ResponseWriter, r *http.Request) {
+		body := httpapi.Decode[T](w, r, 4096)
+		if body == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		cmd := command(*body)
+		cmd.Action = action
+		h.flow(w, r, cmd)
+	})
 }
 
-func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
+func (h *Handler) flow(w http.ResponseWriter, r *http.Request, cmd Command) {
 	ctx := r.Context()
-	w.Header().Set("Cache-Control", "no-store")
-	var cmd *Command
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&cmd) != nil || cmd == nil || decoder.Decode(new(any)) != io.EOF {
+	if cmd.Action != "start" && cmd.Version < 1 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if action != "start" && cmd.Version < 1 {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-	cmd.Action = action
+
 	cmd.device = deviceName(r.UserAgent())
-	if action == "method" && cmd.selectAction() != nil {
+	if cmd.Action == "method" && cmd.selectAction() != nil {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
 	}
@@ -68,14 +75,14 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 	if cmd.Action == "start" {
 		token = sessions.Token()
 	} else {
-		cookie, err := r.Cookie(flowCookie)
+		cookie, err := r.Cookie(FlowCookie)
 		if err != nil || len(cookie.Value) != 64 {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		token = cookie.Value
 	}
-	out, err := h.Service.Execute(ctx, token, *cmd)
+	out, err := h.Service.Execute(ctx, token, cmd)
 	if err == nil && out.State == "rejected" {
 		err = ErrDenied
 	}
@@ -84,10 +91,7 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		if errors.Is(err, ErrDelivery) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
-			json.NewEncoder(w).Encode(struct {
-				Error string `json:"error"`
-				Flow  Result `json:"flow"`
-			}{"delivery_failed", out})
+			json.NewEncoder(w).Encode(DeliveryFailure{"delivery_failed", out})
 			return
 		}
 		w.WriteHeader(status)
@@ -99,10 +103,10 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 		"flow", sessions.Digest(token)[:16],
 	)
 	if cmd.Action == "start" {
-		sessions.SetCookie(w, flowCookie, token, TTL)
+		sessions.SetCookie(w, FlowCookie, token, TTL)
 	}
 	if out.Session != "" || out.State == StateCancelled {
-		sessions.SetCookie(w, flowCookie, "", -time.Second)
+		sessions.SetCookie(w, FlowCookie, "", -time.Second)
 	}
 	if out.Session != "" {
 		sessions.SetCookie(w, sessions.Cookie, out.Session, sessions.Lifetime)
@@ -113,7 +117,7 @@ func (h *Handler) flow(w http.ResponseWriter, r *http.Request, action string) {
 
 func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	cookie, err := r.Cookie(flowCookie)
+	cookie, err := r.Cookie(FlowCookie)
 	if err != nil {
 		w.WriteHeader(http.StatusNoContent)
 		return

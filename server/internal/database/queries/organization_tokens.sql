@@ -66,10 +66,12 @@ SELECT
     ot.last_used_ip,
     ot.expires_at,
     ot.created_at,
-    u.name AS created_by
+    ot.created_by,
+    ot.organization_id,
+    ot.disabled_at,
+    ot.updated_at
 FROM organization_tokens AS ot
 JOIN organizations AS o ON o.id = ot.organization_id
-LEFT JOIN users AS u ON u.id = ot.created_by
 WHERE ot.organization_id = sqlc.arg(organization_id)
   AND o.status = 'active'
   AND o.deleted_at IS NULL

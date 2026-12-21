@@ -1,15 +1,13 @@
 package storage
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -27,12 +25,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewBadRequest("organization context required"))
 		return
 	}
-	input, err := helper.DecodeJSON[CreateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	input := httpapi.Decode[CreateStorage](w, r, 1<<20)
+	if input == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	row, err := h.service.Create(r.Context(), org, input)
+	row, err := h.service.Create(r.Context(), org, *input)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -51,7 +49,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{"storage_integrations": rows})
+	httputil.OK(w, StorageList{Integrations: rows})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -74,14 +72,12 @@ func (h *Handler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	var input Credentials
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF {
+	input := httpapi.Decode[Credentials](w, r, 1<<20)
+	if input == nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid storage credentials body"))
 		return
 	}
-	finishUpdate(w, h.service.RotateCredentials(r.Context(), org, id, input))
+	finishUpdate(w, h.service.RotateCredentials(r.Context(), org, id, *input))
 }
 
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
@@ -118,10 +114,8 @@ func (h *Handler) SetRecordingPolicy(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	input, err := helper.DecodeJSON[struct {
-		RecordCalls *bool `json:"record_calls"`
-	}](r)
-	if err != nil || input.RecordCalls == nil {
+	input := httpapi.Decode[RecordingPolicy](w, r, 1024)
+	if input == nil || input.RecordCalls == nil {
 		httputil.Error(w, apperror.NewBadRequest("record_calls is required"))
 		return
 	}

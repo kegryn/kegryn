@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/identity"
+	"github.com/kegryn/kegryn/server/internal/platform"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/telephony"
 	"github.com/kegryn/kegryn/server/internal/tenancy"
@@ -30,6 +31,7 @@ func main() {
 		access,
 		access,
 	)
+	platform.RegisterRoutes(router, config, &platform.Module{}, access)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
 	runtimeapi.RegisterRoutes(router, config, &runtimeapi.Module{}, access, access)
 	telephony.RegisterRoutes(router, config, &telephony.Module{}, access, pass)

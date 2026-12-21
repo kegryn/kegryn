@@ -79,6 +79,8 @@ offline without a running server, database or credentials.
 
 The document covers identity, organizations, ownership transfers, members,
 invitations, billing, agents, provider credentials, model verification, tools, SIP trunks, numbers and calls.
+Use `usePlatform()` for API credentials, webhook deliveries, storage, audit and retention.
+Keep one-time tokens and signing secrets in transient UI state only.
 Use `useMedia()` for runtime sessions, WebRTC credentials and recordings.
 Use `streamRecording` with an AbortSignal to keep playback authenticated and cancellable.
 Use `useTelephony()` for routing and call controls. Generate a unique key per

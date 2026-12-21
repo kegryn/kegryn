@@ -44,7 +44,7 @@ func RegisterRoutes(
 	)
 
 	credentials.RegisterRoutes(
-		router,
+		router, config,
 		module.Credentials.Handler,
 		userOrganizationAccess("credentials"),
 	)

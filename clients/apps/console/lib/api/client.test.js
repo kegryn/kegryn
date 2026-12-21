@@ -11,6 +11,7 @@ import { agentActions, agentQueries } from "./agents";
 import { billingActions, billingQueries } from "./billing";
 import { request } from "./client";
 import { mediaActions, mediaQueries } from "./media";
+import { platformActions, platformQueries } from "./platform";
 import { telephonyActions, telephonyQueries } from "./telephony";
 import {
   acceptInvitation,
@@ -586,4 +587,166 @@ test("ICE requests bypass caching and include only the active organization", asy
   await actions.issueICECredentials();
   await actions.issueICECredentials();
   expect(count).toBe(2);
+});
+
+test("credential reads match the organization path and reject one-time tokens", async () => {
+  const org = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const credential = {
+    ID: id,
+    OrganizationID: org,
+    CreatedBy: null,
+    Name: "test",
+    Description: null,
+    TokenPrefix: "prefix",
+    Scopes: [],
+    LastUsedAt: null,
+    LastUsedIP: "",
+    ExpiresAt: null,
+    DisabledAt: null,
+    CreatedAt: now,
+    UpdatedAt: now,
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const options = platformQueries("session", org).getAPICredential(id);
+  globalThis.fetch = async (req) => {
+    expect(req.url).toEndWith(`/v1/organizations/${org}/credentials/${id}`);
+    expect(req.headers.get("X-Organization-ID")).toBe(org);
+    return Response.json({
+      success: true,
+      data: { ...credential, Token: "unexpected" },
+    });
+  };
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+  globalThis.fetch = async () =>
+    Response.json({ success: true, data: credential });
+  expect((await client.fetchQuery(options)).data.ID).toBe(id);
+});
+
+test("webhook rotation returns a signing secret only to the action caller", async () => {
+  const org = crypto.randomUUID(),
+    id = crypto.randomUUID(),
+    now = new Date().toISOString();
+  const webhook = {
+    organization_id: org,
+    id,
+    created_at: now,
+    updated_at: now,
+    enabled: true,
+    url: "https://example.org/hook",
+    subscribed_events: ["call.created"],
+    consecutive_failures: 0,
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const options = platformQueries("session", org).getWebhook(id);
+  globalThis.fetch = async (req) =>
+    Response.json({
+      success: true,
+      data:
+        req.method === "POST"
+          ? { webhook, signing_secret: "fixture" }
+          : { ...webhook, signing_secret: "unexpected" },
+    });
+  const result = await platformActions(org, async () => {}).rotateWebhookSecret(
+    id,
+  );
+  expect(result.data.signing_secret).toBe("fixture");
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+});
+
+test("storage rotation keeps keys in the body and never retries a failed request", async () => {
+  const org = crypto.randomUUID(),
+    id = crypto.randomUUID();
+  const body = {
+    access_key_id: "fixture-id",
+    secret_access_key: "fixture-secret",
+  };
+  let calls = 0,
+    refreshed = 0;
+  globalThis.fetch = async (req) => {
+    calls++;
+    expect(req.url).toEndWith(`/v1/storage/${id}/credentials`);
+    expect(JSON.stringify([...req.headers])).not.toContain("fixture");
+    expect(await req.json()).toEqual(body);
+    return new Response(null, { status: 503 });
+  };
+  await expect(
+    platformActions(org, async () => {
+      refreshed++;
+    }).rotateStorageCredentials(id, body),
+  ).rejects.toMatchObject({ status: 503 });
+  expect(calls).toBe(1);
+  expect(refreshed).toBe(0);
+});
+
+test("audit queries preserve filters and reject other tenants", async () => {
+  const org = crypto.randomUUID();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const options = platformQueries("session", org).listAuditEvents({
+    actor_type: "user",
+    action: "call.created",
+  });
+  globalThis.fetch = async (req) => {
+    const params = new URL(req.url).searchParams;
+    expect(params.get("actor_type")).toBe("user");
+    expect(params.get("action")).toBe("call.created");
+    return Response.json({
+      success: true,
+      data: [
+        {
+          id: crypto.randomUUID(),
+          organization_id: crypto.randomUUID(),
+          actor_id: crypto.randomUUID(),
+          actor_type: "user",
+          action: "call.created",
+          target_id: crypto.randomUUID(),
+          target_type: "call",
+          metadata: {},
+          occurred_at: new Date().toISOString(),
+        },
+      ],
+      pagination: { limit: 20, offset: 0, has_more: false },
+    });
+  };
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+});
+
+test("retention updates preserve explicit false and refresh on success", async () => {
+  const org = crypto.randomUUID(),
+    now = new Date().toISOString();
+  const body = { enabled: false, retention_days: 7 };
+  let refreshed = false;
+  globalThis.fetch = async (req) => {
+    expect(req.url).toEndWith("/v1/retention-policies/recordings");
+    expect(await req.json()).toEqual(body);
+    return Response.json({
+      success: true,
+      data: {
+        ...body,
+        resource: "recordings",
+        organization_id: org,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+  };
+  await platformActions(org, async () => {
+    refreshed = true;
+  }).setRetentionPolicy("recordings", body);
+  expect(refreshed).toBe(true);
 });

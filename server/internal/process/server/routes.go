@@ -83,7 +83,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		)
 		platform.RegisterRoutes(
 			r,
-			modules.platform,
+			contracts, modules.platform,
 			organizationAccess,
 		)
 		runtimeapi.RegisterRoutes(r, contracts, modules.runtime, organizationAccess, userOrganizationAccess)

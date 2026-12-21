@@ -33,7 +33,7 @@ func NewService(repo *Repository, db *pgxpool.Pool, emails *email.Service) *Serv
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateWebhook,
 ) (sqlc.WebhookEndpoint, []byte, error) {
 	if err := validOrg(organizationID); err != nil {
 		return sqlc.WebhookEndpoint{}, nil, err
@@ -71,7 +71,7 @@ func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.W
 func (s *Service) Update(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	req UpdateRequest,
+	req UpdateWebhook,
 ) (sqlc.WebhookEndpoint, error) {
 	if err := validIDs(organizationID, id); err != nil {
 		return sqlc.WebhookEndpoint{}, err

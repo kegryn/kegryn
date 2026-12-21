@@ -4,8 +4,9 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
-	"github.com/kegryn/kegryn/server/pkg/helper"
+	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -30,9 +31,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{
-		"retention_policies": values,
-	})
+	httputil.OK(w, RetentionList{Policies: values})
 }
 
 func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +40,12 @@ func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[UpsertRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[UpsertRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	value, err := h.service.Upsert(r.Context(), id, chi.URLParam(r, "resource"), req)
+	value, err := h.service.Upsert(r.Context(), id, chi.URLParam(r, "resource"), *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return

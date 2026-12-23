@@ -10,13 +10,13 @@ import (
 )
 
 type Event struct {
-	ID             uuid.UUID       `json:"id"`
-	OrganizationID uuid.UUID       `json:"organization_id"`
+	ID             uuid.UUID       `json:"id"              format:"uuid"`
+	OrganizationID uuid.UUID       `json:"organization_id" format:"uuid"`
 	ActorType      string          `json:"actor_type"`
-	ActorID        uuid.UUID       `json:"actor_id"`
+	ActorID        uuid.UUID       `json:"actor_id"        format:"uuid"`
 	Action         string          `json:"action"`
 	TargetType     string          `json:"target_type"`
-	TargetID       uuid.UUID       `json:"target_id"`
+	TargetID       uuid.UUID       `json:"target_id"       format:"uuid"`
 	Metadata       json.RawMessage `json:"metadata"`
 	OccurredAt     time.Time       `json:"occurred_at"`
 }

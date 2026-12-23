@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
@@ -59,7 +60,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(FailureStatus(err))
 		return
 	}
-	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, req.Limit, req.Offset))
+	page := listquery.Collection(rows, req.Limit, req.Offset)
+	data := make([]Session, len(page.Data))
+	for i, row := range page.Data {
+		data[i] = sessionView(sqlc.ResolveUserSessionRow(row))
+	}
+	httputil.JSON(w, http.StatusOK, SessionPage{Success: true, Data: data, Pagination: page.Pagination})
 }
 
 func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +80,25 @@ func (h *Handler) Current(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(row)
+	json.NewEncoder(w).Encode(sessionView(row))
+}
+
+func sessionView(row sqlc.ResolveUserSessionRow) Session {
+	var ip *string
+	if row.IpAddress != nil {
+		ip = new(row.IpAddress.String())
+	}
+	return Session{
+		ID:                   row.ID.String(),
+		UserID:               row.UserID.String(),
+		AuthenticationMethod: row.AuthenticationMethod,
+		IPAddress:            ip,
+		UserAgent:            row.UserAgent,
+		AuthenticatedAt:      row.AuthenticatedAt.Time,
+		LastSeenAt:           row.LastSeenAt.Time,
+		ExpiresAt:            row.ExpiresAt.Time,
+		CreatedAt:            row.CreatedAt.Time,
+	}
 }
 
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {

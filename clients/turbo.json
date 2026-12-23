@@ -4,15 +4,14 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "$TURBO_ROOT$/packages/ui/src/**",
+        "$TURBO_ROOT$/packages/ui/postcss.config.mjs"
+      ],
       "outputs": [".next/**", "!.next/cache/**"],
       "env": ["BACKEND_URL", "NEXT_PUBLIC_PADDLE_CLIENT_TOKEN"]
-    },
-    "lint": {
-      "dependsOn": ["^lint"]
-    },
-    "format": {
-      "cache": false
     },
     "dev": {
       "cache": false,
@@ -21,6 +20,11 @@
     "@kegryn/email#build": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "env": ["BACKEND_URL"]
     }
-  }
+  },
+  "globalDependencies": ["tsconfig.base.json"]
 }

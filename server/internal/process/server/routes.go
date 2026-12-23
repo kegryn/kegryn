@@ -10,6 +10,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
 	"github.com/kegryn/kegryn/server/internal/telephony"
@@ -65,14 +66,16 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		}
 	}
 
-	router.Route("/v1", func(r chi.Router) {
+	router.Route(httpapi.VersionPath, func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
 		r.Use(modules.rateLimit.HandleAuth)
-		identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
-		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
+		contracts := identity.Contracts()
+		identity.RegisterRoutes(r, contracts, modules.identity, modules.authn.RequireUser)
+		billing.RegisterRoutes(router, r, contracts, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(
 			r,
+			contracts,
 			modules.tenancy,
 			modules.authn.RequireUser,
 			organizationContextAccess,
@@ -80,12 +83,13 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		)
 		platform.RegisterRoutes(
 			r,
-			modules.platform,
+			contracts, modules.platform,
 			organizationAccess,
 		)
-		runtimeapi.RegisterRoutes(r, modules.runtime, organizationAccess, userOrganizationAccess)
+		runtimeapi.RegisterRoutes(r, contracts, modules.runtime, organizationAccess, userOrganizationAccess)
 		telephony.RegisterRoutes(
 			r,
+			contracts,
 			modules.telephony,
 			organizationAccess,
 			modules.platform.Idempotency.Middleware.Handle,

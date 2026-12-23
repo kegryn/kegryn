@@ -3,12 +3,16 @@ package webrtc
 import (
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-func RegisterRoutes(router chi.Router, handler *Handler, authMiddleware func(http.Handler) http.Handler) {
-	router.Route("/webrtc", func(r chi.Router) {
-		r.Use(authMiddleware)
-		r.Post("/ice-credentials", handler.IssueICECredentials)
-	})
+func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
+	httpapi.Route{
+		ID:                "issueICECredentials",
+		Tag:               "WebRTC",
+		OrganizationToken: true,
+		Method:            http.MethodPost,
+		Path:              "/ice-credentials",
+		Output:            httpapi.Success[ICECredentials]{},
+	}.RegisterOrganization(api, h.IssueICECredentials)
 }

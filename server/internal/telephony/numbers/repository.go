@@ -20,7 +20,7 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 func (r *Repository) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateNumber,
 ) (sqlc.PhoneNumber, error) {
 	return r.queries.CreateBYOCPhoneNumber(
 		ctx,
@@ -71,7 +71,7 @@ func (r *Repository) Get(
 func (r *Repository) Update(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	req UpdateRequest,
+	req UpdateNumber,
 ) (sqlc.PhoneNumber, error) {
 	return r.queries.UpdatePhoneNumber(
 		ctx,

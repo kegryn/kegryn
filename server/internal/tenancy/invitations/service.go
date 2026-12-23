@@ -62,21 +62,21 @@ func (s *Service) requireAdmin(
 func (s *Service) Create(
 	ctx context.Context,
 	userID, organizationID uuid.UUID,
-	req CreateRequest,
-) (Response, error) {
+	req CreateInvitation,
+) (Invitation, error) {
 	req, err := validateCreate(req)
 	if err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	u, err := url.Parse(s.acceptURL)
 	if err != nil || !email.ValidURL(s.acceptURL) || s.emails == nil {
-		return Response{}, apperror.NewServiceUnavailable("invitation email is not configured", nil)
+		return Invitation{}, apperror.NewServiceUnavailable("invitation email is not configured", nil)
 	}
 
 	tx, err := s.repo.pool.Begin(ctx)
 	if err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	defer func() {
@@ -86,19 +86,19 @@ func (s *Service) Create(
 	queries := sqlc.New(tx)
 
 	if err := s.requireAdmin(ctx, queries, userID, organizationID); err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	if err := queries.ExpireStaleInvitations(ctx); err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	if err := s.checkSeat(ctx, tx, organizationID); err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 	rawToken, err := token.Generate(32)
 	if err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	expiry := time.Now().Add(7 * 24 * time.Hour)
@@ -113,19 +113,19 @@ func (s *Service) Create(
 	if err != nil {
 		var databaseError *pgconn.PgError
 		if errors.As(err, &databaseError) && databaseError.Code == "23505" {
-			return Response{}, apperror.NewConflict("pending invitation already exists")
+			return Invitation{}, apperror.NewConflict("pending invitation already exists")
 		}
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	organization, err := queries.GetOrganizationByID(ctx, sqlc.GetOrganizationByIDParams{ID: organizationID})
 	if err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	inviter, err := queries.GetUserByID(ctx, sqlc.GetUserByIDParams{ID: userID})
 	if err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	inviterName := inviter.Email
@@ -150,11 +150,11 @@ func (s *Service) Create(
 			ExpiresAt:    expiry,
 		},
 	}); err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return Response{}, err
+		return Invitation{}, err
 	}
 
 	return response(invitation), nil
@@ -164,7 +164,7 @@ func (s *Service) List(
 	ctx context.Context,
 	userID, organizationID uuid.UUID,
 	req ListRequest,
-) ([]Response, error) {
+) ([]Invitation, error) {
 	queries := sqlc.New(s.repo.pool)
 	if err := s.requireAdmin(ctx, queries, userID, organizationID); err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func (s *Service) List(
 		return nil, err
 	}
 
-	result := make([]Response, 0, len(rows))
+	result := make([]Invitation, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, response(row))
 	}
@@ -303,8 +303,8 @@ func cancellationKey(id uuid.UUID) string {
 	return "invitation:" + id.String()
 }
 
-func response(value sqlc.OrganizationInvitation) Response {
-	return Response{
+func response(value sqlc.OrganizationInvitation) Invitation {
+	return Invitation{
 		ID:        value.ID,
 		Email:     value.Email,
 		Role:      value.Role,

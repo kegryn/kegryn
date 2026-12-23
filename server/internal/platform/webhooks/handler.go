@@ -1,11 +1,11 @@
 package webhooks
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -25,18 +25,19 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req CreateRequest
-	if !decode(w, r, &req) {
+	req := httpapi.Decode[CreateWebhook](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	v, secret, e := h.service.Create(r.Context(), org, req)
+	v, secret, e := h.service.Create(r.Context(), org, *req)
 	if e != nil {
 		httputil.Error(w, e)
 		return
 	}
 	httputil.Created(
 		w,
-		map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)},
+		WebhookSecret{Webhook: endpointResponse(v), SigningSecret: encodeSecret(secret)},
 	)
 }
 
@@ -55,7 +56,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	items := make([]EndpointResponse, 0, len(v))
+	items := make([]WebhookEndpoint, 0, len(v))
 	for _, x := range v {
 		items = append(items, endpointResponse(x))
 	}
@@ -80,11 +81,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req UpdateRequest
-	if !decode(w, r, &req) {
+	req := httpapi.Decode[UpdateWebhook](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	v, e := h.service.Update(r.Context(), org, id, req)
+	v, e := h.service.Update(r.Context(), org, id, *req)
 	if e != nil {
 		httputil.Error(w, e)
 		return
@@ -114,7 +116,7 @@ func (h *Handler) RotateSecret(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.OK(w, map[string]any{"webhook": endpointResponse(v), "signing_secret": encodeSecret(secret)})
+	httputil.OK(w, WebhookSecret{Webhook: endpointResponse(v), SigningSecret: encodeSecret(secret)})
 }
 
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +129,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, e)
 		return
 	}
-	httputil.OK(w, map[string]int{"response_status": status})
+	httputil.OK(w, WebhookTest{ResponseStatus: status})
 }
 
 func (h *Handler) ListDeliveries(w http.ResponseWriter, r *http.Request) {
@@ -215,12 +217,4 @@ func ids(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
 		return uuid.Nil, uuid.Nil, false
 	}
 	return org, id, true
-}
-
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if json.NewDecoder(r.Body).Decode(v) != nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
-		return false
-	}
-	return true
 }

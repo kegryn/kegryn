@@ -3,11 +3,14 @@
   "files": {
     "includes": [
       "**",
-      "!**/.next/**",
-      "!**/node_modules/**",
+      "!**/.next",
+      "!**/node_modules",
       "!packages/email/out",
       "!**/next-env.d.ts",
-      "!**/public/**"
+      "!**/public",
+      "!**/.turbo",
+      "!**/.react-email",
+      "!packages/api/src/schema.d.ts"
     ]
   },
   "css": {

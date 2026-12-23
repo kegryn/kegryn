@@ -36,7 +36,7 @@ func NewRepository(db *pgxpool.Pool, queries *sqlc.Queries) *Repository {
 func (r *Repository) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateCall,
 ) (sqlc.Call, error) {
 	return r.mutate(ctx, "call.initiated", func(queries *sqlc.Queries) (sqlc.Call, error) {
 		return queries.CreateCall(ctx, sqlc.CreateCallParams{

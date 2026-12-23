@@ -30,8 +30,27 @@ jobs:
         run: |
           bun install --lockfile-only
           git diff -- bun.lock
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: bufbuild/buf-setup-action@v1
+      - run: buf generate proto --template proto/buf.gen.yaml
+      - name: Verify generated API contracts
+        run: |
+          make contracts
+          git ls-files --error-unmatch server/openapi.json clients/packages/api/src/schema.d.ts
+          git diff --exit-code -- server/openapi.json clients/packages/api/src/schema.d.ts
       - run: bun run lint
         working-directory: clients
+      - name: Test console HTTP contracts
+        working-directory: clients/apps/console
+        run: bun test
+      - name: Typecheck clients
+        working-directory: clients
+        env:
+          BACKEND_URL: https://api.example.test
+        run: bun run typecheck
       - name: Build clients
         working-directory: clients
         env:

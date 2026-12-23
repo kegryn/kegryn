@@ -16,7 +16,7 @@ type Pagination struct {
 }
 
 type Result[T any] struct {
-	Success    bool       `json:"success"`
-	Data       []T        `json:"data"`
+	Success    bool       `json:"success"    enum:"true"`
+	Data       []T        `json:"data"                   nullable:"false"`
 	Pagination Pagination `json:"pagination"`
 }

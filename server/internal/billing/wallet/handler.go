@@ -29,5 +29,15 @@ func (s *Reader) Ledger(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.JSON(w, http.StatusOK, listquery.Collection(rows, params.PageSize-1, params.PageOffset))
+	entries := make([]LedgerEntry, len(rows))
+	for i, row := range rows {
+		entries[i] = LedgerEntry{
+			ID:           row.ID,
+			Bucket:       row.Bucket,
+			Kind:         row.Kind,
+			AmountMicros: row.AmountMicros,
+			CreatedAt:    row.CreatedAt.Time,
+		}
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(entries, params.PageSize-1, params.PageOffset))
 }

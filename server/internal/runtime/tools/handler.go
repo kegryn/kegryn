@@ -1,12 +1,11 @@
 package tools
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -39,15 +38,13 @@ func (h Handler) permissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req SetPermissionRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF {
+	req := httpapi.Decode[SetPermissionRequest](w, r, 1024)
+	if req == nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid tool permission"))
 		return
 	}
 
-	if err := h.service.Set(r.Context(), org, agent, chi.URLParam(r, "name"), req); err != nil {
+	if err := h.service.Set(r.Context(), org, agent, chi.URLParam(r, "name"), *req); err != nil {
 		httputil.Error(w, err)
 		return
 	}

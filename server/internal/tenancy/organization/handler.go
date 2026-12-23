@@ -1,11 +1,13 @@
 package organization
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/helper"
@@ -27,7 +29,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[CreateRequest](r)
+	req, err := helper.DecodeJSON[CreateOrganization](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -65,7 +67,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateRequest](r)
+	req, err := helper.DecodeJSON[UpdateOrganization](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -95,20 +97,16 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	userID, err := authn.RequireUserID(r.Context())
+func (h *Handler) List(ctx context.Context, _ *struct{}) (*ListOrganizationsOutput, error) {
+	userID, err := authn.RequireUserID(ctx)
 	if err != nil {
-		httputil.Error(w, err)
-		return
+		return nil, httpapi.Failure(err)
 	}
-
-	orgs, err := h.service.List(r.Context(), userID)
+	orgs, err := h.service.List(ctx, userID)
 	if err != nil {
-		httputil.Error(w, err)
-		return
+		return nil, httpapi.Failure(err)
 	}
-
-	httputil.OK(w, orgs)
+	return &ListOrganizationsOutput{Body: httpapi.Success[[]Organization]{Success: true, Data: orgs}}, nil
 }
 
 func requestIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
@@ -136,7 +134,7 @@ func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewUnauthorized("user session required"))
 		return
 	}
-	req, err := helper.DecodeJSON[TransferRequest](r)
+	req, err := helper.DecodeJSON[TransferOwnership](r)
 	if err == nil {
 		err = h.service.Transfer(r.Context(), current, id, req.UserID)
 	}

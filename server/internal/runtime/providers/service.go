@@ -107,6 +107,9 @@ func (s *Service) CreateCredential(
 func (s *Service) VerifyModels(ctx context.Context, org uuid.UUID, cfg *ModelConfiguration) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if err := validateModels(*cfg); err != nil {
+		return apperror.NewBadRequest("invalid model configuration")
+	}
 	groups := make(map[uuid.UUID][]sqlc.ListCredentialModelsRow)
 	credentials := make(map[uuid.UUID]sqlc.GetActiveProviderCredentialRow)
 	for _, stage := range []struct {
@@ -247,7 +250,7 @@ func filterCatalog(response *pb.ListProvidersResponse, req CatalogRequest) []Pro
 		}
 		result = append(result, Provider{
 			Name:                   item.GetName(),
-			Roles:                  item.GetRoles(),
+			Roles:                  append([]string{}, item.GetRoles()...),
 			CredentialVerification: item.GetCredentialVerification(),
 			ModelValidation:        item.GetModelValidation(),
 		})

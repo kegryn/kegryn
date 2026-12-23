@@ -1,13 +1,15 @@
 package credentials
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
@@ -23,13 +25,13 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	organizationID, actorID, err := requestIDs(r)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
-	request, err := helper.DecodeJSON[createRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	request := httpapi.Decode[CreateAPICredential](w, r, 1<<20)
+	if request == nil || request.Scopes == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -42,7 +44,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt:      request.ExpiresAt,
 	})
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
@@ -52,18 +54,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	organizationID, _, err := requestIDs(r)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
 	req, err := parseFilters(r.URL.Query())
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 	items, err := h.service.List(r.Context(), organizationID, req)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
@@ -73,13 +75,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	organizationID, _, id, err := requestCredentialIDs(r)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
 	item, err := h.service.Get(r.Context(), organizationID, id)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
@@ -89,13 +91,13 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	organizationID, actorID, id, err := requestCredentialIDs(r)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
-	request, err := helper.DecodeJSON[updateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	request := httpapi.Decode[UpdateAPICredential](w, r, 1<<20)
+	if request == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -108,7 +110,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt:      request.ExpiresAt,
 	}, actorID)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
@@ -118,12 +120,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Disable(w http.ResponseWriter, r *http.Request) {
 	organizationID, actorID, id, err := requestCredentialIDs(r)
 	if err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
 	if err := h.service.Disable(r.Context(), organizationID, id, actorID); err != nil {
-		httputil.Error(w, err)
+		credentialError(w, err)
 		return
 	}
 
@@ -165,4 +167,14 @@ func authenticatedUserID(r *http.Request) (uuid.UUID, error) {
 	}
 
 	return id, nil
+}
+
+func credentialError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidInput):
+		err = apperror.NewBadRequest("invalid API credential input")
+	case errors.Is(err, pgx.ErrNoRows):
+		err = apperror.NewNotFound("credential not found")
+	}
+	httputil.Error(w, err)
 }

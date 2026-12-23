@@ -42,7 +42,7 @@ func NewService(
 	}
 }
 
-func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) (Integration, error) {
+func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateStorage) (Integration, error) {
 	if err := s.policy.CheckStorage(ctx, org); err != nil {
 		return Integration{}, err
 	}
@@ -96,14 +96,30 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateRequest) 
 	return fromRow(saved), nil
 }
 
-func (s *Service) List(ctx context.Context, org uuid.UUID) ([]sqlc.ListStorageIntegrationsRow, error) {
+func (s *Service) List(ctx context.Context, org uuid.UUID) ([]Integration, error) {
 	rows, err := s.repo.queries.ListStorageIntegrations(ctx, sqlc.ListStorageIntegrationsParams{
 		OrganizationID: org,
 	})
 	if err != nil {
 		return nil, apperror.NewInternal("list storage integrations", err)
 	}
-	return rows, nil
+	items := make([]Integration, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, Integration{
+			ID:           row.ID,
+			Name:         row.Name,
+			EndpointURL:  row.EndpointUrl,
+			Region:       row.Region,
+			Bucket:       row.Bucket,
+			ObjectPrefix: row.ObjectPrefix,
+			RecordCalls:  row.RecordCalls,
+			UsePathStyle: row.UsePathStyle,
+			Status:       row.Status,
+			CreatedAt:    row.CreatedAt.Time,
+			UpdatedAt:    row.UpdatedAt.Time,
+		})
+	}
+	return items, nil
 }
 
 func (s *Service) Get(ctx context.Context, org, id uuid.UUID) (Integration, error) {

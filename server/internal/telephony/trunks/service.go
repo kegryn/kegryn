@@ -43,7 +43,7 @@ func NewService(
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateTrunk,
 ) (sqlc.Trunk, error) {
 	if err := validateID(organizationID, "organization_id"); err != nil {
 		return sqlc.Trunk{}, err
@@ -340,7 +340,7 @@ func (s *Service) Validate(
 func (s *Service) Update(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	req UpdateRequest,
+	req UpdateTrunk,
 ) (sqlc.Trunk, error) {
 	if _, err := s.Get(ctx, organizationID, id); err != nil {
 		return sqlc.Trunk{}, err

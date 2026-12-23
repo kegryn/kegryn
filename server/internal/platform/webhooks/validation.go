@@ -81,7 +81,7 @@ func normalizeEvents(v []string) ([]string, error) {
 	return out, nil
 }
 
-func normalizeCreate(r *CreateRequest) error {
+func normalizeCreate(r *CreateWebhook) error {
 	var err error
 	r.URL, err = normalizeURL(r.URL)
 	if err != nil {
@@ -91,7 +91,7 @@ func normalizeCreate(r *CreateRequest) error {
 	return err
 }
 
-func normalizeUpdate(r *UpdateRequest) error {
+func normalizeUpdate(r *UpdateWebhook) error {
 	if r.URL != nil {
 		value, err := normalizeURL(*r.URL)
 		if err != nil {

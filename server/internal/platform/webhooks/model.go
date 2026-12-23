@@ -10,13 +10,13 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-type CreateRequest struct {
+type CreateWebhook struct {
 	URL              string   `json:"url"`
-	SubscribedEvents []string `json:"subscribed_events"`
+	SubscribedEvents []string `json:"subscribed_events" nullable:"false" minItems:"1"`
 	Enabled          *bool    `json:"enabled,omitempty"`
 }
 
-type UpdateRequest struct {
+type UpdateWebhook struct {
 	URL              *string   `json:"url,omitempty"`
 	SubscribedEvents *[]string `json:"subscribed_events,omitempty"`
 	Enabled          *bool     `json:"enabled,omitempty"`
@@ -33,7 +33,7 @@ type InboundEvent struct {
 }
 
 type DeliveryEnvelope struct {
-	ID         uuid.UUID       `json:"id"`
+	ID         uuid.UUID       `json:"id"          format:"uuid"`
 	Type       string          `json:"type"`
 	OccurredAt time.Time       `json:"occurred_at"`
 	Data       json.RawMessage `json:"data"`
@@ -45,9 +45,9 @@ type DeliveryAttempt struct {
 	Err        error
 }
 
-type EndpointResponse struct {
-	ID                  uuid.UUID  `json:"id"`
-	OrganizationID      uuid.UUID  `json:"organization_id"`
+type WebhookEndpoint struct {
+	ID                  uuid.UUID  `json:"id"                        format:"uuid"`
+	OrganizationID      uuid.UUID  `json:"organization_id"           format:"uuid"`
 	URL                 string     `json:"url"`
 	Enabled             bool       `json:"enabled"`
 	SubscribedEvents    []string   `json:"subscribed_events"`
@@ -60,9 +60,9 @@ type EndpointResponse struct {
 }
 
 type DeliveryResponse struct {
-	ID             uuid.UUID  `json:"id"`
-	EventID        uuid.UUID  `json:"event_id"`
-	EndpointID     uuid.UUID  `json:"endpoint_id"`
+	ID             uuid.UUID  `json:"id"                         format:"uuid"`
+	EventID        uuid.UUID  `json:"event_id"                   format:"uuid"`
+	EndpointID     uuid.UUID  `json:"endpoint_id"                format:"uuid"`
 	Status         string     `json:"status"`
 	AttemptCount   int32      `json:"attempt_count"`
 	ReplayCount    int32      `json:"replay_count"`
@@ -77,8 +77,8 @@ type DeliveryResponse struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
-func endpointResponse(webhook sqlc.WebhookEndpoint) EndpointResponse {
-	return EndpointResponse{
+func endpointResponse(webhook sqlc.WebhookEndpoint) WebhookEndpoint {
+	return WebhookEndpoint{
 		ID:                  webhook.ID,
 		OrganizationID:      webhook.OrganizationID,
 		URL:                 webhook.Url,
@@ -121,4 +121,12 @@ type ListRequest struct {
 type DeliveryListRequest struct {
 	listquery.Page
 	Status *string
+}
+
+type WebhookSecret struct {
+	Webhook       WebhookEndpoint `json:"webhook"`
+	SigningSecret string          `json:"signing_secret"`
+}
+type WebhookTest struct {
+	ResponseStatus int `json:"response_status"`
 }

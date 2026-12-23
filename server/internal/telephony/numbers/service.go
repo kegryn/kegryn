@@ -22,7 +22,7 @@ func NewService(repository *Repository) *Service {
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateNumber,
 ) (sqlc.PhoneNumber, error) {
 	if err := validateOrganization(organizationID); err != nil {
 		return sqlc.PhoneNumber{}, err
@@ -67,7 +67,7 @@ func (s *Service) Get(
 func (s *Service) Update(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	req UpdateRequest,
+	req UpdateNumber,
 ) (sqlc.PhoneNumber, error) {
 	if err := validateIDs(organizationID, id); err != nil {
 		return sqlc.PhoneNumber{}, err

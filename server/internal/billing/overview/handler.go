@@ -32,11 +32,11 @@ func (h Handler) Get(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, map[string]any{
-		"organization_id": org,
-		"currency":        "USD",
-		"entitlements":    view,
-		"wallet":          wallet,
-		"subscription":    sub,
+	httputil.OK(w, BillingOverview{
+		OrganizationID: org,
+		Currency:       "USD",
+		Entitlements:   view,
+		Wallet:         wallet,
+		Subscription:   sub,
 	})
 }

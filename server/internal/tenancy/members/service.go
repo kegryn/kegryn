@@ -30,7 +30,7 @@ func NewService(repo *Repository, emails *email.Service) *Service {
 func (s *Service) Add(
 	ctx context.Context,
 	requesterID, organizationID uuid.UUID,
-	req CreateRequest,
+	req AddMember,
 ) (sqlc.OrganizationMember, error) {
 	if err := s.requireAdmin(ctx, requesterID, organizationID); err != nil {
 		return sqlc.OrganizationMember{}, err
@@ -111,7 +111,7 @@ func (s *Service) List(
 func (s *Service) Update(
 	ctx context.Context,
 	requesterID, organizationID, memberID uuid.UUID,
-	req UpdateRequest,
+	req UpdateMemberRole,
 ) (sqlc.OrganizationMember, error) {
 	if err := s.requireAdmin(ctx, requesterID, organizationID); err != nil {
 		return sqlc.OrganizationMember{}, err
@@ -227,8 +227,8 @@ func (s *Service) requireAdmin(ctx context.Context, requesterID, organizationID 
 	return nil
 }
 
-func toResponse(member sqlc.OrganizationMember) Response {
-	return Response{
+func toResponse(member sqlc.OrganizationMember) Member {
+	return Member{
 		UserID:    member.UserID,
 		Role:      member.Role,
 		Status:    member.Status,
@@ -237,8 +237,8 @@ func toResponse(member sqlc.OrganizationMember) Response {
 	}
 }
 
-func toResponses(members []sqlc.OrganizationMember) []Response {
-	responses := make([]Response, 0, len(members))
+func toResponses(members []sqlc.OrganizationMember) []Member {
+	responses := make([]Member, 0, len(members))
 	for _, member := range members {
 		responses = append(responses, toResponse(member))
 	}

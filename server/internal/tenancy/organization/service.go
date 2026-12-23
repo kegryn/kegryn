@@ -32,56 +32,64 @@ func NewService(repo *Repository, emails *email.Service) *Service {
 	}
 }
 
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, req CreateRequest) (Response, error) {
+func (s *Service) Create(
+	ctx context.Context,
+	userID uuid.UUID,
+	req CreateOrganization,
+) (Organization, error) {
 	if userID == uuid.Nil {
-		return Response{}, apperror.NewUnauthorized("authentication required")
+		return Organization{}, apperror.NewUnauthorized("authentication required")
 	}
 
 	name, err := normalizeName(req.Name)
 	if err != nil {
-		return Response{}, err
+		return Organization{}, err
 	}
 
 	address, err := normalizeEmail(req.Email)
 	if err != nil {
-		return Response{}, err
+		return Organization{}, err
 	}
 	org, err := s.repo.CreateWithOwner(ctx, name, address, userID)
 	if err != nil {
-		return Response{}, apperror.NewInternal("create organization", err)
+		return Organization{}, apperror.NewInternal("create organization", err)
 	}
 
 	return toResponse(org, ownerRole), nil
 }
 
-func (s *Service) Get(ctx context.Context, userID, orgID uuid.UUID) (Response, error) {
+func (s *Service) Get(ctx context.Context, userID, orgID uuid.UUID) (Organization, error) {
 	row, err := s.repo.GetForMember(ctx, orgID, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Response{}, apperror.NewNotFound("organization not found")
+		return Organization{}, apperror.NewNotFound("organization not found")
 	}
 	if err != nil {
-		return Response{}, err
+		return Organization{}, err
 	}
 	return toResponse(row.Organization, row.MemberRole), nil
 }
 
-func (s *Service) Update(ctx context.Context, userID, orgID uuid.UUID, req UpdateRequest) (Response, error) {
+func (s *Service) Update(
+	ctx context.Context,
+	userID, orgID uuid.UUID,
+	req UpdateOrganization,
+) (Organization, error) {
 	if req.Name == nil && req.Email == nil {
-		return Response{}, apperror.NewBadRequest("name or email required")
+		return Organization{}, apperror.NewBadRequest("name or email required")
 	}
 	address, err := normalizeEmail(req.Email)
 	if err != nil {
-		return Response{}, err
+		return Organization{}, err
 	}
 	if req.Name != nil {
 		name, err := normalizeName(*req.Name)
 		if err != nil {
-			return Response{}, err
+			return Organization{}, err
 		}
 		req.Name = &name
 	}
 
-	var out Response
+	var out Organization
 	err = pgx.BeginFunc(ctx, s.repo.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		org, role, err := lockManager(ctx, q, userID, orgID, address != nil)
@@ -172,7 +180,7 @@ func (s *Service) Delete(ctx context.Context, userID, orgID uuid.UUID) error {
 	})
 }
 
-func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Response, error) {
+func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Organization, error) {
 	if userID == uuid.Nil {
 		return nil, apperror.NewUnauthorized("authentication required")
 	}
@@ -182,7 +190,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Response, error
 		return nil, err
 	}
 
-	responses := make([]Response, 0, len(orgs))
+	responses := make([]Organization, 0, len(orgs))
 	for _, org := range orgs {
 		responses = append(responses, toResponse(org.Organization, org.MemberRole))
 	}
@@ -190,8 +198,8 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Response, error
 	return responses, nil
 }
 
-func toResponse(org sqlc.Organization, role string) Response {
-	return Response{
+func toResponse(org sqlc.Organization, role string) Organization {
+	return Organization{
 		ID:        org.ID,
 		Name:      org.Name,
 		Email:     org.Email,

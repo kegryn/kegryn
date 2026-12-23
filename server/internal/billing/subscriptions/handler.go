@@ -1,15 +1,15 @@
 package subscriptions
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
@@ -23,10 +23,8 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) SetConcurrency(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	var body LineRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&body) != nil || dec.Decode(new(any)) != io.EOF || body.ExtraLines == nil {
+	body := httpapi.Decode[LineRequest](w, r, 1024)
+	if body == nil || body.ExtraLines == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -86,7 +84,7 @@ func (h *Handler) Portal(w http.ResponseWriter, r *http.Request, org uuid.UUID) 
 	case err != nil:
 		w.WriteHeader(http.StatusInternalServerError)
 	default:
-		httputil.OK(w, map[string]string{"url": link})
+		httputil.OK(w, accounts.BillingLink{URL: link})
 	}
 }
 
@@ -96,5 +94,5 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	httputil.OK(w, map[string]any{"subscription": sub})
+	httputil.OK(w, SubscriptionState{Subscription: sub})
 }

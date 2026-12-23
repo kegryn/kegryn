@@ -1,17 +1,16 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "@fontsource-variable/instrument-sans/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
 
 @source "../components";
 @source "../hooks";
-@source "../../../../apps/console";
-@source "../../../../apps/web";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -26,6 +25,19 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --spacing-gutter: clamp(1rem, 4vw, 3rem);
+  --spacing-section: clamp(3rem, 8vw, 7rem);
+  --spacing-stack: clamp(1rem, 2vw, 1.5rem);
+  --text-display: clamp(2.5rem, 1.5rem + 4vw, 5rem);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.045em;
+  --text-title: clamp(1.75rem, 1.25rem + 2vw, 3rem);
+  --text-title--line-height: 1.14;
+  --text-title--letter-spacing: -0.035em;
+  --text-heading: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  --text-heading--line-height: 1.25;
+  --text-heading--letter-spacing: -0.025em;
+  --color-danger-ink: var(--danger-ink);
   --color-destructive: var(--destructive);
   --color-signal: var(--signal);
   --color-success: var(--success);
@@ -56,6 +68,8 @@
 }
 
 :root {
+  color-scheme: light;
+  --danger-ink: #991b1b;
   --radius: 0.625rem;
   --background: #fafafa;
   --foreground: #09090b;
@@ -73,7 +87,7 @@
   --accent-foreground: #09090b;
   --destructive: #dc2626;
   --border: #e4e4e7;
-  --input: #e4e4e7;
+  --input: #71717a;
   --ring: #71717a;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
@@ -94,6 +108,8 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --danger-ink: #fca5a5;
   --background: #09090b;
   --foreground: #fafafa;
   --card: #111113;
@@ -110,7 +126,7 @@
   --accent-foreground: #fafafa;
   --destructive: #ef4444;
   --border: #27272a;
-  --input: #27272a;
+  --input: #71717a;
   --ring: #71717a;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
@@ -135,7 +151,21 @@
     @apply border-border outline-ring/50;
   }
 
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+  :where(h1, h2, h3) {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  :where(code, kbd, pre, samp) {
+    @apply font-mono;
+  }
+
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans text-base antialiased;
   }
 }

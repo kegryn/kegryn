@@ -1,8 +1,32 @@
 package sessions
 
-import "github.com/go-chi/chi/v5"
+import (
+	"net/http"
 
-func RegisterRoutes(r chi.Router, c *Controller) {
-	r.Get("/sessions/{id}", c.handleSession)
-	r.Post("/sessions/{id}/stop", c.handleSession)
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
+)
+
+func RegisterRoutes(api httpapi.MountedAPI, h *Controller) {
+	httpapi.Route{
+		ID:                "getRuntimeSession",
+		Tag:               "Runtime sessions",
+		OrganizationToken: true,
+		Method:            http.MethodGet,
+		Path:              "/sessions/{id}",
+		Parameters:        []*huma.Param{httpapi.UUIDPath("id")},
+		Output:            httpapi.Success[RuntimeSession]{},
+	}.RegisterOrganization(api, h.handleSession)
+
+	httpapi.Route{
+		ID:                "stopRuntimeSession",
+		Tag:               "Runtime sessions",
+		OrganizationToken: true,
+		Method:            http.MethodPost,
+		Path:              "/sessions/{id}/stop",
+		Parameters:        []*huma.Param{httpapi.UUIDPath("id")},
+		Input:             StopRuntimeSession{},
+		Errors:            []int{409},
+		Output:            httpapi.Success[RuntimeSession]{},
+	}.RegisterOrganization(api, h.handleSession)
 }

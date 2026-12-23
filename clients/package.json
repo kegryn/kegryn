@@ -4,14 +4,14 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "lint": "turbo run lint",
-    "format": "biome format --write ."
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "turbo run typecheck",
+    "generate:api": "bun run --filter @kegryn/api generate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
-    "@tailwindcss/postcss": "4.3.5",
-    "turbo": "2.11.13",
-    "typescript": "7.0.2"
+    "turbo": "2.11.13"
   },
   "packageManager": "bun@1.4.5",
   "workspaces": [

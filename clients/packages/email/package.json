@@ -8,16 +8,13 @@
   },
   "scripts": {
     "dev": "email dev --port 3002",
-    "lint": "biome check",
-    "format": "biome format --write",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
     "build": "bun run build.ts"
   },
   "dependencies": {
-    "react-email": "6.11.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "react-email": "6.11.1"
   },
   "devDependencies": {
     "@react-email/ui": "6.11.1",

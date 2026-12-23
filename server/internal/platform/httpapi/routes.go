@@ -27,10 +27,11 @@ type Route struct {
 	Parameters        []*huma.Param
 	Errors            []int
 	NoContent         bool
+	OmitDefaultErrors bool
 	ErrorBodies       map[int]any
 }
 
-func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
+func (r Route) operation(api MountedAPI) *huma.Operation {
 	op := &huma.Operation{
 		Method:      r.Method,
 		Path:        r.Path,
@@ -77,23 +78,43 @@ func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
 	} else if r.Output == nil || r.NoContent {
 		op.Responses["204"] = &huma.Response{Description: "No Content"}
 	}
-	for _, code := range append([]int{401, 403, 429, 500}, r.Errors...) {
+	codes := []int{401, 403, 429, 500}
+	if r.OmitDefaultErrors {
+		codes = nil
+	}
+	for _, code := range append(codes, r.Errors...) {
 		op.Responses[strconv.Itoa(code)] = &huma.Response{Description: http.StatusText(code)}
 	}
 	for status, model := range r.ErrorBodies {
 		op.Responses[strconv.Itoa(status)].Content = content(model)
 	}
 	if r.Security == "session" {
-		op.Responses["401"].Content = content(ErrorResponse{})
-		op.Responses["500"].Content = content(ErrorResponse{})
+		for _, code := range []string{"401", "500"} {
+			if response := op.Responses[code]; response != nil {
+				response.Content = content(ErrorResponse{})
+			}
+		}
 	}
-	op.Responses["403"].Content = content(ErrorResponse{})
+	if response := op.Responses["403"]; response != nil {
+		response.Content = content(ErrorResponse{})
+	}
+	return op
+}
+
+func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
+	op := r.operation(api)
 	api.DocumentOperation(op)
 	api.Adapter().Handle(op, api.Middlewares().Handler(func(ctx huma.Context) {
 		req, w := humachi.Unwrap(ctx)
 		w.Header().Set("Cache-Control", "no-store")
 		handler(w, req)
 	}))
+}
+
+// Document records the contract without registering a Chi route. Use it for
+// handlers that keep a fixed path outside the mounted API prefix.
+func (r Route) Document(api MountedAPI) {
+	api.DocumentOperation(r.operation(api))
 }
 
 // RegisterSession documents the standard httputil error envelope. The parent

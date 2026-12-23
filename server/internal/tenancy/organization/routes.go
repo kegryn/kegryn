@@ -32,15 +32,14 @@ func RegisterRoutes(
 			Errors: []int{400},
 		}.RegisterSession(api, handler.Create)
 
-		huma.Register(api, huma.Operation{
-			OperationID: "listOrganizations",
-			Method:      http.MethodGet,
-			Path:        "/",
-			Summary:     "List active organizations for the signed-in user",
-			Tags:        []string{"Organizations"},
-			Security:    []map[string][]string{{"session": {}}},
-			Errors:      []int{http.StatusUnauthorized},
-		}, handler.List)
+		httpapi.Route{
+			ID:      "listOrganizations",
+			Method:  http.MethodGet,
+			Path:    "/",
+			Tag:     "Organizations",
+			Summary: "List active organizations for the signed-in user",
+			Output:  httpapi.Success[[]Organization]{},
+		}.RegisterSession(api, handler.List)
 
 		scoped := httpapi.Mount(r.With(organizationAccess), config, route)
 		httpapi.Route{

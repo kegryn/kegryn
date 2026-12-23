@@ -644,6 +644,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/network-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNetworkPolicies"];
+        put?: never;
+        post: operations["createNetworkPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/network-policies/{network_policy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteNetworkPolicy"];
+        options?: never;
+        head?: never;
+        patch: operations["updateNetworkPolicy"];
+        trace?: never;
+    };
     "/v1/numbers": {
         parameters: {
             query?: never;
@@ -1414,6 +1446,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks/paddle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive signed Paddle billing webhooks */
+        post: operations["paddleWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhooks/{webhook_id}": {
         parameters: {
             query?: never;
@@ -1583,6 +1632,11 @@ export interface components {
             secret?: string;
             username?: string;
         };
+        BillingCycle: {
+            /** Format: int64 */
+            frequency: number;
+            interval: string;
+        };
         BillingLink: {
             /** Format: uri */
             url: string;
@@ -1678,6 +1732,12 @@ export interface components {
         CreatePassword: {
             password: string;
         };
+        CreateRequest: {
+            /** @enum {string} */
+            action: "allow" | "deny";
+            name: string;
+            source_cidr: string;
+        };
         CreateStorage: {
             access_key_id: string;
             bucket: string;
@@ -1745,6 +1805,33 @@ export interface components {
         Credentials: {
             access_key_id: string;
             secret_access_key: string;
+        };
+        CustomDataStruct: {
+            kegryn_recharge_id: string;
+        };
+        Data: {
+            action: string;
+            billing_period: components["schemas"]["Period"];
+            currency_code: string;
+            current_billing_period: components["schemas"]["Period"];
+            customer_id: string;
+            details: components["schemas"]["DataDetailsStruct"];
+            id: string;
+            items: components["schemas"]["Item"][] | null;
+            origin: string;
+            scheduled_change: components["schemas"]["ScheduledChange"];
+            status: string;
+            subscription_id: string;
+            totals: components["schemas"]["DataTotalsStruct"];
+            transaction_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DataDetailsStruct: {
+            totals: components["schemas"]["TotalsStruct"];
+        };
+        DataTotalsStruct: {
+            total: string;
         };
         DeletionResult: {
             message: string;
@@ -1940,6 +2027,19 @@ export interface components {
             role: "admin" | "member";
             status: string;
         };
+        Item: {
+            price: components["schemas"]["ItemPriceStruct"];
+            proration: components["schemas"]["Proration"];
+            /** Format: int64 */
+            quantity: number;
+        };
+        ItemPriceStruct: {
+            billing_cycle: components["schemas"]["BillingCycle"];
+            custom_data: components["schemas"]["CustomDataStruct"];
+            id: string;
+            product_id: string;
+            unit_price: components["schemas"]["UnitPriceStruct"];
+        };
         LedgerEntry: {
             /** Format: int64 */
             amount_micros: number;
@@ -2010,6 +2110,26 @@ export interface components {
             model: string;
             provider: string;
         };
+        NetworkPolicy: {
+            /** @enum {string} */
+            action: "allow" | "deny";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: cidr */
+            source_cidr: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        NetworkPolicyList: {
+            network_policies: components["schemas"]["NetworkPolicy"][];
+        };
         NumberResponse: {
             country_code: string;
             /** Format: date-time */
@@ -2039,6 +2159,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        PaddleEvent: {
+            data: components["schemas"]["Data"];
+            event_id: string;
+            event_type: string;
+        };
         Pagination: {
             has_more: boolean;
             /** Format: int32 */
@@ -2054,6 +2179,12 @@ export interface components {
             password: string;
             /** Format: int64 */
             version: number;
+        };
+        Period: {
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: date-time */
+            starts_at: string;
         };
         Permission: {
             enabled: boolean;
@@ -2123,6 +2254,10 @@ export interface components {
         };
         ProfileInput: {
             name: string;
+        };
+        Proration: {
+            billing_period: components["schemas"]["Period"];
+            rate: string;
         };
         Provider: {
             credential_verification: boolean;
@@ -2302,6 +2437,11 @@ export interface components {
             name?: string;
             /** @enum {string} */
             status?: "active" | "disabled";
+        };
+        ScheduledChange: {
+            action: string;
+            /** Format: date-time */
+            effective_at: string;
         };
         SelectMethod: {
             /** @enum {string} */
@@ -2526,6 +2666,16 @@ export interface components {
             /** @enum {boolean} */
             success: true;
         };
+        SuccessNetworkPolicy: {
+            data: components["schemas"]["NetworkPolicy"];
+            /** @enum {boolean} */
+            success: true;
+        };
+        SuccessNetworkPolicyList: {
+            data: components["schemas"]["NetworkPolicyList"];
+            /** @enum {boolean} */
+            success: true;
+        };
         SuccessNumberResponse: {
             data: components["schemas"]["NumberResponse"];
             /** @enum {boolean} */
@@ -2635,6 +2785,12 @@ export interface components {
              */
             request_id: string;
         };
+        TotalsStruct: {
+            credit: string;
+            discount: string;
+            subtotal: string;
+            total: string;
+        };
         TransferOwnership: {
             /** Format: uuid */
             user_id: string;
@@ -2668,6 +2824,10 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        UnitPriceStruct: {
+            amount: string;
+            currency_code: string;
+        };
         UpdateAPICredential: {
             description?: string;
             /** Format: date-time */
@@ -2685,6 +2845,14 @@ export interface components {
         UpdateOrganization: {
             email?: string;
             name?: string;
+        };
+        UpdateRequest: {
+            /** @enum {string} */
+            action?: "allow" | "deny";
+            name?: string;
+            source_cidr?: string;
+            /** @enum {string} */
+            status?: "active" | "disabled";
         };
         UpdateTrunk: {
             codecs?: string[];
@@ -6723,6 +6891,334 @@ export interface operations {
             };
         };
     };
+    listNetworkPolicies: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessNetworkPolicyList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createNetworkPolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessNetworkPolicy"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteNetworkPolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path: {
+                network_policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateNetworkPolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path: {
+                network_policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessNetworkPolicy"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listNumbers: {
         parameters: {
             query?: {
@@ -7572,6 +8068,22 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Internal Server Error */
             500: {
@@ -13488,6 +14000,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    paddleWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaddleEvent"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

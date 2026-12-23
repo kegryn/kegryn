@@ -10,7 +10,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/integrations/paddle"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -35,15 +34,15 @@ func (h *Handler) SetConcurrency(w http.ResponseWriter, r *http.Request, org uui
 }
 
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
-	req, err := helper.DecodeJSON[ChangeRequest](r)
-	if err != nil ||
+	req := httpapi.Decode[ChangeRequest](w, r, 1024)
+	if req == nil ||
 		(req.Plan != plans.Starter && req.Plan != plans.Growth) ||
 		(req.Action != "" && req.Action != "change_plan") {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	req.Action = "change_plan"
-	h.apply(w, r, org, req)
+	h.apply(w, r, org, *req)
 }
 
 func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request, org uuid.UUID) {

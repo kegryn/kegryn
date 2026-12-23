@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
+	billingwebhooks "github.com/kegryn/kegryn/server/internal/billing/webhooks"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/platform"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
@@ -33,6 +34,7 @@ func main() {
 	)
 	platform.RegisterRoutes(router, config, &platform.Module{}, access)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
+	billingwebhooks.RegisterRoutes(router, config, &billingwebhooks.Handler{})
 	runtimeapi.RegisterRoutes(router, config, &runtimeapi.Module{}, access, access)
 	telephony.RegisterRoutes(router, config, &telephony.Module{}, access, pass)
 	data, err := json.MarshalIndent(config.OpenAPI, "", "  ")

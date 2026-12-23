@@ -5,9 +5,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
@@ -27,13 +27,13 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[AddMember](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[AddMember](w, r, 1024)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	member, err := h.service.Add(r.Context(), requesterID, organizationID, req)
+	member, err := h.service.Add(r.Context(), requesterID, organizationID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -86,13 +86,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateMemberRole](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[UpdateMemberRole](w, r, 1024)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	member, err := h.service.Update(r.Context(), requesterID, organizationID, memberID, req)
+	member, err := h.service.Update(r.Context(), requesterID, organizationID, memberID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return

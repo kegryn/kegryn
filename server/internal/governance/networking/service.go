@@ -2,9 +2,12 @@ package networking
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
 
@@ -28,6 +31,9 @@ func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req Crea
 	}
 	value, err := s.repo.Create(ctx, organizationID, req, prefix)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return Policy{}, apperror.NewConflict("network policy name or CIDR already exists")
+		}
 		return Policy{}, apperror.NewInternal("create network policy", err)
 	}
 	return value, nil
@@ -72,6 +78,12 @@ func (s *Service) Update(
 	}
 	value, err := s.repo.Update(ctx, organizationID, id, req, prefix)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Policy{}, apperror.NewNotFound("network policy not found")
+		}
+		if isUniqueViolation(err) {
+			return Policy{}, apperror.NewConflict("network policy name or CIDR already exists")
+		}
 		return Policy{}, apperror.NewInternal("update network policy", err)
 	}
 	return value, nil
@@ -80,6 +92,12 @@ func (s *Service) Update(
 func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
 	if organizationID == uuid.Nil || id == uuid.Nil {
 		return apperror.NewBadRequest("organization and policy ids are required")
+	}
+	if _, err := s.repo.Get(ctx, organizationID, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperror.NewNotFound("network policy not found")
+		}
+		return apperror.NewInternal("get network policy", err)
 	}
 	if err := s.repo.Delete(ctx, organizationID, id); err != nil {
 		return apperror.NewInternal("delete network policy", err)
@@ -101,7 +119,7 @@ func Allows(policies []Policy, address netip.Addr) bool {
 		if policy.Action == ActionAllow {
 			hasAllow = true
 		}
-		if !policy.SourceCIDR.Contains(address) {
+		if !normalizePrefix(policy.SourceCIDR).Contains(address) {
 			continue
 		}
 		if policy.Action == ActionDeny {
@@ -115,4 +133,9 @@ func Allows(policies []Policy, address netip.Addr) bool {
 		return true
 	}
 	return !hasAllow
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

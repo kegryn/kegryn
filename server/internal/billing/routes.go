@@ -25,7 +25,7 @@ func RegisterRoutes(
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	webhooks.RegisterRoutes(root, module.Webhooks)
+	webhooks.RegisterRoutes(root, config, module.Webhooks)
 
 	RegisterOperations(router, config, module, userAccess)
 }

@@ -5,9 +5,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
@@ -38,12 +38,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[CreateInvitation](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[CreateInvitation](w, r, 1024)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	result, err := h.service.Create(r.Context(), userID, organizationID, req)
+	result, err := h.service.Create(r.Context(), userID, organizationID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -94,9 +94,9 @@ func (h *Handler) Accept(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewUnauthorized("authentication required"))
 		return
 	}
-	req, err := helper.DecodeJSON[AcceptInvitation](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[AcceptInvitation](w, r, 1024)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 	if err := h.service.Accept(r.Context(), userID, req.Token); err != nil {

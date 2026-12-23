@@ -78,8 +78,10 @@ that they match the Go operations. With dependencies cached, generation runs
 offline without a running server, database or credentials.
 
 The document covers identity, organizations, ownership transfers, members,
-invitations, billing, agents, provider credentials, model verification, tools, SIP trunks, numbers and calls.
-Use `usePlatform()` for API credentials, webhook deliveries, storage, audit and retention.
+invitations, billing, agents, provider credentials, model verification, tools, SIP trunks,
+numbers, calls, network policies and the signed Paddle webhook.
+Use `usePlatform()` for API credentials, webhook deliveries, storage, audit, retention and
+network policies.
 Keep one-time tokens and signing secrets in transient UI state only.
 Use `useMedia()` for runtime sessions, WebRTC credentials and recordings.
 Use `streamRecording` with an AbortSignal to keep playback authenticated and cancellable.

@@ -4,12 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
-
-type ListOrganizationsOutput struct {
-	Body httpapi.Success[[]Organization]
-}
 
 type Organization struct {
 	Email     string    `json:"email"`

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import "@kegryn/ui/globals.css";
 
 export const metadata: Metadata = {
-  title: "Kegryn",
+  title: {
+    default: "Kegryn",
+    template: "%s | Kegryn",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

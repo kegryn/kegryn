@@ -6,12 +6,12 @@ import (
 )
 
 type ICECredentials struct {
-	ICEServers []ICEServer `json:"ice_servers"`
+	ICEServers []ICEServer `json:"ice_servers" nullable:"false"`
 	ExpiresAt  time.Time   `json:"expires_at"`
 }
 
 type ICEServer struct {
-	URLs       []string `json:"urls"`
+	URLs       []string `json:"urls"       nullable:"false"`
 	Username   string   `json:"username"`
 	Credential string   `json:"credential"`
 }

@@ -252,7 +252,7 @@ func (s *Service) changeLines(
 	})
 }
 
-func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, error) {
+func (s *Service) Current(ctx context.Context, org uuid.UUID) (*Subscription, error) {
 	row, err := s.q.GetCurrentBillingSubscription(
 		ctx,
 		sqlc.GetCurrentBillingSubscriptionParams{OrganizationID: org},
@@ -263,16 +263,16 @@ func (s *Service) Current(ctx context.Context, org uuid.UUID) (map[string]any, e
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{
-		"plan":                row.PlanCode,
-		"extra_lines":         row.ExtraLines,
-		"funded_extra_lines":  row.FundedLines,
-		"status":              row.Status,
-		"period_start":        row.PeriodStart,
-		"period_end":          row.PeriodEnd,
-		"scheduled_action":    row.ScheduledAction,
-		"scheduled_at":        row.ScheduledAt,
-		"failed_period_start": row.FailedPeriodStart,
+	return &Subscription{
+		Plan:              row.PlanCode,
+		ExtraLines:        row.ExtraLines,
+		FundedLines:       row.FundedLines,
+		Status:            row.Status,
+		PeriodStart:       pgconv.TimestamptzToTimePtr(row.PeriodStart),
+		PeriodEnd:         pgconv.TimestamptzToTimePtr(row.PeriodEnd),
+		ScheduledAction:   row.ScheduledAction,
+		ScheduledAt:       pgconv.TimestamptzToTimePtr(row.ScheduledAt),
+		FailedPeriodStart: pgconv.TimestamptzToTimePtr(row.FailedPeriodStart),
 	}, nil
 }
 

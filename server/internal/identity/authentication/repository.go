@@ -12,7 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
 )
 
-func startFlow(ctx context.Context, q *sqlc.Queries, token string) (Result, error) {
+func startFlow(ctx context.Context, q *sqlc.Queries, token string) (AuthFlow, error) {
 	return view(q.CreateAuthFlow(ctx, sqlc.CreateAuthFlowParams{
 		ID:        uuid.New(),
 		TokenHash: sessions.Digest(token),
@@ -20,17 +20,17 @@ func startFlow(ctx context.Context, q *sqlc.Queries, token string) (Result, erro
 	}))
 }
 
-func (s Service) Current(ctx context.Context, token string) (Result, error) {
+func (s Service) Current(ctx context.Context, token string) (AuthFlow, error) {
 	flow, err := sqlc.New(s.DB).GetCurrentAuthFlow(ctx, sqlc.GetCurrentAuthFlowParams{
 		TokenHash: sessions.Digest(token),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Result{}, s.flowFailure(ctx, token, pgx.ErrNoRows)
+		return AuthFlow{}, s.flowFailure(ctx, token, pgx.ErrNoRows)
 	}
 	if err != nil {
-		return Result{}, err
+		return AuthFlow{}, err
 	}
-	return Result{
+	return AuthFlow{
 		State:     flow.State,
 		Version:   flow.Version,
 		Email:     flow.Identifier,

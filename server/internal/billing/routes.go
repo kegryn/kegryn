@@ -3,7 +3,9 @@ package billing
 import (
 	"net/http"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 
 	"github.com/kegryn/kegryn/server/internal/billing/automation"
 	"github.com/kegryn/kegryn/server/internal/billing/checkout"
@@ -19,19 +21,29 @@ import (
 func RegisterRoutes(
 	root chi.Router,
 	router chi.Router,
+	config huma.Config,
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
 	webhooks.RegisterRoutes(root, module.Webhooks)
 
-	router = router.With(userAccess("billing"))
+	RegisterOperations(router, config, module, userAccess)
+}
 
-	overview.RegisterRoutes(router, module.Overview)
-	plans.RegisterRoutes(router)
-	entitlements.RegisterRoutes(router, module.Entitlements)
-	wallet.RegisterRoutes(router, module.Wallet)
-	usage.RegisterRoutes(router, module.UsageHandler)
-	subscriptions.RegisterRoutes(router, module.Subscriptions)
-	checkout.RegisterRoutes(router, module.Checkout)
-	automation.RegisterRoutes(router, module.Automation)
+func RegisterOperations(
+	router chi.Router,
+	config huma.Config,
+	module *Module,
+	userAccess func(string) func(http.Handler) http.Handler,
+) {
+	api := httpapi.Mount(router.With(userAccess("billing")), config, "")
+
+	overview.RegisterRoutes(api, module.Overview)
+	plans.RegisterRoutes(api)
+	entitlements.RegisterRoutes(api, module.Entitlements)
+	wallet.RegisterRoutes(api, module.Wallet)
+	usage.RegisterRoutes(api, module.UsageHandler)
+	subscriptions.RegisterRoutes(api, module.Subscriptions)
+	checkout.RegisterRoutes(api, module.Checkout)
+	automation.RegisterRoutes(api, module.Automation)
 }

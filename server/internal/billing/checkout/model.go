@@ -9,13 +9,13 @@ import (
 
 var ErrInvalidPlan = errors.New("plan unavailable for checkout")
 
-type Request struct {
-	Plan plans.Code `json:"plan"`
+type CheckoutRequest struct {
+	Plan plans.Code `json:"plan" enum:"starter,growth"`
 }
 
 var ErrInvalidTopUp = errors.New("invalid top-up amount or request ID")
 
 type TopUpRequest struct {
-	RequestID uuid.UUID `json:"request_id"`
-	AmountUSD int64     `json:"amount_usd"`
+	RequestID uuid.UUID `json:"request_id" format:"uuid" doc:"Reuse the same UUID for retries of this top-up."`
+	AmountUSD int64     `json:"amount_usd"                                                                     minimum:"10" maximum:"999999"`
 }

@@ -10,35 +10,35 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
-type CreateRequest struct {
+type CreateNumber struct {
 	Number       string     `json:"number"`
 	CountryCode  string     `json:"country_code"`
-	TrunkID      *uuid.UUID `json:"trunk_id,omitempty"`
+	TrunkID      *uuid.UUID `json:"trunk_id,omitempty"      format:"uuid"`
 	VoiceEnabled *bool      `json:"voice_enabled,omitempty"`
 }
 
-type UpdateRequest struct {
-	VoiceEnabled *bool `json:"voice_enabled,omitempty"`
+type UpdateNumber struct {
+	VoiceEnabled *bool `json:"voice_enabled" nullable:"false"`
 }
 
 type SetTrunkRequest struct {
-	TrunkID uuid.UUID `json:"trunk_id"`
+	TrunkID uuid.UUID `json:"trunk_id" format:"uuid"`
 }
 
-type Response struct {
-	ID             uuid.UUID  `json:"id"`
-	OrganizationID uuid.UUID  `json:"organization_id"`
+type NumberResponse struct {
+	ID             uuid.UUID  `json:"id"                 format:"uuid"`
+	OrganizationID uuid.UUID  `json:"organization_id"    format:"uuid"`
 	Number         string     `json:"number"`
 	CountryCode    string     `json:"country_code"`
-	TrunkID        *uuid.UUID `json:"trunk_id,omitempty"`
-	VoiceEnabled   bool       `json:"voice_enabled"`
+	TrunkID        *uuid.UUID `json:"trunk_id,omitempty" format:"uuid"`
+	VoiceEnabled   bool       `json:"voice_enabled"                    nullable:"false"`
 	Status         string     `json:"status"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
-func response(row sqlc.PhoneNumber) Response {
-	return Response{
+func response(row sqlc.PhoneNumber) NumberResponse {
+	return NumberResponse{
 		ID:             row.ID,
 		OrganizationID: row.OrganizationID,
 		Number:         row.Number,
@@ -60,5 +60,5 @@ type ListRequest struct {
 }
 
 type SetAgentRequest struct {
-	AgentID uuid.UUID `json:"agent_id"`
+	AgentID uuid.UUID `json:"agent_id" format:"uuid"`
 }

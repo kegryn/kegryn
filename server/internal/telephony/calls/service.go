@@ -296,7 +296,7 @@ func (s *Service) transition(
 func (s *Service) Create(
 	ctx context.Context,
 	organizationID uuid.UUID,
-	req CreateRequest,
+	req CreateCall,
 ) (_ sqlc.Call, resultErr error) {
 	ctx, finish := observability.Begin(ctx, "telephony", "originate", trace.SpanKindInternal)
 	defer func() { finish(resultErr) }()

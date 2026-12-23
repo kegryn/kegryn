@@ -5,9 +5,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
+
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
@@ -26,12 +27,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[CreateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[CreateNumber](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	number, err := h.service.Create(r.Context(), organizationID, req)
+	number, err := h.service.Create(r.Context(), organizationID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -55,7 +56,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	items := make([]Response, 0, len(rows))
+	items := make([]NumberResponse, 0, len(rows))
 	for _, number := range rows {
 		items = append(items, response(number))
 	}
@@ -82,12 +83,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[UpdateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[UpdateNumber](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	number, err := h.service.Update(r.Context(), organizationID, numberID, req)
+	number, err := h.service.Update(r.Context(), organizationID, numberID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -101,12 +102,12 @@ func (h *Handler) SetTrunk(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[SetTrunkRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[SetTrunkRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	number, err := h.service.SetTrunk(r.Context(), organizationID, numberID, req)
+	number, err := h.service.SetTrunk(r.Context(), organizationID, numberID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -167,12 +168,12 @@ func (h *Handler) SetAgent(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[SetAgentRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[SetAgentRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
-	row, err := h.service.SetAgent(r.Context(), org, id, req)
+	row, err := h.service.SetAgent(r.Context(), org, id, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return

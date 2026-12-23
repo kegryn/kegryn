@@ -185,12 +185,17 @@ func listRowToCredential(row sqlc.ListOrganizationTokensByOrganizationIDRow) (Cr
 		return Credential{}, fmt.Errorf("invalid credential scopes: %w", err)
 	}
 	return Credential{
-		ID:          row.ID,
-		Name:        row.Name,
-		Description: row.Description,
-		TokenPrefix: row.TokenPrefix,
-		Scopes:      scopes,
-		LastUsedAt:  pgconv.TimestamptzToTimePtr(row.LastUsedAt),
+		ID:             row.ID,
+		OrganizationID: row.OrganizationID,
+		CreatedBy:      row.CreatedBy,
+		LastUsedIP:     pgconv.String(row.LastUsedIp),
+		DisabledAt:     pgconv.TimestamptzToTimePtr(row.DisabledAt),
+		UpdatedAt:      row.UpdatedAt.Time,
+		Name:           row.Name,
+		Description:    row.Description,
+		TokenPrefix:    row.TokenPrefix,
+		Scopes:         scopes,
+		LastUsedAt:     pgconv.TimestamptzToTimePtr(row.LastUsedAt),
 		ExpiresAt: pgconv.TimestamptzToTimePtr(
 			row.ExpiresAt,
 		),

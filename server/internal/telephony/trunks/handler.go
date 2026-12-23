@@ -5,9 +5,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
+
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
@@ -27,13 +28,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[CreateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[CreateTrunk](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	item, err := h.service.Create(r.Context(), organizationID, req)
+	item, err := h.service.Create(r.Context(), organizationID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -59,7 +60,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := make([]Response, 0, len(items))
+	result := make([]TrunkResponse, 0, len(items))
 	for _, item := range items {
 		result = append(result, response(item))
 	}
@@ -103,9 +104,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[UpdateTrunk](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -113,7 +114,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		organizationID,
 		trunkID,
-		req,
+		*req,
 	)
 	if err != nil {
 		httputil.Error(w, err)
@@ -147,9 +148,9 @@ func (h *Handler) SetOutboundAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[AuthRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[AuthRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -157,7 +158,7 @@ func (h *Handler) SetOutboundAuth(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		organizationID,
 		trunkID,
-		req,
+		*req,
 	); err != nil {
 		httputil.Error(w, err)
 		return
@@ -190,9 +191,9 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[AuthRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[AuthRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -200,7 +201,7 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		organizationID,
 		trunkID,
-		req,
+		*req,
 	); err != nil {
 		httputil.Error(w, err)
 		return
@@ -215,9 +216,9 @@ func (h *Handler) CreateSourceIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[SourceIPRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[SourceIPRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -250,7 +251,7 @@ func (h *Handler) ListSourceIPs(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]any{"source_ips": items})
+	httputil.OK(w, SourceIPList{SourceIPs: items})
 }
 
 func (h *Handler) DeleteSourceIP(w http.ResponseWriter, r *http.Request) {
@@ -279,9 +280,9 @@ func (h *Handler) CreateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[EndpointCreateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[EndpointCreateRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -289,7 +290,7 @@ func (h *Handler) CreateEndpoint(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		organizationID,
 		trunkID,
-		req,
+		*req,
 	)
 	if err != nil {
 		httputil.Error(w, err)
@@ -319,7 +320,7 @@ func (h *Handler) ListEndpoints(w http.ResponseWriter, r *http.Request) {
 	for _, item := range items {
 		result = append(result, endpointResponse(item))
 	}
-	httputil.OK(w, map[string]any{"endpoints": result})
+	httputil.OK(w, EndpointList{Endpoints: result})
 }
 
 func (h *Handler) GetEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -349,9 +350,9 @@ func (h *Handler) UpdateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[EndpointUpdateRequest](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[EndpointUpdateRequest](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
@@ -360,7 +361,7 @@ func (h *Handler) UpdateEndpoint(w http.ResponseWriter, r *http.Request) {
 		organizationID,
 		trunkID,
 		endpointID,
-		req,
+		*req,
 	)
 	if err != nil {
 		httputil.Error(w, err)

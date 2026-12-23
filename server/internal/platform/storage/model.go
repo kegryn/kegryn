@@ -8,23 +8,23 @@ import (
 )
 
 type Credentials struct {
-	AccessKeyID     string `json:"access_key_id"`
-	SecretAccessKey string `json:"secret_access_key"`
+	AccessKeyID     string `json:"access_key_id"     writeOnly:"true"`
+	SecretAccessKey string `json:"secret_access_key" writeOnly:"true"`
 }
 
-type CreateRequest struct {
+type CreateStorage struct {
 	Credentials
 	Name         string `json:"name"`
-	EndpointURL  string `json:"endpoint_url"`
-	Region       string `json:"region"`
+	EndpointURL  string `json:"endpoint_url,omitempty"`
+	Region       string `json:"region,omitempty"`
 	Bucket       string `json:"bucket"`
-	ObjectPrefix string `json:"object_prefix"`
-	RecordCalls  bool   `json:"record_calls"`
-	UsePathStyle bool   `json:"use_path_style"`
+	ObjectPrefix string `json:"object_prefix,omitempty"`
+	RecordCalls  bool   `json:"record_calls,omitempty"`
+	UsePathStyle bool   `json:"use_path_style,omitempty"`
 }
 
 type Integration struct {
-	ID           uuid.UUID `json:"id"`
+	ID           uuid.UUID `json:"id"             format:"uuid"`
 	Name         string    `json:"name"`
 	EndpointURL  string    `json:"endpoint_url"`
 	Region       string    `json:"region"`
@@ -51,4 +51,11 @@ func fromRow(row sqlc.StorageIntegration) Integration {
 		CreatedAt:    row.CreatedAt.Time,
 		UpdatedAt:    row.UpdatedAt.Time,
 	}
+}
+
+type StorageList struct {
+	Integrations []Integration `json:"storage_integrations" nullable:"false"`
+}
+type RecordingPolicy struct {
+	RecordCalls *bool `json:"record_calls" nullable:"false"`
 }

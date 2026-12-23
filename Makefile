@@ -22,3 +22,8 @@ email:
 observability-check:
 	promtool check config containers/prometheus/prometheus.yml
 	python3 -m json.tool containers/grafana/dashboards/overview.json >/dev/null
+
+.PHONY: contracts
+contracts: email
+	cd server && go run ./cmd/openapi
+	cd clients && bun run generate:api

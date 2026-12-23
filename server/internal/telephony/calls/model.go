@@ -58,14 +58,14 @@ type LifecycleEvent struct {
 	HangupReason *string
 }
 
-type CreateRequest struct {
-	FallbackTrunkIDs []uuid.UUID `json:"fallback_trunk_ids,omitempty"`
-	TrunkID          *uuid.UUID  `json:"trunk_id,omitempty"`
+type CreateCall struct {
+	FallbackTrunkIDs []uuid.UUID `json:"fallback_trunk_ids,omitempty" nullable:"false" maxItems:"8" uniqueItems:"true"`
+	TrunkID          *uuid.UUID  `json:"trunk_id,omitempty"                                                            format:"uuid"`
 	FromURI          string      `json:"from_uri"`
 	ToURI            string      `json:"to_uri"`
 	Privacy          bool        `json:"privacy,omitempty"`
-	DTMFMode         string      `json:"dtmf_mode,omitempty"`
-	MediaEncryption  string      `json:"media_encryption,omitempty"`
+	DTMFMode         string      `json:"dtmf_mode,omitempty"                                                                         enum:"rfc2833,info,none"`
+	MediaEncryption  string      `json:"media_encryption,omitempty"                                                                  enum:"none,sdes_srtp"`
 
 	Direction Direction `json:"-"`
 	SIPCallID *string   `json:"-"`
@@ -84,10 +84,10 @@ type RouteAttribution struct {
 }
 
 type CallResponse struct {
-	ID              uuid.UUID  `json:"id"`
-	OrganizationID  uuid.UUID  `json:"organization_id"`
-	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"`
-	TrunkEndpointID *uuid.UUID `json:"trunk_endpoint_id,omitempty"`
+	ID              uuid.UUID  `json:"id"                          format:"uuid"`
+	OrganizationID  uuid.UUID  `json:"organization_id"             format:"uuid"`
+	TrunkID         *uuid.UUID `json:"trunk_id,omitempty"          format:"uuid"`
+	TrunkEndpointID *uuid.UUID `json:"trunk_endpoint_id,omitempty" format:"uuid"`
 	Direction       string     `json:"direction"`
 	State           string     `json:"state"`
 	MediaState      string     `json:"media_state"`
@@ -121,4 +121,8 @@ func callResponse(call sqlc.Call) CallResponse {
 		CreatedAt:       pgconv.TimestamptzToTime(call.CreatedAt),
 		UpdatedAt:       pgconv.TimestamptzToTime(call.UpdatedAt),
 	}
+}
+
+type HangupResult struct {
+	Message string `json:"message"`
 }

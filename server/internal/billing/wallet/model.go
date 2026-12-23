@@ -56,3 +56,11 @@ type Snapshot struct {
 	MonthlyDebt    int64  `json:"monthly_debt_micros"`
 	RechargeStatus string `json:"last_recharge_status,omitempty"`
 }
+
+type LedgerEntry struct {
+	ID           uuid.UUID `json:"id"            format:"uuid"`
+	Bucket       string    `json:"bucket"                      enum:"monthly,prepaid"`
+	Kind         string    `json:"kind"                        enum:"topup,grant,usage,expiry,adjustment,refund"`
+	AmountMicros int64     `json:"amount_micros"`
+	CreatedAt    time.Time `json:"created_at"`
+}

@@ -38,7 +38,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	req, err := helper.DecodeJSON[CreateRequest](r)
+	req, err := helper.DecodeJSON[CreateInvitation](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -94,7 +94,7 @@ func (h *Handler) Accept(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewUnauthorized("authentication required"))
 		return
 	}
-	req, err := helper.DecodeJSON[AcceptRequest](r)
+	req, err := helper.DecodeJSON[AcceptInvitation](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return

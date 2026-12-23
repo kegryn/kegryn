@@ -7,10 +7,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -37,10 +38,8 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodPost {
-		req, err := helper.DecodeJSON[struct {
-			Generation int64 `json:"generation"`
-		}](r)
-		if err != nil || req.Generation < 1 {
+		req := httpapi.Decode[StopRuntimeSession](w, r, 1024)
+		if req == nil || req.Generation < 1 {
 			httputil.Error(w, apperror.NewBadRequest("generation required"))
 			return
 		}
@@ -62,5 +61,17 @@ func (c *Controller) handleSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	httputil.OK(w, row)
+	httputil.OK(w, RuntimeSession{
+		ID:                row.ID,
+		OrganizationID:    row.OrganizationID,
+		CallID:            row.CallID,
+		AgentID:           row.AgentID,
+		RuntimeInstanceID: row.RuntimeInstanceID,
+		State:             row.State,
+		Generation:        row.Generation,
+		StartedAt:         pgconv.TimestamptzToTimePtr(row.StartedAt),
+		EndedAt:           pgconv.TimestamptzToTimePtr(row.EndedAt),
+		CreatedAt:         row.CreatedAt.Time,
+		UpdatedAt:         row.UpdatedAt.Time,
+	})
 }

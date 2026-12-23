@@ -9,8 +9,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/kegryn/kegryn/server/internal/database/pgconv"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
+	"github.com/kegryn/kegryn/server/internal/runtime/providers"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
@@ -18,7 +20,6 @@ import (
 
 type Handler struct {
 	service *Service
-	q       *sqlc.Queries
 }
 
 type request struct {
@@ -70,11 +71,31 @@ func decode(r request, v any) error {
 	return nil
 }
 
-func response(row sqlc.ConfiguredAgent) agentResponse {
-	return agentResponse{
-		ConfiguredAgent: row,
-		Models:          row.ModelConfiguration,
+func response(row sqlc.ConfiguredAgent) (Agent, error) {
+	var models *providers.ModelConfiguration
+	if len(row.ModelConfiguration) > 0 {
+		if err := json.Unmarshal(row.ModelConfiguration, &models); err != nil {
+			return Agent{}, err
+		}
 	}
+	var toolID *string
+	if row.CallStatusToolID != nil {
+		toolID = new(row.CallStatusToolID.String())
+	}
+	return Agent{
+		ID:               row.ID,
+		OrganizationID:   row.OrganizationID,
+		Name:             row.Name,
+		Instructions:     row.Instructions,
+		Status:           row.Status,
+		CreatedAt:        row.CreatedAt.Time,
+		UpdatedAt:        row.UpdatedAt.Time,
+		DeletedAt:        pgconv.TimestamptzToTimePtr(row.DeletedAt),
+		Ready:            row.Ready,
+		Models:           models,
+		AllowCallStatus:  row.AllowCallStatus,
+		CallStatusToolID: toolID,
+	}, nil
 }
 
 func (h Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -93,19 +114,27 @@ func (h Handler) list(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	result := make([]agentResponse, 0, len(rows))
+	result := make([]Agent, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, response(row))
+		agent, err := response(row)
+		if err != nil {
+			httputil.Error(w, err)
+			return
+		}
+		result = append(result, agent)
 	}
 	httputil.JSON(w, http.StatusOK, listquery.Collection(result, req.Limit, req.Offset))
 }
 
 func (h Handler) get(r request) (any, error) {
-	row, err := h.q.GetAgent(r.Context(), sqlc.GetAgentParams{
+	row, err := h.service.repository.queries.GetAgent(r.Context(), sqlc.GetAgentParams{
 		OrganizationID: r.org,
 		ID:             r.id,
 	})
-	return response(row), err
+	if err != nil {
+		return nil, err
+	}
+	return response(row)
 }
 
 func (h Handler) save(r request) (any, error) {
@@ -117,11 +146,14 @@ func (h Handler) save(r request) (any, error) {
 		return nil, apperror.NewBadRequest("invalid agent id")
 	}
 	row, err := h.service.Save(r.Context(), r.org, r.id, body)
-	return response(row), err
+	if err != nil {
+		return nil, err
+	}
+	return response(row)
 }
 
 func (h Handler) archive(r request) (any, error) {
-	return h.q.ArchiveAgent(r.Context(), sqlc.ArchiveAgentParams{
+	return h.service.repository.queries.ArchiveAgent(r.Context(), sqlc.ArchiveAgentParams{
 		OrganizationID: r.org,
 		ID:             r.id,
 	})

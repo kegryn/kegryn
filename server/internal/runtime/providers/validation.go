@@ -23,15 +23,19 @@ func DecodeModelConfiguration(data []byte) (ModelConfiguration, error) {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return cfg, errors.New("invalid model configuration")
 	}
+	return cfg, validateModels(cfg)
+}
+
+func validateModels(cfg ModelConfiguration) error {
 	for _, ref := range []ModelReference{cfg.STT, cfg.LLM, cfg.TTS} {
 		hasID := ref.CredentialID != ""
 		hasLegacyRef := strings.TrimSpace(ref.CredentialRef) != ""
 		if strings.TrimSpace(ref.Provider) == "" || strings.TrimSpace(ref.Model) == "" ||
 			len(ref.Model) > 255 || hasID == hasLegacyRef {
-			return cfg, errors.New("provider, model and credential reference are required")
+			return errors.New("provider, model and credential reference are required")
 		}
 	}
-	return cfg, nil
+	return nil
 }
 
 func validateCredential(req CredentialRequest) error {

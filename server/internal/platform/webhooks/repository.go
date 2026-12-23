@@ -26,7 +26,7 @@ func (r *Repository) WithTx(tx pgx.Tx) *Repository {
 func (r *Repository) Create(
 	ctx context.Context,
 	org uuid.UUID,
-	req CreateRequest,
+	req CreateWebhook,
 	secret []byte,
 ) (sqlc.WebhookEndpoint, error) {
 	return r.queries.CreateWebhookEndpoint(
@@ -71,7 +71,7 @@ func (r *Repository) Get(ctx context.Context, org, id uuid.UUID) (sqlc.WebhookEn
 func (r *Repository) Update(
 	ctx context.Context,
 	org, id uuid.UUID,
-	req UpdateRequest,
+	req UpdateWebhook,
 ) (sqlc.WebhookEndpoint, error) {
 	return r.queries.UpdateWebhookEndpoint(
 		ctx,

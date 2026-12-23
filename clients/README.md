@@ -65,3 +65,43 @@ to one column on small screens.
   for groups. The container already applies the page gutter.
 - Use labeled badges with `success`, `warning` or `destructive` variants for
   live, preview and blocked states. Keep the default button neutral.
+
+## API contracts
+
+From the repository root, run `buf generate proto --template proto/buf.gen.yaml`
+on a fresh checkout and after protobuf changes. This step uses remote plugins.
+With the generated Go bindings and client and Go dependencies installed,
+run `make contracts`. This renders the embedded email templates, writes the OpenAPI
+3.1 document to `server/openapi.json` and generates the types in
+`clients/packages/api/src/schema.d.ts`. Commit both generated files. CI checks
+that they match the Go operations. With dependencies cached, generation runs
+offline without a running server, database or credentials.
+
+The document covers identity, organizations, ownership transfers, members,
+invitations, billing, agents, provider credentials, model verification, tools, SIP trunks, numbers and calls.
+Use `usePlatform()` for API credentials, webhook deliveries, storage, audit and retention.
+Keep one-time tokens and signing secrets in transient UI state only.
+Use `useMedia()` for runtime sessions, WebRTC credentials and recordings.
+Use `streamRecording` with an AbortSignal to keep playback authenticated and cancellable.
+Use `useTelephony()` for routing and call controls. Generate a unique key per
+call creation, hangup or number creation and reuse it only for retries of that action.
+Use `lib/api/agents.ts` for agent operations. Keep provider keys out of query
+keys and cached mutation variables.
+For tenancy reads, use the generated React Query options from
+`lib/api/tenancy.ts` in the console. They scope caches by session and tenant
+and pair organization path parameters with the required header. Use the
+membership provider's actions to refresh those caches after writes.
+Identity uses Huma's Chi adapter with strict JSON decoding. The browser manages
+the flow and session cookies. A delivery failure may include a committed flow
+version, and an absent current flow returns HTTP 204. Register new Huma
+operations in their Chi groups and include the same registrations in
+`server/cmd/openapi`. The console uses `@kegryn/api` through the same-origin
+`/api` proxy. Keep runtime response validation at the network boundary.
+
+Use `useBilling()` inside the organization provider. Subscription writes
+return 202 while Paddle processes the change. Read entitlements for effective
+capacity and reuse the original request ID when retrying a top-up. The Paddle
+webhook stays outside the browser API.
+
+The API workspace pins TypeScript 5.9 for the compiler API used by
+`openapi-typescript`. Other workspaces retain their existing compiler.

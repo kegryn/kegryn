@@ -115,7 +115,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.OK(w, map[string]string{"message": "recording deleted"})
+	httputil.OK(w, DeletionResult{Message: "recording deleted"})
 }
 
 func requestRecordingIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {

@@ -27,7 +27,7 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[CreateRequest](r)
+	req, err := helper.DecodeJSON[AddMember](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -86,7 +86,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateRequest](r)
+	req, err := helper.DecodeJSON[UpdateMemberRole](r)
 	if err != nil {
 		httputil.Error(w, err)
 		return

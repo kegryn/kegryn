@@ -51,5 +51,5 @@ func serve[T any](
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
-	httputil.Created(w, map[string]string{"url": link})
+	httputil.Created(w, accounts.BillingLink{URL: link})
 }

@@ -11,11 +11,15 @@ var (
 )
 
 type PasswordInput struct {
-	CurrentPassword string `json:"current_password"`
-	Password        string `json:"password"`
+	CurrentPassword string `json:"current_password" writeOnly:"true"`
+	Password        string `json:"password"         writeOnly:"true"`
 }
 
 type Methods struct {
 	EmailOTP bool `json:"email_otp"`
 	Password bool `json:"password"`
+}
+
+type CreatePassword struct {
+	Password string `json:"password" writeOnly:"true"`
 }

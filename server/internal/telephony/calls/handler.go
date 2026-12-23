@@ -1,11 +1,11 @@
 package calls
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
@@ -27,12 +27,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req CreateRequest
-	if !decodeCallRequest(w, r, &req) {
+	req := httpapi.Decode[CreateCall](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	call, err := h.service.Create(r.Context(), organizationID, req)
+	call, err := h.service.Create(r.Context(), organizationID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -93,7 +94,7 @@ func (h *Handler) Hangup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httputil.OK(w, map[string]string{"message": "call hangup action completed"})
+	httputil.OK(w, HangupResult{Message: "call hangup action completed"})
 }
 
 func requestOrganizationID(r *http.Request) (uuid.UUID, error) {
@@ -114,12 +115,4 @@ func requestCallIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 		return uuid.Nil, uuid.Nil, apperror.NewBadRequest("invalid call id")
 	}
 	return organizationID, id, nil
-}
-
-func decodeCallRequest(w http.ResponseWriter, r *http.Request, value any) bool {
-	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
-		return false
-	}
-	return true
 }

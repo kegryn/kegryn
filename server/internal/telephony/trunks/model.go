@@ -1,7 +1,6 @@
 package trunks
 
 import (
-	"net/netip"
 	"time"
 
 	"github.com/kegryn/kegryn/server/pkg/listquery"
@@ -14,10 +13,10 @@ import (
 type DigestCredential struct {
 	Username string `json:"username"`
 	Realm    string `json:"realm"`
-	Secret   string `json:"secret"`
+	Secret   string `json:"secret"   writeOnly:"true"`
 }
 
-type CreateRequest struct {
+type CreateTrunk struct {
 	Name               string            `json:"name"`
 	Direction          *string           `json:"direction,omitempty"`
 	Status             *string           `json:"status,omitempty"`
@@ -32,7 +31,7 @@ type CreateRequest struct {
 	SupportsFax        *bool             `json:"supports_fax,omitempty"`
 }
 
-type UpdateRequest struct {
+type UpdateTrunk struct {
 	Name               *string   `json:"name,omitempty"`
 	Direction          *string   `json:"direction,omitempty"`
 	Status             *string   `json:"status,omitempty"`
@@ -48,7 +47,7 @@ type AuthRequest struct {
 	Method   string  `json:"method"`
 	Username *string `json:"username,omitempty"`
 	Realm    *string `json:"realm,omitempty"`
-	Secret   *string `json:"secret,omitempty"`
+	Secret   *string `json:"secret,omitempty"   writeOnly:"true"`
 }
 
 type SourceIPRequest struct {
@@ -88,16 +87,16 @@ const (
 
 type Event struct {
 	EventType      EventType  `json:"event_type"`
-	OrganizationID uuid.UUID  `json:"organization_id"`
-	TrunkID        uuid.UUID  `json:"trunk_id"`
-	EndpointID     *uuid.UUID `json:"endpoint_id,omitempty"`
+	OrganizationID uuid.UUID  `json:"organization_id"       format:"uuid"`
+	TrunkID        uuid.UUID  `json:"trunk_id"              format:"uuid"`
+	EndpointID     *uuid.UUID `json:"endpoint_id,omitempty" format:"uuid"`
 	Resource       any        `json:"resource"`
 	OccurredAt     time.Time  `json:"occurred_at"`
 }
 
-type Response struct {
-	ID                     uuid.UUID `json:"id"`
-	OrganizationID         uuid.UUID `json:"organization_id"`
+type TrunkResponse struct {
+	ID                     uuid.UUID `json:"id"                          format:"uuid"`
+	OrganizationID         uuid.UUID `json:"organization_id"             format:"uuid"`
 	Name                   string    `json:"name"`
 	Direction              string    `json:"direction"`
 	Status                 string    `json:"status"`
@@ -120,16 +119,16 @@ type Response struct {
 }
 
 type SourceIPResponse struct {
-	ID        uuid.UUID    `json:"id"`
-	TrunkID   uuid.UUID    `json:"trunk_id"`
-	CIDR      netip.Prefix `json:"cidr"`
-	CreatedAt time.Time    `json:"created_at"`
+	ID        uuid.UUID `json:"id"         format:"uuid"`
+	TrunkID   uuid.UUID `json:"trunk_id"   format:"uuid"`
+	CIDR      string    `json:"cidr"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type EndpointResponse struct {
-	ID                  uuid.UUID  `json:"id"`
-	OrganizationID      uuid.UUID  `json:"organization_id"`
-	TrunkID             uuid.UUID  `json:"trunk_id"`
+	ID                  uuid.UUID  `json:"id"                           format:"uuid"`
+	OrganizationID      uuid.UUID  `json:"organization_id"              format:"uuid"`
+	TrunkID             uuid.UUID  `json:"trunk_id"                     format:"uuid"`
 	Host                string     `json:"host"`
 	Port                int32      `json:"port"`
 	Transport           string     `json:"transport"`
@@ -154,8 +153,8 @@ type ValidationResponse struct {
 	Warnings []string `json:"warnings"`
 }
 
-func response(trunk sqlc.Trunk) Response {
-	return Response{
+func response(trunk sqlc.Trunk) TrunkResponse {
+	return TrunkResponse{
 		ID:                     trunk.ID,
 		OrganizationID:         trunk.OrganizationID,
 		Name:                   trunk.Name,
@@ -184,7 +183,7 @@ func sourceIPResponse(row sqlc.TrunkSourceIp) SourceIPResponse {
 	return SourceIPResponse{
 		ID:        row.ID,
 		TrunkID:   row.TrunkID,
-		CIDR:      row.Cidr,
+		CIDR:      row.Cidr.String(),
 		CreatedAt: pgconv.TimestamptzToTime(row.CreatedAt),
 	}
 }
@@ -218,4 +217,11 @@ type ListRequest struct {
 	Status         *string
 	Direction      *string
 	InboundEnabled *bool
+}
+
+type EndpointList struct {
+	Endpoints []EndpointResponse `json:"endpoints"`
+}
+type SourceIPList struct {
+	SourceIPs []SourceIPResponse `json:"source_ips"`
 }

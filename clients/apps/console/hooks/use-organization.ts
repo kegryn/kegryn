@@ -1,39 +1,27 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import { type Method, request } from "@/lib/api/client";
+import {
+  acceptInvitation,
+  createOrganization,
+  organizationActions,
+  organizationList,
+  organizationQueries,
+} from "@/lib/api/tenancy";
 import type { RequestOptions } from "@/lib/api/types";
 import { keys } from "@/lib/query/keys";
-
-const organizations = z.object({
-  success: z.literal(true),
-  data: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string(),
-      email: z.string(),
-      role: z.string(),
-      status: z.string(),
-      created_at: z.iso.datetime({ offset: true }),
-      updated_at: z.iso.datetime({ offset: true }),
-    }),
-  ),
-});
 
 export function useMemberships(sessionId: string) {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string>();
-  const query = useQuery({
-    queryKey: keys.organizations(sessionId),
-    queryFn: async ({ signal }) =>
-      (await request("GET", "/organizations", organizations, { signal })).data,
-  });
+  const query = useQuery(organizationList(sessionId));
   const list = query.data ?? [];
-  const active = selected ? list.find((org) => org.id === selected) : list[0];
+  const active = list.find((org) => org.id === selected) ?? list[0];
 
   useEffect(() => {
-    if (!selected && active) setSelected(active.id);
+    if (active && selected !== active.id) setSelected(active.id);
   }, [active, selected]);
 
   function switchOrganization(id: string) {
@@ -48,7 +36,29 @@ export function useMemberships(sessionId: string) {
     setSelected(id);
   }
 
+  async function refreshMemberships() {
+    await client.invalidateQueries({ queryKey: keys.organizations(sessionId) });
+  }
+  async function refreshOrganization(id: string) {
+    await Promise.all([
+      refreshMemberships(),
+      client.invalidateQueries({ queryKey: keys.organization(sessionId, id) }),
+    ]);
+  }
   return {
+    create: async (body: Parameters<typeof createOrganization>[0]) => {
+      const result = await createOrganization(body);
+      await refreshMemberships();
+      return result.data;
+    },
+    accept: async (token: string) => {
+      await acceptInvitation(token);
+      await refreshMemberships();
+    },
+    resources: active ? organizationQueries(sessionId, active.id) : undefined,
+    actions: active
+      ? organizationActions(active.id, () => refreshOrganization(active.id))
+      : undefined,
     query,
     organizations: list,
     active,
@@ -63,9 +73,14 @@ export const OrganizationContext = createContext<ReturnType<
 
 export function useOrganization() {
   const context = useContext(OrganizationContext);
-  if (!context?.active || !context.queryKey)
+  if (
+    !context?.active ||
+    !context.queryKey ||
+    !context.resources ||
+    !context.actions
+  )
     throw new Error("Missing organization provider");
-  const { active, queryKey } = context;
+  const { active, queryKey, resources, actions } = context;
   function organizationRequest<T>(
     method: Method,
     path: `/${string}`,
@@ -77,5 +92,12 @@ export function useOrganization() {
       organizationId: active.id,
     });
   }
-  return { ...context, active, queryKey, request: organizationRequest };
+  return {
+    ...context,
+    active,
+    queryKey,
+    resources,
+    actions,
+    request: organizationRequest,
+  };
 }

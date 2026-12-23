@@ -29,7 +29,7 @@ func validateIDs(organizationID, id uuid.UUID) error {
 	return nil
 }
 
-func normalizeCreate(req *CreateRequest) error {
+func normalizeCreate(req *CreateNumber) error {
 	req.Number = strings.TrimSpace(req.Number)
 	req.CountryCode = strings.ToUpper(strings.TrimSpace(req.CountryCode))
 	if !e164.MatchString(req.Number) {
@@ -46,7 +46,7 @@ func normalizeCreate(req *CreateRequest) error {
 	return nil
 }
 
-func validateUpdate(req UpdateRequest) error {
+func validateUpdate(req UpdateNumber) error {
 	if req.VoiceEnabled == nil {
 		return apperror.NewBadRequest("at least one capability is required")
 	}

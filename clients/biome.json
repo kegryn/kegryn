@@ -9,7 +9,8 @@
       "!**/next-env.d.ts",
       "!**/public",
       "!**/.turbo",
-      "!**/.react-email"
+      "!**/.react-email",
+      "!packages/api/src/schema.d.ts"
     ]
   },
   "css": {

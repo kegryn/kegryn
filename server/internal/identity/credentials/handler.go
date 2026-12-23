@@ -3,10 +3,10 @@ package credentials
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/kegryn/kegryn/server/internal/identity/sessions"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
 type Handler struct {
@@ -35,15 +35,19 @@ func (h *Handler) SetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	create := r.Method == http.MethodPost
 	var input *PasswordInput
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || input == nil || decoder.Decode(new(any)) != io.EOF {
+	if create {
+		if body := httpapi.Decode[CreatePassword](w, r, 4096); body != nil {
+			input = &PasswordInput{Password: body.Password}
+		}
+	} else {
+		input = httpapi.Decode[PasswordInput](w, r, 4096)
+	}
+	if input == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-
-	create := r.Method == http.MethodPost
 	token, err := h.Service.SetPassword(r.Context(), current, *input, create)
 	switch {
 	case errors.Is(err, ErrPasswordLength):

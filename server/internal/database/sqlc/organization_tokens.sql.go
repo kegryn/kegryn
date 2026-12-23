@@ -211,10 +211,12 @@ SELECT
     ot.last_used_ip,
     ot.expires_at,
     ot.created_at,
-    u.name AS created_by
+    ot.created_by,
+    ot.organization_id,
+    ot.disabled_at,
+    ot.updated_at
 FROM organization_tokens AS ot
 JOIN organizations AS o ON o.id = ot.organization_id
-LEFT JOIN users AS u ON u.id = ot.created_by
 WHERE ot.organization_id = $1
   AND o.status = 'active'
   AND o.deleted_at IS NULL
@@ -248,16 +250,19 @@ type ListOrganizationTokensByOrganizationIDParams struct {
 }
 
 type ListOrganizationTokensByOrganizationIDRow struct {
-	ID          uuid.UUID          `db:"id" json:"id"`
-	Name        string             `db:"name" json:"name"`
-	Description *string            `db:"description" json:"description"`
-	TokenPrefix string             `db:"token_prefix" json:"token_prefix"`
-	Scopes      []byte             `db:"scopes" json:"scopes"`
-	LastUsedAt  pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
-	LastUsedIp  *netip.Addr        `db:"last_used_ip" json:"last_used_ip"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CreatedBy   *string            `db:"created_by" json:"created_by"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+	Name           string             `db:"name" json:"name"`
+	Description    *string            `db:"description" json:"description"`
+	TokenPrefix    string             `db:"token_prefix" json:"token_prefix"`
+	Scopes         []byte             `db:"scopes" json:"scopes"`
+	LastUsedAt     pgtype.Timestamptz `db:"last_used_at" json:"last_used_at"`
+	LastUsedIp     *netip.Addr        `db:"last_used_ip" json:"last_used_ip"`
+	ExpiresAt      pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	CreatedBy      *uuid.UUID         `db:"created_by" json:"created_by"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	DisabledAt     pgtype.Timestamptz `db:"disabled_at" json:"disabled_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListOrganizationTokensByOrganizationID(ctx context.Context, arg ListOrganizationTokensByOrganizationIDParams) ([]ListOrganizationTokensByOrganizationIDRow, error) {
@@ -289,6 +294,9 @@ func (q *Queries) ListOrganizationTokensByOrganizationID(ctx context.Context, ar
 			&i.ExpiresAt,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.OrganizationID,
+			&i.DisabledAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

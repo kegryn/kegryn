@@ -3,9 +3,11 @@ import "@kegryn/ui/globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Kegryn",
-    template: "%s | Kegryn",
+    default: 'Kegryn',
+    template: '%s | Kegryn',
   },
+  description:
+    'Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents.',
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

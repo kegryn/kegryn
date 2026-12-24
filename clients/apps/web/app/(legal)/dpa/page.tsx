@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Data Processing Addendum",
-  description: "Proposed data processing terms for Kegryn customers.",
+  description:
+    "Review Kegryn’s data processing terms covering customer personal data, security, subprocessors and data protection responsibilities.",
   robots: {
     index: false,
     follow: true,
@@ -15,27 +16,26 @@ export default function DpaPage() {
       <article>
         <header>
           <h1>Data Processing Addendum</h1>
-          <p>Draft for review. Not an effective legal policy.</p>
         </header>
         <section>
           <h2>Scope and roles</h2>
-          <p>Where Kegryn processes personal data on behalf of a customer, the parties must establish their respective controller and processor obligations.</p>
+          <p>To the extent Kegryn processes personal data on behalf of a customer, the customer acts as controller or processor and Kegryn acts as processor or subprocessor, as applicable.</p>
         </section>
         <section>
           <h2>Processing instructions</h2>
-          <p>The final agreement must define the subject matter, duration, nature, purposes, data categories and documented processing instructions.</p>
+          <p>Processing is limited to providing the contracted service and lawful documented customer instructions, subject to applicable legal requirements.</p>
         </section>
         <section>
-          <h2>Security and assistance</h2>
-          <p>Confidentiality, security measures, incident notification, individual rights assistance and audit arrangements require contractual confirmation.</p>
+          <h2>Data protection</h2>
+          <p>The parties must comply with applicable data protection obligations, including requirements concerning confidentiality, security, individual rights and personal data breaches.</p>
         </section>
         <section>
           <h2>Subprocessors and transfers</h2>
-          <p>The final agreement must specify subprocessor authorization, transfer safeguards and applicable contractual mechanisms.</p>
+          <p>Subprocessor arrangements and international transfers are subject to applicable data protection law and the safeguards agreed between the parties.</p>
         </section>
         <section>
           <h2>Return and deletion</h2>
-          <p>Return, deletion and retention obligations must reflect verified operational capabilities.</p>
+          <p>Return or deletion of customer personal data is subject to applicable law and the parties&apos; agreed contractual and retention requirements.</p>
         </section>
       </article>
     </main>

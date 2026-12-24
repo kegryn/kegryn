@@ -8,7 +8,9 @@ type Props = { params: Promise<{ slug: string }> };
 
 export function generateStaticParams() {
   const posts = getPosts();
-  return posts.length ? posts.map(({ slug }) => ({ slug })) : [{ slug: "_empty" }];
+  return posts.length
+    ? posts.map(({ slug }) => ({ slug }))
+    : [{ slug: "_empty" }];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -19,7 +21,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: post.description,
     ...(post.draft ? { robots: { index: false, follow: false } } : {}),
     alternates: { canonical: `https://kegryn.com/blog/${post.slug}` },
-    openGraph: { type: "article", title: post.title, description: post.description, publishedTime: post.date, ...(post.cover ? { images: [post.cover] } : {}) },
+    openGraph: {
+      type: "article",
+      title: post.title,
+      description: post.description,
+      publishedTime: post.date,
+      ...(post.cover ? { images: [post.cover] } : {}),
+    },
   };
 }
 
@@ -33,7 +41,10 @@ export default function BlogPage({ params }: Props) {
 
 function ArticleSkeleton() {
   return (
-    <div role="status" className="mx-auto flex w-full max-w-2xl flex-col gap-stack">
+    <div
+      role="status"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-stack"
+    >
       <p className="text-sm text-muted-foreground">Loading article…</p>
       <div aria-hidden="true" className="flex flex-col gap-4">
         <div className="h-12 rounded-md bg-muted" />
@@ -53,7 +64,13 @@ async function BlogArticle({ params }: Props) {
   return (
     <article>
       <BlogHero post={post} />
-      {post.cover && <img src={post.cover} alt="" className="mx-auto w-full max-w-5xl rounded-lg" />}
+      {post.cover && (
+        <img
+          src={post.cover}
+          alt=""
+          className="mx-auto w-full max-w-5xl rounded-lg"
+        />
+      )}
       <div data-prose>
         <Content />
       </div>

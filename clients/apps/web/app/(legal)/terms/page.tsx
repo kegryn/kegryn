@@ -16,9 +16,7 @@ export default function TermsPage() {
       <article>
         <header>
           <h1>Terms of Service</h1>
-          <p>
-            Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
 
         <section>

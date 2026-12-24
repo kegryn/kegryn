@@ -22,11 +22,18 @@ function MobileNavigation() {
         <Link href="/" className="text-xl font-semibold tracking-tight">
           Kegryn
         </Link>
-        <SidebarTrigger aria-label="Open navigation" aria-expanded={openMobile} />
+        <SidebarTrigger
+          aria-label="Open navigation"
+          aria-expanded={openMobile}
+        />
       </div>
       <Sidebar>
         <SidebarHeader className="flex-row items-center justify-between px-6 py-6">
-          <Link href="/" onClick={close} className="text-xl font-semibold tracking-tight">
+          <Link
+            href="/"
+            onClick={close}
+            className="text-xl font-semibold tracking-tight"
+          >
             Kegryn
           </Link>
           <SidebarTrigger aria-label="Close navigation" />
@@ -36,14 +43,22 @@ function MobileNavigation() {
             <ul className="flex flex-col gap-1">
               {navigation.map(({ label, href }) => (
                 <li key={href}>
-                  <NavLink href={href} onClick={close} className="block py-2 text-xl tracking-tight">
+                  <NavLink
+                    href={href}
+                    onClick={close}
+                    className="block py-2 text-xl tracking-tight"
+                  >
                     {label}
                   </NavLink>
                 </li>
               ))}
             </ul>
           </nav>
-          <a href={consoleUrl} onClick={close} className="text-xl tracking-tight text-muted-foreground hover:text-foreground">
+          <a
+            href={consoleUrl}
+            onClick={close}
+            className="text-xl tracking-tight text-muted-foreground hover:text-foreground"
+          >
             Console
           </a>
         </SidebarContent>

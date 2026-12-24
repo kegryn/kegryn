@@ -16,9 +16,7 @@ export default function CookiesPage() {
       <article>
         <header>
           <h1>Cookie Policy</h1>
-          <p>
-            Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
 
         <section>

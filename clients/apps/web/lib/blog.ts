@@ -12,7 +12,13 @@ export interface BlogPost {
   draft?: boolean;
 }
 
-const postsDirectory = join(process.cwd(), "app", "(marketing)", "blog", "_posts");
+const postsDirectory = join(
+  process.cwd(),
+  "app",
+  "(marketing)",
+  "blog",
+  "_posts",
+);
 
 function readPost(slug: string): BlogPost {
   const source = readFileSync(join(postsDirectory, slug, "page.mdx"), "utf8");
@@ -56,7 +62,9 @@ export function getPosts(): BlogPost[] {
     )
     .map((entry) => readPost(entry.name))
     .filter((post) => !post.draft || process.env.NODE_ENV === "development")
-    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+    .sort(
+      (a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug),
+    );
 }
 
 export function getPost(slug: string): BlogPost | undefined {

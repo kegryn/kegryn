@@ -34,11 +34,6 @@ Kegryn uses a transparent, unbundled pricing model: bring your own SIP carrier (
 - **Prepaid wallet top-ups:** Minimum `$10` top-up when included credits are exhausted.
 - **Merchant of Record:** Billing and applicable buyer taxes/VAT are handled by Paddle.
 
-## API & Platform Notes
-
-- **Unversioned API:** `https://api.kegryn.com` (no `/v1` prefix or date headers). Changes are additive whenever possible, with at least 30 days' advance notice before any breaking change.
-- **No vendor lock-in:** Carrier minutes, LLM/STT/TTS model tokens, and S3 storage costs are billed directly by your own providers (BYOC / BYOM / BYOS).
-
 ## Links
 
 - Homepage: [https://kegryn.com](https://kegryn.com)

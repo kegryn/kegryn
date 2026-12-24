@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BlogHero } from "@/components/blog/blog-hero";
-import { ProseWrapper } from "@/components/mdx/prose-wrapper";
 import { getPost, getPosts } from "@/lib/blog";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -52,12 +51,12 @@ async function BlogArticle({ params }: Props) {
   if (!post) notFound();
   const { default: Content } = await import(`../_posts/${post.slug}/page.mdx`);
   return (
-    <article className="flex flex-col gap-10">
+    <article>
       <BlogHero post={post} />
       {post.cover && <img src={post.cover} alt="" className="mx-auto w-full max-w-5xl rounded-lg" />}
-      <ProseWrapper className="mx-auto flex w-full max-w-2xl flex-col gap-stack">
+      <div data-prose>
         <Content />
-      </ProseWrapper>
+      </div>
     </article>
   );
 }

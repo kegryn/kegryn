@@ -1,8 +1,7 @@
 import "server-only";
-import type { ComponentType } from "react";
-import Post0 from "@/app/(marketing)/blog/_posts/call-bound-identity/page.mdx";
-import Post1 from "@/app/(marketing)/blog/_posts/infrastructure-sovereignty/page.mdx";
-import Post2 from "@/app/(marketing)/blog/_posts/designing-voice-runtime/page.mdx";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
 
 export interface BlogPost {
   slug: string;
@@ -11,20 +10,55 @@ export interface BlogPost {
   date: string;
   cover?: string;
   draft?: boolean;
-  Content: ComponentType;
 }
 
-// Explicit imports keep MDX modules statically discoverable by Turbopack.
-const posts: BlogPost[] = [
-  { slug: "call-bound-identity", title: "Why voice agents need call-bound identity", description: "Separating model decisions from authorization during live calls.", date: "2026-12-24", draft: true, Content: Post0 },
-  { slug: "infrastructure-sovereignty", title: "Infrastructure sovereignty for voice agents", description: "Why carrier, model and storage choices matter in voice infrastructure.", date: "2026-12-24", draft: true, Content: Post1 },
-  { slug: "designing-voice-runtime", title: "Designing a production voice runtime", description: "A look at latency, observability and reliability in real-time voice systems.", date: "2026-12-24", draft: true, Content: Post2 },
-];
+const postsDirectory = join(process.cwd(), "app", "(marketing)", "blog", "_posts");
 
-export function getPosts() {
-  return posts.filter((post) => !post.draft || process.env.NODE_ENV === "development").sort((a, b) => b.date.localeCompare(a.date));
+function readPost(slug: string): BlogPost {
+  const source = readFileSync(join(postsDirectory, slug, "page.mdx"), "utf8");
+  const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!frontmatter) throw new Error(`Missing frontmatter: ${slug}`);
+
+  const data = parse(frontmatter[1]);
+  if (
+    !data ||
+    typeof data.title !== "string" ||
+    !data.title.trim() ||
+    typeof data.description !== "string" ||
+    !data.description.trim() ||
+    typeof data.created_at !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(data.created_at) ||
+    Number.isNaN(Date.parse(data.created_at)) ||
+    new Date(data.created_at).toISOString().slice(0, 10) !== data.created_at ||
+    (data.draft !== undefined && typeof data.draft !== "boolean") ||
+    (data.cover !== undefined && typeof data.cover !== "string")
+  ) {
+    throw new Error(`Invalid blog frontmatter: ${slug}`);
+  }
+
+  return {
+    slug,
+    title: data.title,
+    description: data.description,
+    date: data.created_at,
+    cover: data.cover,
+    draft: data.draft,
+  };
 }
 
-export function getPost(slug: string) {
+export function getPosts(): BlogPost[] {
+  return readdirSync(postsDirectory, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name) &&
+        existsSync(join(postsDirectory, entry.name, "page.mdx")),
+    )
+    .map((entry) => readPost(entry.name))
+    .filter((post) => !post.draft || process.env.NODE_ENV === "development")
+    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+}
+
+export function getPost(slug: string): BlogPost | undefined {
   return getPosts().find((post) => post.slug === slug);
 }

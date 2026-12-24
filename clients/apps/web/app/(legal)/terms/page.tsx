@@ -51,10 +51,10 @@ export default function TermsPage() {
           <h2>Billing</h2>
           <p>
             Kegryn charges subscription fees, prepaid wallet top-ups, and
-            metered usage (runtime minutes and token authorizations) according to
-            the applicable plan. Included monthly usage credits do not roll over.
-            Payments are processed via Paddle as Merchant of Record and are
-            non-refundable except where required by law or applicable Paddle
+            metered usage (runtime minutes and token authorizations) according
+            to the applicable plan. Included monthly usage credits do not roll
+            over. Payments are processed via Paddle as Merchant of Record and
+            are non-refundable except where required by law or applicable Paddle
             terms.
           </p>
         </section>
@@ -62,9 +62,9 @@ export default function TermsPage() {
         <section>
           <h2>Acceptable use</h2>
           <p>
-            Use of the service is subject to the Acceptable Use Policy. Customers
-            must not circumvent security controls, token boundaries, or rate
-            limits, nor use the service for unlawful activities.
+            Use of the service is subject to the Acceptable Use Policy.
+            Customers must not circumvent security controls, token boundaries,
+            or rate limits, nor use the service for unlawful activities.
           </p>
         </section>
 

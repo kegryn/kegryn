@@ -24,9 +24,9 @@ export default function AcceptableUsePage() {
         <section>
           <h2>Lawful use</h2>
           <p>
-            You must use Kegryn in accordance with applicable laws and obtain all
-            permissions and consents required for calls, recordings, personal
-            data processing, and automated actions.
+            You must use Kegryn in accordance with applicable laws and obtain
+            all permissions and consents required for calls, recordings,
+            personal data processing, and automated actions.
           </p>
         </section>
 
@@ -35,8 +35,8 @@ export default function AcceptableUsePage() {
           <p>
             You may not use Kegryn for fraud, deceptive impersonation, unlawful
             surveillance, harassment, unlawful unsolicited communications
-            (including unauthorized robocalls or spam), or unauthorized access to
-            systems or data.
+            (including unauthorized robocalls or spam), or unauthorized access
+            to systems or data.
           </p>
         </section>
 

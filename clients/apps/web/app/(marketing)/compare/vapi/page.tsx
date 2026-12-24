@@ -104,9 +104,7 @@ export default function Page() {
             <a href="https://docs.vapi.ai/faq">https://docs.vapi.ai/faq</a>
           </li>
           <li>
-            <a href="https://kegryn.com/pricing">
-              https://kegryn.com/pricing
-            </a>
+            <a href="https://kegryn.com/pricing">https://kegryn.com/pricing</a>
           </li>
         </ul>
       </section>

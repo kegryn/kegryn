@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <header>
           <h1>Privacy Policy</h1>
           <p>
-            Last updated: December 24, 2026 &middot; Effective: January 1, 2027
+            Effective: January 1, 2027
           </p>
         </header>
 

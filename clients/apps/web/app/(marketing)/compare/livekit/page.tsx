@@ -6,5 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <h1>hello world</h1>;
+  return (
+    <main>
+      <h1>Kegryn vs. LiveKit Agents</h1>
+      <p>Real-time infrastructure and runtime security.</p>
+      <p>Compare two approaches to deploying voice agents, with a focus on telephony, identity, authorization and production security.</p>
+    </main>
+  );
 }

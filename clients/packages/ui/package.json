@@ -17,8 +17,11 @@
     "@base-ui/react": "1.9.0",
     "@fontsource-variable/instrument-sans": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "@hugeicons/react": "^1.1.11",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "cn": "^0.5.2",
     "tailwind-merge": "3.3.1",
     "tailwindcss": "4.3.5"
   },

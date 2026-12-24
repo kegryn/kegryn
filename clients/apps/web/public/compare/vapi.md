@@ -42,4 +42,4 @@ Competitor references are provided for verification. Kegryn figures are from its
 
 - https://vapi.ai/pricing
 - https://docs.vapi.ai/faq
-- https://kegryn.com/pricing.md
+- https://kegryn.com/pricing

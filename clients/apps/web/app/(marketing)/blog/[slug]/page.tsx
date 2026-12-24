@@ -18,6 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: post.title,
     description: post.description,
+    ...(post.draft ? { robots: { index: false, follow: false } } : {}),
     alternates: { canonical: `https://kegryn.com/blog/${post.slug}` },
     openGraph: { type: "article", title: post.title, description: post.description, publishedTime: post.date, ...(post.cover ? { images: [post.cover] } : {}) },
   };
@@ -49,7 +50,7 @@ function ArticleSkeleton() {
 async function BlogArticle({ params }: Props) {
   const post = getPost((await params).slug);
   if (!post) notFound();
-  const { Content } = post;
+  const { default: Content } = await import(`../_posts/${post.slug}/page.mdx`);
   return (
     <article className="flex flex-col gap-10">
       <BlogHero post={post} />

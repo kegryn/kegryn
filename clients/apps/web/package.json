@@ -10,6 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "@hugeicons/react": "^1.1.11",
     "@kegryn/ui": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.0",

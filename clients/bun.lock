@@ -13,6 +13,8 @@
       "name": "console",
       "version": "0.1.0",
       "dependencies": {
+        "@hugeicons/core-free-icons": "^4.5.1",
+        "@hugeicons/react": "^1.1.11",
         "@kegryn/api": "workspace:*",
         "@kegryn/ui": "workspace:*",
         "@tanstack/react-query": "5.108.9",
@@ -34,6 +36,8 @@
       "name": "web",
       "version": "0.1.0",
       "dependencies": {
+        "@hugeicons/core-free-icons": "^4.5.1",
+        "@hugeicons/react": "^1.1.11",
         "@kegryn/ui": "workspace:*",
         "next": "16.4.6",
         "react": "19.3.0",

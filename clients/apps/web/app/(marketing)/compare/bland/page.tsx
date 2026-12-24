@@ -3,6 +3,11 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Kegryn vs. Bland AI: Unbundled Runtime",
   description: "Compare Kegryn and Bland AI across runtime pricing, carrier and model flexibility, voice activity detection, and authorization.",
+  alternates: {
+    types: {
+      "text/markdown": "https://kegryn.com/compare/bland.md",
+    },
+  },
 };
 
 export default function Page() {

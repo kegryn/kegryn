@@ -11,15 +11,16 @@ export function PricingTier({ tier }: { tier: Tier }) {
         <span className="text-title font-medium tabular-nums">{tier.price}</span>
         {tier.period && <span className="text-muted-foreground">{tier.period}</span>}
       </p>
-      {tier.name === "Sovereign" && <p className="text-sm text-muted-foreground">$2,500+/mo commit</p>}
-      <p className="text-sm text-muted-foreground">
-        Usage credit: {tier.details["Included usage credit"]}
-      </p>
+      {tier.name === "Sovereign" && <p className="text-sm text-muted-foreground">From $2,500/month</p>}
+      {tier.monthlyCredit !== null && tier.monthlyCredit > 0 && (
+        <p className="text-sm text-muted-foreground">
+          ${tier.monthlyCredit} monthly usage credit
+        </p>
+      )}
       <ul className="mt-auto flex flex-col gap-3 border-t pt-5 text-sm">
-        <li>{tier.details["Concurrent live sessions"]} concurrent sessions</li>
-        <li>Team seats: {tier.details["Team seats"]}</li>
-        <li>{tier.details["Log retention"]} log retention</li>
-        <li>Support: {tier.details.Support}</li>
+        {tier.features.map((feature) => (
+          <li key={feature}>{feature}</li>
+        ))}
       </ul>
     </article>
   );

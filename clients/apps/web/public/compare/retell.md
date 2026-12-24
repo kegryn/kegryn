@@ -42,4 +42,4 @@ Competitor references are provided for verification. Kegryn figures are from its
 
 - https://www.retellai.com/pricing
 - https://www.retellai.com/pricing-calculator
-- https://kegryn.com/pricing.md
+- https://kegryn.com/pricing

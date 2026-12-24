@@ -41,4 +41,4 @@ Pipecat suits teams wanting custom pipeline logic and transport flexibility. Keg
 Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
 
 - https://docs.pipecat.ai/pipecat/get-started/introduction
-- https://kegryn.com/pricing.md
+- https://kegryn.com/pricing

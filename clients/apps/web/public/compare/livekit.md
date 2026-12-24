@@ -42,4 +42,4 @@ Competitor references are provided for verification. Kegryn figures are from its
 
 - https://docs.livekit.io/agents/
 - https://docs.livekit.io/deploy/admin/quotas-and-limits/
-- https://kegryn.com/pricing.md
+- https://kegryn.com/pricing

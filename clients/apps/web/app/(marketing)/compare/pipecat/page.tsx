@@ -104,8 +104,8 @@ export default function Page() {
             </a>
           </li>
           <li>
-            <a href="https://kegryn.com/pricing.md">
-              https://kegryn.com/pricing.md
+            <a href="https://kegryn.com/pricing">
+              https://kegryn.com/pricing
             </a>
           </li>
         </ul>

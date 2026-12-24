@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { Suspense } from "react";
 import { BlogHero } from "@/components/blog/blog-hero";
 import { ProseWrapper } from "@/components/mdx/prose-wrapper";
@@ -26,14 +25,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function BlogPage({ params }: Props) {
   return (
-    <div className="flex flex-col gap-stack">
-      <Link href="/blog" className="text-sm text-muted-foreground hover:text-foreground">
-        Back to blog
-      </Link>
-      <Suspense fallback={<ArticleSkeleton />}>
-        <BlogArticle params={params} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<ArticleSkeleton />}>
+      <BlogArticle params={params} />
+    </Suspense>
   );
 }
 

@@ -6,5 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <h1>hello world</h1>;
+  return (
+    <main>
+      <h1>Kegryn vs. Bland AI</h1>
+      <p>Unbundled voice infrastructure.</p>
+      <p>Explore the differences in runtime architecture, pricing models, provider flexibility and infrastructure control.</p>
+    </main>
+  );
 }

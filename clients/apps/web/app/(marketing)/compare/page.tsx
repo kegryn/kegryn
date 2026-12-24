@@ -3,21 +3,20 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Compare Voice Agent Runtimes",
-  description: "Compare Kegryn with Vapi, Retell AI, Bland AI, LiveKit Agents, and Pipecat across pricing, infrastructure ownership, privacy, and security.",
+  description: "Compare zero-trust authorization, infrastructure sovereignty and production telephony across Kegryn and other voice agent platforms.",
 };
 
 export default function Page() {
   return (
     <main>
-      <h1>Compare voice agent runtimes</h1>
-      <p>
-        Choosing a voice agent runtime means making decisions about infrastructure
-        ownership, runtime economics, provider flexibility, security and data privacy.
-      </p>
-      <p>
-        Explore how Kegryn compares with managed voice AI platforms and open-source
-        frameworks.
-      </p>
+      <h1>Compare runtimes for action-taking voice agents</h1>
+      <p>Building a voice agent is different from authorizing it to take real actions. Kegryn is designed for engineering and security teams connecting voice agents to sensitive APIs and business systems.</p>
+      <h2>Zero-trust authorization</h2>
+      <p>Verify live call state and authorize each permitted tool invocation with short-lived, task-scoped credentials instead of standing agent-facing keys.</p>
+      <h2>Infrastructure sovereignty</h2>
+      <p>Bring your own SIP carrier, models and, on paid plans, S3-compatible audio storage.</p>
+      <h2>Production telephony and privacy</h2>
+      <p>Kegryn lists native 8 kHz voice activity detection, always-on PII redaction and auditable runtime operations.</p>
       <h2>Managed voice AI platforms</h2>
       <ul>
         <li><Link href="/compare/vapi">Kegryn vs. Vapi</Link></li>

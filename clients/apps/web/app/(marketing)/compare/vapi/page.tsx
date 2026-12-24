@@ -3,6 +3,11 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Kegryn vs. Vapi: Pricing & Security",
   description: "Compare Kegryn and Vapi across runtime pricing, hosting, audio storage, PII redaction, and call-bound authorization.",
+  alternates: {
+    types: {
+      "text/markdown": "https://kegryn.com/compare/vapi.md",
+    },
+  },
 };
 
 export default function Page() {

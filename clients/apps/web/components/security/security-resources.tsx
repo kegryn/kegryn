@@ -25,7 +25,7 @@ export function SecurityResources() {
       <div className="flex flex-col items-start gap-3">
         <h3 className="text-heading font-medium">Security inquiries</h3>
         <p className="text-muted-foreground">Contact us to discuss security requirements or report a potential vulnerability.</p>
-        <Button variant="outline" render={<Link href="/contact" />} nativeButton={false}>Contact us</Button>
+        <Button variant="outline" render={<a href="mailto:contact@kegryn.com" />} nativeButton={false}>contact@kegryn.com</Button>
       </div>
     </Section>
   );

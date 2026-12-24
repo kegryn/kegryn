@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
@@ -26,15 +27,23 @@ func (r *Repository) CreateWithOwner(
 	address *string,
 	userID uuid.UUID,
 ) (sqlc.Organization, error) {
-	row, err := r.queries.CreateOrganizationWithOwner(ctx, sqlc.CreateOrganizationWithOwnerParams{
-		Name:   name,
-		Email:  address,
-		UserID: userID,
+	var org sqlc.Organization
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		row, err := sqlc.New(tx).CreateOrganizationWithOwner(ctx, sqlc.CreateOrganizationWithOwnerParams{
+			Name:   name,
+			Email:  address,
+			UserID: userID,
+		})
+		if err != nil {
+			return err
+		}
+		org = sqlc.Organization(row)
+		return nil
 	})
 	if err != nil {
 		return sqlc.Organization{}, err
 	}
-	return sqlc.Organization(row), nil
+	return org, nil
 }
 
 func (r *Repository) GetForMember(

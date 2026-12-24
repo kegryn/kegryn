@@ -70,5 +70,5 @@ func Consume(
 	if kind == "transaction.completed" {
 		return grant(ctx, tx, d, p)
 	}
-	return syncSubscription(ctx, tx, kind == "subscription.created", d, p, c)
+	return syncSubscription(ctx, tx, kind == "subscription.created", d, p)
 }

@@ -10,7 +10,7 @@ import (
 
 func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 	items := make([]PlanOffer, 0, 4)
-	for _, code := range []Code{Developer, Starter, Growth} {
+	for _, code := range []Code{Sandbox, Core, Shield} {
 		p, err := Lookup(code)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -29,17 +29,18 @@ func List(w http.ResponseWriter, _ *http.Request, _ uuid.UUID) {
 			MonthlyCreditMicros:      &p.MonthlyCreditMicros,
 			MinimumTopUpMicros:       MinimumTopUpMicros,
 		}
-		if code == Growth {
+		if p.MaxExtraLines > 0 {
 			item.ExtraLineMonthlyPriceMicros = LinePriceMicros
-			item.MaxExtraLines = MaxExtraLines
+			item.MaxExtraLines = p.MaxExtraLines
 		}
 		items = append(items, item)
 	}
 	items = append(items, PlanOffer{
-		Plan:                   Enterprise,
-		CustomTerms:            true,
-		MinimumConcurrentCalls: 250,
-		Features:               features(withFeatures(Plan{Code: Enterprise})),
+		Plan:                      Sovereign,
+		CustomTerms:               true,
+		MinimumConcurrentCalls:    250,
+		MinimumMonthlyPriceMicros: MinimumSovereignMonthly,
+		Features:                  features(withFeatures(Plan{Code: Sovereign})),
 	})
 	httputil.OK(w, PlanCatalog{Currency: "USD", Plans: items})
 }
@@ -59,7 +60,6 @@ func View(plan Plan) Entitlements {
 func features(plan Plan) PlanFeatures {
 	return PlanFeatures{
 		MultiTrunkFailover:      plan.MultiTrunkFailover,
-		PIIRedaction:            plan.PIIRedaction,
 		BYOSAudio:               plan.BYOSAudio,
 		CustomTokenPolicies:     plan.CustomAuthorizationPolicies,
 		DedicatedInfrastructure: plan.DedicatedInfrastructure,

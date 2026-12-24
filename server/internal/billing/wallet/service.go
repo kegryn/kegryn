@@ -31,7 +31,7 @@ func (s *Service) Available(ctx context.Context, tx pgx.Tx, org uuid.UUID) (Bala
 	if err != nil {
 		return Balance{}, plans.Plan{}, err
 	}
-	if plan.Code == plans.Developer {
+	if plan.Code == plans.Sandbox {
 		b.MonthlyMicros = 0
 	}
 	return b, plan, nil

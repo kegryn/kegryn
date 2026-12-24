@@ -53,6 +53,20 @@ func (r *Repository) List(ctx context.Context, organizationID uuid.UUID) ([]Poli
 	return out, nil
 }
 
+func (r *Repository) Get(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (Policy, error) {
+	row, err := r.queries.GetNetworkPolicy(ctx, sqlc.GetNetworkPolicyParams{
+		ID:             id,
+		OrganizationID: organizationID,
+	})
+	if err != nil {
+		return Policy{}, err
+	}
+	return fromRow(row), nil
+}
+
 func (r *Repository) Update(
 	ctx context.Context,
 	organizationID, id uuid.UUID,

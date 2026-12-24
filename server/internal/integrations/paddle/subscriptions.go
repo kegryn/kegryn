@@ -19,7 +19,7 @@ func catalogItem(price string, quantity int) sdk.UpdateSubscriptionItems {
 }
 
 func (c *Client) ChangePrice(ctx context.Context, id, price string, upgrade bool) error {
-	// Replacing the full item list also removes Growth lines on downgrade.
+	// Replacing the full item list also removes add-on lines on downgrade.
 	return c.replaceItems(ctx, id, []sdk.UpdateSubscriptionItems{catalogItem(price, 1)}, upgrade)
 }
 

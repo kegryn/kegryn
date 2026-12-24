@@ -62,11 +62,6 @@ type ErrorResponse struct {
 func (e *ErrorResponse) Error() string  { return e.Detail.Message }
 func (e *ErrorResponse) GetStatus() int { return e.status }
 
-func Failure(err error) error {
-	status, detail := httputil.ErrorDetails(err)
-	return &ErrorResponse{status: status, Detail: detail}
-}
-
 // Huma uses this factory for both generated error schemas and runtime errors.
 func init() {
 	huma.NewError = func(status int, message string, _ ...error) huma.StatusError {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable, socket-only PostgreSQL cluster. Never use the operator's target.
 set -euo pipefail
-migration=$(realpath "$(dirname "$0")/../../server/migrations/013_create_outbox.sql")
+migration=$(realpath "$(dirname "$0")/../../server/migrations/012_create_outbox.sql")
 root=$(mktemp -d /tmp/kegryn-drill.XXXXXXXX)
 cleanup() {
     if [[ -f "$root/data/postmaster.pid" ]]; then

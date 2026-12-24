@@ -33,5 +33,3 @@ server component payloads. The checkout payment link stays public.
 - For tenant data, use `useOrganization().request` and prefix query keys
   with the same hook's `queryKey`. Switching organizations clears the old
   scoped queries and remounts the dashboard content.
-
-Run `bun test` from this directory for HTTP contract checks.

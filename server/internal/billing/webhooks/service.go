@@ -32,7 +32,7 @@ func (s *Service) Process(ctx context.Context, e Event) error {
 	switch e.Type {
 	case "subscription.created", "subscription.activated", "subscription.updated",
 		"subscription.paused", "subscription.resumed", "subscription.canceled",
-		"subscription.past_due", "subscription.trialing",
+		"subscription.past_due",
 		"transaction.completed", "transaction.canceled", "transaction.payment_failed", "transaction.past_due",
 		"adjustment.created", "adjustment.updated":
 	default:

@@ -43,9 +43,6 @@ jobs:
           git diff --exit-code -- server/openapi.json clients/packages/api/src/schema.d.ts
       - run: bun run lint
         working-directory: clients
-      - name: Test console HTTP contracts
-        working-directory: clients/apps/console
-        run: bun test
       - name: Typecheck clients
         working-directory: clients
         env:

@@ -1,7 +1,6 @@
 package organization
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -10,7 +9,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/security/authn"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
-	"github.com/kegryn/kegryn/server/pkg/helper"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
@@ -29,13 +27,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[CreateOrganization](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[CreateOrganization](w, r, 4096)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	org, err := h.service.Create(r.Context(), userID, req)
+	org, err := h.service.Create(r.Context(), userID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -67,13 +65,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := helper.DecodeJSON[UpdateOrganization](r)
-	if err != nil {
-		httputil.Error(w, err)
+	req := httpapi.Decode[UpdateOrganization](w, r, 4096)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
 	}
 
-	org, err := h.service.Update(r.Context(), userID, orgID, req)
+	org, err := h.service.Update(r.Context(), userID, orgID, *req)
 	if err != nil {
 		httputil.Error(w, err)
 		return
@@ -97,16 +95,18 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) List(ctx context.Context, _ *struct{}) (*ListOrganizationsOutput, error) {
-	userID, err := authn.RequireUserID(ctx)
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	userID, err := authn.RequireUserID(r.Context())
 	if err != nil {
-		return nil, httpapi.Failure(err)
+		httputil.Error(w, err)
+		return
 	}
-	orgs, err := h.service.List(ctx, userID)
+	orgs, err := h.service.List(r.Context(), userID)
 	if err != nil {
-		return nil, httpapi.Failure(err)
+		httputil.Error(w, err)
+		return
 	}
-	return &ListOrganizationsOutput{Body: httpapi.Success[[]Organization]{Success: true, Data: orgs}}, nil
+	httputil.OK(w, orgs)
 }
 
 func requestIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
@@ -134,11 +134,12 @@ func (h *Handler) Transfer(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, apperror.NewUnauthorized("user session required"))
 		return
 	}
-	req, err := helper.DecodeJSON[TransferOwnership](r)
-	if err == nil {
-		err = h.service.Transfer(r.Context(), current, id, req.UserID)
+	req := httpapi.Decode[TransferOwnership](w, r, 1024)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
+		return
 	}
-	if err != nil {
+	if err := h.service.Transfer(r.Context(), current, id, req.UserID); err != nil {
 		httputil.Error(w, err)
 		return
 	}

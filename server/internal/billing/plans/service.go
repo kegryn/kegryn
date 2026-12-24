@@ -6,9 +6,9 @@ import (
 )
 
 // Lookup returns a value copy of the commercial entitlement defaults.
-// Enterprise requires an explicit contract before entitlements are assigned.
+// Sovereign requires an explicit contract before entitlements are assigned.
 func Lookup(code Code) (Plan, error) {
-	if code == Enterprise {
+	if code == Sovereign {
 		return Plan{
 			Code:        code,
 			CustomTerms: true,
@@ -20,21 +20,23 @@ func Lookup(code Code) (Plan, error) {
 		AuthorizationTokenMicros: AuthorizationTokenMicros,
 	}
 	switch code {
-	case Developer:
-		plan.ConcurrentCalls = 2
+	case Sandbox:
+		plan.ConcurrentCalls = 5
 		plan.Seats = 1
 		plan.LogRetention = 24 * time.Hour
-	case Starter:
-		plan.MonthlyPriceMicros = 49_000_000
-		plan.MonthlyCreditMicros = 35_000_000
-		plan.ConcurrentCalls = 10
+	case Core:
+		plan.MonthlyPriceMicros = 99_000_000
+		plan.MonthlyCreditMicros = 70_000_000
+		plan.ConcurrentCalls = 15
 		plan.Seats = 3
+		plan.MaxExtraLines = CoreMaxExtraLines
 		plan.LogRetention = 7 * 24 * time.Hour
-	case Growth:
-		plan.MonthlyPriceMicros = 199_000_000
-		plan.MonthlyCreditMicros = 150_000_000
-		plan.ConcurrentCalls = 25
+	case Shield:
+		plan.MonthlyPriceMicros = 499_000_000
+		plan.MonthlyCreditMicros = 375_000_000
+		plan.ConcurrentCalls = 50
 		plan.Seats = 10
+		plan.MaxExtraLines = MaxExtraLines
 		plan.LogRetention = 30 * 24 * time.Hour
 	default:
 		return Plan{}, fmt.Errorf("unknown billing plan")
@@ -45,7 +47,7 @@ func Lookup(code Code) (Plan, error) {
 // Contract applies negotiated terms only after an active contract is resolved.
 func Contract(calls, seats int, retention time.Duration, runtimeRate, tokenRate int64) Plan {
 	return withFeatures(Plan{
-		Code:                     Enterprise,
+		Code:                     Sovereign,
 		CustomTerms:              true,
 		ConcurrentCalls:          calls,
 		Seats:                    seats,
@@ -56,18 +58,20 @@ func Contract(calls, seats int, retention time.Duration, runtimeRate, tokenRate 
 }
 
 func withFeatures(plan Plan) Plan {
-	plan.BYOSAudio = true
 	switch plan.Code {
-	case Enterprise:
+	case Sovereign:
+		plan.BYOSAudio = true
+		plan.MultiTrunkFailover = true
+		plan.CustomAuthorizationPolicies = true
 		plan.DedicatedInfrastructure = true
 		plan.PrivateNetworking = true
 		plan.SSO = true
-		fallthrough
-	case Growth:
+	case Shield:
+		plan.BYOSAudio = true
+		plan.MultiTrunkFailover = true
 		plan.CustomAuthorizationPolicies = true
-		fallthrough
-	case Starter:
-		plan.PIIRedaction = true
+	case Core:
+		plan.BYOSAudio = true
 		plan.MultiTrunkFailover = true
 	}
 	return plan
@@ -87,13 +91,13 @@ func NewCatalog(cfg CatalogConfig) (*Catalog, error) {
 			PriceID:   cfg.TopUpPriceID,
 		},
 		mappings: map[Code]Mapping{
-			Starter: {
-				ProductID: cfg.StarterProductID,
-				PriceID:   cfg.StarterPriceID,
+			Core: {
+				ProductID: cfg.CoreProductID,
+				PriceID:   cfg.CorePriceID,
 			},
-			Growth: {
-				ProductID: cfg.GrowthProductID,
-				PriceID:   cfg.GrowthPriceID,
+			Shield: {
+				ProductID: cfg.ShieldProductID,
+				PriceID:   cfg.ShieldPriceID,
 			},
 		},
 	}, nil

@@ -6,9 +6,8 @@ to RTPengine.
 
 **Audio → Silero VAD → STT → Presidio → LLM → optional tools → TTS → Audio**
 
-Go sets the privacy policy at admission. All calls mask credentials. Starter,
-Growth and Enterprise calls also redact PII in transcripts, responses and tool
-payloads. Developer calls may send personal information to downstream providers.
+All calls mask credentials and redact PII in transcripts, responses and tool
+payloads.
 
 Each call has a bounded asyncio queue. When the caller speaks over a
 response, the runtime cancels generation and clears queued playback.

@@ -14,11 +14,11 @@ var productIDPattern = regexp.MustCompile(`^pro_[a-z0-9]{26}$`)
 var priceIDPattern = regexp.MustCompile(`^pri_[a-z0-9]{26}$`)
 
 func (cfg CatalogConfig) Validate() error {
-	if !productIDPattern.MatchString(cfg.StarterProductID) ||
-		!productIDPattern.MatchString(cfg.GrowthProductID) {
+	if !productIDPattern.MatchString(cfg.CoreProductID) ||
+		!productIDPattern.MatchString(cfg.ShieldProductID) {
 		return fmt.Errorf("invalid Paddle plan product ID")
 	}
-	if !priceIDPattern.MatchString(cfg.StarterPriceID) || !priceIDPattern.MatchString(cfg.GrowthPriceID) {
+	if !priceIDPattern.MatchString(cfg.CorePriceID) || !priceIDPattern.MatchString(cfg.ShieldPriceID) {
 		return fmt.Errorf("invalid Paddle plan price ID")
 	}
 	if !productIDPattern.MatchString(cfg.TopUpProductID) || !priceIDPattern.MatchString(cfg.TopUpPriceID) {
@@ -27,11 +27,11 @@ func (cfg CatalogConfig) Validate() error {
 	if !productIDPattern.MatchString(cfg.LineProductID) || !priceIDPattern.MatchString(cfg.LinePriceID) {
 		return fmt.Errorf("invalid Paddle concurrency line mapping")
 	}
-	if cfg.LinePriceID == cfg.TopUpPriceID || cfg.LinePriceID == cfg.StarterPriceID ||
-		cfg.LinePriceID == cfg.GrowthPriceID ||
-		cfg.TopUpPriceID == cfg.GrowthPriceID ||
-		cfg.TopUpPriceID == cfg.StarterPriceID ||
-		cfg.StarterPriceID == cfg.GrowthPriceID {
+	if cfg.LinePriceID == cfg.TopUpPriceID || cfg.LinePriceID == cfg.CorePriceID ||
+		cfg.LinePriceID == cfg.ShieldPriceID ||
+		cfg.TopUpPriceID == cfg.ShieldPriceID ||
+		cfg.TopUpPriceID == cfg.CorePriceID ||
+		cfg.CorePriceID == cfg.ShieldPriceID {
 		return fmt.Errorf("Paddle plan price IDs must be distinct")
 	}
 	return nil
@@ -59,7 +59,7 @@ func (c *Catalog) ValidatePrices(ctx context.Context, client *paddle.Client) err
 			Maximum:   MaximumTopUpUSD,
 		},
 	}
-	for _, code := range []Code{Starter, Growth} {
+	for _, code := range []Code{Core, Shield} {
 		plan, err := Lookup(code)
 		if err != nil {
 			return err

@@ -10,3 +10,9 @@ lint:
 breaking:
   use:
     - FILE
+    - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
+    - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
+  ignore_only:
+    # Allows removing fields that are reserved by number and name.
+    FIELD_NO_DELETE:
+      - kegryn/runtime/runtime.proto

@@ -532,7 +532,6 @@ type RuntimeSession struct {
 	Instructions       string             `db:"instructions" json:"instructions"`
 	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
 	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
-	PiiRedaction       bool               `db:"pii_redaction" json:"pii_redaction"`
 	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	State              string             `db:"state" json:"state"`
 	Generation         int64              `db:"generation" json:"generation"`

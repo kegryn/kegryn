@@ -15,6 +15,7 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if !h.Service.client.VerifyWebhook(r) {
 		w.WriteHeader(http.StatusUnauthorized)

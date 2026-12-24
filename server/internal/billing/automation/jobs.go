@@ -136,7 +136,7 @@ func (s *Service) inspect(
 	}); err != nil {
 		return none, err
 	}
-	if !low || b.RechargeSubscriptionID == nil || mismatch || plan.Code == plans.Developer ||
+	if !low || b.RechargeSubscriptionID == nil || mismatch || plan.Code == plans.Sandbox ||
 		funds.Budget != nil && *funds.Budget <= available {
 		return none, nil
 	}

@@ -33,7 +33,6 @@ type Session struct {
 	Instructions       string
 	ModelConfiguration []byte
 	AllowCallStatus    bool
-	PIIRedaction       bool
 	ID                 string
 	OrganizationID     string
 	CallID             string

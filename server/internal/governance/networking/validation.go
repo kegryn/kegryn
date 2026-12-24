@@ -18,11 +18,11 @@ func validateCreate(req CreateRequest) (CreateRequest, netip.Prefix, error) {
 	if req.Action != ActionAllow && req.Action != ActionDeny {
 		return CreateRequest{}, netip.Prefix{}, apperror.NewBadRequest("action must be allow or deny")
 	}
-	prefix, err := netip.ParsePrefix(strings.TrimSpace(req.SourceCIDR))
+	prefix, err := parsePrefix(req.SourceCIDR)
 	if err != nil {
-		return CreateRequest{}, netip.Prefix{}, apperror.NewBadRequest("source_cidr must be a valid CIDR")
+		return CreateRequest{}, netip.Prefix{}, err
 	}
-	return req, prefix.Masked(), nil
+	return req, prefix, nil
 }
 
 func validateUpdate(req UpdateRequest) (UpdateRequest, *netip.Prefix, error) {
@@ -52,14 +52,30 @@ func validateUpdate(req UpdateRequest) (UpdateRequest, *netip.Prefix, error) {
 	}
 	var prefix *netip.Prefix
 	if req.SourceCIDR != nil {
-		value, err := netip.ParsePrefix(strings.TrimSpace(*req.SourceCIDR))
+		value, err := parsePrefix(*req.SourceCIDR)
 		if err != nil {
-			return UpdateRequest{}, nil, apperror.NewBadRequest("source_cidr must be a valid CIDR")
+			return UpdateRequest{}, nil, err
 		}
-		value = value.Masked()
 		prefix = &value
 		canonical := value.String()
 		req.SourceCIDR = &canonical
 	}
 	return req, prefix, nil
+}
+
+// parsePrefix canonicalizes the network. IPv4-mapped IPv6 prefixes are mapped
+// back to IPv4 so matching against unmapped client addresses works.
+func parsePrefix(value string) (netip.Prefix, error) {
+	prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
+	if err != nil {
+		return netip.Prefix{}, apperror.NewBadRequest("source_cidr must be a valid CIDR")
+	}
+	return normalizePrefix(prefix), nil
+}
+
+func normalizePrefix(prefix netip.Prefix) netip.Prefix {
+	if prefix.Addr().Is4In6() && prefix.Bits() >= 96 {
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	return prefix.Masked()
 }

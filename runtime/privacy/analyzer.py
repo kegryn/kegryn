@@ -71,11 +71,6 @@ class PresidioAnalyzer:
                 ],
             )
             self._engine.registry.add_recognizer(recognizer)
-            if entity == "CREDENTIAL":
-                self._credentials = recognizer
-
-    def credentials(self, text: str) -> list[RecognizerResult]:
-        return self._credentials.analyze(text, entities=["CREDENTIAL"])
 
     def analyze(
         self, text: str, *, artifacts: NlpArtifacts | None = None

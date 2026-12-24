@@ -45,7 +45,8 @@ func (d *Data) resolveItems(c *plans.Catalog) (plans.Plan, error) {
 		d.ExtraLines = int32(line.Quantity)
 	}
 	p, err := c.Resolve(base.Price.Product, base.Price.ID)
-	if err != nil || base.Quantity != 1 || (d.ExtraLines > 0 && p.Code != plans.Growth) {
+	if err != nil || base.Quantity != 1 ||
+		(d.ExtraLines > 0 && (p.MaxExtraLines == 0 || int(d.ExtraLines) > p.MaxExtraLines)) {
 		return plans.Plan{}, ErrInvalid
 	}
 	d.Items = []Item{base}

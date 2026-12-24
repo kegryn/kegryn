@@ -4,10 +4,9 @@ CREATE TABLE IF NOT EXISTS billing_subscriptions (
     paddle_product_id TEXT NOT NULL,
     paddle_price_id TEXT NOT NULL,
     plan_code TEXT NOT NULL,
-    extra_lines INTEGER NOT NULL DEFAULT 0 CHECK (extra_lines BETWEEN 0 AND 7),
+    extra_lines INTEGER NOT NULL DEFAULT 0,
     funded_lines INTEGER NOT NULL DEFAULT 0 CHECK (funded_lines BETWEEN 0 AND extra_lines),
     lines_reduced_at TIMESTAMPTZ,
-    CHECK (extra_lines = 0 OR plan_code = 'growth'),
     status TEXT NOT NULL,
     period_start TIMESTAMPTZ,
     period_end TIMESTAMPTZ,
@@ -18,11 +17,20 @@ CREATE TABLE IF NOT EXISTS billing_subscriptions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    CONSTRAINT billing_subscriptions_extra_lines_check CHECK (
+        extra_lines BETWEEN 0 AND 250
+    ),
+    CONSTRAINT billing_subscriptions_core_extra_lines_check CHECK (
+        plan_code <> 'core' OR extra_lines <= 10
+    ),
+    CONSTRAINT billing_subscriptions_extra_lines_plan_check CHECK (
+        extra_lines = 0 OR plan_code IN ('core', 'shield')
+    ),
     CONSTRAINT chk_billing_subscriptions_plan CHECK (
-        plan_code IN ('starter', 'growth', 'enterprise')
+        plan_code IN ('core', 'shield', 'sovereign')
     ),
     CONSTRAINT chk_billing_subscriptions_status CHECK (
-        status IN ('trialing', 'active', 'past_due', 'paused', 'canceled')
+        status IN ('active', 'past_due', 'paused', 'canceled')
     ),
     CONSTRAINT chk_billing_subscriptions_period CHECK (
         (period_start IS NULL AND period_end IS NULL)

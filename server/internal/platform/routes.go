@@ -23,6 +23,7 @@ func RegisterRoutes(
 	auditlog.RegisterRoutes(router, config, module.Audit.Handler, organizationAccess("audit"))
 	networking.RegisterRoutes(
 		router,
+		config,
 		module.Networking.Handler,
 		organizationAccess("networking"),
 	)

@@ -1,5 +1,18 @@
 import type { MetadataRoute } from "next";
 
+const BASE_URL = "https://kegryn.com";
+
+const routes = [
+  "/compare",
+  "/compare/vapi",
+  "/compare/retell",
+  "/compare/bland",
+  "/compare/livekit",
+  "/compare/pipecat",
+] as const;
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [];
+  return routes.map((route) => ({
+    url: new URL(route, BASE_URL).href,
+  }));
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ComparisonLayout } from "@/components/compare/comparison-layout";
-import { comparisons } from "@/lib/comparisons";
+import { pipecat } from "@/lib/comparisons/pipecat";
 
 export const metadata: Metadata = {
   title: "Kegryn vs. Pipecat: Telephony & Identity",
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <ComparisonLayout comparison={comparisons.pipecat} />;
+  return <ComparisonLayout comparison={pipecat} />;
 }

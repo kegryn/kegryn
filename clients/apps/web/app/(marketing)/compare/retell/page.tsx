@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ComparisonLayout } from "@/components/compare/comparison-layout";
-import { comparisons } from "@/lib/comparisons";
+import { retell } from "@/lib/comparisons/retell";
 
 export const metadata: Metadata = {
   title: "Kegryn vs. Retell AI: BYOC & Privacy",
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <ComparisonLayout comparison={comparisons.retell} />;
+  return <ComparisonLayout comparison={retell} />;
 }

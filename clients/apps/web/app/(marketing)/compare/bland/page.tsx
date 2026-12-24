@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ComparisonLayout } from "@/components/compare/comparison-layout";
-import { comparisons } from "@/lib/comparisons";
+import { bland } from "@/lib/comparisons/bland";
 
 export const metadata: Metadata = {
   title: "Kegryn vs. Bland AI: Unbundled Runtime",
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <ComparisonLayout comparison={comparisons.bland} />;
+  return <ComparisonLayout comparison={bland} />;
 }

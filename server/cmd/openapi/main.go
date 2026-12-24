@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
 	billingwebhooks "github.com/kegryn/kegryn/server/internal/billing/webhooks"
+	"github.com/kegryn/kegryn/server/internal/governance"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/platform"
 	runtimeapi "github.com/kegryn/kegryn/server/internal/runtime"
@@ -33,6 +34,7 @@ func main() {
 		access,
 	)
 	platform.RegisterRoutes(router, config, &platform.Module{}, access)
+	governance.RegisterRoutes(router, config, &governance.Module{}, access)
 	billing.RegisterOperations(router, config, &billing.Module{}, access)
 	billingwebhooks.RegisterRoutes(router, config, &billingwebhooks.Handler{})
 	runtimeapi.RegisterRoutes(router, config, &runtimeapi.Module{}, access, access)

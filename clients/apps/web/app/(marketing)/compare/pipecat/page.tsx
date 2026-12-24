@@ -6,5 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <h1>hello world</h1>;
+  return (
+    <main>
+      <h1>Kegryn vs. Pipecat</h1>
+      <p>Voice agent orchestration and production infrastructure.</p>
+      <p>Explore the differences between a voice AI framework and Kegryn&apos;s approach to telephony, runtime infrastructure and zero-trust identity.</p>
+    </main>
+  );
 }

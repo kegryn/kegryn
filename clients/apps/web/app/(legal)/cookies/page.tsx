@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Cookie Policy",
-  description: "Information about cookies and similar technologies used by Kegryn.",
+  description:
+    "Learn about cookies and similar technologies, their purposes, and your choices when using Kegryn websites and applications.",
   robots: {
     index: false,
     follow: true,
@@ -15,23 +16,18 @@ export default function CookiesPage() {
       <article>
         <header>
           <h1>Cookie Policy</h1>
-          <p>Draft for review. Not an effective legal policy.</p>
         </header>
         <section>
-          <h2>Scope</h2>
-          <p>This policy is intended to cover cookies, local storage and similar technologies used by Kegryn websites and applications.</p>
+          <h2>About cookies</h2>
+          <p>Cookies are small files stored on your device. Similar technologies include local storage and session storage.</p>
         </section>
         <section>
-          <h2>Cookie categories</h2>
-          <p>Essential authentication and security technologies, preferences and optional analytics must be documented against the actual implementation.</p>
+          <h2>Purposes</h2>
+          <p>Cookies and similar technologies can support authentication, security, session continuity and user preferences. Optional analytics or tracking technologies, where used, are subject to applicable consent requirements.</p>
         </section>
         <section>
-          <h2>Choices and consent</h2>
-          <p>Applicable consent mechanisms, browser controls and withdrawal options must be confirmed before publication.</p>
-        </section>
-        <section>
-          <h2>Cookie inventory</h2>
-          <p>Cookie names, providers, purposes and lifetimes are pending technical verification.</p>
+          <h2>Your choices</h2>
+          <p>You can manage cookies through your browser settings and any consent controls made available by Kegryn. Disabling essential technologies may affect service functionality.</p>
         </section>
       </article>
     </main>

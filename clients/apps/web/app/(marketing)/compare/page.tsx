@@ -14,16 +14,32 @@ export default function Page() {
     <main>
       <Section>
         <header className="flex max-w-3xl flex-col gap-stack">
-          <h1 className="text-display font-medium">Compare voice agent runtimes.</h1>
-          <p className="text-lg text-muted-foreground">Evaluate architecture, authorization, infrastructure ownership and runtime economics for action-taking voice agents.</p>
+          <h1 className="text-display font-medium">
+            Compare voice agent runtimes.
+          </h1>
+          <p className="text-lg text-muted-foreground">
+            Evaluate architecture, authorization, infrastructure ownership and
+            runtime economics for action-taking voice agents.
+          </p>
         </header>
       </Section>
-      {([{ category: "managed", title: "Managed voice AI platforms" }, { category: "framework", title: "Infrastructure and frameworks" }] as const).map(({ category, title }) => (
+      {(
+        [
+          { category: "managed", title: "Managed voice AI platforms" },
+          { category: "framework", title: "Infrastructure and frameworks" },
+        ] as const
+      ).map(({ category, title }) => (
         <Section key={category} title={title} className="border-t">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {Object.entries(comparisons).filter(([, comparison]) => comparison.category === category).map(([slug, comparison]) => (
-              <ComparisonCard key={slug} slug={slug} comparison={comparison} />
-            ))}
+            {Object.entries(comparisons)
+              .filter(([, comparison]) => comparison.category === category)
+              .map(([slug, comparison]) => (
+                <ComparisonCard
+                  key={slug}
+                  slug={slug}
+                  comparison={comparison}
+                />
+              ))}
           </div>
         </Section>
       ))}

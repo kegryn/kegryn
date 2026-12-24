@@ -6,5 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <h1>hello world</h1>;
+  return (
+    <main>
+      <h1>Kegryn vs. Retell AI</h1>
+      <p>Infrastructure ownership and data privacy.</p>
+      <p>Compare Kegryn and Retell AI across carrier, model and storage ownership, privacy controls and runtime security.</p>
+    </main>
+  );
 }

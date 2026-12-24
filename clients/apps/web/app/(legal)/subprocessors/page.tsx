@@ -44,9 +44,7 @@ export default function SubprocessorsPage() {
       <article>
         <header>
           <h1>Subprocessor List</h1>
-          <p>
-            Last updated: December 24, 2026 &middot; Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
 
         <section>
@@ -56,24 +54,26 @@ export default function SubprocessorsPage() {
             service providers. Their data protection roles depend on the
             relevant processing activity and contractual arrangements.
           </p>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Subprocessor</th>
-                <th scope="col">Legal entity</th>
-                <th scope="col">Role</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SUBPROCESSORS.map((provider) => (
-                <tr key={provider.name}>
-                  <td>{provider.name}</td>
-                  <td>{provider.entity}</td>
-                  <td>{provider.role}</td>
+          <div className="min-w-0 overflow-x-auto rounded-lg border">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Subprocessor</th>
+                  <th scope="col">Legal entity</th>
+                  <th scope="col">Role</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {SUBPROCESSORS.map((provider) => (
+                  <tr key={provider.name}>
+                    <td>{provider.name}</td>
+                    <td>{provider.entity}</td>
+                    <td>{provider.role}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section>

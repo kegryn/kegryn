@@ -16,9 +16,7 @@ export default function DpaPage() {
       <article>
         <header>
           <h1>Data Processing Addendum</h1>
-          <p>
-            Last updated: December 24, 2026 &middot; Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
 
         <section>

@@ -1,0 +1,22 @@
+---
+title: "Why voice agents need call-bound identity"
+description: "Separating model decisions from authorization during live calls."
+created_at: "2026-12-24"
+draft: true
+---
+
+## The authorization boundary
+
+A voice agent can propose an action without being the authority that approves it. That distinction matters when an agent interacts with customer records or business systems.
+
+## Bind authority to context
+
+A call-bound authorization design evaluates the active session, requested operation and applicable policy before granting narrowly scoped access.
+
+- Keep model decisions separate from authorization.
+- Limit permissions to the requested operation.
+- Make authorization decisions auditable.
+
+## Design for failure
+
+When authorization cannot be established, the application should deny the operation and provide a safe fallback. These are design principles, not a guarantee of any particular deployment's security.

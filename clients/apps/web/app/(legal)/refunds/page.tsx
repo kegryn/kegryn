@@ -16,9 +16,7 @@ export default function RefundsPage() {
       <article>
         <header>
           <h1>Refund Policy</h1>
-          <p>
-            Last updated: December 24, 2026 &middot; Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
         <section>
           <h2>General policy</h2>

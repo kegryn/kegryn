@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Acceptable Use Policy",
-  description: "Rules for responsible use of Kegryn voice infrastructure.",
+  description:
+    "Understand Kegryn’s requirements for lawful voice automation, authorized tool execution, platform security and responsible use.",
   robots: {
     index: false,
     follow: true,
@@ -15,23 +16,22 @@ export default function AcceptableUsePage() {
       <article>
         <header>
           <h1>Acceptable Use Policy</h1>
-          <p>Draft for review. Not an effective legal policy.</p>
         </header>
         <section>
           <h2>Lawful use</h2>
-          <p>Customers must have the necessary authority to initiate calls, process personal data and execute actions through connected systems.</p>
+          <p>You must use Kegryn in accordance with applicable laws and obtain all permissions and consents required for calls, recordings, personal data processing and automated actions.</p>
         </section>
         <section>
-          <h2>Prohibited conduct</h2>
-          <p>Do not use the service for fraud, deceptive impersonation, unlawful recording, unsolicited calls that violate applicable law, harassment or unauthorized access.</p>
+          <h2>Prohibited activities</h2>
+          <p>You may not use Kegryn for fraud, deceptive impersonation, unlawful surveillance, harassment, unlawful unsolicited communications or unauthorized access to systems or data.</p>
         </section>
         <section>
-          <h2>Authorization and security</h2>
-          <p>Do not bypass authorization controls, misuse credentials or interfere with service availability. Customers must configure permissions and oversight appropriate to their use case.</p>
+          <h2>Security and authorization</h2>
+          <p>You must not circumvent authorization controls, misuse credentials, disrupt infrastructure or execute actions outside your granted permissions.</p>
         </section>
         <section>
-          <h2>Enforcement</h2>
-          <p>Proposed enforcement procedures, reporting contacts and suspension conditions require approval before publication.</p>
+          <h2>Customer responsibilities</h2>
+          <p>You are responsible for configuring appropriate permissions, monitoring your agents and ensuring that connected services are used lawfully.</p>
         </section>
       </article>
     </main>

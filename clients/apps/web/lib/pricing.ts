@@ -6,11 +6,9 @@ export const pricingTiers = [
     "period": null,
     "details": {
       "Monthly base price": "$0",
-      "Included usage credit": "None",
       "Prepaid wallet top-up": "$10 min",
       "Runtime audio / proxy": "$0.03 / min",
       "Ephemeral token minting": "$0.001 / token",
-      "Concurrent live sessions": "5 (test)",
       "Team seats": "1",
       "BYOC SIP": "Included",
       "Call-bound identity & 8 kHz VAD": "Included",
@@ -19,7 +17,20 @@ export const pricingTiers = [
       "Configurable token TTL (1–9s)": "Not included",
       "Log retention": "24 hours",
       "Support": "Community"
-    }
+    },
+    "concurrency": {
+      "included": 5,
+      "additional": 0,
+      "additionalPrice": null,
+      "dedicated": false
+    },
+    "monthlyCredit": 0,
+    "features": [
+      "5 concurrent sessions",
+      "1 team seat",
+      "24-hour log retention",
+      "Community support"
+    ]
   },
   {
     "name": "Core",
@@ -28,11 +39,9 @@ export const pricingTiers = [
     "period": "/mo",
     "details": {
       "Monthly base price": "$99",
-      "Included usage credit": "$70 / mo (non-rolling)",
       "Prepaid wallet top-up": "$10 min",
       "Runtime audio / proxy": "$0.03 / min",
       "Ephemeral token minting": "$0.001 / token",
-      "Concurrent live sessions": "15 (+$12/session/mo, cap 25)",
       "Team seats": "3",
       "BYOC SIP": "Included",
       "Call-bound identity & 8 kHz VAD": "Included",
@@ -41,7 +50,20 @@ export const pricingTiers = [
       "Configurable token TTL (1–9s)": "Not included",
       "Log retention": "7 days",
       "Support": "Email"
-    }
+    },
+    "concurrency": {
+      "included": 15,
+      "additional": 10,
+      "additionalPrice": 12,
+      "dedicated": false
+    },
+    "monthlyCredit": 70,
+    "features": [
+      "15 concurrent sessions",
+      "3 team seats",
+      "7-day log retention",
+      "Email support"
+    ]
   },
   {
     "name": "Shield",
@@ -50,11 +72,9 @@ export const pricingTiers = [
     "period": "/mo",
     "details": {
       "Monthly base price": "$499",
-      "Included usage credit": "$375 / mo (non-rolling)",
       "Prepaid wallet top-up": "$10 min",
       "Runtime audio / proxy": "$0.03 / min",
       "Ephemeral token minting": "$0.001 / token",
-      "Concurrent live sessions": "50 (+$12/session/mo, up to 250 extra)",
       "Team seats": "10",
       "BYOC SIP": "Included",
       "Call-bound identity & 8 kHz VAD": "Included",
@@ -63,7 +83,20 @@ export const pricingTiers = [
       "Configurable token TTL (1–9s)": "Included",
       "Log retention": "30 days",
       "Support": "Priority email"
-    }
+    },
+    "concurrency": {
+      "included": 50,
+      "additional": 250,
+      "additionalPrice": 12,
+      "dedicated": false
+    },
+    "monthlyCredit": 375,
+    "features": [
+      "50 concurrent sessions",
+      "10 team seats",
+      "30-day log retention",
+      "Priority email support"
+    ]
   },
   {
     "name": "Sovereign",
@@ -72,11 +105,9 @@ export const pricingTiers = [
     "period": null,
     "details": {
       "Monthly base price": "Custom ($2,500+/mo commit)",
-      "Included usage credit": "Contracted",
       "Prepaid wallet top-up": "Contracted",
       "Runtime audio / proxy": "Volume rate",
       "Ephemeral token minting": "Volume rate",
-      "Concurrent live sessions": "250+ dedicated",
       "Team seats": "Custom",
       "BYOC SIP": "Included",
       "Call-bound identity & 8 kHz VAD": "Included",
@@ -85,7 +116,20 @@ export const pricingTiers = [
       "Configurable token TTL (1–9s)": "Included",
       "Log retention": "Custom",
       "Support": "Dedicated channel"
-    }
+    },
+    "concurrency": {
+      "included": 250,
+      "additional": null,
+      "additionalPrice": null,
+      "dedicated": true
+    },
+    "monthlyCredit": null,
+    "features": [
+      "250+ dedicated sessions",
+      "Custom team seats",
+      "Custom log retention",
+      "Dedicated support channel"
+    ]
   }
 ] as const;
 
@@ -93,11 +137,9 @@ export type PricingTier = (typeof pricingTiers)[number];
 
 export const comparisonFeatures = [
   "Monthly base price",
-  "Included usage credit",
   "Prepaid wallet top-up",
   "Runtime audio / proxy",
   "Ephemeral token minting",
-  "Concurrent live sessions",
   "Team seats",
   "BYOC SIP",
   "Call-bound identity & 8 kHz VAD",

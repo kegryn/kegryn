@@ -1,7 +1,8 @@
 import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
 import { Section } from "@/components/layout/section";
-import { type Comparison, sharedSections } from "@/lib/comparisons";
+import { sharedSections } from "@/lib/comparisons";
+import type { Comparison } from "@/lib/comparisons/types";
 import { ComparisonSources } from "./comparison-sources";
 import { ComparisonTable } from "./comparison-table";
 

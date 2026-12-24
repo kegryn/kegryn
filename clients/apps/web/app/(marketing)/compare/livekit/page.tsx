@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ComparisonLayout } from "@/components/compare/comparison-layout";
-import { comparisons } from "@/lib/comparisons";
+import { livekit } from "@/lib/comparisons/livekit";
 
 export const metadata: Metadata = {
   title: "Kegryn vs. LiveKit Agents: Runtime Security",
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <ComparisonLayout comparison={comparisons.livekit} />;
+  return <ComparisonLayout comparison={livekit} />;
 }

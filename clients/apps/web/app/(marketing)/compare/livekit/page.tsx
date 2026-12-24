@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Kegryn vs. LiveKit Agents: Runtime Security",
-  description: "Compare Kegryn and LiveKit Agents across real-time voice infrastructure, call-bound identity, tool authorization, SIP security, and PII redaction.",
+  description: "Compare Kegryn and LiveKit Agents across call-bound authorization, infrastructure ownership and production voice agent deployment.",
   alternates: {
     types: {
       "text/markdown": "https://kegryn.com/compare/livekit.md",
@@ -14,6 +14,22 @@ export default function Page() {
   return (
     <main>
       <h1>Kegryn vs. LiveKit Agents</h1>
+      <section>
+        <h2>Real-time agent infrastructure</h2>
+        <p>LiveKit offers real-time agent infrastructure and deployment flexibility. Kegryn focuses on integrating telephony with action-level authorization.</p>
+      </section>
+      <section>
+        <h2>Zero standing agent credentials</h2>
+        <p>Kegryn is designed to verify live call state, evaluate authorization policy and issue short-lived, task-scoped credentials for permitted tool invocations. The model proposes an action; authorization is a separate decision.</p>
+      </section>
+      <section>
+        <h2>Infrastructure sovereignty</h2>
+        <p>Bring your own SIP carrier, models and S3-compatible audio storage (on paid plans). Provider ownership does not by itself guarantee data residency or regulatory compliance.</p>
+      </section>
+      <section>
+        <h2>Production privacy and telephony</h2>
+        <p>Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.</p>
+      </section>
       <section>
         <h2>Architecture</h2>
         <p>LiveKit Agents is an open-source framework for real-time audio, video and text agents. It supports SIP telephony, self-hosted servers and managed cloud deployment.</p>
@@ -36,7 +52,7 @@ export default function Page() {
       </section>
       <section>
         <h2>Sources</h2>
-        <p>Competitor documentation reviewed December 24, 2026. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.</p>
+        <p>Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.</p>
         <ul>
           <li><a href="https://docs.livekit.io/agents/">https://docs.livekit.io/agents/</a></li>
           <li><a href="https://docs.livekit.io/deploy/admin/quotas-and-limits/">https://docs.livekit.io/deploy/admin/quotas-and-limits/</a></li>

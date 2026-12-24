@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { Suspense } from "react";
 import { BlogHero } from "@/components/blog/blog-hero";
 import { ProseWrapper } from "@/components/mdx/prose-wrapper";
 import { getPost, getPosts } from "@/lib/blog";
@@ -22,7 +24,35 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function BlogArticle({ params }: Props) {
+export default function BlogPage({ params }: Props) {
+  return (
+    <div className="flex flex-col gap-stack">
+      <Link href="/blog" className="text-sm text-muted-foreground hover:text-foreground">
+        Back to blog
+      </Link>
+      <Suspense fallback={<ArticleSkeleton />}>
+        <BlogArticle params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+function ArticleSkeleton() {
+  return (
+    <div role="status" className="mx-auto flex w-full max-w-2xl flex-col gap-stack">
+      <p className="text-sm text-muted-foreground">Loading article…</p>
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        <div className="h-12 rounded-md bg-muted" />
+        <div className="h-5 w-3/4 rounded-md bg-muted" />
+        <div className="h-5 w-1/3 rounded-md bg-muted" />
+        <div className="mt-8 h-5 rounded-md bg-muted" />
+        <div className="h-5 rounded-md bg-muted" />
+      </div>
+    </div>
+  );
+}
+
+async function BlogArticle({ params }: Props) {
   const post = getPost((await params).slug);
   if (!post) notFound();
   const { Content } = post;

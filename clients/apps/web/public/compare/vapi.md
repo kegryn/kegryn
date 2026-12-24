@@ -1,5 +1,21 @@
 # Kegryn vs. Vapi
 
+## Flexible voice orchestration
+
+Vapi focuses on composing voice agents and provider integrations. Kegryn focuses on the authorization boundary between an agent and sensitive business systems.
+
+## Zero standing agent credentials
+
+Kegryn is designed to verify live call state, evaluate authorization policy and issue short-lived, task-scoped credentials for permitted tool invocations. The model proposes an action; authorization is a separate decision.
+
+## Infrastructure sovereignty
+
+Bring your own SIP carrier, models and S3-compatible audio storage (on paid plans). Provider ownership does not by itself guarantee data residency or regulatory compliance.
+
+## Production privacy and telephony
+
+Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
+
 ## Architecture
 
 Vapi provides managed voice orchestration with interchangeable speech and language models, including customer-supplied provider credentials.
@@ -22,7 +38,7 @@ Vapi is attractive for managed orchestration and model integrations; Kegryn targ
 
 ## Sources
 
-Competitor documentation reviewed December 24, 2026. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
+Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
 
 - https://vapi.ai/pricing
 - https://docs.vapi.ai/faq

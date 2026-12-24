@@ -1,5 +1,21 @@
 # Kegryn vs. Bland AI
 
+## Managed voice automation
+
+Bland offers managed voice automation. Kegryn focuses on separately owned provider infrastructure and task-scoped authorization.
+
+## Zero standing agent credentials
+
+Kegryn is designed to verify live call state, evaluate authorization policy and issue short-lived, task-scoped credentials for permitted tool invocations. The model proposes an action; authorization is a separate decision.
+
+## Infrastructure sovereignty
+
+Bring your own SIP carrier, models and S3-compatible audio storage (on paid plans). Provider ownership does not by itself guarantee data residency or regulatory compliance.
+
+## Production privacy and telephony
+
+Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
+
 ## Architecture
 
 Bland offers a managed voice platform with its own model stack and support for customer telephony.
@@ -22,7 +38,7 @@ Bland bundles model operations, reducing integration work. Kegryn separates mode
 
 ## Sources
 
-Competitor documentation reviewed December 24, 2026. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
+Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
 
 - https://www.bland.ai/pricing
 - https://www.bland.ai/ai-information

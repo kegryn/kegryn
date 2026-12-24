@@ -42,4 +42,4 @@ Competitor references are provided for verification. Kegryn figures are from its
 
 - https://www.bland.ai/pricing
 - https://www.bland.ai/ai-information
-- https://kegryn.com/pricing.md
+- https://kegryn.com/pricing

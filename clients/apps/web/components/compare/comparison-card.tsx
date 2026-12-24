@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Comparison } from "@/lib/comparisons";
+import type { Comparison } from "@/lib/comparisons/types";
 
 export function ComparisonCard({
   slug,

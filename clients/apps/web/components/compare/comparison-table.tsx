@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@kegryn/ui/components/table";
-import type { Comparison } from "@/lib/comparisons";
+import type { Comparison } from "@/lib/comparisons/types";
 
 export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   const rows = [

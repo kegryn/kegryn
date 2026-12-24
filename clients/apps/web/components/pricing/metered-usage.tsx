@@ -17,6 +17,7 @@ export function MeteredUsage() {
         ))}
       </dl>
       <ul className="flex flex-col gap-3 text-sm text-muted-foreground">
+        <li>Sandbox concurrency is intended for testing.</li>
         <li>Tokens are minted on verified tool invocations.</li>
         <li>Concurrency add-ons apply to Core (25 total sessions maximum) and Shield (up to 250 additional sessions).</li>
         <li>Monthly usage credits reset each billing cycle and do not roll over.</li>

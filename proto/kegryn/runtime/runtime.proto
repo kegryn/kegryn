@@ -167,6 +167,7 @@ message AgentConfiguration {
   ModelReference tts = 4;
   bool allow_call_status = 5;
   reserved 6;
+  reserved "credentials_only";
 }
 
 message ExecuteToolRequest {

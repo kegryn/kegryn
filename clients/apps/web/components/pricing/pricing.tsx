@@ -1,3 +1,4 @@
+import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
 import { Section } from "@/components/layout/section";
 import { pricingTiers } from "@/lib/pricing";
@@ -12,8 +13,12 @@ export function Pricing() {
           Transparent platform pricing. Bring your own infrastructure and pay for what you use.
         </p>
         <div className="flex flex-wrap justify-center gap-3">
-          <Link href="https://console.kegryn.com" className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Get started</Link>
-          <Link href="/contact" className="rounded-md border px-4 py-2 text-sm font-medium">Contact sales</Link>
+          <Button render={<Link href="https://console.kegryn.com" />} nativeButton={false}>
+            Get started
+          </Button>
+          <Button variant="outline" render={<Link href="/contact" />} nativeButton={false}>
+            Contact sales
+          </Button>
         </div>
       </header>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

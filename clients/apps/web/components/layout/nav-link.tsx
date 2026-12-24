@@ -10,7 +10,8 @@ export function NavLink({
   ...props
 }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
   const pathname = usePathname();
-  const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+  const active =
+    pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
 
   return (
     <Link

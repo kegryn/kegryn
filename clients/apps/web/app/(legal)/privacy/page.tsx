@@ -16,9 +16,7 @@ export default function PrivacyPage() {
       <article>
         <header>
           <h1>Privacy Policy</h1>
-          <p>
-            Effective: January 1, 2027
-          </p>
+          <p>Effective: January 1, 2027</p>
         </header>
 
         <section>

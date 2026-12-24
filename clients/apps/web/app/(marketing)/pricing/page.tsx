@@ -5,7 +5,8 @@ import { PricingComparison } from "@/components/pricing/pricing-comparison";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Kegryn platform plans, metered runtime usage and call-bound identity pricing.",
+  description:
+    "Kegryn platform plans, metered runtime usage and call-bound identity pricing.",
   alternates: {
     types: {
       "text/markdown": "https://kegryn.com/pricing.md",

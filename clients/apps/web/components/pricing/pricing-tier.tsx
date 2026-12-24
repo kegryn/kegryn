@@ -8,10 +8,16 @@ export function PricingTier({ tier }: { tier: Tier }) {
         <p className="text-sm text-muted-foreground">{tier.description}</p>
       </header>
       <p className="flex flex-wrap items-baseline gap-1">
-        <span className="text-title font-medium tabular-nums">{tier.price}</span>
-        {tier.period && <span className="text-muted-foreground">{tier.period}</span>}
+        <span className="text-title font-medium tabular-nums">
+          {tier.price}
+        </span>
+        {tier.period && (
+          <span className="text-muted-foreground">{tier.period}</span>
+        )}
       </p>
-      {tier.name === "Sovereign" && <p className="text-sm text-muted-foreground">From $2,500/month</p>}
+      {tier.name === "Sovereign" && (
+        <p className="text-sm text-muted-foreground">From $2,500/month</p>
+      )}
       {tier.monthlyCredit !== null && tier.monthlyCredit > 0 && (
         <p className="text-sm text-muted-foreground">
           ${tier.monthlyCredit} monthly usage credit

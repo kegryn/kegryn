@@ -11,12 +11,6 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
     <main>
       <Section>
         <header className="flex max-w-3xl flex-col gap-stack">
-          <Link
-            href="/compare"
-            className="text-sm text-muted-foreground hover:text-foreground"
-          >
-            All comparisons
-          </Link>
           <h1 className="text-display font-medium">
             Kegryn vs. {comparison.name}
           </h1>

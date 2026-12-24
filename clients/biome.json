@@ -10,7 +10,8 @@
       "!**/public",
       "!**/.turbo",
       "!**/.react-email",
-      "!packages/api/src/schema.d.ts"
+      "!packages/api/src/schema.d.ts",
+      "!packages/ui/src/components"
     ]
   },
   "css": {

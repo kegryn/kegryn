@@ -28,13 +28,14 @@ func syncSubscription(
 	created bool,
 	d Data,
 	p plans.Plan,
-	c *plans.Catalog,
 ) error {
 	if d.Updated.IsZero() ||
 		d.Current != nil && (d.Current.Start.IsZero() || !d.Current.End.After(d.Current.Start)) {
 		return ErrInvalid
 	}
 	var org uuid.UUID
+	var previous sqlc.BillingSubscription
+	hasPrevious := false
 	if created {
 		var err error
 		org, err = completeCheckout(ctx, tx, d)
@@ -50,21 +51,27 @@ func syncSubscription(
 		if err != nil {
 			return err
 		}
+		previous, err = subscription(ctx, tx, d.ID)
+		if err != nil {
+			return err
+		}
+		hasPrevious = true
 	}
 	applied, err := save(ctx, tx, org, d, p)
-	if err != nil || !applied || p.Code != plans.Starter || d.Status != "active" || d.Current == nil {
+	if err != nil || !applied {
 		return err
 	}
-	// Downgrades change limits immediately and retain the current grant.
-	previous, err := c.Mapping(plans.Growth)
-	if err != nil {
-		return err
+	if !hasPrevious || p.Code != plans.Core || previous.PaddlePriceID == d.Items[0].Price.ID ||
+		d.Current == nil {
+		return nil
 	}
+	// Downgrades keep the current grant attached to the new price while
+	// preserving the funded period.
 	_, err = sqlc.New(tx).ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{
 		OrganizationID: org,
 		SubscriptionID: d.ID,
 		PriceID:        d.Items[0].Price.ID,
-		PreviousPrice:  previous.PriceID,
+		PreviousPrice:  previous.PaddlePriceID,
 		PeriodEnd:      pgconv.TimeToTimestamptz(d.Current.End),
 	})
 	return err
@@ -181,7 +188,7 @@ func (s *Service) change(ctx context.Context, tx pgx.Tx, org uuid.UUID, r Change
 	if err != nil {
 		return err
 	}
-	if sub.ScheduledAction != nil || sub.PlanCode == string(plans.Enterprise) {
+	if sub.ScheduledAction != nil || sub.PlanCode == string(plans.Sovereign) {
 		return ErrConflict
 	}
 	id := sub.PaddleSubscriptionID
@@ -196,7 +203,7 @@ func (s *Service) change(ctx context.Context, tx pgx.Tx, org uuid.UUID, r Change
 		if sub.Status != "active" || sub.PaddlePriceID == m.PriceID {
 			return ErrConflict
 		}
-		return s.client.ChangePrice(ctx, id, m.PriceID, r.Plan == plans.Growth)
+		return s.client.ChangePrice(ctx, id, m.PriceID, r.Plan == plans.Shield)
 	}
 	if r.Plan != "" {
 		return ErrInvalid
@@ -223,12 +230,20 @@ func (s *Service) changeLines(
 	sub sqlc.BillingSubscription,
 	target int,
 ) error {
-	growth, err := s.catalog.Mapping(plans.Growth)
+	code := plans.Code(sub.PlanCode)
+	mapping, err := s.catalog.Mapping(code)
+	if err != nil {
+		return ErrConflict
+	}
+	plan, err := plans.Lookup(code)
 	if err != nil {
 		return err
 	}
-	if sub.Status != "active" || sub.PlanCode != string(plans.Growth) ||
-		sub.PaddlePriceID != growth.PriceID || sub.PaddleProductID != growth.ProductID ||
+	if target < 0 || target > plan.MaxExtraLines {
+		return ErrInvalid
+	}
+	if sub.Status != "active" || (code != plans.Core && code != plans.Shield) ||
+		sub.PaddlePriceID != mapping.PriceID || sub.PaddleProductID != mapping.ProductID ||
 		!sub.PeriodEnd.Valid || !time.Now().Before(sub.PeriodEnd.Time) {
 		return ErrConflict
 	}
@@ -236,16 +251,16 @@ func (s *Service) changeLines(
 		return nil
 	}
 	if target > int(sub.ExtraLines) {
-		plan, err := entitlements.NewService(tx).Resolve(ctx, org, time.Now())
+		current, err := entitlements.NewService(tx).Resolve(ctx, org, time.Now())
 		if err != nil {
 			return err
 		}
-		if plan.Code != plans.Growth || sub.FundedLines != sub.ExtraLines {
+		if current.Code != code || sub.FundedLines != sub.ExtraLines {
 			return ErrConflict
 		}
 	}
 	return s.client.ChangeLines(ctx, sub.PaddleSubscriptionID, paddle.LineChange{
-		BasePrice: growth.PriceID,
+		BasePrice: mapping.PriceID,
 		Line:      s.catalog.LinePrice(),
 		Current:   int(sub.ExtraLines),
 		Target:    target,
@@ -316,24 +331,24 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 	if err != nil {
 		return err
 	}
-	growth, err := c.Mapping(plans.Growth)
+	shield, err := c.Mapping(plans.Shield)
 	if err != nil {
 		return err
 	}
-	starter, err := c.Mapping(plans.Starter)
+	core, err := c.Mapping(plans.Core)
 	if err != nil {
 		return err
 	}
-	if sub.Status != "active" || sub.PaddlePriceID != growth.PriceID || !sub.PeriodEnd.Valid {
+	if sub.Status != "active" || sub.PaddlePriceID != shield.PriceID || !sub.PeriodEnd.Valid {
 		return ErrUnbound
 	}
 	var positive *Item
 	for i := range d.Items {
 		item := &d.Items[i]
-		if item.Price.ID == starter.PriceID && item.Price.Product == starter.ProductID {
+		if item.Price.ID == core.PriceID && item.Price.Product == core.ProductID {
 			continue
 		}
-		if item.Price.ID != growth.PriceID || item.Price.Product != growth.ProductID || item.Quantity != 1 ||
+		if item.Price.ID != shield.PriceID || item.Price.Product != shield.ProductID || item.Quantity != 1 ||
 			positive != nil {
 			return ErrInvalid
 		}
@@ -361,8 +376,8 @@ func upgrade(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) error {
 	n, err := q.ChangeFundedPrice(ctx, sqlc.ChangeFundedPriceParams{
 		OrganizationID: org,
 		SubscriptionID: d.Subscription,
-		PreviousPrice:  starter.PriceID,
-		PriceID:        growth.PriceID,
+		PreviousPrice:  core.PriceID,
+		PriceID:        shield.PriceID,
 		PeriodEnd:      sub.PeriodEnd,
 	})
 	if err != nil {
@@ -399,9 +414,9 @@ func proratedCredits(raw string) (int64, error) {
 	if !ok || rate.Sign() <= 0 || rate.Cmp(big.NewRat(1, 1)) > 0 {
 		return 0, ErrInvalid
 	}
-	growth, _ := plans.Lookup(plans.Growth)
-	starter, _ := plans.Lookup(plans.Starter)
-	rate.Mul(rate, big.NewRat(growth.MonthlyCreditMicros-starter.MonthlyCreditMicros, 1))
+	shield, _ := plans.Lookup(plans.Shield)
+	core, _ := plans.Lookup(plans.Core)
+	rate.Mul(rate, big.NewRat(shield.MonthlyCreditMicros-core.MonthlyCreditMicros, 1))
 	amount := new(big.Int).Quo(rate.Num(), rate.Denom()).Int64()
 	if amount == 0 {
 		return 0, ErrInvalid
@@ -484,7 +499,12 @@ func fundLineChange(ctx context.Context, tx pgx.Tx, c *plans.Catalog, d Data) er
 		return ErrInvalid
 	}
 	target := sub.FundedLines + int32(delta)
-	if sub.Status != "active" || sub.PlanCode != string(plans.Growth) || target > sub.ExtraLines {
+	plan, err := plans.Lookup(plans.Code(sub.PlanCode))
+	if err != nil {
+		return ErrUnbound
+	}
+	if sub.Status != "active" || (plan.Code != plans.Core && plan.Code != plans.Shield) ||
+		target > sub.ExtraLines || int(target) > plan.MaxExtraLines {
 		// Retry a payment that arrived before its subscription snapshot.
 		return ErrUnbound
 	}

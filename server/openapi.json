@@ -346,8 +346,8 @@
           },
           "plan": {
             "enum": [
-              "starter",
-              "growth"
+              "core",
+              "shield"
             ],
             "type": "string"
           }
@@ -362,8 +362,8 @@
         "properties": {
           "plan": {
             "enum": [
-              "starter",
-              "growth"
+              "core",
+              "shield"
             ],
             "type": "string"
           }
@@ -1281,10 +1281,10 @@
           },
           "plan": {
             "enum": [
-              "developer",
-              "starter",
-              "growth",
-              "enterprise"
+              "sandbox",
+              "core",
+              "shield",
+              "sovereign"
             ],
             "type": "string"
           },
@@ -1708,7 +1708,7 @@
         "properties": {
           "extra_lines": {
             "format": "int64",
-            "maximum": 7,
+            "maximum": 250,
             "minimum": 0,
             "type": "integer"
           }
@@ -2185,9 +2185,6 @@
           "multi_trunk_failover": {
             "type": "boolean"
           },
-          "pii_redaction": {
-            "type": "boolean"
-          },
           "private_networking": {
             "type": "boolean"
           },
@@ -2197,7 +2194,6 @@
         },
         "required": [
           "multi_trunk_failover",
-          "pii_redaction",
           "byos_audio",
           "custom_token_policies",
           "dedicated_infrastructure",
@@ -2239,6 +2235,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "minimum_monthly_price_micros": {
+            "format": "int64",
+            "type": "integer"
+          },
           "minimum_top_up_micros": {
             "format": "int64",
             "type": "integer"
@@ -2253,10 +2253,10 @@
           },
           "plan": {
             "enum": [
-              "developer",
-              "starter",
-              "growth",
-              "enterprise"
+              "sandbox",
+              "core",
+              "shield",
+              "sovereign"
             ],
             "type": "string"
           },
@@ -3437,9 +3437,9 @@
           },
           "plan": {
             "enum": [
-              "starter",
-              "growth",
-              "enterprise"
+              "core",
+              "shield",
+              "sovereign"
             ],
             "type": "string"
           },
@@ -3458,7 +3458,6 @@
           },
           "status": {
             "enum": [
-              "trialing",
               "active",
               "past_due",
               "paused",

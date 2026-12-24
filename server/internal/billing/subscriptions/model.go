@@ -72,13 +72,13 @@ type Data struct {
 var ErrConflict = errors.New("subscription cannot accept this change")
 
 type LineRequest struct {
-	ExtraLines *int `json:"extra_lines" nullable:"false" minimum:"0" maximum:"7"`
+	ExtraLines *int `json:"extra_lines" nullable:"false" minimum:"0" maximum:"250"`
 }
 
 type ChangeRequest struct {
 	ExtraLines int        `json:"-"`
 	Action     string     `json:"action,omitempty" enum:"change_plan"`
-	Plan       plans.Code `json:"plan"             enum:"starter,growth"`
+	Plan       plans.Code `json:"plan"             enum:"core,shield"`
 }
 
 type Proration struct {
@@ -92,10 +92,10 @@ type ScheduledChange struct {
 }
 
 type Subscription struct {
-	Plan              string     `json:"plan"                enum:"starter,growth,enterprise"`
+	Plan              string     `json:"plan"                enum:"core,shield,sovereign"`
 	ExtraLines        int32      `json:"extra_lines"`
 	FundedLines       int32      `json:"funded_extra_lines"`
-	Status            string     `json:"status"              enum:"trialing,active,past_due,paused,canceled"`
+	Status            string     `json:"status"              enum:"active,past_due,paused,canceled"`
 	PeriodStart       *time.Time `json:"period_start"`
 	PeriodEnd         *time.Time `json:"period_end"`
 	ScheduledAction   *string    `json:"scheduled_action"`

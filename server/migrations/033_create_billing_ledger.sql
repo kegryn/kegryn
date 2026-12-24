@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS billing_ledger (
     ),
     CONSTRAINT chk_billing_ledger_bucket_kind CHECK (
         (kind <> 'topup' OR bucket = 'prepaid')
-        AND (kind NOT IN ('grant', 'expiry') OR bucket = 'monthly')
+        AND (kind <> 'expiry' OR bucket = 'monthly')
     )
 );
 

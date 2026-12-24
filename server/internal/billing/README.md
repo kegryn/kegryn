@@ -10,17 +10,17 @@ Amounts ending in `_micros` represent millionths of a US dollar.
 | Method and path | Result or request |
 | --- | --- |
 | `GET /v1/billing` | Organization ID, currency, effective entitlements, wallet and current subscription |
-| `GET /v1/billing/plans` | Public prices, monthly grants, minimum top-ups, limits and Enterprise custom terms |
+| `GET /v1/billing/plans` | Public prices, monthly grants, minimum top-ups, limits and Sovereign custom terms |
 | `GET /v1/billing/entitlements` | Effective local rates, capacity and feature eligibility |
 | `GET /v1/billing/wallet` | Available funds, reservations, debt, monthly spending and recharge settings |
 | `GET /v1/billing/usage` | Meter, quantity, unit price, charge and occurrence time |
 | `GET /v1/billing/ledger` | Signed amounts by bucket, entry kind and creation time |
 | `GET /v1/billing/subscription` | Current Paddle plan, status, period and scheduled changes. `subscription` is null without a current subscription |
-| `POST /v1/billing/checkout` | Send `{"plan":"starter"}` or `{"plan":"growth"}` for a checkout URL |
+| `POST /v1/billing/checkout` | Send `{"plan":"core"}` or `{"plan":"shield"}` for a checkout URL |
 | `POST /v1/billing/top-up` | Send an integer `amount_usd` and UUID `request_id` for a one-time checkout URL |
 | `POST /v1/billing/portal` | Get a new Paddle portal URL |
 | `POST /v1/billing/subscription/change` | Send the target `plan` for a prorated upgrade or downgrade |
-| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra Growth lines (0–7) |
+| `PUT /v1/billing/subscription/concurrency` | Set the total number of extra concurrency lines (0–250; Core is capped at 10) |
 | `POST /v1/billing/subscription/cancel` | No body required. Schedule cancellation at the next billing boundary |
 | `POST /v1/billing/subscription/pause` | Schedule a pause at the next billing boundary |
 | `POST /v1/billing/subscription/resume` | Resume immediately with a new paid period |
@@ -53,15 +53,15 @@ pagination through `pkg/listquery`.
 ## Paddle setup
 
 Configure the API key, endpoint secret, environment and four product/price pairs
-from the same Paddle account. Use monthly Starter and Growth prices, one unit
-each, with an approved default payment link that loads Paddle.js. Sandbox
-and production require separate databases and credentials.
+from the same Paddle account. Use monthly Core ($99) and Shield ($499) prices,
+one unit each, with an approved default payment link that loads Paddle.js.
+Sandbox and production require separate databases and credentials.
 
 Startup verifies the four active products and prices through Paddle. Grant
 price and product read access. Use standard tax-exclusive USD prices without
-trials or overrides. Starter ($49) and Growth ($199) require quantity 1.
-The one-time $1 credit price accepts 10 to 999999 units. A catalog mismatch
-or unavailable Paddle API prevents startup.
+trials or overrides. Core and Shield require quantity 1. The one-time $1
+top-up price accepts quantities 10 to 999999. A catalog mismatch or unavailable
+Paddle API prevents startup.
 
 Build the console with the public client-side token in
 `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`. Approve `console.kegryn.com` in Paddle and
@@ -79,7 +79,7 @@ Register `POST /v1/webhooks/paddle` in Paddle for these events.
 
 - `subscription.created`, `subscription.activated`, `subscription.updated`,
   `subscription.paused`, `subscription.resumed`, `subscription.canceled`,
-  `subscription.past_due`, `subscription.trialing`
+  `subscription.past_due`
 - `transaction.completed`, `transaction.canceled`, `transaction.payment_failed`,
   `transaction.past_due`
 - `adjustment.created` and `adjustment.updated`
@@ -90,19 +90,22 @@ that arrives before its subscription or matching period returns 503 so
 Paddle can retry. Replay failed events from Paddle after fixing configuration
 or delivery order. Event receipts and financial effects commit together.
 
-## Growth concurrency
+## Concurrency add-ons
 
 Set `PADDLE_LINE_PRODUCT_ID` and `PADDLE_LINE_PRICE_ID` to a recurring
-$5 USD monthly catalog price. Configure quantities 1–7, tax exclusive,
-with no trial or regional overrides. The Growth base item stays at quantity one.
+$12 USD monthly catalog price. Configure quantities 1–250, tax exclusive,
+with no trial or regional overrides. The Core and Shield base items stay at
+quantity one. Core includes 15 concurrent calls and may add up to 10 sessions
+for a cap of 25. Shield includes 50 concurrent calls. Sandbox and Sovereign
+do not buy self-service add-ons.
 
 Send `PUT /v1/billing/subscription/concurrency` with `{"extra_lines":5}`
-for 30 concurrent calls and a $224 monthly subscription before tax.
+for 20 concurrent calls on Core and a $159 monthly subscription before tax.
 The quantity replaces the previous selection. Zero removes the add-on.
 Increases use immediate Paddle proration with `prevent_change` on failure.
 Decreases reduce new admission capacity when the subscription update arrives.
 There is no refund or wallet credit. Existing calls continue, and the lower
-quantity is billed on renewal. Switching to Starter removes all extra lines.
+quantity is billed on renewal. Switching plans removes all extra lines.
 
 HTTP 202 acknowledges the command. Read `extra_lines` and `funded_extra_lines`
 on the subscription for the provider quantity and payment progress. Use
@@ -119,22 +122,22 @@ until resolved. Worker and infrastructure limits remain independent.
 Grant the backend Paddle subscription write and customer portal session
 permissions. HTTP 202 acknowledges a request. Signed webhooks control access.
 
-Use `POST /v1/billing/subscription/change` with `{"plan":"growth"}` for an
-upgrade or `{"plan":"starter"}` for a downgrade. Paddle charges the prorated
+Use `POST /v1/billing/subscription/change` with `{"plan":"shield"}` for an
+upgrade or `{"plan":"core"}` for a downgrade. Paddle charges the prorated
 upgrade immediately. The lower price starts at renewal for a downgrade.
 Cancellation, pause and resume each use a separate POST without a body.
 
-A completed mid-period upgrade grants the remaining fraction of the $115
+A completed mid-period upgrade grants the remaining fraction of the $305
 difference in monthly allowances. Kegryn uses Paddle's item proration rate,
-rounded down to whole micros. A halfway upgrade adds $57.50. The original
-expiry stays in place. Starter access continues while payment is pending.
+rounded down to whole micros. A halfway upgrade adds $152.50. The original
+expiry stays in place. Core access continues while payment is pending.
 A scheduled pause or cancellation takes precedence over renewal grace.
-Paused and canceled organizations fall back to Developer with prepaid funds.
+Paused and canceled organizations fall back to Sandbox with prepaid funds.
 
 Failed renewals preserve paid capabilities for 24 hours from the funded
 period end. Retries do not extend grace. No monthly credits are issued until
 payment completes. Calls and token issuance still require spendable funds.
-Enterprise contracts require separate handling.
+Sovereign contracts require separate handling.
 
 Use `POST /v1/billing/portal` to obtain a fresh
 Paddle overview URL for the bound customer. Open it directly and never log
@@ -146,7 +149,7 @@ Kegryn purchases are non-refundable. Reconcile mandatory provider reversals
 and disputes reported by Paddle. Approved adjustments reverse
 the corresponding proportion of the original grant, capped at that grant.
 Pending or rejected refunds do not debit funds. A full reversal removes the
-affected paid access. A reversed upgrade leaves the base Starter allocation.
+affected paid access. A reversed upgrade leaves the base Core allocation.
 A chargeback warning suspends wallet spending pending reversal. Chargeback
 reversals restore only the amount previously deducted.
 
@@ -159,16 +162,18 @@ unmatched events after the original payment has been processed.
 
 ## Plan comparison
 
-All plans include BYOC SIP, KYOK, call-bound identity and BYOS audio storage.
-Developer, Starter and Growth share a $10 minimum top-up, $0.03 per runtime
-minute and $0.001 per authorization token. Enterprise contracts specify
-the minimum top-up, volume rates and auto-recharge terms.
+All plans include BYOC SIP, KYOK, call-bound identity and 8 kHz VAD. Sandbox
+uses prepaid funds. Add a $10 minimum prepaid top-up or upgrade to Core.
+Sandbox, Core and Shield share a $10 minimum top-up, $0.03 per runtime
+minute, $0.001 per authorization token and $12 per extra concurrent session
+each month. Sovereign contracts specify the minimum top-up, volume rates and
+auto-recharge terms.
 
-| Commercial terms | Developer | Starter | Growth | Enterprise |
+| Commercial terms | Sandbox | Core | Shield | Sovereign |
 | --- | ---: | ---: | ---: | ---: |
-| Monthly price | $0 | $49 | $199 | Custom |
-| Monthly credits (no rollover) | $0 | $35 | $150 | Contract |
-| Concurrent calls | 2 | 10 | 25 | 250+ |
+| Monthly price | $0 | $99 | $499 | Custom ($2,500+/mo commit) |
+| Included usage credit | None | $70/mo (no rollover) | $375/mo (no rollover) | Contract |
+| Concurrent calls | 5 (test) | 15 (+$12/session/mo, cap 25) | 50 (+$12/session/mo) | 250+ dedicated |
 | Seats including the owner | 1 | 3 | 10 | Custom |
 | Log retention | 24 hours | 7 days | 30 days | Custom |
 | Support | Community | Email | Priority email | Dedicated |
@@ -181,28 +186,27 @@ Each higher tier includes the capabilities of the previous tier.
 
 | Available from | Additional capabilities |
 | --- | --- |
-| Developer | Low-balance alerts and spending limits |
-| Starter | PII redaction, multi-trunk failover and subscription-based auto-recharge |
-| Growth | Custom token policies |
-| Enterprise | Dedicated infrastructure, private networking and SAML/OIDC SSO |
+| Sandbox | Low-balance alerts and spending limits |
+| Core | BYOS audio storage, multi-trunk failover and subscription-based auto-recharge |
+| Shield | Custom token policies and SIEM / OTel streaming |
+| Sovereign | Dedicated infrastructure, private networking, hardware-backed token policies, custom retention and SAML/OIDC SSO |
 
 ## Current enforcement
 
 Kegryn resolves entitlements locally for each protected operation.
 Standard authorization and tenant isolation still apply. Active organizations without a paid plan
-or current contract receive Developer limits. Runtime and authorization
+or current contract receive Sandbox limits. Runtime and authorization
 charges are enforced by default. Automatic recharge requires enrollment.
 
-- Starter and above may supply up to eight distinct `fallback_trunk_ids`
+- Core and above may supply up to eight distinct `fallback_trunk_ids`
   with an outbound `trunk_id`. Kegryn picks the first eligible trunk in order
   before dialing. Database failures and ambiguous SIP outcomes stop selection.
   Multiple endpoints on a single trunk remain available to every plan.
-- Every plan can record to customer-owned S3-compatible storage. Configure
+- Core and above can record to customer-owned S3-compatible storage. Configure
   encryption on the destination bucket. Recordings contain original audio.
-- Admission fixes the redaction policy for the session. Developer calls mask
-  credentials only. Starter, Growth and active Enterprise contracts also
-  redact personal information from transcripts, responses and tool data.
-- Growth and Enterprise may set `token_ttl_seconds` from 1 through 9 on an
+- All plans mask credentials and redact personal information from
+  transcripts, responses and tool data.
+- Shield and Sovereign may set `token_ttl_seconds` from 1 through 9 on an
   enabled tool. Omitting it on replacement restores the ten-second default.
   Issuance and redemption check the binding and the effective plan.
 
@@ -222,7 +226,7 @@ Hangup, session stop and credential revocation remain available.
 Every eligible organization can use `call_status.read`. Custom token lifetimes
 preserve live assignment, generation, task and signature checks.
 
-### Enterprise contracts
+### Sovereign contracts
 
 An operator can provision a term in `billing_contracts` for an existing
 billing account without an open checkout or current subscription. Use
@@ -293,8 +297,8 @@ that exceed the cap. The purchase budget covers the face value of automatic
 recharges initiated that month, excluding taxes, subscriptions and manual
 checkouts. Refunds do not reopen the purchase budget.
 
-Automatic recharge defaults off. It requires an active, funded Starter or
-Growth subscription with no scheduled change. Developer accounts can use
+Automatic recharge defaults off. It requires an active, funded Core or
+Shield subscription with no scheduled change. Sandbox accounts can use
 manual checkout, alerts and the usage cap. Set a positive purchase budget
 and a recharge of at least $10 in whole cents, larger than the threshold.
 Choose a threshold that covers the scan interval, provider processing and

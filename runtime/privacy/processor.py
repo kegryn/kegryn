@@ -168,14 +168,11 @@ class PIIAnonymizationProcessor(PrivacyProcessor):
                 future.set_result(result)
 
     async def _checked(self, value: object) -> object:
-        return await self.check(value, credentials_only=False)
-
-    async def check(self, value: object, *, credentials_only: bool) -> object:
         try:
             if self._closed:
                 raise PrivacyProcessingError("privacy processor closed")
             async with asyncio.timeout(self._timeout):
-                if not credentials_only and isinstance(value, str) and 0 < len(value) <= 1024:
+                if isinstance(value, str) and 0 < len(value) <= 1024:
                     if len(self._pending) >= 512:
                         raise PrivacyProcessingError("privacy queue full")
                     future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
@@ -186,14 +183,14 @@ class PIIAnonymizationProcessor(PrivacyProcessor):
                     finally:
                         # Drop expired transcripts even if all engines are blocked.
                         self._pending.pop(future, None)
-                return await self._sanitize(value, monotonic() + self._timeout, credentials_only)
+                return await self._sanitize(value, monotonic() + self._timeout)
         except TimeoutError:
             self._timeouts.increment()
             raise PrivacyProcessingError("privacy deadline exceeded, content withheld") from None
         except Exception:
             raise PrivacyProcessingError("privacy check failed, content withheld") from None
 
-    async def _sanitize(self, value: object, deadline: float, credentials_only: bool) -> object:
+    async def _sanitize(self, value: object, deadline: float) -> object:
         # Acquire before submitting so the executor cannot accumulate transcripts.
         pair = await self._available.get()
         self._available.task_done()
@@ -209,7 +206,7 @@ class PIIAnonymizationProcessor(PrivacyProcessor):
             remaining -= len(text)
             if remaining < 0:
                 raise PrivacyProcessingError("privacy text limit exceeded")
-            spans = analyzer.credentials(text) if credentials_only else analyzer.analyze(text)
+            spans = analyzer.analyze(text)
             return anonymizer.anonymize(text, spans)
 
         def visit(item: object, depth: int = 0) -> object:
@@ -227,7 +224,7 @@ class PIIAnonymizationProcessor(PrivacyProcessor):
                     field = re.sub("[^a-z0-9]", "", key.lower())
                     if _SECRET_FIELD.search(field):
                         clean[key] = "<CREDENTIAL>"
-                    elif not credentials_only and _PERSONAL_FIELD.search(field):
+                    elif _PERSONAL_FIELD.search(field):
                         clean[key] = "<PII>"
                     else:
                         clean[key] = visit(child, depth + 1)
@@ -259,13 +256,3 @@ class PIIAnonymizationProcessor(PrivacyProcessor):
 
         job.add_done_callback(release)
         return await asyncio.shield(job)
-
-
-class CredentialProcessor(PrivacyProcessor):
-    """Use the same bounded executor without changing other sessions' privacy policy."""
-
-    def __init__(self, engine: PIIAnonymizationProcessor) -> None:
-        self._engine = engine
-
-    async def _checked(self, value: object) -> object:
-        return await self._engine.check(value, credentials_only=True)

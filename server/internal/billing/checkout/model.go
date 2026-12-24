@@ -10,7 +10,7 @@ import (
 var ErrInvalidPlan = errors.New("plan unavailable for checkout")
 
 type CheckoutRequest struct {
-	Plan plans.Code `json:"plan" enum:"starter,growth"`
+	Plan plans.Code `json:"plan" enum:"core,shield"`
 }
 
 var ErrInvalidTopUp = errors.New("invalid top-up amount or request ID")

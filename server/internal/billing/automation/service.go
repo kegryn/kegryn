@@ -86,7 +86,7 @@ func (s *Service) configure(ctx context.Context, org uuid.UUID, r RechargeSettin
 				return err
 			}
 			if customer == nil || sub.Status != "active" || sub.ScheduledAction != nil ||
-				sub.PlanCode == string(plans.Enterprise) {
+				sub.PlanCode == string(plans.Sovereign) {
 				return ErrSubscription
 			}
 			subscription = &sub.PaddleSubscriptionID

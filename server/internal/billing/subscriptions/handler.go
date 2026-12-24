@@ -36,7 +36,7 @@ func (h *Handler) SetConcurrency(w http.ResponseWriter, r *http.Request, org uui
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request, org uuid.UUID) {
 	req := httpapi.Decode[ChangeRequest](w, r, 1024)
 	if req == nil ||
-		(req.Plan != plans.Starter && req.Plan != plans.Growth) ||
+		(req.Plan != plans.Core && req.Plan != plans.Shield) ||
 		(req.Action != "" && req.Action != "change_plan") {
 		w.WriteHeader(http.StatusBadRequest)
 		return

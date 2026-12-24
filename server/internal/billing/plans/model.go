@@ -5,19 +5,21 @@ import "time"
 type Code string
 
 const (
-	Developer  Code = "developer"
-	Starter    Code = "starter"
-	Growth     Code = "growth"
-	Enterprise Code = "enterprise"
+	Sandbox   Code = "sandbox"
+	Core      Code = "core"
+	Shield    Code = "shield"
+	Sovereign Code = "sovereign"
 )
 
 const (
-	MaxExtraLines                  = 7
+	MaxExtraLines                  = 250
+	CoreMaxExtraLines              = 10
 	MaximumTopUpUSD                = 999999
-	LinePriceMicros          int64 = 5_000_000
+	LinePriceMicros          int64 = 12_000_000
 	RuntimeSecondMicros      int64 = 500
 	AuthorizationTokenMicros int64 = 1_000
 	MinimumTopUpMicros       int64 = 10_000_000
+	MinimumSovereignMonthly  int64 = 2_500_000_000
 )
 
 type Plan struct {
@@ -31,8 +33,8 @@ type Plan struct {
 	MonthlyCreditMicros         int64
 	ConcurrentCalls             int
 	Seats                       int
+	MaxExtraLines               int
 	LogRetention                time.Duration
-	PIIRedaction                bool
 	BYOSAudio                   bool
 	MultiTrunkFailover          bool
 	CustomAuthorizationPolicies bool
@@ -40,14 +42,14 @@ type Plan struct {
 }
 
 type CatalogConfig struct {
-	LineProductID    string `env:"PADDLE_LINE_PRODUCT_ID"`
-	LinePriceID      string `env:"PADDLE_LINE_PRICE_ID"`
-	TopUpProductID   string `env:"PADDLE_TOPUP_PRODUCT_ID"`
-	TopUpPriceID     string `env:"PADDLE_TOPUP_PRICE_ID"`
-	StarterProductID string `env:"PADDLE_STARTER_PRODUCT_ID"`
-	StarterPriceID   string `env:"PADDLE_STARTER_PRICE_ID"`
-	GrowthProductID  string `env:"PADDLE_GROWTH_PRODUCT_ID"`
-	GrowthPriceID    string `env:"PADDLE_GROWTH_PRICE_ID"`
+	LineProductID   string `env:"PADDLE_LINE_PRODUCT_ID"`
+	LinePriceID     string `env:"PADDLE_LINE_PRICE_ID"`
+	TopUpProductID  string `env:"PADDLE_TOPUP_PRODUCT_ID"`
+	TopUpPriceID    string `env:"PADDLE_TOPUP_PRICE_ID"`
+	CoreProductID   string `env:"PADDLE_CORE_PRODUCT_ID"`
+	CorePriceID     string `env:"PADDLE_CORE_PRICE_ID"`
+	ShieldProductID string `env:"PADDLE_SHIELD_PRODUCT_ID"`
+	ShieldPriceID   string `env:"PADDLE_SHIELD_PRICE_ID"`
 }
 
 type Mapping struct {
@@ -63,7 +65,6 @@ type Catalog struct {
 
 type PlanFeatures struct {
 	MultiTrunkFailover      bool `json:"multi_trunk_failover"`
-	PIIRedaction            bool `json:"pii_redaction"`
 	BYOSAudio               bool `json:"byos_audio"`
 	CustomTokenPolicies     bool `json:"custom_token_policies"`
 	DedicatedInfrastructure bool `json:"dedicated_infrastructure"`
@@ -72,7 +73,7 @@ type PlanFeatures struct {
 }
 
 type Entitlements struct {
-	Plan                     Code         `json:"plan"                       enum:"developer,starter,growth,enterprise"`
+	Plan                     Code         `json:"plan"                       enum:"sandbox,core,shield,sovereign"`
 	ConcurrentCalls          int          `json:"concurrent_calls"`
 	Seats                    int          `json:"seats"`
 	MaxLogRetentionDays      int          `json:"max_log_retention_days"`
@@ -82,7 +83,7 @@ type Entitlements struct {
 }
 
 type PlanOffer struct {
-	Plan                        Code         `json:"plan"                                      enum:"developer,starter,growth,enterprise"`
+	Plan                        Code         `json:"plan"                                      enum:"sandbox,core,shield,sovereign"`
 	Features                    PlanFeatures `json:"features"`
 	CustomTerms                 bool         `json:"custom_terms,omitempty"`
 	MinimumConcurrentCalls      int          `json:"minimum_concurrent_calls,omitempty"`
@@ -93,6 +94,7 @@ type PlanOffer struct {
 	AuthorizationTokenMicros    int64        `json:"authorization_token_micros,omitempty"`
 	MonthlyPriceMicros          *int64       `json:"monthly_price_micros,omitempty"`
 	MonthlyCreditMicros         *int64       `json:"monthly_credit_micros,omitempty"`
+	MinimumMonthlyPriceMicros   int64        `json:"minimum_monthly_price_micros,omitempty"`
 	MinimumTopUpMicros          int64        `json:"minimum_top_up_micros,omitempty"`
 	ExtraLineMonthlyPriceMicros int64        `json:"extra_line_monthly_price_micros,omitempty"`
 	MaxExtraLines               int          `json:"max_extra_lines,omitempty"`

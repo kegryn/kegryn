@@ -47,7 +47,6 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 func sessionFromRow(row sqlc.RuntimeSession) Session {
 	s := Session{
 		Instructions:       row.Instructions,
-		PIIRedaction:       row.PiiRedaction,
 		ModelConfiguration: row.ModelConfiguration,
 		AllowCallStatus:    row.CallStatusToolID != nil,
 		ID:                 row.ID.String(),
@@ -77,15 +76,13 @@ func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.
 	if err := q.SetAdmissionIsolation(ctx); err != nil {
 		return Session{}, err
 	}
-	plan, err := policy.CheckSession(ctx, tx, org)
-	if err != nil {
+	if _, err := policy.CheckSession(ctx, tx, org); err != nil {
 		return Session{}, err
 	}
 	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
 		OrganizationID:    org,
 		ID:                id,
 		Generation:        s.Generation,
-		PiiRedaction:      plan.PIIRedaction,
 		RuntimeInstanceID: &instance,
 	})
 	if err != nil {

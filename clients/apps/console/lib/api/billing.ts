@@ -13,13 +13,12 @@ import {
 type Schema = components["schemas"];
 const timestamp = z.iso.datetime({ offset: true });
 const integer = z.int();
-const plan = z.enum(["developer", "starter", "growth", "enterprise"]);
+const plan = z.enum(["sandbox", "core", "shield", "sovereign"]);
 const features = z.object({
   byos_audio: z.boolean(),
   custom_token_policies: z.boolean(),
   dedicated_infrastructure: z.boolean(),
   multi_trunk_failover: z.boolean(),
-  pii_redaction: z.boolean(),
   private_networking: z.boolean(),
   sso: z.boolean(),
 }) satisfies z.ZodType<Schema["PlanFeatures"]>;
@@ -40,14 +39,15 @@ const offer = entitlements
     minimum_concurrent_calls: integer.optional(),
     monthly_price_micros: integer.optional(),
     monthly_credit_micros: integer.optional(),
+    minimum_monthly_price_micros: integer.optional(),
     minimum_top_up_micros: integer.optional(),
     extra_line_monthly_price_micros: integer.optional(),
     max_extra_lines: integer.optional(),
   }) satisfies z.ZodType<Schema["PlanOffer"]>;
 const subscription = z
   .object({
-    plan: z.enum(["starter", "growth", "enterprise"]),
-    status: z.enum(["trialing", "active", "past_due", "paused", "canceled"]),
+    plan: z.enum(["core", "shield", "sovereign"]),
+    status: z.enum(["active", "past_due", "paused", "canceled"]),
     extra_lines: integer,
     funded_extra_lines: integer,
     period_start: timestamp.nullable(),

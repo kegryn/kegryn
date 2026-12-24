@@ -129,7 +129,6 @@ func (s *Service) Start(
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
 			AllowCallStatus: session.AllowCallStatus,
-			CredentialsOnly: !session.PIIRedaction,
 			Instructions:    session.Instructions,
 			Stt:             ref(models.STT),
 			Llm:             ref(models.LLM),

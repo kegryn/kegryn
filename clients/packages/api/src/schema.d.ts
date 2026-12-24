@@ -1681,11 +1681,11 @@ export interface components {
             /** @enum {string} */
             action?: "change_plan";
             /** @enum {string} */
-            plan: "starter" | "growth";
+            plan: "core" | "shield";
         };
         CheckoutRequest: {
             /** @enum {string} */
-            plan: "starter" | "growth";
+            plan: "core" | "shield";
         };
         CreateAPICredential: {
             description?: string;
@@ -1948,7 +1948,7 @@ export interface components {
             /** Format: int64 */
             max_log_retention_days: number;
             /** @enum {string} */
-            plan: "developer" | "starter" | "growth" | "enterprise";
+            plan: "sandbox" | "core" | "shield" | "sovereign";
             /** Format: int64 */
             runtime_second_micros: number;
             /** Format: int64 */
@@ -2205,7 +2205,6 @@ export interface components {
             custom_token_policies: boolean;
             dedicated_infrastructure: boolean;
             multi_trunk_failover: boolean;
-            pii_redaction: boolean;
             private_networking: boolean;
             sso: boolean;
         };
@@ -2225,13 +2224,15 @@ export interface components {
             /** Format: int64 */
             minimum_concurrent_calls?: number;
             /** Format: int64 */
+            minimum_monthly_price_micros?: number;
+            /** Format: int64 */
             minimum_top_up_micros?: number;
             /** Format: int64 */
             monthly_credit_micros?: number;
             /** Format: int64 */
             monthly_price_micros?: number;
             /** @enum {string} */
-            plan: "developer" | "starter" | "growth" | "enterprise";
+            plan: "sandbox" | "core" | "shield" | "sovereign";
             /** Format: int64 */
             runtime_second_micros?: number;
             /** Format: int64 */
@@ -2556,12 +2557,12 @@ export interface components {
             /** Format: date-time */
             period_start: string | null;
             /** @enum {string} */
-            plan: "starter" | "growth" | "enterprise";
+            plan: "core" | "shield" | "sovereign";
             scheduled_action: string | null;
             /** Format: date-time */
             scheduled_at: string | null;
             /** @enum {string} */
-            status: "trialing" | "active" | "past_due" | "paused" | "canceled";
+            status: "active" | "past_due" | "paused" | "canceled";
         } | null;
         SubscriptionState: {
             subscription: components["schemas"]["Subscription"];

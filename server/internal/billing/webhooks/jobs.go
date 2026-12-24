@@ -98,7 +98,6 @@ func (s *Service) events(ctx context.Context, cursor string) error {
 			"subscription.paused",
 			"subscription.resumed",
 			"subscription.past_due",
-			"subscription.trialing",
 			"adjustment.created",
 			"adjustment.updated",
 		},

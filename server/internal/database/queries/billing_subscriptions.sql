@@ -95,8 +95,8 @@ SELECT
     COALESCE(c.authorization_token_micros, 0)::bigint AS authorization_token_micros,
     (o.status = 'active' AND o.deleted_at IS NULL)::boolean AS enabled,
     CASE
-        WHEN c.organization_id IS NOT NULL THEN 'enterprise'
-        WHEN s.plan_code = 'growth' AND (
+        WHEN c.organization_id IS NOT NULL THEN 'sovereign'
+        WHEN s.plan_code = 'shield' AND (
             b.paid_price_id <> s.paddle_price_id OR EXISTS (
                 SELECT 1
                 FROM billing_funding f
@@ -106,8 +106,8 @@ SELECT
                   AND f.is_upgrade
                   AND f.reversed_micros = f.granted_micros
             )
-        ) THEN 'starter'
-        ELSE COALESCE(s.plan_code, 'developer')
+        ) THEN 'core'
+        ELSE COALESCE(s.plan_code, 'sandbox')
     END::text AS plan_code,
     COALESCE(s.status, '')::text AS status,
     s.period_start,
@@ -123,7 +123,7 @@ LEFT JOIN billing_contracts c ON c.organization_id = o.id
 LEFT JOIN billing_subscriptions s ON s.organization_id = o.id AND s.status <> 'canceled'
 LEFT JOIN billing_wallets b ON b.organization_id = o.id
     AND b.paid_subscription_id = s.paddle_subscription_id
-    AND (b.paid_price_id = s.paddle_price_id OR s.plan_code = 'growth')
+    AND (b.paid_price_id = s.paddle_price_id OR s.plan_code = 'shield')
     AND NOT EXISTS (
         SELECT 1
         FROM billing_funding f
@@ -155,7 +155,7 @@ SET funded_lines = sqlc.arg(quantity)
 WHERE paddle_subscription_id = sqlc.arg(subscription_id)
   AND organization_id = sqlc.arg(organization_id)
   AND period_end = sqlc.arg(period_end)::timestamptz
-  AND plan_code = 'growth'
+  AND plan_code IN ('core', 'shield')
   AND status = 'active'
   AND extra_lines >= sqlc.arg(quantity);
 

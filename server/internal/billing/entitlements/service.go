@@ -35,14 +35,14 @@ func (s *Service) Resolve(ctx context.Context, org uuid.UUID, now time.Time) (pl
 	if state.Contract != nil {
 		return *state.Contract, nil
 	}
-	if state.Code == plans.Enterprise {
+	if state.Code == plans.Sovereign {
 		return plans.Plan{}, ErrDenied
 	}
 	if !state.paid(now) {
-		return plans.Lookup(plans.Developer)
+		return plans.Lookup(plans.Sandbox)
 	}
 	plan, err := plans.Lookup(state.Code)
-	if plan.Code == plans.Growth {
+	if err == nil && plan.MaxExtraLines > 0 {
 		plan.ConcurrentCalls += state.ExtraLines
 	}
 	return plan, err

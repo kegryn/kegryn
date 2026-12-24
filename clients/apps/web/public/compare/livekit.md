@@ -1,5 +1,21 @@
 # Kegryn vs. LiveKit Agents
 
+## Real-time agent infrastructure
+
+LiveKit offers real-time agent infrastructure and deployment flexibility. Kegryn focuses on integrating telephony with action-level authorization.
+
+## Zero standing agent credentials
+
+Kegryn is designed to verify live call state, evaluate authorization policy and issue short-lived, task-scoped credentials for permitted tool invocations. The model proposes an action; authorization is a separate decision.
+
+## Infrastructure sovereignty
+
+Bring your own SIP carrier, models and S3-compatible audio storage (on paid plans). Provider ownership does not by itself guarantee data residency or regulatory compliance.
+
+## Production privacy and telephony
+
+Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
+
 ## Architecture
 
 LiveKit Agents is an open-source framework for real-time audio, video and text agents. It supports SIP telephony, self-hosted servers and managed cloud deployment.
@@ -22,7 +38,7 @@ LiveKit suits code-first multimodal applications and teams seeking deployment co
 
 ## Sources
 
-Competitor documentation reviewed December 24, 2026. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
+Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
 
 - https://docs.livekit.io/agents/
 - https://docs.livekit.io/deploy/admin/quotas-and-limits/

@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing"
+	"github.com/kegryn/kegryn/server/internal/governance"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/observability/logging"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
@@ -37,7 +38,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			requireAuthenticated := modules.organizationsContext.RequireAuthenticated(modules.authn)
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
 			return requireAuthenticated(
-				modules.platform.Networking.Middleware.Enforce(
+				modules.governance.Networking.Middleware.Enforce(
 					modules.rateLimit.Handle(requireAccess(next)),
 				),
 			)
@@ -48,7 +49,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
 			return modules.authn.RequireUser(
 				modules.organizationsContext.Require(
-					modules.platform.Networking.Middleware.Enforce(
+					modules.governance.Networking.Middleware.Enforce(
 						modules.rateLimit.Handle(requireAccess(next)),
 					),
 				),
@@ -59,7 +60,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		return func(next http.Handler) http.Handler {
 			requireAccess := modules.organizationsContext.RequireAccess(resource)
 			return modules.organizationsContext.Require(
-				modules.platform.Networking.Middleware.Enforce(
+				modules.governance.Networking.Middleware.Enforce(
 					modules.rateLimit.Handle(requireAccess(next)),
 				),
 			)
@@ -86,6 +87,7 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 			contracts, modules.platform,
 			organizationAccess,
 		)
+		governance.RegisterRoutes(r, contracts, modules.governance, organizationAccess)
 		runtimeapi.RegisterRoutes(r, contracts, modules.runtime, organizationAccess, userOrganizationAccess)
 		telephony.RegisterRoutes(
 			r,

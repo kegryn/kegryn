@@ -11,6 +11,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing"
 	"github.com/kegryn/kegryn/server/internal/billing/plans"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/governance"
 	"github.com/kegryn/kegryn/server/internal/identity"
 	"github.com/kegryn/kegryn/server/internal/integrations/coturn"
 	opensipsintegration "github.com/kegryn/kegryn/server/internal/integrations/opensips"
@@ -41,6 +42,7 @@ type modules struct {
 	workers              []*runtimeintegration.Client
 	identity             *identity.Module
 	tenancy              *tenancy.Module
+	governance           *governance.Module
 	platform             *platform.Module
 	runtime              *runtimeapi.Module
 	telephony            *telephony.Module
@@ -152,10 +154,10 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		closeDependencies()
 		return nil, err
 	}
+	governanceModule := governance.New(postgresClient.Pool(), queries, trustedProxies, policy)
 	platformModule := platform.New(
 		postgresClient.Pool(),
 		queries,
-		trustedProxies,
 		credentialCipher,
 		policy,
 		mailQueue,
@@ -218,14 +220,15 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 	authMiddleware := middleware.NewAuthnMiddleware(resolver)
 	organizationMiddleware := middleware.NewOrganizationMiddleware(queries)
 	return &modules{
-		billing:  billingModule,
-		workers:  workers,
-		postgres: postgresClient,
-		opensips: opensipsClient,
-		valkey:   valkeyClient,
-		identity: identityModule,
-		tenancy:  tenancyModule,
-		platform: platformModule,
+		billing:    billingModule,
+		workers:    workers,
+		postgres:   postgresClient,
+		opensips:   opensipsClient,
+		valkey:     valkeyClient,
+		identity:   identityModule,
+		tenancy:    tenancyModule,
+		governance: governanceModule,
+		platform:   platformModule,
 		runtime: runtimeapi.New(
 			postgresClient.Pool(),
 			queries,

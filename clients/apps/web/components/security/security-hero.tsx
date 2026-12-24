@@ -19,7 +19,7 @@ export function SecurityHero() {
           </Button>
           <Button
             variant="outline"
-            render={<Link href="/contact" />}
+            render={<a href="mailto:contact@kegryn.com" />}
             nativeButton={false}
           >
             Contact sales

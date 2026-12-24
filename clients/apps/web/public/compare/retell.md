@@ -1,5 +1,21 @@
 # Kegryn vs. Retell AI
 
+## Managed voice agent deployment
+
+Retell focuses on managed agent deployment. Kegryn focuses on teams that need control over infrastructure and authorization of real-world actions.
+
+## Zero standing agent credentials
+
+Kegryn is designed to verify live call state, evaluate authorization policy and issue short-lived, task-scoped credentials for permitted tool invocations. The model proposes an action; authorization is a separate decision.
+
+## Infrastructure sovereignty
+
+Bring your own SIP carrier, models and S3-compatible audio storage (on paid plans). Provider ownership does not by itself guarantee data residency or regulatory compliance.
+
+## Production privacy and telephony
+
+Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
+
 ## Architecture
 
 Retell provides managed voice agents with custom telephony support and configurable model and voice choices.
@@ -22,7 +38,7 @@ Retell suits teams seeking managed agent deployment; Kegryn targets teams priori
 
 ## Sources
 
-Competitor documentation reviewed December 24, 2026. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
+Competitor references are provided for verification. Kegryn figures are from its supplied pricing model; implementation has not been independently audited.
 
 - https://www.retellai.com/pricing
 - https://www.retellai.com/pricing-calculator

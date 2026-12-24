@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { ComparisonCard } from "@/components/compare/comparison-card";
+import { Section } from "@/components/layout/section";
+import { comparisons } from "@/lib/comparisons";
 
 export const metadata: Metadata = {
   title: "Compare Voice Agent Runtimes",
@@ -10,49 +12,21 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <main>
-      <h1>Compare runtimes for action-taking voice agents</h1>
-      <p>
-        Building a voice agent is different from authorizing it to take real
-        actions. Kegryn is designed for engineering and security teams
-        connecting voice agents to sensitive APIs and business systems.
-      </p>
-      <h2>Zero-trust authorization</h2>
-      <p>
-        Verify live call state and authorize each permitted tool invocation with
-        short-lived, task-scoped credentials instead of standing agent-facing
-        keys.
-      </p>
-      <h2>Infrastructure sovereignty</h2>
-      <p>
-        Bring your own SIP carrier, models and, on paid plans, S3-compatible
-        audio storage.
-      </p>
-      <h2>Production telephony and privacy</h2>
-      <p>
-        Kegryn lists native 8 kHz voice activity detection, always-on PII
-        redaction and auditable runtime operations.
-      </p>
-      <h2>Managed voice AI platforms</h2>
-      <ul>
-        <li>
-          <Link href="/compare/vapi">Kegryn vs. Vapi</Link>
-        </li>
-        <li>
-          <Link href="/compare/retell">Kegryn vs. Retell AI</Link>
-        </li>
-        <li>
-          <Link href="/compare/bland">Kegryn vs. Bland AI</Link>
-        </li>
-      </ul>
-      <h2>Infrastructure and frameworks</h2>
-      <ul>
-        <li>
-          <Link href="/compare/livekit">Kegryn vs. LiveKit Agents</Link>
-        </li>
-        <li>
-          <Link href="/compare/pipecat">Kegryn vs. Pipecat</Link>
-        </li>
-      </ul>
+      <Section>
+        <header className="flex max-w-3xl flex-col gap-stack">
+          <h1 className="text-display font-medium">Compare voice agent runtimes.</h1>
+          <p className="text-lg text-muted-foreground">Evaluate architecture, authorization, infrastructure ownership and runtime economics for action-taking voice agents.</p>
+        </header>
+      </Section>
+      {([{ category: "managed", title: "Managed voice AI platforms" }, { category: "framework", title: "Infrastructure and frameworks" }] as const).map(({ category, title }) => (
+        <Section key={category} title={title} className="border-t">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {Object.entries(comparisons).filter(([, comparison]) => comparison.category === category).map(([slug, comparison]) => (
+              <ComparisonCard key={slug} slug={slug} comparison={comparison} />
+            ))}
+          </div>
+        </Section>
+      ))}
     </main>
   );
 }

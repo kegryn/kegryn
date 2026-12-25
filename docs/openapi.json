@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kegryn API",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": "Developer-facing HTTP API for Kegryn voice runtime and integrations."
   },
   "paths": {
     "/v1/agents": {
@@ -82,15 +83,6 @@
                 "active",
                 "disabled"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -173,17 +165,7 @@
       },
       "post": {
         "operationId": "createAgent",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -303,15 +285,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -397,15 +370,6 @@
             "in": "path",
             "name": "id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -529,15 +493,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -622,15 +577,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -704,7 +650,7 @@
           }
         ],
         "tags": [
-          "Tools"
+          "Agent tools"
         ],
         "summary": "List agent tools",
         "description": "Retrieve tool permissions for an agent."
@@ -731,15 +677,6 @@
               "enum": [
                 "call_status"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -818,7 +755,7 @@
           }
         ],
         "tags": [
-          "Tools"
+          "Agent tools"
         ],
         "summary": "Set agent tool permission",
         "description": "Enable or disable a supported agent tool."
@@ -918,15 +855,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1015,15 +943,6 @@
             "schema": {
               "maxLength": 255,
               "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -1147,15 +1066,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1255,15 +1165,6 @@
             "schema": {
               "maxLength": 255,
               "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -1377,15 +1278,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1473,15 +1365,6 @@
             "in": "path",
             "name": "id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -1681,15 +1564,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1763,24 +1637,14 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "List SIP trunks",
         "description": "Retrieve configured SIP trunks."
       },
       "post": {
         "operationId": "createTrunk",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1882,7 +1746,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Create SIP trunk",
         "description": "Configure a SIP trunk."
@@ -1896,15 +1760,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -1982,7 +1837,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Get SIP trunk",
         "description": "Retrieve a SIP trunk by ID."
@@ -1994,15 +1849,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2110,7 +1956,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Update SIP trunk",
         "description": "Update a SIP trunk configuration."
@@ -2122,15 +1968,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2221,7 +2058,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Delete SIP trunk",
         "description": "Remove a SIP trunk."
@@ -2235,15 +2072,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2321,7 +2149,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "List trunk endpoints",
         "description": "Retrieve endpoints configured for a SIP trunk."
@@ -2333,15 +2161,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2449,7 +2268,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Create trunk endpoint",
         "description": "Add an endpoint to a SIP trunk."
@@ -2472,15 +2291,6 @@
             "in": "path",
             "name": "endpoint_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2558,7 +2368,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Get trunk endpoint",
         "description": "Retrieve a trunk endpoint by ID."
@@ -2579,15 +2389,6 @@
             "in": "path",
             "name": "endpoint_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -2695,7 +2496,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Update trunk endpoint",
         "description": "Update a trunk endpoint configuration."
@@ -2720,15 +2521,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2815,7 +2607,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Delete trunk endpoint",
         "description": "Remove an endpoint from a SIP trunk."
@@ -2833,15 +2625,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2938,7 +2721,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Set inbound authentication",
         "description": "Configure authentication for inbound SIP traffic."
@@ -2956,15 +2739,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -3061,7 +2835,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Set outbound authentication",
         "description": "Configure authentication for outbound SIP traffic."
@@ -3073,15 +2847,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -3172,7 +2937,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Clear outbound authentication",
         "description": "Remove outbound SIP authentication credentials."
@@ -3186,15 +2951,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -3272,7 +3028,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "List source IP ranges",
         "description": "Retrieve configured inbound SIP source IP ranges."
@@ -3284,15 +3040,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -3400,7 +3147,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Add source IP range",
         "description": "Add an inbound SIP source IP range to a trunk."
@@ -3423,15 +3170,6 @@
             "in": "path",
             "name": "source_ip_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -3522,7 +3260,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Delete source IP range",
         "description": "Remove an inbound SIP source IP range from a trunk."
@@ -3536,15 +3274,6 @@
             "in": "path",
             "name": "trunk_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -3642,7 +3371,7 @@
           }
         ],
         "tags": [
-          "Trunks"
+          "SIP trunks"
         ],
         "summary": "Validate SIP trunk",
         "description": "Validate a configured SIP trunk."
@@ -3748,15 +3477,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3830,7 +3550,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "List phone numbers",
         "description": "Retrieve registered phone numbers."
@@ -3845,15 +3565,6 @@
             "schema": {
               "maxLength": 255,
               "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -3959,7 +3670,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Register phone number",
         "description": "Register a phone number for use with your integration."
@@ -3973,15 +3684,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4059,7 +3761,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Get phone number",
         "description": "Retrieve a registered phone number by ID."
@@ -4071,15 +3773,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4187,7 +3880,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Update phone number",
         "description": "Update a registered phone number."
@@ -4199,15 +3892,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4298,7 +3982,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Delete phone number",
         "description": "Remove a registered phone number."
@@ -4312,15 +3996,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4398,7 +4073,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Get number agent",
         "description": "Retrieve the agent association for a phone number."
@@ -4410,15 +4085,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4526,7 +4192,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Set number agent",
         "description": "Associate an agent with a phone number."
@@ -4538,15 +4204,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4637,7 +4294,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Remove number agent",
         "description": "Remove the agent association from a phone number."
@@ -4651,15 +4308,6 @@
             "in": "path",
             "name": "number_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -4767,7 +4415,7 @@
           }
         ],
         "tags": [
-          "Numbers"
+          "Phone numbers"
         ],
         "summary": "Set number trunk",
         "description": "Update the trunk association for a phone number."
@@ -4832,15 +4480,6 @@
                 "llm",
                 "tts"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -4935,17 +4574,7 @@
     "/v1/storage": {
       "get": {
         "operationId": "listStorageIntegrations",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -5017,24 +4646,14 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "List storage integrations",
         "description": "Retrieve configured storage integrations."
       },
       "post": {
         "operationId": "createStorageIntegration",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5136,7 +4755,7 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "Create storage integration",
         "description": "Configure an S3-compatible storage destination."
@@ -5150,15 +4769,6 @@
             "in": "path",
             "name": "storage_integration_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5236,7 +4846,7 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "Get storage integration",
         "description": "Retrieve a storage integration by ID."
@@ -5250,15 +4860,6 @@
             "in": "path",
             "name": "storage_integration_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5359,7 +4960,7 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "Rotate storage credentials",
         "description": "Replace credentials for a storage integration."
@@ -5373,15 +4974,6 @@
             "in": "path",
             "name": "storage_integration_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5482,7 +5074,7 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "Set recording policy",
         "description": "Configure whether a storage integration records calls."
@@ -5496,15 +5088,6 @@
             "in": "path",
             "name": "storage_integration_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5595,7 +5178,7 @@
           }
         ],
         "tags": [
-          "Storage"
+          "Storage integrations"
         ],
         "summary": "Test storage integration",
         "description": "Verify access to a configured storage destination."
@@ -5679,15 +5262,6 @@
                 "completed",
                 "failed"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -5781,15 +5355,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -5875,15 +5440,6 @@
             "in": "path",
             "name": "id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -5999,15 +5555,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -6115,15 +5662,6 @@
             "in": "path",
             "name": "id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -6239,17 +5777,7 @@
     "/v1/retention-policies": {
       "get": {
         "operationId": "listRetentionPolicies",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -6321,7 +5849,7 @@
           }
         ],
         "tags": [
-          "Retention"
+          "Retention policies"
         ],
         "summary": "List retention policies",
         "description": "Retrieve configured data retention policies."
@@ -6341,15 +5869,6 @@
                 "conversations",
                 "audit_events"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -6455,7 +5974,7 @@
           }
         ],
         "tags": [
-          "Retention"
+          "Retention policies"
         ],
         "summary": "Set retention policy",
         "description": "Configure retention for a supported resource."
@@ -6473,15 +5992,6 @@
                 "conversations",
                 "audit_events"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
               "type": "string"
             }
           }
@@ -6570,7 +6080,7 @@
           }
         ],
         "tags": [
-          "Retention"
+          "Retention policies"
         ],
         "summary": "Delete retention policy",
         "description": "Remove the retention policy for a resource."
@@ -6682,15 +6192,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -6764,7 +6265,7 @@
           }
         ],
         "tags": [
-          "Audit"
+          "Audit events"
         ],
         "summary": "List audit events",
         "description": "Retrieve customer audit events using supported filters."
@@ -6773,17 +6274,7 @@
     "/v1/network-policies": {
       "get": {
         "operationId": "listNetworkPolicies",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -6862,17 +6353,7 @@
       },
       "post": {
         "operationId": "createNetworkPolicy",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6982,15 +6463,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -7096,15 +6568,6 @@
             "in": "path",
             "name": "network_policy_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -7254,15 +6717,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -7343,17 +6797,7 @@
       },
       "post": {
         "operationId": "createWebhook",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7473,15 +6917,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -7567,15 +7002,6 @@
             "in": "path",
             "name": "webhook_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -7695,15 +7121,6 @@
             "in": "path",
             "name": "webhook_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -7882,15 +7299,6 @@
               ],
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -7991,15 +7399,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -8096,15 +7495,6 @@
             "in": "path",
             "name": "delivery_id",
             "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -8220,15 +7610,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -8340,15 +7721,6 @@
               "format": "uuid",
               "type": "string"
             }
-          },
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -8451,17 +7823,7 @@
     "/v1/webrtc/ice-credentials": {
       "post": {
         "operationId": "issueICECredentials",
-        "parameters": [
-          {
-            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
-            "in": "header",
-            "name": "X-Organization-ID",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -8544,7 +7906,8 @@
     "securitySchemes": {
       "organizationToken": {
         "scheme": "bearer",
-        "type": "http"
+        "type": "http",
+        "description": "Authenticate with your bearer API credential."
       }
     },
     "schemas": {
@@ -11167,5 +10530,49 @@
         "type": "object"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Agents"
+    },
+    {
+      "name": "Agent tools"
+    },
+    {
+      "name": "Calls"
+    },
+    {
+      "name": "Runtime sessions"
+    },
+    {
+      "name": "SIP trunks"
+    },
+    {
+      "name": "Phone numbers"
+    },
+    {
+      "name": "Providers"
+    },
+    {
+      "name": "Storage integrations"
+    },
+    {
+      "name": "Recordings"
+    },
+    {
+      "name": "Retention policies"
+    },
+    {
+      "name": "Audit events"
+    },
+    {
+      "name": "Network policies"
+    },
+    {
+      "name": "Webhooks"
+    },
+    {
+      "name": "WebRTC"
+    }
+  ]
 }

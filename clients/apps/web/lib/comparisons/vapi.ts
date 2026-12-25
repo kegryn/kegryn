@@ -31,7 +31,7 @@ export const vapi = {
     {
       label: "Pricing model",
       kegryn:
-        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. BYOC and BYOM costs stay with your providers.",
+        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
       competitor:
         "Usage only: $0.05/min Vapi hosting plus model and telephony costs. Core: $29/mo. Pro: 10% of Vapi hosting fees with a $999/mo minimum. Premier: custom.",
     },
@@ -45,7 +45,7 @@ export const vapi = {
     {
       label: "Data and privacy",
       kegryn:
-        "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention from 24 hours to custom.",
+        "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign.",
       competitor:
         "Zero data retention is available on Core and Pro, but not on Usage only. With zero data retention, Vapi keeps call history, cost, latency, billing and usage metadata, but does not keep recordings, transcripts, messages, summaries or detailed call logs. Without it, raw call data is retained for 14 days on Usage only, 30 days on Core and 180 days on Pro.",
     },

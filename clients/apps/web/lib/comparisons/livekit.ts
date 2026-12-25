@@ -31,7 +31,7 @@ export const livekit = {
     {
       label: "Pricing model",
       kegryn:
-        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. BYOC and BYOM costs stay with your providers.",
+        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
       competitor:
         "Build: $0 with 1,000 agent minutes. Ship: from $50/mo with 5,000 minutes, then $0.01/min. Scale: from $500/mo with 50,000 minutes, then $0.01/min. Enterprise: custom.",
     },
@@ -45,7 +45,7 @@ export const livekit = {
     {
       label: "Data and privacy",
       kegryn:
-        "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention from 24 hours to custom.",
+        "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign.",
       competitor:
         "Review room access controls, recording and observability retention, and data residency for the selected plan. Recording and observability are metered resources on LiveKit Cloud.",
     },

@@ -130,9 +130,26 @@ Preserve dedicated inbound and outbound authentication endpoints, credential enc
 
 ```json
 {
-  "method": "ip"
+  "method": "ip",
+  "source_ips": [
+    "192.0.2.10/32",
+    "198.51.100.0/24"
+  ]
 }
 ```
+
+### Source IP configuration
+
+Agreed: manage source IP restrictions as part of inbound authentication, not as an independent public resource.
+
+- Replace the entire authentication configuration atomically.
+- Accept IPv4 and IPv6 CIDRs; normalize and deduplicate entries.
+- Require at least one CIDR for IP authentication; reject an empty array.
+- Never interpret an empty allowlist as authorization for all traffic.
+- Preserve source IP enforcement and existing credential security.
+- Keep source IP persistence internal; the existing table may remain.
+- Remove GET and POST `/v1/trunks/{trunk_id}/source-ips` and DELETE `/v1/trunks/{trunk_id}/source-ips/{source_ip_id}` in the implementation PR.
+- Whether source IP restrictions may supplement digest authentication remains open.
 
 Configure authorized source CIDRs before enabling IP-authenticated inbound traffic.
 
@@ -152,7 +169,7 @@ Audit endpoint priority, weighted selection, health checks, cooldowns, fallback 
 - [ ] Define carrier ownership, lifecycle and deletion constraints.
 - [ ] Resolve endpoint-to-trunk migration and routing semantics.
 - [ ] Remove fax and video capabilities safely.
-- [ ] Separate authentication from trunk creation.
+- [ ] Separate authentication from trunk creation and consolidate source IP configuration into inbound authentication.
 - [ ] Resolve trunk-level capacity enforcement.
 - [ ] Simplify request and response models.
 - [ ] Align database migrations, SQL queries, generated bindings, server and console.

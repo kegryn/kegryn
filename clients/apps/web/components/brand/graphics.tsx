@@ -16,15 +16,25 @@ export function Graphics() {
     <Chapter index="04" name="Graphics" title="A language of signals.">
       <div className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2">
         {graphics.map(({ name, Graphic }) => (
-          <figure key={name} className="flex min-w-0 flex-col gap-4 bg-card p-6">
+          <figure
+            key={name}
+            className="flex min-w-0 flex-col gap-4 bg-card p-6"
+          >
             <div className="flex aspect-[3/2] items-center justify-center">
-              <div className="w-full max-w-xs"><Graphic /></div>
+              <div className="w-full max-w-xs">
+                <Graphic />
+              </div>
             </div>
-            <figcaption className="text-sm text-muted-foreground">{name}</figcaption>
+            <figcaption className="text-sm text-muted-foreground">
+              {name}
+            </figcaption>
           </figure>
         ))}
       </div>
-      <p className="text-muted-foreground">Use graphics to explain voice, connectivity and authorization. Keep operational illustrations distinct from live telemetry.</p>
+      <p className="text-muted-foreground">
+        Use graphics to explain voice, connectivity and authorization. Keep
+        operational illustrations distinct from live telemetry.
+      </p>
     </Chapter>
   );
 }

@@ -4,14 +4,42 @@ const foundation = [
   { name: "Canvas", token: "background", dark: "#09090B", light: "#FAFAFA" },
   { name: "Surface", token: "card", dark: "#111113", light: "#FFFFFF" },
   { name: "Hairline", token: "border", dark: "#27272A", light: "#E4E4E7" },
-  { name: "Primary text", token: "foreground", dark: "#FAFAFA", light: "#09090B" },
-  { name: "Muted text", token: "muted-foreground", dark: "#A1A1AA", light: "#52525B" },
+  {
+    name: "Primary text",
+    token: "foreground",
+    dark: "#FAFAFA",
+    light: "#09090B",
+  },
+  {
+    name: "Muted text",
+    token: "muted-foreground",
+    dark: "#A1A1AA",
+    light: "#52525B",
+  },
 ] as const;
 
 const semantics = [
-  { name: "Signal emerald", token: "signal", dark: "#10B981", light: "#059669", usage: "Active calls, verified identity and live connections." },
-  { name: "Warning amber", token: "warning", dark: "#F59E0B", light: "#B45309", usage: "Warnings and preview availability." },
-  { name: "Error red", token: "destructive", dark: "#EF4444", light: "#DC2626", usage: "Failures, revoked credentials and blocked actions." },
+  {
+    name: "Signal emerald",
+    token: "signal",
+    dark: "#10B981",
+    light: "#059669",
+    usage: "Active calls, verified identity and live connections.",
+  },
+  {
+    name: "Warning amber",
+    token: "warning",
+    dark: "#F59E0B",
+    light: "#B45309",
+    usage: "Warnings and preview availability.",
+  },
+  {
+    name: "Error red",
+    token: "destructive",
+    dark: "#EF4444",
+    light: "#DC2626",
+    usage: "Failures, revoked credentials and blocked actions.",
+  },
 ] as const;
 
 export function Colors() {
@@ -20,11 +48,20 @@ export function Colors() {
       <h3 className="text-heading font-medium">Foundation</h3>
       <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-5">
         {foundation.map((color) => (
-          <li key={color.token} className="flex min-w-0 flex-col gap-3 bg-background p-3">
-            <div aria-hidden="true" className="aspect-square rounded-sm border" style={{ backgroundColor: color.dark }} />
+          <li
+            key={color.token}
+            className="flex min-w-0 flex-col gap-3 bg-background p-3"
+          >
+            <div
+              aria-hidden="true"
+              className="aspect-square rounded-sm border"
+              style={{ backgroundColor: color.dark }}
+            />
             <div>
               <h4 className="font-medium">{color.name}</h4>
-              <p className="font-mono text-xs text-muted-foreground">{color.dark}</p>
+              <p className="font-mono text-xs text-muted-foreground">
+                {color.dark}
+              </p>
             </div>
           </li>
         ))}
@@ -32,10 +69,19 @@ export function Colors() {
       <h3 className="text-heading font-medium">Semantic colors</h3>
       <ul className="grid gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-3">
         {semantics.map((color) => (
-          <li key={color.token} className="flex flex-col gap-3 bg-background p-4">
-            <div aria-hidden="true" className="h-24 rounded-sm" style={{ backgroundColor: color.dark }} />
+          <li
+            key={color.token}
+            className="flex flex-col gap-3 bg-background p-4"
+          >
+            <div
+              aria-hidden="true"
+              className="h-24 rounded-sm"
+              style={{ backgroundColor: color.dark }}
+            />
             <h4 className="font-medium">{color.name}</h4>
-            <p className="font-mono text-xs text-muted-foreground">{color.dark}</p>
+            <p className="font-mono text-xs text-muted-foreground">
+              {color.dark}
+            </p>
             <p className="text-sm text-muted-foreground">{color.usage}</p>
           </li>
         ))}
@@ -52,9 +98,15 @@ export function Colors() {
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[...foundation, ...semantics].map((color) => (
           <li key={color.token} className="flex flex-col gap-2">
-            <div aria-hidden="true" className="h-12 rounded-sm border" style={{ backgroundColor: color.light }} />
+            <div
+              aria-hidden="true"
+              className="h-12 rounded-sm border"
+              style={{ backgroundColor: color.light }}
+            />
             <span className="text-sm">{color.name}</span>
-            <span className="font-mono text-xs text-muted-foreground">{color.light}</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {color.light}
+            </span>
           </li>
         ))}
       </ul>

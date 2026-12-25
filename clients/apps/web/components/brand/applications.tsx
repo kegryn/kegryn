@@ -8,15 +8,22 @@ export function Applications() {
         <figure className="flex aspect-square flex-col justify-between bg-card p-6 md:p-10">
           <span className="text-lg font-semibold tracking-tight">Kegryn</span>
           <Waveform />
-          <p className="text-title font-medium">Infrastructure for intelligence.</p>
+          <p className="text-title font-medium">
+            Infrastructure for intelligence.
+          </p>
         </figure>
         <figure className="flex aspect-square flex-col justify-between bg-foreground p-6 text-background md:p-10">
           <span className="font-mono text-xs">VOICE / IDENTITY</span>
-          <p className="text-title font-medium">Intelligence. With boundaries.</p>
+          <p className="text-title font-medium">
+            Intelligence. With boundaries.
+          </p>
           <span className="text-lg font-semibold tracking-tight">Kegryn</span>
         </figure>
       </div>
-      <p className="text-sm text-muted-foreground">Illustrative brand compositions. Provider marks identify integrations only and must not imply endorsement.</p>
+      <p className="text-sm text-muted-foreground">
+        Illustrative brand compositions. Provider marks identify integrations
+        only and must not imply endorsement.
+      </p>
     </Chapter>
   );
 }

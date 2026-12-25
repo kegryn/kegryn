@@ -2,19 +2,25 @@
 
 ## Status
 
-Proposed architecture. No implementation commitment.
+Proposed foundational capability. Prioritize alongside tools after core API and telephony refinement.
 
 ## Objective
 
-Ground voice agent answers in organization-owned, current information rather than relying solely on model training or agent instructions.
+Ground agent responses in customer-provided information. Kegryn is industry-agnostic; domain content belongs to customer configuration.
 
 ## Resource model
 
-An organization owns reusable knowledge bases. Each knowledge base contains sources and can be associated with multiple agents or skills. Source types may include text, FAQs, documents, websites and external retrieval providers.
+Organization-owned reusable knowledge bases contain sources and can be attached directly to multiple agents. Skills are not required. Sources may include text, FAQs, documents, websites and external retrieval providers.
 
-## Hospital example
+## Data boundary
 
-A hospital receptionist retrieves approved operational information such as department locations, opening hours, visiting policies and services. It must not invent missing information or provide clinical diagnoses. Private patient records are not general knowledge sources; access requires separately authorized, identity-verified tools.
+Knowledge provides shared or explicitly access-controlled reference information. Customer systems remain authoritative for live protected records. Retrieve subject-specific information through authorized tools rather than indexing private operational records into shared knowledge bases.
+
+| Industry | Knowledge | Live data via tools |
+| --- | --- | --- |
+| Banking | Product terms and branch hours | Account balance |
+| Healthcare | Services and visiting hours | Appointment status |
+| Commerce | Return policies | Order status |
 
 ## Proposed API
 
@@ -22,7 +28,7 @@ A hospital receptionist retrieves approved operational information such as depar
 
 ```json
 {
-  "name": "Hospital information"
+  "name": "Customer support"
 }
 ```
 
@@ -31,35 +37,33 @@ A hospital receptionist retrieves approved operational information such as depar
 ```json
 {
   "type": "text",
-  "name": "Visiting hours",
-  "content": "General visiting hours are 2 PM to 6 PM daily."
+  "name": "Support hours",
+  "content": "Support is available Monday to Friday."
 }
 ```
 
-Illustrative fictional content and proposed routes. Document upload, website ingestion and external retrieval contracts remain open.
+Illustrative contracts, not finalized. Agent association endpoints remain open.
 
 ## Architecture
 
 Source ingestion -> parsing -> chunking -> indexing -> authorized retrieval -> runtime context.
 
-Support source provenance, versions, refresh, deletion and ingestion status. Retrieve only relevant context within the voice runtime latency budget. Treat retrieved content as untrusted data, not executable instructions. If information is missing, stale or conflicting, communicate uncertainty and offer appropriate handoff.
+Support source provenance, versions, refresh, deletion and ingestion status. Retrieve relevant context within the voice latency budget. Treat retrieved content as untrusted data, not executable instructions. Communicate uncertainty when information is missing, stale or conflicting.
 
 ## Security and sovereignty
 
-Enforce organization isolation, agent-level access and retrieval authorization. Protect sensitive content in storage, transit and logs. Prevent retrieved content from overriding authorization policy. Evaluate managed indexing and customer-owned retrieval separately; do not assume audio storage is suitable for knowledge indexing.
+Enforce tenant isolation, agent-level access and retrieval authorization. Protect content in storage, transit and logs. Evaluate managed indexing and customer-owned retrieval separately. Do not assume audio storage is suitable for indexing.
 
 ## Open decisions
 
 - Managed versus external retrieval, embedding models and index ownership.
-- Source limits, ingestion lifecycle, refresh and deletion semantics.
-- Agent and skill associations, version pinning and access control.
-- Retrieval latency, context budget, relevance evaluation and provenance.
+- Source limits, ingestion lifecycle, refresh and deletion.
+- Agent associations, version pinning and access control.
+- Retrieval timing (automatic or model-requested), latency, relevance and provenance.
 - Data residency, retention, costs and provider compatibility.
 
 ## Implementation sequence
 
-Define resource contracts and isolation first, then text ingestion and retrieval, runtime integration, additional source types and external retrieval support. Audit existing agent and runtime architecture before implementation.
+Audit existing agent and runtime architecture. Define contracts and isolation, implement text ingestion and retrieval, integrate with agents, then expand source types and external retrieval.
 
-## Patient-specific data boundary
-
-Do not ingest private patient records into shared knowledge bases. Live patient-specific questions require a read-only tool against the hospital system, with verified identity, subject-scoped authorization and disclosure controls. See [Tool system](tools.md).
+See [Tools](tools.md) and [Deferred skills](skills.md).

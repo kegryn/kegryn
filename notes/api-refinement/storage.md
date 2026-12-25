@@ -2,7 +2,7 @@
 
 ## Status
 
-Agreed creation payload. Provider compatibility and internal configuration remain open. Notes only.
+Agreed creation payload and complete removal of obsolete configuration fields. Provider compatibility remains open. Notes only.
 
 ## Create storage integration
 
@@ -28,16 +28,19 @@ Exactly five accepted properties, all required.
 | access_key_id | Write-only access credential |
 | secret_access_key | Write-only secret credential |
 
-## Fields removed from public creation
+## Fields removed completely
 
-| Field | Proposed handling |
+Remove region, object_prefix and use_path_style as configurable fields across the public API, console, server models and database persistence. Do not retain hidden per-integration configuration for these fields.
+
+| Field | Decision |
 | --- | --- |
-| region | Platform-managed signing region; resolve provider compatibility. |
-| object_prefix | Platform-managed object organization. |
-| use_path_style | Platform-managed addressing strategy. |
-| record_calls | Dedicated recording policy endpoint. |
+| region | Remove persisted configuration; resolve signing region through provider-compatible runtime behavior. |
+| object_prefix | Remove persisted configuration; use a consistent platform-defined object key layout. |
+| use_path_style | Remove persisted configuration; resolve addressing through provider-compatible runtime behavior. |
 
-Do not remove internal region or addressing configuration until compatible behavior is established. S3 signing regions and virtual-hosted versus path-style addressing cannot universally be inferred from an endpoint URL. Audit AWS S3 and other supported S3-compatible providers. Define safe object key organization and preserve access to existing recordings.
+Remove record_calls from the creation contract only; retain the dedicated recording policy operation.
+
+Protocol-level signing region and addressing behavior are still necessary for S3 compatibility. Establish compatible runtime behavior and a migration for existing integrations and recording object keys before dropping columns. Do not silently break existing storage access.
 
 ## Dedicated operations
 
@@ -81,8 +84,9 @@ Proposed non-secret response fields: id, name, endpoint_url, bucket, record_call
 ## Implementation checklist
 
 - [ ] Audit storage models, validation, persistence, runtime upload and playback, console and OpenAPI.
-- [ ] Resolve signing region and addressing compatibility before removing public options.
+- [ ] Resolve signing region and addressing compatibility before removing configuration fields across all layers.
 - [ ] Define object key organization and preserve historical recording access.
+- [ ] Remove region, object_prefix and use_path_style from persisted configuration, server models, console and public contracts.
 - [ ] Require exactly the five agreed creation fields and reject unsupported properties.
 - [ ] Separate recording policy from creation.
 - [ ] Preserve encrypted credential storage and safe rotation.

@@ -5088,7 +5088,9 @@
         ],
         "tags": [
           "Agents"
-        ]
+        ],
+        "summary": "List agents",
+        "description": "Retrieve configured agents."
       },
       "post": {
         "operationId": "createAgent",
@@ -5208,7 +5210,9 @@
         ],
         "tags": [
           "Agents"
-        ]
+        ],
+        "summary": "Create agent",
+        "description": "Create an agent with instructions and model configuration."
       }
     },
     "/v1/agents/{id}": {
@@ -5302,7 +5306,9 @@
         ],
         "tags": [
           "Agents"
-        ]
+        ],
+        "summary": "Archive agent",
+        "description": "Archive an agent."
       },
       "get": {
         "operationId": "getAgent",
@@ -5401,7 +5407,9 @@
         ],
         "tags": [
           "Agents"
-        ]
+        ],
+        "summary": "Get agent",
+        "description": "Retrieve an agent by ID."
       },
       "patch": {
         "operationId": "updateAgent",
@@ -5530,7 +5538,9 @@
         ],
         "tags": [
           "Agents"
-        ]
+        ],
+        "summary": "Update agent",
+        "description": "Update an existing agent configuration."
       }
     },
     "/v1/agents/{id}/tools": {
@@ -5631,7 +5641,9 @@
         ],
         "tags": [
           "Tools"
-        ]
+        ],
+        "summary": "List agent tools",
+        "description": "Retrieve tool permissions for an agent."
       }
     },
     "/v1/agents/{id}/tools/{name}": {
@@ -5746,7 +5758,9 @@
         ],
         "tags": [
           "Tools"
-        ]
+        ],
+        "summary": "Set agent tool permission",
+        "description": "Enable or disable a supported agent tool."
       }
     },
     "/v1/audit-events": {
@@ -5941,7 +5955,9 @@
         ],
         "tags": [
           "Audit"
-        ]
+        ],
+        "summary": "List audit events",
+        "description": "Retrieve customer audit events using supported filters."
       }
     },
     "/v1/auth/challenges": {
@@ -9172,7 +9188,9 @@
         ],
         "tags": [
           "Calls"
-        ]
+        ],
+        "summary": "List calls",
+        "description": "Retrieve call records using supported filters."
       },
       "post": {
         "operationId": "createCall",
@@ -9302,7 +9320,9 @@
         ],
         "tags": [
           "Calls"
-        ]
+        ],
+        "summary": "Create outbound call",
+        "description": "Request an outbound call through a configured trunk."
       }
     },
     "/v1/calls/{id}": {
@@ -9403,7 +9423,9 @@
         ],
         "tags": [
           "Calls"
-        ]
+        ],
+        "summary": "Get call",
+        "description": "Retrieve a call by ID."
       }
     },
     "/v1/calls/{id}/hangup": {
@@ -9534,7 +9556,9 @@
         ],
         "tags": [
           "Calls"
-        ]
+        ],
+        "summary": "Hang up call",
+        "description": "Request termination of a call."
       }
     },
     "/v1/invitations/accept": {
@@ -9717,7 +9741,9 @@
         ],
         "tags": [
           "Network policies"
-        ]
+        ],
+        "summary": "List network policies",
+        "description": "Retrieve configured API network policies."
       },
       "post": {
         "operationId": "createNetworkPolicy",
@@ -9827,7 +9853,9 @@
         ],
         "tags": [
           "Network policies"
-        ]
+        ],
+        "summary": "Create network policy",
+        "description": "Create an API network access rule."
       }
     },
     "/v1/network-policies/{network_policy_id}": {
@@ -9921,7 +9949,9 @@
         ],
         "tags": [
           "Network policies"
-        ]
+        ],
+        "summary": "Delete network policy",
+        "description": "Remove an API network access rule."
       },
       "patch": {
         "operationId": "updateNetworkPolicy",
@@ -10040,7 +10070,9 @@
         ],
         "tags": [
           "Network policies"
-        ]
+        ],
+        "summary": "Update network policy",
+        "description": "Update an API network access rule."
       }
     },
     "/v1/numbers": {
@@ -10229,7 +10261,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "List phone numbers",
+        "description": "Retrieve registered phone numbers."
       },
       "post": {
         "operationId": "createNumber",
@@ -10359,7 +10393,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Register phone number",
+        "description": "Register a phone number for use with your integration."
       }
     },
     "/v1/numbers/{number_id}": {
@@ -10473,7 +10509,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Delete phone number",
+        "description": "Remove a registered phone number."
       },
       "get": {
         "operationId": "getNumber",
@@ -10572,7 +10610,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Get phone number",
+        "description": "Retrieve a registered phone number by ID."
       },
       "patch": {
         "operationId": "updateNumber",
@@ -10701,7 +10741,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Update phone number",
+        "description": "Update a registered phone number."
       }
     },
     "/v1/numbers/{number_id}/agent": {
@@ -10815,7 +10857,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Remove number agent",
+        "description": "Remove the agent association from a phone number."
       },
       "get": {
         "operationId": "getNumberAgent",
@@ -10914,7 +10958,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Get number agent",
+        "description": "Retrieve the agent association for a phone number."
       },
       "put": {
         "operationId": "setNumberAgent",
@@ -11043,7 +11089,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Set number agent",
+        "description": "Associate an agent with a phone number."
       }
     },
     "/v1/numbers/{number_id}/trunk": {
@@ -11174,7 +11222,9 @@
         ],
         "tags": [
           "Numbers"
-        ]
+        ],
+        "summary": "Set number trunk",
+        "description": "Update the trunk association for a phone number."
       }
     },
     "/v1/organizations": {
@@ -14175,7 +14225,9 @@
         ],
         "tags": [
           "Providers"
-        ]
+        ],
+        "summary": "List providers",
+        "description": "Retrieve supported model providers."
       }
     },
     "/v1/providers/verify-models": {
@@ -14447,7 +14499,9 @@
         ],
         "tags": [
           "Recordings"
-        ]
+        ],
+        "summary": "List recordings",
+        "description": "Retrieve recording metadata."
       }
     },
     "/v1/recordings/{id}": {
@@ -14568,7 +14622,9 @@
         ],
         "tags": [
           "Recordings"
-        ]
+        ],
+        "summary": "Delete recording",
+        "description": "Request deletion of a recording."
       },
       "get": {
         "operationId": "getRecording",
@@ -14667,7 +14723,9 @@
         ],
         "tags": [
           "Recordings"
-        ]
+        ],
+        "summary": "Get recording",
+        "description": "Retrieve recording metadata by ID."
       }
     },
     "/v1/recordings/{id}/playback": {
@@ -14788,7 +14846,9 @@
         ],
         "tags": [
           "Recordings"
-        ]
+        ],
+        "summary": "Get recording playback",
+        "description": "Retrieve the authenticated playback URL for a completed recording."
       }
     },
     "/v1/recordings/{id}/playback/content": {
@@ -14918,7 +14978,9 @@
         ],
         "tags": [
           "Recordings"
-        ]
+        ],
+        "summary": "Stream recording",
+        "description": "Retrieve audio content for a completed recording."
       }
     },
     "/v1/retention-policies": {
@@ -15010,7 +15072,9 @@
         ],
         "tags": [
           "Retention"
-        ]
+        ],
+        "summary": "List retention policies",
+        "description": "Retrieve configured data retention policies."
       }
     },
     "/v1/retention-policies/{resource}": {
@@ -15128,7 +15192,9 @@
         ],
         "tags": [
           "Retention"
-        ]
+        ],
+        "summary": "Delete retention policy",
+        "description": "Remove the retention policy for a resource."
       },
       "put": {
         "operationId": "setRetentionPolicy",
@@ -15261,7 +15327,9 @@
         ],
         "tags": [
           "Retention"
-        ]
+        ],
+        "summary": "Set retention policy",
+        "description": "Configure retention for a supported resource."
       }
     },
     "/v1/sessions/{id}": {
@@ -15362,7 +15430,9 @@
         ],
         "tags": [
           "Runtime sessions"
-        ]
+        ],
+        "summary": "Get runtime session",
+        "description": "Retrieve a runtime session by ID."
       }
     },
     "/v1/sessions/{id}/stop": {
@@ -15483,7 +15553,9 @@
         ],
         "tags": [
           "Runtime sessions"
-        ]
+        ],
+        "summary": "Stop runtime session",
+        "description": "Request a stop using the current session generation."
       }
     },
     "/v1/storage": {
@@ -15575,7 +15647,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "List storage integrations",
+        "description": "Retrieve configured storage integrations."
       },
       "post": {
         "operationId": "createStorageIntegration",
@@ -15695,7 +15769,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "Create storage integration",
+        "description": "Configure an S3-compatible storage destination."
       }
     },
     "/v1/storage/{storage_integration_id}": {
@@ -15796,7 +15872,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "Get storage integration",
+        "description": "Retrieve a storage integration by ID."
       }
     },
     "/v1/storage/{storage_integration_id}/credentials": {
@@ -15920,7 +15998,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "Rotate storage credentials",
+        "description": "Replace credentials for a storage integration."
       }
     },
     "/v1/storage/{storage_integration_id}/recording": {
@@ -16044,7 +16124,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "Set recording policy",
+        "description": "Configure whether a storage integration records calls."
       }
     },
     "/v1/storage/{storage_integration_id}/test": {
@@ -16158,7 +16240,9 @@
         ],
         "tags": [
           "Storage"
-        ]
+        ],
+        "summary": "Test storage integration",
+        "description": "Verify access to a configured storage destination."
       }
     },
     "/v1/trunks": {
@@ -16343,7 +16427,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "List SIP trunks",
+        "description": "Retrieve configured SIP trunks."
       },
       "post": {
         "operationId": "createTrunk",
@@ -16463,7 +16549,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Create SIP trunk",
+        "description": "Configure a SIP trunk."
       }
     },
     "/v1/trunks/{trunk_id}": {
@@ -16577,7 +16665,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Delete SIP trunk",
+        "description": "Remove a SIP trunk."
       },
       "get": {
         "operationId": "getTrunk",
@@ -16676,7 +16766,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Get SIP trunk",
+        "description": "Retrieve a SIP trunk by ID."
       },
       "patch": {
         "operationId": "updateTrunk",
@@ -16805,7 +16897,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Update SIP trunk",
+        "description": "Update a SIP trunk configuration."
       }
     },
     "/v1/trunks/{trunk_id}/endpoints": {
@@ -16906,7 +17000,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "List trunk endpoints",
+        "description": "Retrieve endpoints configured for a SIP trunk."
       },
       "post": {
         "operationId": "createEndpoint",
@@ -17035,7 +17131,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Create trunk endpoint",
+        "description": "Add an endpoint to a SIP trunk."
       }
     },
     "/v1/trunks/{trunk_id}/endpoints/{endpoint_id}": {
@@ -17158,7 +17256,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Delete trunk endpoint",
+        "description": "Remove an endpoint from a SIP trunk."
       },
       "get": {
         "operationId": "getEndpoint",
@@ -17266,7 +17366,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Get trunk endpoint",
+        "description": "Retrieve a trunk endpoint by ID."
       },
       "patch": {
         "operationId": "updateEndpoint",
@@ -17404,7 +17506,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Update trunk endpoint",
+        "description": "Update a trunk endpoint configuration."
       }
     },
     "/v1/trunks/{trunk_id}/inbound-auth": {
@@ -17528,7 +17632,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Set inbound authentication",
+        "description": "Configure authentication for inbound SIP traffic."
       }
     },
     "/v1/trunks/{trunk_id}/outbound-auth": {
@@ -17642,7 +17748,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Clear outbound authentication",
+        "description": "Remove outbound SIP authentication credentials."
       },
       "put": {
         "operationId": "setOutboundAuth",
@@ -17764,7 +17872,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Set outbound authentication",
+        "description": "Configure authentication for outbound SIP traffic."
       }
     },
     "/v1/trunks/{trunk_id}/source-ips": {
@@ -17865,7 +17975,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "List source IP ranges",
+        "description": "Retrieve configured inbound SIP source IP ranges."
       },
       "post": {
         "operationId": "createSourceIP",
@@ -17994,7 +18106,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Add source IP range",
+        "description": "Add an inbound SIP source IP range to a trunk."
       }
     },
     "/v1/trunks/{trunk_id}/source-ips/{source_ip_id}": {
@@ -18117,7 +18231,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Delete source IP range",
+        "description": "Remove an inbound SIP source IP range from a trunk."
       }
     },
     "/v1/trunks/{trunk_id}/validate": {
@@ -18238,7 +18354,9 @@
         ],
         "tags": [
           "Trunks"
-        ]
+        ],
+        "summary": "Validate SIP trunk",
+        "description": "Validate a configured SIP trunk."
       }
     },
     "/v1/users/credentials": {
@@ -18969,7 +19087,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "List webhooks",
+        "description": "Retrieve configured webhook endpoints."
       },
       "post": {
         "operationId": "createWebhook",
@@ -19089,7 +19209,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Create webhook",
+        "description": "Register an HTTPS endpoint and event subscriptions."
       }
     },
     "/v1/webhooks/paddle": {
@@ -19236,7 +19358,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Delete webhook",
+        "description": "Remove a webhook endpoint from active delivery."
       },
       "get": {
         "operationId": "getWebhook",
@@ -19335,7 +19459,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Get webhook",
+        "description": "Retrieve a webhook endpoint by ID."
       },
       "patch": {
         "operationId": "updateWebhook",
@@ -19464,7 +19590,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Update webhook",
+        "description": "Update webhook endpoint settings."
       }
     },
     "/v1/webhooks/{webhook_id}/deliveries": {
@@ -19635,7 +19763,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "List webhook deliveries",
+        "description": "Retrieve delivery records for a webhook endpoint."
       }
     },
     "/v1/webhooks/{webhook_id}/deliveries/{delivery_id}": {
@@ -19745,7 +19875,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Get webhook delivery",
+        "description": "Retrieve a webhook delivery record by ID."
       }
     },
     "/v1/webhooks/{webhook_id}/deliveries/{delivery_id}/retry": {
@@ -19875,7 +20007,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Retry webhook delivery",
+        "description": "Request another attempt for a failed delivery."
       }
     },
     "/v1/webhooks/{webhook_id}/rotate-secret": {
@@ -19996,7 +20130,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Rotate webhook signing secret",
+        "description": "Replace the signing secret for a webhook endpoint."
       }
     },
     "/v1/webhooks/{webhook_id}/test": {
@@ -20117,7 +20253,9 @@
         ],
         "tags": [
           "Webhooks"
-        ]
+        ],
+        "summary": "Test webhook",
+        "description": "Send a signed test event to a webhook endpoint."
       }
     },
     "/v1/webrtc/ice-credentials": {
@@ -20209,7 +20347,9 @@
         ],
         "tags": [
           "WebRTC"
-        ]
+        ],
+        "summary": "Issue ICE credentials",
+        "description": "Retrieve temporary ICE credentials for WebRTC connectivity."
       }
     }
   }

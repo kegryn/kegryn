@@ -6,7 +6,9 @@ import { Results } from "@/components/benchmarks/results";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: "/api/brand/og?page=benchmarks", width: 1200, height: 630 }],
+    images: [
+      { url: "/api/brand/og?page=benchmarks", width: 1200, height: 630 },
+    ],
   },
   twitter: {
     card: "summary_large_image",

@@ -10,7 +10,9 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     images: ["/api/brand/og?page=home"],
   },
-  icons: { icon: [{ url: "/api/brand/favicon", type: "image/png", sizes: "64x64" }] },
+  icons: {
+    icon: [{ url: "/api/brand/favicon", type: "image/png", sizes: "64x64" }],
+  },
   metadataBase: new URL("https://kegryn.com"),
   title: {
     default: "Kegryn",

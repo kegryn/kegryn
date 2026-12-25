@@ -4,7 +4,9 @@ import { vapi } from "@/lib/comparisons/vapi";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: "/api/brand/og?page=compare-vapi", width: 1200, height: 630 }],
+    images: [
+      { url: "/api/brand/og?page=compare-vapi", width: 1200, height: 630 },
+    ],
   },
   twitter: {
     card: "summary_large_image",

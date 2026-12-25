@@ -117,7 +117,13 @@ export default function BrandPage() {
           >
             Download dark symbol
           </a>
-          <a href="/api/brand/logo?format=svg" download className="text-sm font-medium underline underline-offset-4">Download SVG logo</a>
+          <a
+            href="/api/brand/logo?format=svg"
+            download
+            className="text-sm font-medium underline underline-offset-4"
+          >
+            Download SVG logo
+          </a>
           <a
             href="/api/brand/favicon"
             download

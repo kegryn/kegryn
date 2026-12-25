@@ -133,7 +133,11 @@ export async function GET(
     case "cover": {
       const platform = query.get("platform") ?? "x";
 
-      if (platform !== "x" && platform !== "linkedin" && platform !== "github") {
+      if (
+        platform !== "x" &&
+        platform !== "linkedin" &&
+        platform !== "github"
+      ) {
         return invalid("Invalid platform");
       }
 

@@ -5,7 +5,9 @@ import { Runtime } from "@/components/architecture/runtime";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: "/api/brand/og?page=architecture", width: 1200, height: 630 }],
+    images: [
+      { url: "/api/brand/og?page=architecture", width: 1200, height: 630 },
+    ],
   },
   twitter: {
     card: "summary_large_image",

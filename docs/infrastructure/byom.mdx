@@ -1,0 +1,16 @@
+---
+title: "Bring your own models"
+description: "Select model providers using your own provider credentials."
+---
+
+Bring your own models (BYOM) separates voice intelligence from telephony and storage configuration.
+
+Each agent selects a speech-to-text (STT), language model (LLM) and text-to-speech (TTS) binding. Each binding references a supported provider, model selection and matching provider credential.
+
+## Ownership boundaries
+
+You manage provider accounts, model access, quotas and provider-side charges. Kegryn manages voice processing using the configured bindings.
+
+Provider selection does not guarantee that every model offered by that provider is supported. Provider data handling and retention remain subject to the provider's terms and your configuration.
+
+See [Providers](/runtime/providers) and [Provider credentials](/infrastructure/provider-credentials).

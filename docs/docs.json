@@ -45,7 +45,10 @@
       {
         "group": "Core concepts",
         "pages": [
-          "concepts/overview"
+          "concepts/overview",
+          "concepts/agents",
+          "concepts/calls",
+          "concepts/runtime-sessions"
         ]
       },
       {

@@ -1,0 +1,26 @@
+---
+title: "Trunk endpoints"
+description: "Configure carrier SIP destinations and inspect endpoint health."
+---
+
+An endpoint identifies a SIP destination associated with a trunk. A trunk can have multiple endpoints.
+
+## Configuration
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| Host | Public hostname or IP address | Required |
+| Port | SIP signaling port, 1 to 65535 | 5060 |
+| Transport | UDP, TCP or TLS | UDP |
+| Direction | Inbound, outbound or bidirectional | Bidirectional |
+| Priority | Non-negative routing priority | 10 |
+| Weight | Positive routing weight | 100 |
+| Enabled | Whether the endpoint is enabled | true |
+
+Use carrier-provided values. Private and loopback destinations are not supported by the endpoint validation policy. TLS signaling is distinct from media encryption.
+
+## Health
+
+Endpoint records expose health status, consecutive failures and, when available, the last check time, response code, latency, error and cooldown time.
+
+An enabled endpoint is not necessarily healthy. Inspect endpoint health and validate the trunk before originating calls. Do not treat the priority and weight fields as a guarantee of a particular traffic distribution.

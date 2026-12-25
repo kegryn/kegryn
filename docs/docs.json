@@ -54,7 +54,14 @@
       {
         "group": "Telephony",
         "pages": [
-          "telephony/overview"
+          "telephony/overview",
+          "telephony/trunks",
+          "telephony/endpoints",
+          "telephony/authentication",
+          "telephony/phone-numbers",
+          "telephony/inbound-calls",
+          "telephony/outbound-calls",
+          "telephony/webrtc"
         ]
       },
       {

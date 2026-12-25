@@ -4,6 +4,13 @@ import { Pricing } from "@/components/pricing/pricing";
 import { PricingComparison } from "@/components/pricing/pricing-comparison";
 
 export const metadata: Metadata = {
+  openGraph: {
+    images: [{ url: "/api/brand/og?page=pricing", width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/api/brand/og?page=pricing"],
+  },
   title: "Pricing",
   description:
     "Kegryn platform plans, metered runtime usage and call-bound identity pricing.",

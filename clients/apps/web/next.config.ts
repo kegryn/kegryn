@@ -5,6 +5,12 @@ const nextConfig: NextConfig = {
   pageExtensions: ["ts", "tsx", "mdx"],
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/api/brand/\\[asset\\]": [
+      "./lib/brand/assets/*.ttf",
+      "./app/(marketing)/blog/_posts/**/page.mdx",
+    ],
+  },
   transpilePackages: ["@kegryn/ui"],
   async headers() {
     return [

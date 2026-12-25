@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import {
   Sidebar,
   SidebarContent,
@@ -20,7 +21,7 @@ function MobileNavigation() {
     <>
       <div className="flex w-full items-center justify-between px-gutter py-5">
         <Link href="/" className="text-xl font-semibold tracking-tight">
-          Kegryn
+          <BrandLogo />
         </Link>
         <SidebarTrigger
           aria-label="Open navigation"
@@ -34,7 +35,7 @@ function MobileNavigation() {
             onClick={close}
             className="text-xl font-semibold tracking-tight"
           >
-            Kegryn
+            <BrandLogo />
           </Link>
           <SidebarTrigger aria-label="Close navigation" />
         </SidebarHeader>

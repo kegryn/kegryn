@@ -4,6 +4,15 @@ import { Integration } from "@/components/architecture/integration";
 import { Runtime } from "@/components/architecture/runtime";
 
 export const metadata: Metadata = {
+  openGraph: {
+    images: [
+      { url: "/api/brand/og?page=architecture", width: 1200, height: 630 },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/api/brand/og?page=architecture"],
+  },
   title: "Architecture",
   description:
     "Explore Kegryn's voice runtime, provider integrations and call-bound authorization architecture.",

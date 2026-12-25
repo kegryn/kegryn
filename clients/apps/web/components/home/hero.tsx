@@ -1,7 +1,7 @@
 import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
-import { Waveform } from "@/components/graphics/waveform";
 import { EventLog } from "@/components/graphics/event-log";
+import { Waveform } from "@/components/graphics/waveform";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 

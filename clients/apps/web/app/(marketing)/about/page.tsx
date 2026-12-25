@@ -6,6 +6,13 @@ import { Mission } from "@/components/about/mission";
 import { Principles } from "@/components/about/principles";
 
 export const metadata: Metadata = {
+  openGraph: {
+    images: [{ url: "/api/brand/og?page=about", width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/api/brand/og?page=about"],
+  },
   title: "About",
   description:
     "Learn about Kegryn's mission and principles for building infrastructure for autonomous voice agents.",

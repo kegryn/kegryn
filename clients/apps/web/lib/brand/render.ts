@@ -9,10 +9,11 @@ export const assetHeaders = {
 };
 
 export function renderImage(element: ReactElement, width: number, height: number, filename: string) {
+  const fonts = brandFonts();
   return new ImageResponse(element, {
     width,
     height,
-    fonts: brandFonts(),
+    ...(fonts.length ? { fonts } : {}),
     headers: { ...assetHeaders, "Content-Disposition": `inline; filename="${filename}.png"` },
   });
 }

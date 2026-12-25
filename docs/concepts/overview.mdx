@@ -1,13 +1,26 @@
 ---
-title: "Core concepts"
-description: "Understand Kegryn's resource model."
+title: "Overview"
+description: "Understand the relationship between agents, calls and runtime sessions."
 ---
 
-Kegryn organizes voice automation around agents, calls, runtime sessions and tools.
+Kegryn separates persistent agent configuration, telephony interactions and voice processing execution.
 
-- An agent defines voice behavior and tool configuration.
-- A call represents a telephony interaction.
-- A runtime session represents execution associated with voice processing.
-- Tools describe actions available to an agent.
+| Resource | Responsibility |
+| --- | --- |
+| Agent | Instructions and model configuration. |
+| Call | Telephony direction, lifecycle and media state. |
+| Runtime session | Execution of an agent associated with a call. |
 
-These resources have distinct lifecycles. An authentication session is not a runtime session.
+A runtime session references an agent and a call. These resources have separate identifiers and states. Do not use call state as a substitute for runtime session state.
+
+<CardGroup cols={2}>
+  <Card title="Agents" icon="robot" href="/concepts/agents">
+    Configure reusable voice agents.
+  </Card>
+  <Card title="Calls" icon="phone" href="/concepts/calls">
+    Understand telephony interactions.
+  </Card>
+  <Card title="Runtime sessions" icon="waveform" href="/concepts/runtime-sessions">
+    Understand voice processing execution.
+  </Card>
+</CardGroup>

@@ -6,8 +6,8 @@ import { Section } from "@/components/layout/section";
 export function ArchitectureHero() {
   return (
     <Section>
-      <div className="grid items-center gap-stack lg:grid-cols-2">
-        <header className="flex flex-col gap-stack">
+      <div className="flex flex-col gap-stack">
+        <header className="flex max-w-3xl flex-col gap-stack">
           <h1 className="text-display font-medium">
             Your infrastructure. One runtime.
           </h1>
@@ -29,7 +29,7 @@ export function ArchitectureHero() {
           </div>
         </header>
         <figure className="rounded-lg border bg-card p-5 md:p-8">
-          <InfrastructureTopology />
+          <div className="mx-auto w-full max-w-xl"><InfrastructureTopology /></div>
           <figcaption className="text-center text-sm text-muted-foreground">
             Conceptual integration topology
           </figcaption>

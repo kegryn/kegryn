@@ -75,7 +75,7 @@ export const bland = {
     },
     {
       title: "Pricing and runtime economics",
-      body: "Bland charges one rate per connected minute that includes speech recognition, language model and voice. Start has no monthly platform fee and costs $0.14/min talk time, with 10 concurrent calls, 100 calls per day and 1 voice. Build costs $299/mo and $0.12/min talk time, with 50 concurrent calls, 2,000 calls per day and 5 voices. Enterprise is custom. Transfer time costs $0.05/min on Start and $0.04/min on Build when using Bland telephony, and BYOT customers do not pay transfer fees. Telephony, phone numbers and taxes are additional.",
+      body: "Bland charges one rate per connected minute that includes speech recognition, language model and voice. Start has no monthly platform fee and costs $0.14/min talk time, with 10 concurrent calls, 100 calls per day and 1 voice. Build costs $299/mo and $0.12/min talk time, with 50 concurrent calls, 2,000 calls per day and 5 voices. Enterprise is custom. Transfer time costs $0.05/min on Start and $0.04/min on Build when using Bland telephony, and BYOT customers do not pay transfer fees. Outbound calls on Bland telephony have a $0.015 minimum charge per attempt, and failed attempts pay the same minimum, so short or failed high-volume campaigns can cost more than the per-minute rates suggest. Telephony, phone numbers and taxes are additional.",
     },
     {
       title: "Security and data ownership",

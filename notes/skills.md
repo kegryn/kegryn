@@ -62,3 +62,7 @@ Resolve applicable skills within the agent's permitted configuration. Load relev
 Define knowledge and tool references, establish reusable skill contracts and authorization semantics, integrate skill resolution into the runtime, and verify cross-organization isolation and policy enforcement before adding more advanced workflows.
 
 See [Knowledge system](knowledge.md).
+
+## Patient-specific data boundary
+
+Skills coordinate knowledge retrieval and authorized tools. For patient-specific requests, use trusted subject context rather than a model-selected patient identifier. Read-only tools still require authorization; sensitive writes require appropriate confirmation. See [Tool system](tools.md).

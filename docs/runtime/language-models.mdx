@@ -1,0 +1,20 @@
+---
+title: "Language models"
+description: "Configure the model responsible for conversational responses."
+---
+
+The language model (LLM) generates responses using agent instructions, the finalized caller utterance and conversation context.
+
+Registered LLM providers are Google Gemini and OpenAI.
+
+## Configuration
+
+Select a provider, model and matching credential reference. Agent instructions define the intended conversational task. Model availability is checked against the selected credential.
+
+## Response generation
+
+The runtime supports incremental text generation. Response text can be passed to speech synthesis before the complete response has been generated.
+
+Where supported tools are configured, the model can propose tool calls. A model proposal does not itself authorize an action.
+
+Model behavior, context limits and availability depend on the selected model. Do not rely on instructions alone to enforce business permissions.

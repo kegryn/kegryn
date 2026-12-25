@@ -33,52 +33,37 @@
         }
       ]
     },
-    "tabs": [
+    "groups": [
       {
-        "tab": "Documentation",
-        "groups": [
-          {
-            "group": "Get started",
-            "pages": [
-              "index"
-            ]
-          },
-          {
-            "group": "Core concepts",
-            "pages": [
-              "concepts/overview"
-            ]
-          },
-          {
-            "group": "Telephony",
-            "pages": [
-              "telephony/overview"
-            ]
-          },
-          {
-            "group": "Voice runtime",
-            "pages": [
-              "runtime/overview"
-            ]
-          },
-          {
-            "group": "Infrastructure",
-            "pages": [
-              "infrastructure/overview"
-            ]
-          }
+        "group": "Get started",
+        "pages": [
+          "index",
+          "quickstart",
+          "authentication"
         ]
       },
       {
-        "tab": "API Reference",
-        "groups": [
-          {
-            "group": "Get started",
-            "pages": [
-              "api-reference/overview",
-              "api-reference/authentication"
-            ]
-          }
+        "group": "Core concepts",
+        "pages": [
+          "concepts/overview"
+        ]
+      },
+      {
+        "group": "Telephony",
+        "pages": [
+          "telephony/overview"
+        ]
+      },
+      {
+        "group": "Voice runtime",
+        "pages": [
+          "runtime/overview"
+        ]
+      },
+      {
+        "group": "Infrastructure",
+        "pages": [
+          "infrastructure/overview"
         ]
       }
     ]

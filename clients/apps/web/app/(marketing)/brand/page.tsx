@@ -80,7 +80,7 @@ export default function BrandPage() {
     <main>
       <Section>
         <PageHeader
-        title="Kegryn brand"
+        title="Brand"
         description="Our visual identity and design language"
       />
       </Section>

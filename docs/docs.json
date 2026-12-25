@@ -130,6 +130,14 @@
           "guides/configure-recording-storage",
           "guides/receive-webhooks"
         ]
+      },
+      {
+        "group": "Resources",
+        "pages": [
+          "resources/usage-and-limits",
+          "resources/error-handling",
+          "resources/troubleshooting"
+        ]
       }
     ]
   },

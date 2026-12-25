@@ -23,7 +23,7 @@ export const sharedSections = [
   },
   {
     title: "Production privacy and telephony",
-    body: "Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.",
+    body: "Kegryn lists dual-rate VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.",
   },
   {
     title: "Kegryn cost model",

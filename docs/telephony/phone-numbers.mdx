@@ -1,0 +1,22 @@
+---
+title: "Phone numbers"
+description: "Register carrier numbers and associate them with trunks and agents."
+---
+
+A phone number resource represents a number used by your integration. Registering a number in Kegryn does not purchase it from a carrier.
+
+## Number format
+
+Provide the number in E.164 format, including the leading plus sign and country calling code. The country code field is a separate two-letter ISO country code.
+
+For example, the reserved illustrative number `+12025550123` uses country code `US`.
+
+## Associations
+
+A number can reference a trunk and have an agent binding. These associations are managed separately.
+
+For inbound voice processing, the number must be active, voice-enabled, associated with the receiving trunk and bound to a ready agent.
+
+Number status values include active, disabled and porting. A status value alone does not establish that carrier routing is configured.
+
+Use numbers you control and have permission to use.

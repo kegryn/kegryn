@@ -63,9 +63,6 @@ export function Footer() {
             <Link href="/" className="text-lg font-semibold tracking-tight">
               Kegryn
             </Link>
-            <p className="max-w-xs text-sm text-muted-foreground">
-              Telephony-native infrastructure for autonomous voice agents.
-            </p>
           </div>
           <nav
             aria-label="Footer navigation"

@@ -14,15 +14,6 @@
   },
   "favicon": "/favicon.svg",
   "navigation": {
-    "groups": [
-      {
-        "group": "Get started",
-        "pages": [
-          "index",
-          "quickstart"
-        ]
-      }
-    ],
     "global": {
       "anchors": [
         {
@@ -41,7 +32,68 @@
           "icon": "signal"
         }
       ]
-    }
+    },
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index"
+            ]
+          },
+          {
+            "group": "Core concepts",
+            "pages": [
+              "concepts/overview"
+            ]
+          },
+          {
+            "group": "Telephony",
+            "pages": [
+              "telephony/overview"
+            ]
+          },
+          {
+            "group": "Voice runtime",
+            "pages": [
+              "runtime/overview"
+            ]
+          },
+          {
+            "group": "Identity & authorization",
+            "pages": [
+              "identity/overview"
+            ]
+          },
+          {
+            "group": "Infrastructure",
+            "pages": [
+              "infrastructure/overview"
+            ]
+          },
+          {
+            "group": "Platform management",
+            "pages": [
+              "platform/overview"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "api-reference/overview",
+              "api-reference/authentication"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "logo": {
     "light": "/logo/light.svg",
@@ -89,7 +141,6 @@
   "seo": {
     "indexing": "navigable",
     "metatags": {
-      "canonical": "https://docs.kegryn.com",
       "og:site_name": "Kegryn Documentation",
       "og:type": "website",
       "twitter:card": "summary_large_image"

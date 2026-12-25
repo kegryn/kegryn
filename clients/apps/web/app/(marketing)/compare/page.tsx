@@ -1,4 +1,4 @@
-import { brandMetadata } from "@/lib/brand/metadata";
+import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { ComparisonCard } from "@/components/compare/comparison-card";
 import { PageHeader } from "@/components/layout/page-header";
@@ -6,7 +6,13 @@ import { Section } from "@/components/layout/section";
 import { comparisons } from "@/lib/comparisons";
 
 export const metadata: Metadata = {
-  ...brandMetadata("compare"),
+  openGraph: {
+    images: [{ url: `/api/brand/og?page=compare&v=${brandVersion}`, width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [`/api/brand/og?page=compare&v=${brandVersion}`],
+  },
   title: "Compare Voice Agent Runtimes",
   description:
     "Compare zero-trust authorization, infrastructure sovereignty and production telephony across Kegryn and other voice agent platforms.",

@@ -1,4 +1,4 @@
-import { brandMetadata } from "@/lib/brand/metadata";
+import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { FeaturedPost } from "@/components/blog/featured-post";
 import { PostCard } from "@/components/blog/post-card";
@@ -7,7 +7,13 @@ import { Section } from "@/components/layout/section";
 import { getPosts } from "@/lib/blog";
 
 export const metadata: Metadata = {
-  ...brandMetadata("blog"),
+  openGraph: {
+    images: [{ url: `/api/brand/og?page=blog&v=${brandVersion}`, width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [`/api/brand/og?page=blog&v=${brandVersion}`],
+  },
   title: "Blog",
   description: "Engineering and product updates from Kegryn.",
 };

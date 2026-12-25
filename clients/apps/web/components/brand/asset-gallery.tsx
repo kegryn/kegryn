@@ -1,5 +1,5 @@
 import { Button } from "@kegryn/ui/components/button";
-import { brandVersion } from "@/lib/brand/metadata";
+import { brandVersion } from "@/lib/brand/tokens";
 import { Section } from "@/components/layout/section";
 
 const assets = [

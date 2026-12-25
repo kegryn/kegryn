@@ -1,12 +1,18 @@
 import { AssetGallery } from "@/components/brand/asset-gallery";
-import { brandMetadata } from "@/lib/brand/metadata";
+import { brandVersion } from "@/lib/brand/tokens";
 import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 
 export const metadata: Metadata = {
-  ...brandMetadata("brand"),
+  openGraph: {
+    images: [{ url: `/api/brand/og?page=brand&v=${brandVersion}`, width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [`/api/brand/og?page=brand&v=${brandVersion}`],
+  },
   title: "Brand",
   description:
     "Kegryn brand guidelines: wordmark, color palette, typography and usage.",

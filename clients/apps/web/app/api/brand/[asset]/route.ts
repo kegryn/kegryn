@@ -1,5 +1,5 @@
 import { brandFonts } from "@/lib/brand/fonts";
-import { brandVersion } from "@/lib/brand/metadata";
+import { brandVersion } from "@/lib/brand/tokens";
 import { createElement } from "react";
 import { Announcement } from "@/components/brand/announcement";
 import { Article } from "@/components/brand/article";

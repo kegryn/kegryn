@@ -8,3 +8,6 @@ export const palettes = {
 export type Theme = keyof typeof palettes;
 export type Palette = (typeof palettes)[Theme];
 export { passage } from "@kegryn/ui/lib/brand";
+
+// Bump when renderer templates, fonts, geometry or presets change.
+export const brandVersion = "2";

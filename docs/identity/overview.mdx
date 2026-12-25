@@ -1,0 +1,8 @@
+---
+title: "Identity and authorization"
+description: "Understand the boundaries between platform access and agent actions."
+---
+
+Kegryn's identity model distinguishes developer API access from authorization of agent actions. Organization API credentials authenticate platform requests; provider credentials serve a different purpose.
+
+Call-bound identity is the platform's design for associating action authorization with call context. Network policies and audit events are separate API resources. Detailed policy semantics and credential lifetimes require their own implementation-backed reference.

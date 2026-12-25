@@ -49,13 +49,13 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
     "Telephony",
     "Deployment trade-offs",
   ]);
-  const runtimeEconomics = [
-    ...pickSections(comparison.sections, ["Pricing and runtime economics"]),
-    ...pickSections(sharedSections, [
-      "Kegryn plans and billing limits",
-      "Kegryn cost model",
-    ]),
-  ];
+  const competitorPricing = pickSections(comparison.sections, [
+    "Pricing and runtime economics",
+  ]);
+  const kegrynEconomics = pickSections(sharedSections, [
+    "Kegryn plans and billing limits",
+    "Kegryn cost model",
+  ]);
 
   return (
     <main>
@@ -87,7 +87,22 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
         <SectionGrid sections={telephonyAndDeployment} />
       </Section>
       <Section title="Runtime economics" className="border-t">
-        <SectionGrid sections={runtimeEconomics} />
+        <div className="flex flex-col gap-10">
+          {competitorPricing.map((section) => (
+            <section
+              key={section.title}
+              className="flex max-w-3xl flex-col gap-3"
+            >
+              <h3 className="text-heading font-medium">{section.title}</h3>
+              <p className="leading-relaxed text-muted-foreground">
+                {section.body}
+              </p>
+            </section>
+          ))}
+          <div className="border-t pt-10">
+            <SectionGrid sections={kegrynEconomics} />
+          </div>
+        </div>
       </Section>
       <ComparisonSources sources={comparison.sources} />
     </main>

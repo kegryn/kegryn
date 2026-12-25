@@ -1,3 +1,4 @@
+import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
@@ -56,7 +57,7 @@ const guidelines = [
   {
     title: "Wordmark",
     description:
-      "Write the name as Kegryn, with a capital K and lowercase letters. Set it in Instrument Sans Semibold with tight tracking. The current identity uses a text wordmark only.",
+      "Write the name as Kegryn, with a capital K and lowercase letters. Set it in Instrument Sans Semibold with tight tracking. Pair the wordmark with Passage, the geometric symbol for controlled access.",
   },
   {
     title: "Clear space",
@@ -84,18 +85,18 @@ export default function BrandPage() {
           description="Our visual identity and design language"
         />
       </Section>
-      <Section title="Wordmark" className="border-t">
+      <Section title="Logo" className="border-t">
         <figure className="flex flex-col gap-4 rounded-xl border bg-card p-8 md:p-12">
           <div className="flex min-h-28 items-center justify-center">
-            <span className="text-4xl font-semibold tracking-tight">
-              Kegryn
-            </span>
+            <BrandLogo className="text-4xl" />
           </div>
           <figcaption className="border-t pt-4 text-xs text-muted-foreground">
-            Text wordmark in Instrument Sans Semibold with tight tracking.
+            Passage symbol paired with Instrument Sans Semibold.
           </figcaption>
         </figure>
         <div className="flex flex-wrap gap-3">
+          <a href="/brand/passage-light.svg" download className="text-sm font-medium underline underline-offset-4">Download light symbol</a>
+          <a href="/brand/passage-dark.svg" download className="text-sm font-medium underline underline-offset-4">Download dark symbol</a>
           <a
             href="/favicon.ico"
             download

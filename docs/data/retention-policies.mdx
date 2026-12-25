@@ -1,0 +1,33 @@
+---
+title: "Retention policies"
+description: "Configure retention and understand cleanup boundaries."
+---
+
+Retention policies are configured per resource with an enabled flag and a retention period from 1 to 3650 days.
+
+| Resource | Current behavior |
+| --- | --- |
+| `recordings` | Enabled policies drive periodic cleanup of completed recordings. |
+| `conversations` | Policy configuration is supported; enabled periods are subject to plan limits. |
+| `audit_events` | Policy configuration is supported. |
+
+## Configuration
+
+An illustrative recording retention policy is:
+
+```json
+{
+  "retention_days": 30,
+  "enabled": true
+}
+```
+
+This is an example, not a default retention period.
+
+## Recording cleanup
+
+Completed recordings older than the configured period, measured from creation time, are eligible for periodic deletion. Cleanup is asynchronous and depends on storage access. Disabling or removing the policy stops eligibility under that policy; it does not restore deleted recordings.
+
+The inspected cleanup implementation covers recordings. Equivalent automated cleanup for conversations and audit events is not established by this contract. Do not interpret a saved policy as proof of deletion.
+
+Coordinate retention with your storage provider's lifecycle and backup policies.

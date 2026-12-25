@@ -1,0 +1,20 @@
+---
+title: "Execution"
+description: "Understand tool invocation results and failure boundaries."
+---
+
+During response generation, a language model can propose an available tool operation. The runtime requests authorization, executes the operation if permitted and returns the result to the model.
+
+## Results and failures
+
+A successful result represents the operation at execution time. Authorization denial, expiration, duplicate invocation, unavailable services and execution timeouts can prevent a result from being returned.
+
+The runtime rejects duplicate task execution and does not treat missing or expired authorization as permission to proceed.
+
+## Designing agent instructions
+
+Describe when the agent should use the tool and how it should communicate the result. For example, instruct an agent to check the current call state before making a claim about that state.
+
+Do not instruct the agent to invent a successful result when a tool fails. A model-generated statement is not evidence that an operation completed.
+
+The current tool surface is read-only. General-purpose write operations and custom integrations are not documented as available features.

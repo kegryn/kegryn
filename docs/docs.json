@@ -62,21 +62,9 @@
             ]
           },
           {
-            "group": "Identity & authorization",
-            "pages": [
-              "identity/overview"
-            ]
-          },
-          {
             "group": "Infrastructure",
             "pages": [
               "infrastructure/overview"
-            ]
-          },
-          {
-            "group": "Platform management",
-            "pages": [
-              "platform/overview"
             ]
           }
         ]

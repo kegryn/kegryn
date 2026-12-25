@@ -1,3 +1,4 @@
+import { AssetGallery } from "@/components/brand/asset-gallery";
 import { brandMetadata } from "@/lib/brand/metadata";
 import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
@@ -98,21 +99,22 @@ export default function BrandPage() {
         </figure>
         <div className="flex flex-wrap gap-3">
           <a
-            href="/brand/passage-light.svg"
+            href="/api/brand/symbol?theme=dark"
             download
             className="text-sm font-medium underline underline-offset-4"
           >
             Download light symbol
           </a>
           <a
-            href="/brand/passage-dark.svg"
+            href="/api/brand/symbol?theme=light"
             download
             className="text-sm font-medium underline underline-offset-4"
           >
             Download dark symbol
           </a>
+          <a href="/api/brand/logo?format=svg" download className="text-sm font-medium underline underline-offset-4">Download SVG logo</a>
           <a
-            href="/favicon.ico"
+            href="/api/brand/favicon"
             download
             className="text-sm font-medium underline underline-offset-4"
           >
@@ -120,6 +122,7 @@ export default function BrandPage() {
           </a>
         </div>
       </Section>
+      <AssetGallery />
       <Section title="Color" className="border-t">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {colors.map((color) => (

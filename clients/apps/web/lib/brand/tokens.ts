@@ -7,4 +7,4 @@ export const palettes = {
 
 export type Theme = keyof typeof palettes;
 export type Palette = (typeof palettes)[Theme];
-export const passage = "M10 12H37V29H27V71H37V88H10Z M63 12H90V88H63V71H73V29H63Z M37 42H63V58H37Z";
+export { passage } from "@kegryn/ui/lib/brand";

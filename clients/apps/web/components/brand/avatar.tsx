@@ -8,10 +8,10 @@ export function Mark({ color, size }: { color: string; size: number }) {
   );
 }
 
-export function Avatar({ palette }: { palette: Palette }) {
+export function Avatar({ palette, size = 540 }: { palette: Palette; size?: number }) {
   return (
     <div style={{ display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", background: palette.background }}>
-      <Mark color={palette.foreground} size={540} />
+      <Mark color={palette.foreground} size={size} />
     </div>
   );
 }

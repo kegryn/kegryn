@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { pages } from "./presets";
 
 // Bump when any renderer template, font, geometry or preset changes.
-export const brandVersion = "1";
+export const brandVersion = "2";
 
 export function brandMetadata(page: keyof typeof pages): Metadata {
   const url = `/api/brand/og?page=${page}&v=${brandVersion}`;

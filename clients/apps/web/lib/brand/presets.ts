@@ -5,6 +5,11 @@ export const covers = {
 } as const;
 
 export const pages = {
+  "compare-vapi": { title: "Kegryn vs. Vapi", description: "Compare architecture, authorization and runtime economics." },
+  "compare-retell": { title: "Kegryn vs. Retell AI", description: "Compare architecture, authorization and runtime economics." },
+  "compare-bland": { title: "Kegryn vs. Bland AI", description: "Compare architecture, authorization and runtime economics." },
+  "compare-livekit": { title: "Kegryn vs. LiveKit", description: "Compare architecture, authorization and runtime economics." },
+  "compare-pipecat": { title: "Kegryn vs. Pipecat", description: "Compare architecture, authorization and runtime economics." },
   home: { title: "Voice agents. Authorized by design.", description: "The runtime for voice agents that take action." },
   architecture: { title: "Architecture", description: "Connect telephony, intelligence and business systems." },
   security: { title: "Security", description: "Trust the policy, not the model." },

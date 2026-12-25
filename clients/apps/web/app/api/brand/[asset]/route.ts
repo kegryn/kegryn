@@ -1,3 +1,4 @@
+import { brandFonts } from "@/lib/brand/fonts";
 import { brandVersion } from "@/lib/brand/metadata";
 import { createElement } from "react";
 import { Announcement } from "@/components/brand/announcement";
@@ -25,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
   const version = query.get("v");
   if (version !== null && version !== brandVersion) return invalid("Unknown asset version", 404);
   const immutable = version === brandVersion && !query.has("post") && asset !== "article";
-  const allowed = ["theme", "v", ...(asset === "cover" ? ["platform"] : asset === "og" ? ["page", "post"] : asset === "article" ? ["post"] : [])];
+  const allowed = ["theme", "v", ...(asset === "logo" ? ["format"] : asset === "cover" ? ["platform"] : asset === "og" ? ["page", "post"] : asset === "article" ? ["post"] : [])];
   for (const key of query.keys()) {
     if (!allowed.includes(key) || query.getAll(key).length !== 1) return invalid("Invalid query parameter");
   }
@@ -35,8 +36,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
       return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="${palette.foreground}" d="${passage}"/></svg>`, {
         headers: { ...assetHeaders, ...(immutable ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}), "Content-Type": "image/svg+xml", "Content-Disposition": 'inline; filename="kegryn-symbol.svg"' },
       });
-    case "logo":
+    case "favicon":
+      return renderImage(createElement(Avatar, { palette, size: 38 }), 64, 64, "kegryn-favicon", immutable);
+    case "logo": {
+      const format = query.get("format") ?? "png";
+      if (format !== "png" && format !== "svg") return invalid("Invalid format");
+      if (format === "svg") {
+        const font = brandFonts()[1].data.toString("base64");
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120"><style>@font-face{font-family:Instrument Sans;src:url(data:font/ttf;base64,${font}) format('truetype');font-weight:600}</style><g fill="${palette.foreground}"><path d="${passage}" transform="translate(10 10)"/><text x="120" y="83" font-family="Instrument Sans,sans-serif" font-weight="600" font-size="76" letter-spacing="-2">Kegryn</text></g></svg>`;
+        return new Response(svg, { headers: { ...assetHeaders, ...(immutable ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}), "Content-Type": "image/svg+xml", "Content-Disposition": 'inline; filename="kegryn-logo.svg"' } });
+      }
       return renderImage(createElement("div", { style: { display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", background: palette.background } }, createElement(Lockup, { palette, size: 120 })), 1000, 320, "kegryn-logo", immutable);
+    }
     case "avatar":
       return renderImage(createElement(Avatar, { palette }), 1024, 1024, "kegryn-avatar", immutable);
     case "cover": {

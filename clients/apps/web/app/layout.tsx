@@ -1,10 +1,11 @@
-import { brandMetadata } from "@/lib/brand/metadata";
+import { brandMetadata, brandVersion } from "@/lib/brand/metadata";
 import type { Metadata } from "next";
 import "@kegryn/ui/globals.css";
 import { SiteLayout } from "@/components/layout/site-layout";
 
 export const metadata: Metadata = {
   ...brandMetadata("home"),
+  icons: { icon: [{ url: `/api/brand/favicon?v=${brandVersion}`, type: "image/png", sizes: "64x64" }] },
   metadataBase: new URL("https://kegryn.com"),
   title: {
     default: "Kegryn",

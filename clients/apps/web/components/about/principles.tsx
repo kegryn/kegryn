@@ -1,10 +1,25 @@
 import { Chapter } from "@/components/layout/chapter";
 
 const principles = [
-  { title: "Trust by design", description: "Separate model decisions from the authority to act." },
-  { title: "Infrastructure sovereignty", description: "Keep carrier and model choices with customers, with customer-owned audio storage on paid plans." },
-  { title: "Developer experience", description: "Make complex telephony and authorization workflows easier to integrate." },
-  { title: "Design with intention", description: "Favor clear interfaces, explicit boundaries and transparent pricing." },
+  {
+    title: "Trust by design",
+    description: "Separate model decisions from the authority to act.",
+  },
+  {
+    title: "Infrastructure sovereignty",
+    description:
+      "Keep carrier and model choices with customers, with customer-owned audio storage on paid plans.",
+  },
+  {
+    title: "Developer experience",
+    description:
+      "Make complex telephony and authorization workflows easier to integrate.",
+  },
+  {
+    title: "Design with intention",
+    description:
+      "Favor clear interfaces, explicit boundaries and transparent pricing.",
+  },
 ] as const;
 
 export function Principles() {

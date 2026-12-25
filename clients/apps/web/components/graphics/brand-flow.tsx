@@ -13,8 +13,22 @@ export function BrandFlow() {
           />
         );
       })}
-      <rect x="220" y="145" width="200" height="70" rx="6" fill="var(--background)" />
-      <text x="320" y="193" textAnchor="middle" fontSize="42" fontWeight="600" fill="var(--foreground)">
+      <rect
+        x="220"
+        y="145"
+        width="200"
+        height="70"
+        rx="6"
+        fill="var(--background)"
+      />
+      <text
+        x="320"
+        y="193"
+        textAnchor="middle"
+        fontSize="42"
+        fontWeight="600"
+        fill="var(--foreground)"
+      >
         Kegryn
       </text>
     </svg>

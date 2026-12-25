@@ -1,10 +1,12 @@
 import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
+import { IdentityBoundary } from "@/components/graphics/identity-boundary";
 import { Section } from "@/components/layout/section";
 
 export function SecurityHero() {
   return (
     <Section>
+      <div className="grid items-center gap-stack lg:grid-cols-[3fr_2fr]">
       <header className="flex max-w-3xl flex-col gap-stack">
         <h1 className="text-display font-medium">
           Trust the policy, not the model.
@@ -26,6 +28,8 @@ export function SecurityHero() {
           </Button>
         </div>
       </header>
+      <div className="mx-auto w-full max-w-sm"><IdentityBoundary /></div>
+      </div>
     </Section>
   );
 }

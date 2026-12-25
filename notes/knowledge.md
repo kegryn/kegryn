@@ -59,3 +59,7 @@ Enforce organization isolation, agent-level access and retrieval authorization. 
 ## Implementation sequence
 
 Define resource contracts and isolation first, then text ingestion and retrieval, runtime integration, additional source types and external retrieval support. Audit existing agent and runtime architecture before implementation.
+
+## Patient-specific data boundary
+
+Do not ingest private patient records into shared knowledge bases. Live patient-specific questions require a read-only tool against the hospital system, with verified identity, subject-scoped authorization and disclosure controls. See [Tool system](tools.md).

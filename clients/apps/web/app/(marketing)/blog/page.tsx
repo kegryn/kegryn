@@ -16,7 +16,7 @@ export default function BlogPage() {
     <main>
       <Section>
         <PageHeader
-        title="Kegryn blog"
+        title="Blog"
         description="Engineering and product updates"
       />
         {featured ? (

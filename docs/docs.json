@@ -108,6 +108,16 @@
           "data/privacy",
           "data/audit-events"
         ]
+      },
+      {
+        "group": "Webhooks",
+        "pages": [
+          "webhooks/overview",
+          "webhooks/configuration",
+          "webhooks/event-types",
+          "webhooks/signatures",
+          "webhooks/delivery"
+        ]
       }
     ]
   },

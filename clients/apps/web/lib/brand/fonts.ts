@@ -1,8 +1,12 @@
 import "server-only";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-// ImageResponse does not support the existing WOFF2 webfont assets.
-// Use its bundled font until licensed static Instrument Sans TTF/OTF
-// files are added to the renderer. No remote font requests.
+const directory = join(process.cwd(), "lib", "brand", "assets");
+
 export function brandFonts() {
-  return [];
+  return [
+    { name: "Instrument Sans", data: readFileSync(join(directory, "InstrumentSans-Regular.ttf")), weight: 400 as const, style: "normal" as const },
+    { name: "Instrument Sans", data: readFileSync(join(directory, "InstrumentSans-SemiBold.ttf")), weight: 600 as const, style: "normal" as const },
+  ];
 }

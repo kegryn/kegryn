@@ -1,0 +1,27 @@
+---
+title: "Text-to-speech"
+description: "Select speech synthesis models and voice identifiers."
+---
+
+Text-to-speech (TTS) converts generated response text into audio for caller playback.
+
+## Model selection
+
+The model field has provider-specific semantics.
+
+| Provider | Selection |
+| --- | --- |
+| Cartesia | `model_id:voice_id` |
+| ElevenLabs | `model_id:voice_id` |
+| Deepgram | Voice model identifier |
+| OpenAI | Speech model identifier |
+
+Cartesia currently accepts sonic-2 and sonic-3 model identifiers with an accessible voice ID. ElevenLabs selections must support text-to-speech and exclude eleven_v3 in the current adapter. The OpenAI agent adapter uses the alloy voice.
+
+Use identifiers available to your own provider account. Credential verification and catalog checks do not guarantee that every synthesis request will succeed.
+
+## Playback
+
+Speech synthesis produces audio incrementally. Provider output audio is distinct from the negotiated telephony codec. The runtime handles audio conversion for its supported media path.
+
+See [Interruptions](/runtime/interruptions).

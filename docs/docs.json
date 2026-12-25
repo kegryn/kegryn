@@ -97,6 +97,17 @@
           "infrastructure/storage-integrations",
           "infrastructure/network-policies"
         ]
+      },
+      {
+        "group": "Data & observability",
+        "pages": [
+          "data/overview",
+          "data/recordings",
+          "data/playback",
+          "data/retention-policies",
+          "data/privacy",
+          "data/audit-events"
+        ]
       }
     ]
   },

@@ -107,9 +107,15 @@ Illustrative target payload; exact phone number field names and required propert
 | direction, codecs, inbound_enabled | Keep; optional. |
 | inbound_auth_method, inbound_credential, outbound_credential | Configure through dedicated authentication endpoints. |
 | status | Update only; predictable initial state. |
-| max_cps, max_concurrent_calls | Remove from public configuration; audit enforcement before removing persistence. |
-| supports_fax, supports_video | Remove after dependency audit. |
+| max_cps, max_concurrent_calls | Remove completely; migrate necessary capacity enforcement to platform policies and organization entitlements. |
+| supports_fax, supports_video | Remove completely. |
 | endpoint priority, weight and health metadata | Review trunk-level routing and health ownership before migration. |
+
+## Fields removed completely
+
+Remove `max_cps`, `max_concurrent_calls`, `supports_fax` and `supports_video` across database persistence, generated bindings, server models, runtime configuration, events, console and public API contracts. Do not retain hidden per-trunk equivalents of these obsolete configuration fields. Audit dependencies and migrate required capacity enforcement before removal.
+
+Authentication fields and source IP restrictions are relocated, not eliminated. Endpoint connectivity moves to trunks; routing and health semantics require a migration design before endpoint persistence can be removed.
 
 ## Authentication
 
@@ -155,11 +161,11 @@ Configure authorized source CIDRs before enabling IP-authenticated inbound traff
 
 ## Response contract
 
-Retain identity, parent association, customer configuration, status, non-secret authentication metadata and timestamps. Remove fax/video flags. Decide whether capacity metadata belongs in the response after auditing enforcement.
+Retain identity, parent association, customer configuration, status, non-secret authentication metadata and timestamps. Exclude fax/video flags and trunk-specific capacity fields.
 
 ## Capacity and routing
 
-Open decision: determine whether trunk-level CPS and concurrency limits protect carrier capacity independently of organization entitlements. Preserve enforcement until a safe replacement or removal is justified.
+Agreed removal of trunk-level max_cps and max_concurrent_calls configuration. Audit existing carrier capacity protections and migrate necessary enforcement to platform capacity policies or organization entitlements before dropping the fields. Do not silently weaken admission controls. The replacement enforcement design remains open.
 
 Audit endpoint priority, weighted selection, health checks, cooldowns, fallback trunks and number routing. Existing multi-endpoint trunks may require multiple new trunks and explicit routing relationships. Define a migration that preserves credentials, number associations and historical call references without silently selecting a different destination.
 
@@ -168,9 +174,9 @@ Audit endpoint priority, weighted selection, health checks, cooldowns, fallback 
 - [ ] Audit dependencies across server, database, runtime, events, console and API clients.
 - [ ] Define carrier ownership, lifecycle and deletion constraints.
 - [ ] Resolve endpoint-to-trunk migration and routing semantics.
-- [ ] Remove fax and video capabilities safely.
+- [ ] Remove fax/video and trunk-specific capacity configuration fields completely across all layers.
 - [ ] Separate authentication from trunk creation and consolidate source IP configuration into inbound authentication.
-- [ ] Resolve trunk-level capacity enforcement.
+- [ ] Migrate necessary trunk-level capacity enforcement before dropping obsolete fields.
 - [ ] Simplify request and response models.
 - [ ] Align database migrations, SQL queries, generated bindings, server and console.
 - [ ] Align standalone OpenAPI and developer guides.

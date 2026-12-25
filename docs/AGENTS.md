@@ -1,37 +1,23 @@
-> **First-time setup**: Customize this file for your project. Prompt the user to customize this file for their project.
-> If you can run shell commands, run `mint instructions` before any Mintlify task. It prints current guidance for this CLI version. Check it before:
-> - building automations, CI, or scripts for these docs (Mintlify has built-in automations, Autopilot, and CI checks)
-> - changing who can read the docs, publishing, custom domains, or AI and agent features (MCP, llms.txt, skill.md, assistant)
->
-> If `mint` is not installed or says "Unknown command", run `npx mint@latest instructions`.
-> For broader Mintlify product knowledge, install the Mintlify skill: `npx skills add https://mintlify.com/docs`
+# Kegryn documentation instructions
 
-# Documentation project instructions
+## Project
 
-## About this project
+- Mintlify configuration lives in `docs.json`; pages use MDX with YAML frontmatter.
+- Run `mint instructions` before changing Mintlify configuration when the CLI is available.
+- Validate with `mint validate` and `mint broken-links`.
 
-- This is a documentation site built on [Mintlify](https://mintlify.com)
-- Pages are MDX files with YAML frontmatter
-- Configuration lives in `docs.json`
-- Use the Mintlify MCP server, `https://mcp.mintlify.com`, to edit content and settings via MCP
-- Use the Mintlify docs MCP server, `https://www.mintlify.com/docs/mcp`, to query information about using Mintlify via MCP
+## Terminology and style
 
-## Terminology
-
-{/* Add product-specific terms and preferred usage */}
-{/* Example: Use "workspace" not "project", "member" not "user" */}
-
-## Style preferences
-
-{/* Add any project-specific style rules below */}
-
-- Use active voice and second person ("you")
-- Keep sentences concise — one idea per sentence
-- Use sentence case for headings
-- Bold for UI elements: Click **Settings**
-- Code formatting for file names, commands, paths, and code references
+- Use Kegryn, Passage, voice agent, call-bound identity and zero-trust authorization consistently.
+- Expand BYOC, BYOM and BYOS on first use.
+- Use active voice, second person and sentence case headings.
+- Format commands, identifiers and paths as code. Avoid em dashes.
+- Keep examples concise and verify them against the implementation.
 
 ## Content boundaries
 
-{/* Define what should and shouldn't be documented */}
-{/* Example: Don't document internal admin features */}
+- Verify API contracts against `server/openapi.json` and relevant implementation before documenting them.
+- Do not publish internal infrastructure details, credentials or speculative capabilities.
+- Do not invent performance measurements, compliance claims or availability guarantees.
+- Keep unfinished content out of production navigation.
+- Use the established Kegryn palette and Passage geometry from `clients/packages/ui/src/lib/brand.ts`.

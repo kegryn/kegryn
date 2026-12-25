@@ -10,35 +10,46 @@ export const metadata: Metadata = {
 const colors = [
   {
     name: "Background",
-    hex: "#09090b",
-    usage: "Page background in the default dark theme",
+    dark: "#09090b",
+    light: "#fafafa",
+    usage: "Page background",
   },
   {
     name: "Foreground",
-    hex: "#fafafa",
+    dark: "#fafafa",
+    light: "#09090b",
     usage: "Primary text, headings and controls",
   },
   {
     name: "Card",
-    hex: "#111113",
+    dark: "#111113",
+    light: "#ffffff",
     usage: "Panels, figures and code blocks",
   },
   {
     name: "Border",
-    hex: "#27272a",
+    dark: "#27272a",
+    light: "#e4e4e7",
     usage: "Dividers and outlines",
   },
   {
     name: "Muted foreground",
-    hex: "#a1a1aa",
+    dark: "#a1a1aa",
+    light: "#52525b",
     usage: "Secondary text and labels",
   },
   {
     name: "Signal",
-    hex: "#10b981",
+    dark: "#10b981",
+    light: "#059669",
     usage: "Active states and status indicators",
   },
 ];
+
+const themes = [
+  { key: "dark", label: "Dark" },
+  { key: "light", label: "Light" },
+] as const;
 
 const guidelines = [
   {
@@ -54,7 +65,7 @@ const guidelines = [
   {
     title: "Color",
     description:
-      "Use the palette below for product and marketing surfaces. Reserve Signal green for status and active states, not for decoration or general emphasis.",
+      "Use the palette below for product and marketing surfaces, taking the dark or light value that matches the active theme. Reserve Signal green for status and active states, not for decoration or general emphasis.",
   },
   {
     title: "Third-party marks",
@@ -102,24 +113,29 @@ export default function BrandPage() {
               key={color.name}
               className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4"
             >
-              <span
-                aria-hidden="true"
-                className="h-16 w-full rounded-md border border-border"
-                style={{ backgroundColor: color.hex }}
-              />
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-medium">{color.name}</h3>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {color.hex}
-                </span>
+              <h3 className="font-medium">{color.name}</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {themes.map((theme) => (
+                  <div key={theme.key} className="flex min-w-0 flex-col gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-16 w-full rounded-md border border-border"
+                      style={{ backgroundColor: color[theme.key] }}
+                    />
+                    <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                      <span>{theme.label}</span>
+                      <span className="font-mono">{color[theme.key]}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
               <p className="text-sm text-muted-foreground">{color.usage}</p>
             </li>
           ))}
         </ul>
         <p className="text-sm text-muted-foreground">
-          The light theme uses a #fafafa background and #09090b foreground. Both
-          themes share the same token names.
+          Both themes share the same token names. Swatches show the dark and
+          light value of each token.
         </p>
       </Section>
       <Section title="Typography" className="border-t">

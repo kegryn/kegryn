@@ -51,7 +51,8 @@ const legal = [
   { label: "Refunds", href: "/refunds" },
 ] as const;
 
-const linkClass = "text-muted-foreground transition-colors hover:text-foreground";
+const linkClass =
+  "text-muted-foreground transition-colors hover:text-foreground";
 
 export function Footer() {
   return (
@@ -66,14 +67,19 @@ export function Footer() {
               Telephony-native infrastructure for autonomous voice agents.
             </p>
           </div>
-          <nav aria-label="Footer navigation" className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+          <nav
+            aria-label="Footer navigation"
+            className="grid grid-cols-2 gap-8 sm:grid-cols-4"
+          >
             {groups.map(({ title, links }) => (
               <div key={title} className="flex min-w-0 flex-col gap-4">
                 <h2 className="text-sm font-medium">{title}</h2>
                 <ul className="flex flex-col gap-3 text-sm">
                   {links.map(({ label, href }) => (
                     <li key={href}>
-                      <Link href={href} className={linkClass}>{label}</Link>
+                      <Link href={href} className={linkClass}>
+                        {label}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -86,12 +92,16 @@ export function Footer() {
             <ul className="flex flex-wrap gap-x-5 gap-y-3 text-xs">
               {legal.map(({ label, href }) => (
                 <li key={href}>
-                  <Link href={href} className={linkClass}>{label}</Link>
+                  <Link href={href} className={linkClass}>
+                    {label}
+                  </Link>
                 </li>
               ))}
             </ul>
           </nav>
-          <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} Kegryn</p>
+          <p className="text-xs text-muted-foreground">
+            © {new Date().getFullYear()} Kegryn
+          </p>
         </div>
       </div>
     </footer>

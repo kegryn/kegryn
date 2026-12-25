@@ -47,7 +47,7 @@ export const vapi = {
       kegryn:
         "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention from 24 hours to custom.",
       competitor:
-        "Zero data retention is included on Core and Pro, but not on Usage only. Raw call data is retained for 14 days on Usage only, 30 days on Core and 180 days on Pro.",
+        "Zero data retention is available on Core and Pro, but not on Usage only. With zero data retention, Vapi keeps call history, cost, latency, billing and usage metadata, but does not keep recordings, transcripts, messages, summaries or detailed call logs. Without it, raw call data is retained for 14 days on Usage only, 30 days on Core and 180 days on Pro.",
     },
     {
       label: "Deployment",
@@ -75,11 +75,11 @@ export const vapi = {
     },
     {
       title: "Pricing and runtime economics",
-      body: "Usage only has no monthly package fee and charges $0.05/min for Vapi hosting, excluding model, voice, transcriber and telephony costs. Usage-only accounts include $5 in free credits, 4 concurrent calls and 1 Vapi phone number. Core costs $29/mo and includes 10 concurrent calls, 5 phone numbers, 30 days of raw data retention and zero data retention. Pro costs 10% of Vapi hosting fees with a $999/mo minimum and includes 30 concurrent calls, 10 phone numbers, 180 days of raw data retention and role-based access control. Premier is quoted by sales. Model and provider costs are passed through at provider rates, so the total per minute depends on the models and telephony providers you choose.",
+      body: "Usage only has no monthly package fee and charges $0.05/min for Vapi hosting, excluding model, voice, transcriber and telephony costs. Usage-only accounts include $5 in free credits, 4 concurrent calls and 1 Vapi phone number. Core costs $29/mo and includes 10 concurrent calls, 5 phone numbers and 30 days of raw data retention. Pro costs 10% of Vapi hosting fees with a $999/mo minimum and includes 30 concurrent calls, 10 phone numbers, 180 days of raw data retention and role-based access control. Premier is quoted by sales. Zero data retention is included on Core and Pro as an organization-wide setting that stops Vapi from keeping call content after a call ends, while operational metadata such as call history and billing remains. Model and provider costs are passed through at provider rates, so the total per minute depends on the models and telephony providers you choose.",
     },
     {
       title: "Security and data ownership",
-      body: "Vapi offers zero data retention on Core, Pro and Premier, but not on Usage only. Usage-only accounts keep raw call data for 14 days, Core keeps it for 30 days and Pro keeps it for 180 days. HIPAA and longer retention are available as compliance and data add-ons. Compare retention settings, data add-ons and tool credential scope rather than assuming that either platform lacks security controls.",
+      body: "Zero data retention is included on Core and Pro and is not available on Usage only. You enable it in the Vapi Dashboard, and it applies to every call in the organization. With zero data retention, Vapi keeps call history, cost, latency, billing and usage metadata, but does not keep recordings, transcripts, messages, summaries or detailed call logs. Without zero data retention, raw call data is kept for 14 days on Usage only, 30 days on Core and 180 days on Pro. HIPAA and extended data retention are available as add-ons. HIPAA and zero data retention are mutually exclusive. Compare retention settings, data add-ons and tool credential scope rather than assuming that either platform lacks security controls.",
     },
     {
       title: "Authorization and tool access",

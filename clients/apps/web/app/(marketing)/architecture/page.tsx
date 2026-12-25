@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArchitectureHero } from "@/components/architecture/architecture-hero";
-import { Authorization } from "@/components/architecture/authorization";
+import { MediaCapabilities } from "@/components/architecture/media-capabilities";
 import { Integration } from "@/components/architecture/integration";
 import { Runtime } from "@/components/architecture/runtime";
 
@@ -14,7 +14,7 @@ export default function ArchitecturePage() {
     <main>
       <ArchitectureHero />
       <Runtime />
-      <Authorization />
+      <MediaCapabilities />
       <Integration />
     </main>
   );

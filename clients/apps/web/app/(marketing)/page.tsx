@@ -1,3 +1,15 @@
+import { GetStarted } from "@/components/home/get-started";
+import { Hero } from "@/components/home/hero";
+import { Product } from "@/components/home/product";
+import { Providers } from "@/components/home/providers";
+
 export default function HomePage() {
-  return <h1>hello home</h1>;
+  return (
+    <main>
+      <Hero />
+      <Providers />
+      <Product />
+      <GetStarted />
+    </main>
+  );
 }

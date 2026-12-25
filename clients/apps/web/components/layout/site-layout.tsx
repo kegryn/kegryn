@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { DesktopNav } from "./desktop-nav";
+import { Footer } from "./footer";
 import { MobileNav } from "./mobile-nav";
 
 export function SiteLayout({ children }: { children: ReactNode }) {
@@ -22,6 +23,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
+      <Footer />
     </>
   );
 }

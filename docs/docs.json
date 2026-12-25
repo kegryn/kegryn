@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "version": 2,
+  "version": 1,
   "name": "Kegryn",
   "colors": {
     "primary": "#059669",
@@ -84,5 +84,15 @@
   },
   "fonts": {
     "family": "Instrument Sans"
+  },
+  "description": "Developer documentation for Kegryn. Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents.",
+  "seo": {
+    "indexing": "navigable",
+    "metatags": {
+      "canonical": "https://docs.kegryn.com",
+      "og:site_name": "Kegryn Documentation",
+      "og:type": "website",
+      "twitter:card": "summary_large_image"
+    }
   }
 }

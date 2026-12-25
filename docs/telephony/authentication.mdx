@@ -1,0 +1,23 @@
+---
+title: "Trunk authentication"
+description: "Configure SIP authentication independently of developer API credentials."
+---
+
+SIP authentication establishes trust between Kegryn and your carrier. It is separate from developer API authentication.
+
+## Inbound authentication
+
+| Method | Configuration |
+| --- | --- |
+| IP | Carrier source network prefixes in CIDR notation |
+| Digest | Username, realm and secret |
+
+IP authentication requires at least one source CIDR for an enabled inbound trunk. Use only the source networks supplied by your carrier.
+
+Digest authentication requires all three credential fields. The realm must match the SIP authentication configuration.
+
+## Outbound authentication
+
+Outbound authentication supports `none` and `digest`. Select the method required by your carrier. Digest requires a username, realm and secret.
+
+The inbound and outbound methods are configured independently. Keep SIP secrets confidential and do not reuse developer API credentials as SIP credentials. Credential secrets are write-only in the trunk contract.

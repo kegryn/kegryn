@@ -1,0 +1,23 @@
+---
+title: "Authorization"
+description: "Understand call-bound authorization for tool invocations."
+---
+
+The model proposes. Policy decides.
+
+An enabled tool is eligible for use, but each invocation requires separate authorization. Kegryn evaluates the current call context, agent permission and applicable policy before granting execution.
+
+## Authorization boundaries
+
+- Authorization is scoped to the current call, runtime session and agent.
+- A grant applies to a specific invocation and its arguments.
+- Grants expire and cannot be reused after successful consumption.
+- Execution checks that the call and permission remain eligible.
+
+The runtime manages these grants. Developers do not need to issue tool authorization tokens or place them in agent instructions.
+
+## Credential separation
+
+Developer API credentials authenticate management requests. Provider credentials authenticate model services. Tool authorization is a separate, short-lived permission for an individual operation.
+
+Agent instructions cannot override an authorization decision. A denied or expired grant does not permit execution.

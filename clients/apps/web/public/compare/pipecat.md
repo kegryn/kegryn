@@ -14,7 +14,7 @@ Bring your own SIP carrier, models and S3-compatible audio storage (on paid plan
 
 ## Production privacy and telephony
 
-Kegryn lists native 8 kHz VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
+Kegryn lists dual-rate VAD and always-on PII redaction across plans. These features do not establish a latency advantage or compliance certification.
 
 ## Architecture
 

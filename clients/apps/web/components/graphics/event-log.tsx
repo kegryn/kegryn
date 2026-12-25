@@ -11,9 +11,14 @@ export function EventLog() {
       <p className="text-muted-foreground">Illustrative authorization events</p>
       <ul className="divide-y">
         {events.map(({ event, status, allowed }) => (
-          <li key={event} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <li
+            key={event}
+            className="flex flex-wrap items-center justify-between gap-2 py-3"
+          >
             <span>{event}</span>
-            <span className={allowed ? "text-signal" : "text-destructive"}>{status}</span>
+            <span className={allowed ? "text-signal" : "text-destructive"}>
+              {status}
+            </span>
           </li>
         ))}
       </ul>

@@ -41,12 +41,6 @@ func (r Route) operation(api MountedAPI) *huma.Operation {
 		Parameters:  r.Parameters,
 		Responses:   map[string]*huma.Response{},
 	}
-	if metadata, ok := developerOperationMetadata[r.ID]; ok {
-		if op.Summary == "" {
-			op.Summary = metadata.Summary
-		}
-		op.Description = metadata.Description
-	}
 	if r.Security != "" {
 		op.Security = []map[string][]string{{r.Security: {}}}
 		if r.OrganizationToken {

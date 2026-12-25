@@ -104,7 +104,11 @@ func New(deps Dependencies) (*Module, error) {
 	carrierService := carriers.NewService(carrierRepository)
 
 	return &Module{
-		Carriers: CarriersModule{Repository: carrierRepository, Service: carrierService, Handler: carriers.NewHandler(carrierService)},
+		Carriers: CarriersModule{
+			Repository: carrierRepository,
+			Service:    carrierService,
+			Handler:    carriers.NewHandler(carrierService),
+		},
 		Calls: CallsModule{
 			Repository: callsRepository,
 			Service:    callsService,

@@ -17,7 +17,7 @@ type DigestCredential struct {
 }
 
 type CreateTrunk struct {
-	CarrierID          uuid.UUID         `json:"carrier_id" format:"uuid"`
+	CarrierID          uuid.UUID         `json:"carrier_id"                     format:"uuid"`
 	Name               string            `json:"name"`
 	Direction          *string           `json:"direction,omitempty"`
 	Status             *string           `json:"status,omitempty"`
@@ -92,7 +92,7 @@ type Event struct {
 }
 
 type TrunkResponse struct {
-	CarrierID              uuid.UUID `json:"carrier_id" format:"uuid"`
+	CarrierID              uuid.UUID `json:"carrier_id"                  format:"uuid"`
 	ID                     uuid.UUID `json:"id"                          format:"uuid"`
 	OrganizationID         uuid.UUID `json:"organization_id"             format:"uuid"`
 	Name                   string    `json:"name"`

@@ -19,7 +19,11 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, req CreateCarrier) (sqlc.Carrier, error) {
+func (s *Service) Create(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	req CreateCarrier,
+) (sqlc.Carrier, error) {
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return sqlc.Carrier{}, err

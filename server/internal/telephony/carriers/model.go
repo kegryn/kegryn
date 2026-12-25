@@ -11,7 +11,7 @@ type CreateCarrier struct {
 }
 
 type CarrierResponse struct {
-	ID             uuid.UUID `json:"id" format:"uuid"`
+	ID             uuid.UUID `json:"id"              format:"uuid"`
 	OrganizationID uuid.UUID `json:"organization_id" format:"uuid"`
 	Name           string    `json:"name"`
 	CreatedAt      time.Time `json:"created_at"`

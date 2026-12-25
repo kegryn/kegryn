@@ -13,7 +13,7 @@ import (
 type CreateNumber struct {
 	Number       string    `json:"number"`
 	CountryCode  string    `json:"country_code"`
-	TrunkID      uuid.UUID `json:"trunk_id"      format:"uuid"`
+	TrunkID      uuid.UUID `json:"trunk_id"                format:"uuid"`
 	VoiceEnabled *bool     `json:"voice_enabled,omitempty"`
 }
 

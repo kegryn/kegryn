@@ -15,7 +15,11 @@ func NewRepository(queries *sqlc.Queries) *Repository {
 	return &Repository{queries: queries}
 }
 
-func (r *Repository) Create(ctx context.Context, organizationID uuid.UUID, name string) (sqlc.Carrier, error) {
+func (r *Repository) Create(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	name string,
+) (sqlc.Carrier, error) {
 	return r.queries.CreateCarrier(ctx, sqlc.CreateCarrierParams{OrganizationID: organizationID, Name: name})
 }
 

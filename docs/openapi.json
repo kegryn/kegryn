@@ -3,8 +3,63 @@
   "info": {
     "title": "Kegryn API",
     "version": "1.0.0",
-    "description": "Developer-facing HTTP API for Kegryn voice runtime and integrations."
+    "description": "Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents."
   },
+  "servers": [
+    {
+      "url": "https://api.kegryn.com",
+      "description": "Production"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Agents"
+    },
+    {
+      "name": "Agent tools"
+    },
+    {
+      "name": "Calls"
+    },
+    {
+      "name": "Runtime sessions"
+    },
+    {
+      "name": "SIP trunks"
+    },
+    {
+      "name": "Phone numbers"
+    },
+    {
+      "name": "Providers"
+    },
+    {
+      "name": "Storage integrations"
+    },
+    {
+      "name": "Recordings"
+    },
+    {
+      "name": "Retention policies"
+    },
+    {
+      "name": "Audit events"
+    },
+    {
+      "name": "Network policies"
+    },
+    {
+      "name": "Webhooks"
+    },
+    {
+      "name": "WebRTC"
+    }
+  ],
   "paths": {
     "/v1/agents": {
       "get": {
@@ -152,11 +207,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agents"
         ],
@@ -261,11 +311,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agents"
         ],
@@ -352,11 +397,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agents"
         ],
@@ -471,11 +511,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agents"
         ],
@@ -553,11 +588,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agents"
         ],
@@ -644,11 +674,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agent tools"
         ],
@@ -749,11 +774,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Agent tools"
         ],
@@ -922,11 +942,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Calls"
         ],
@@ -1042,11 +1057,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Calls"
         ],
@@ -1133,11 +1143,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Calls"
         ],
@@ -1254,11 +1259,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Calls"
         ],
@@ -1345,11 +1345,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Runtime sessions"
         ],
@@ -1456,11 +1451,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Runtime sessions"
         ],
@@ -1631,11 +1621,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -1740,11 +1725,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -1831,11 +1811,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -1950,11 +1925,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2052,11 +2022,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2143,11 +2108,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2262,11 +2222,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2362,11 +2317,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2490,11 +2440,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2601,11 +2546,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2715,11 +2655,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2829,11 +2764,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -2931,11 +2861,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -3022,11 +2947,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -3141,11 +3061,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -3254,11 +3169,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -3365,11 +3275,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "SIP trunks"
         ],
@@ -3544,11 +3449,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -3664,11 +3564,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -3755,11 +3650,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -3874,11 +3764,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -3976,11 +3861,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -4067,11 +3947,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -4186,11 +4061,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -4288,11 +4158,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -4409,11 +4274,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Phone numbers"
         ],
@@ -4559,11 +4419,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Providers"
         ],
@@ -4640,11 +4495,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -4749,11 +4599,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -4840,11 +4685,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -4954,11 +4794,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -5068,11 +4903,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -5172,11 +5002,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Storage integrations"
         ],
@@ -5331,11 +5156,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Recordings"
         ],
@@ -5422,11 +5242,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Recordings"
         ],
@@ -5531,11 +5346,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Recordings"
         ],
@@ -5642,11 +5452,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Recordings"
         ],
@@ -5762,11 +5567,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Recordings"
         ],
@@ -5843,11 +5643,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Retention policies"
         ],
@@ -5968,11 +5763,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Retention policies"
         ],
@@ -6074,11 +5864,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Retention policies"
         ],
@@ -6259,11 +6044,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Audit events"
         ],
@@ -6340,11 +6120,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Network policies"
         ],
@@ -6439,11 +6214,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Network policies"
         ],
@@ -6550,11 +6320,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Network policies"
         ],
@@ -6632,11 +6397,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Network policies"
         ],
@@ -6784,11 +6544,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -6893,11 +6648,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -6984,11 +6734,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7103,11 +6848,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7205,11 +6945,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7366,11 +7101,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7466,11 +7196,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7586,11 +7311,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7697,11 +7417,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7808,11 +7523,6 @@
             "description": "Service Unavailable"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "Webhooks"
         ],
@@ -7889,11 +7599,6 @@
             "description": "Internal Server Error"
           }
         },
-        "security": [
-          {
-            "organizationToken": []
-          }
-        ],
         "tags": [
           "WebRTC"
         ],
@@ -7904,10 +7609,10 @@
   },
   "components": {
     "securitySchemes": {
-      "organizationToken": {
-        "scheme": "bearer",
+      "bearerAuth": {
         "type": "http",
-        "description": "Authenticate with your bearer API credential."
+        "scheme": "bearer",
+        "description": "Authenticate using your Kegryn API credential."
       }
     },
     "schemas": {
@@ -10530,49 +10235,5 @@
         "type": "object"
       }
     }
-  },
-  "tags": [
-    {
-      "name": "Agents"
-    },
-    {
-      "name": "Agent tools"
-    },
-    {
-      "name": "Calls"
-    },
-    {
-      "name": "Runtime sessions"
-    },
-    {
-      "name": "SIP trunks"
-    },
-    {
-      "name": "Phone numbers"
-    },
-    {
-      "name": "Providers"
-    },
-    {
-      "name": "Storage integrations"
-    },
-    {
-      "name": "Recordings"
-    },
-    {
-      "name": "Retention policies"
-    },
-    {
-      "name": "Audit events"
-    },
-    {
-      "name": "Network policies"
-    },
-    {
-      "name": "Webhooks"
-    },
-    {
-      "name": "WebRTC"
-    }
-  ]
+  }
 }

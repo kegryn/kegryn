@@ -118,6 +118,18 @@
           "webhooks/signatures",
           "webhooks/delivery"
         ]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/connect-sip-carrier",
+          "guides/configure-agent",
+          "guides/receive-first-call",
+          "guides/make-outbound-call",
+          "guides/enable-agent-tools",
+          "guides/configure-recording-storage",
+          "guides/receive-webhooks"
+        ]
       }
     ]
   },

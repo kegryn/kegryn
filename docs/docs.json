@@ -67,7 +67,13 @@
       {
         "group": "Voice runtime",
         "pages": [
-          "runtime/overview"
+          "runtime/overview",
+          "runtime/providers",
+          "runtime/speech-to-text",
+          "runtime/language-models",
+          "runtime/text-to-speech",
+          "runtime/voice-activity-detection",
+          "runtime/interruptions"
         ]
       },
       {

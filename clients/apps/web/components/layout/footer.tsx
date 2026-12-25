@@ -1,3 +1,4 @@
+import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import Link from "next/link";
 import { consoleUrl } from "./navigation";
 
@@ -64,7 +65,7 @@ export async function Footer() {
         <div className="grid gap-8 lg:grid-cols-[1fr_3fr]">
           <div className="flex flex-col items-start gap-3">
             <Link href="/" className="text-lg font-semibold tracking-tight">
-              Kegryn
+              <BrandLogo />
             </Link>
           </div>
           <nav

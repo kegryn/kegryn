@@ -31,7 +31,7 @@ export const livekit = {
     {
       label: "Pricing model",
       kegryn:
-        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
+        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly usage credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
       competitor:
         "Build: $0 with 1,000 agent minutes. Ship: from $50/mo with 5,000 minutes, then $0.01/min. Scale: from $500/mo with 50,000 minutes, then $0.01/min. Enterprise: custom.",
     },

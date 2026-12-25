@@ -33,111 +33,120 @@
         }
       ]
     },
-    "groups": [
+    "tabs": [
       {
-        "group": "Get started",
-        "pages": [
-          "index",
-          "quickstart",
-          "authentication"
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core concepts",
+            "pages": [
+              "concepts/overview",
+              "concepts/agents",
+              "concepts/calls",
+              "concepts/runtime-sessions"
+            ]
+          },
+          {
+            "group": "Telephony",
+            "pages": [
+              "telephony/overview",
+              "telephony/trunks",
+              "telephony/endpoints",
+              "telephony/authentication",
+              "telephony/phone-numbers",
+              "telephony/inbound-calls",
+              "telephony/outbound-calls",
+              "telephony/webrtc"
+            ]
+          },
+          {
+            "group": "Voice runtime",
+            "pages": [
+              "runtime/overview",
+              "runtime/providers",
+              "runtime/speech-to-text",
+              "runtime/language-models",
+              "runtime/text-to-speech",
+              "runtime/voice-activity-detection",
+              "runtime/interruptions"
+            ]
+          },
+          {
+            "group": "Tools",
+            "pages": [
+              "tools/overview",
+              "tools/call-status",
+              "tools/configuration",
+              "tools/authorization",
+              "tools/execution"
+            ]
+          },
+          {
+            "group": "Infrastructure",
+            "pages": [
+              "infrastructure/overview",
+              "infrastructure/byoc",
+              "infrastructure/byom",
+              "infrastructure/byos",
+              "infrastructure/provider-credentials",
+              "infrastructure/storage-integrations",
+              "infrastructure/network-policies"
+            ]
+          },
+          {
+            "group": "Data & observability",
+            "pages": [
+              "data/overview",
+              "data/recordings",
+              "data/playback",
+              "data/retention-policies",
+              "data/privacy",
+              "data/audit-events"
+            ]
+          },
+          {
+            "group": "Webhooks",
+            "pages": [
+              "webhooks/overview",
+              "webhooks/configuration",
+              "webhooks/event-types",
+              "webhooks/signatures",
+              "webhooks/delivery"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/connect-sip-carrier",
+              "guides/configure-agent",
+              "guides/receive-first-call",
+              "guides/make-outbound-call",
+              "guides/enable-agent-tools",
+              "guides/configure-recording-storage",
+              "guides/receive-webhooks"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "resources/usage-and-limits",
+              "resources/error-handling",
+              "resources/troubleshooting"
+            ]
+          }
         ]
       },
       {
-        "group": "Core concepts",
-        "pages": [
-          "concepts/overview",
-          "concepts/agents",
-          "concepts/calls",
-          "concepts/runtime-sessions"
-        ]
-      },
-      {
-        "group": "Telephony",
-        "pages": [
-          "telephony/overview",
-          "telephony/trunks",
-          "telephony/endpoints",
-          "telephony/authentication",
-          "telephony/phone-numbers",
-          "telephony/inbound-calls",
-          "telephony/outbound-calls",
-          "telephony/webrtc"
-        ]
-      },
-      {
-        "group": "Voice runtime",
-        "pages": [
-          "runtime/overview",
-          "runtime/providers",
-          "runtime/speech-to-text",
-          "runtime/language-models",
-          "runtime/text-to-speech",
-          "runtime/voice-activity-detection",
-          "runtime/interruptions"
-        ]
-      },
-      {
-        "group": "Tools",
-        "pages": [
-          "tools/overview",
-          "tools/call-status",
-          "tools/configuration",
-          "tools/authorization",
-          "tools/execution"
-        ]
-      },
-      {
-        "group": "Infrastructure",
-        "pages": [
-          "infrastructure/overview",
-          "infrastructure/byoc",
-          "infrastructure/byom",
-          "infrastructure/byos",
-          "infrastructure/provider-credentials",
-          "infrastructure/storage-integrations",
-          "infrastructure/network-policies"
-        ]
-      },
-      {
-        "group": "Data & observability",
-        "pages": [
-          "data/overview",
-          "data/recordings",
-          "data/playback",
-          "data/retention-policies",
-          "data/privacy",
-          "data/audit-events"
-        ]
-      },
-      {
-        "group": "Webhooks",
-        "pages": [
-          "webhooks/overview",
-          "webhooks/configuration",
-          "webhooks/event-types",
-          "webhooks/signatures",
-          "webhooks/delivery"
-        ]
-      },
-      {
-        "group": "Guides",
-        "pages": [
-          "guides/connect-sip-carrier",
-          "guides/configure-agent",
-          "guides/receive-first-call",
-          "guides/make-outbound-call",
-          "guides/enable-agent-tools",
-          "guides/configure-recording-storage",
-          "guides/receive-webhooks"
-        ]
-      },
-      {
-        "group": "Resources",
-        "pages": [
-          "resources/usage-and-limits",
-          "resources/error-handling",
-          "resources/troubleshooting"
-        ]
+        "tab": "API Reference",
+        "openapi": "openapi.json"
       }
     ]
   },

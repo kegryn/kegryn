@@ -5,7 +5,7 @@ export const pipecat = {
   category: "framework",
   description: "Composable agent pipelines",
   overview:
-    "Pipecat offers composable open-source agent pipelines. Kegryn focuses on a packaged telephony runtime and a built-in authorization boundary.",
+    "Pipecat offers composable open-source pipelines for voice and multimodal agents, including video, images and UI control. Kegryn focuses on a packaged telephony runtime for SIP voice and a built-in authorization boundary.",
   rows: [
     {
       label: "Architecture",
@@ -61,7 +61,7 @@ export const pipecat = {
       kegryn:
         "Teams that need a voice agent runtime and a separate authorization layer for real-world actions.",
       competitor:
-        "Teams that want full control over pipeline logic, transports and provider choices.",
+        "Teams building custom voice or multimodal pipelines who want full control over pipeline logic, transports and provider choices.",
     },
   ],
   sections: [
@@ -75,7 +75,7 @@ export const pipecat = {
     },
     {
       title: "Pricing and runtime economics",
-      body: "The Pipecat framework is free to use under the BSD-2 license. Production costs include hosting or Pipecat Cloud, media transport, speech and language model providers, storage and operational engineering. Pipecat Cloud is a separate managed option with its own pricing. Kegryn charges $0.03 per runtime minute and $0.001 per minted token plus the monthly plan fee, and its carrier, model and storage costs stay in customer accounts.",
+      body: "The Pipecat framework is free to use under the BSD-2 license. Production costs include hosting or Pipecat Cloud, media transport, speech and language model providers, storage and operational engineering. Pipecat Cloud is a separate managed option with its own pricing. Kegryn charges $0.03 per runtime minute and $0.001 per minted token plus the monthly plan fee, which includes monthly usage credits on Core ($70) and Shield ($375). Its carrier, model and storage costs stay in customer accounts.",
     },
     {
       title: "Security and data ownership",

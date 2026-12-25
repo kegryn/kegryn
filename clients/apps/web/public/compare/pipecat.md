@@ -2,7 +2,7 @@
 
 ## Composable agent pipelines
 
-Pipecat offers composable open-source agent pipelines. Kegryn focuses on a packaged telephony runtime and a built-in authorization boundary.
+Pipecat offers composable open-source pipelines for voice and multimodal agents, including video, images and UI control. Kegryn focuses on a packaged telephony runtime for SIP voice and a built-in authorization boundary.
 
 ## Comparison
 
@@ -15,7 +15,7 @@ Pipecat offers composable open-source agent pipelines. Kegryn focuses on a packa
 | Authorization | Call-bound identity. The runtime verifies live call state, evaluates policy and mints short-lived, task-scoped tokens for permitted tool calls. | Tool authorization, policy evaluation and credential scope are implemented by the application team. |
 | Data and privacy | Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign. | Data retention, redaction and storage are controlled by the services the team connects. Review each provider and transport in the pipeline. |
 | Deployment | Managed runtime with customer-owned carrier, model and storage accounts. Storage is available on paid plans. | Self-hosted, Pipecat Cloud or custom infrastructure. Teams own transport, scaling, observability and upgrades. |
-| Best fit | Teams that need a voice agent runtime and a separate authorization layer for real-world actions. | Teams that want full control over pipeline logic, transports and provider choices. |
+| Best fit | Teams that need a voice agent runtime and a separate authorization layer for real-world actions. | Teams building custom voice or multimodal pipelines who want full control over pipeline logic, transports and provider choices. |
 
 ## Architecture and security
 
@@ -57,7 +57,7 @@ Pipecat suits teams that want custom pipeline logic, transport flexibility and f
 
 ### Pricing and runtime economics
 
-The Pipecat framework is free to use under the BSD-2 license. Production costs include hosting or Pipecat Cloud, media transport, speech and language model providers, storage and operational engineering. Pipecat Cloud is a separate managed option with its own pricing. Kegryn charges $0.03 per runtime minute and $0.001 per minted token plus the monthly plan fee, and its carrier, model and storage costs stay in customer accounts.
+The Pipecat framework is free to use under the BSD-2 license. Production costs include hosting or Pipecat Cloud, media transport, speech and language model providers, storage and operational engineering. Pipecat Cloud is a separate managed option with its own pricing. Kegryn charges $0.03 per runtime minute and $0.001 per minted token plus the monthly plan fee, which includes monthly usage credits on Core ($70) and Shield ($375). Its carrier, model and storage costs stay in customer accounts.
 
 ### Kegryn plans and billing limits
 
@@ -65,7 +65,7 @@ Sandbox is $0 and includes 5 concurrent sessions, 1 seat, 24-hour log retention 
 
 ### Kegryn cost model
 
-Kegryn charges $0.03 per runtime minute and $0.001 per minted token, plus the monthly plan fee. At 10,000 runtime minutes and 10,000 minted tokens, metered usage is $310 ($300 runtime plus $10 in tokens). On Core, the monthly bill is $339 after the $70 credit ($99 + $310 - $70). On Shield, the monthly bill is $434 after the $375 credit ($499 + $310 - $375). These figures exclude taxes, concurrency add-ons and external carrier, model and storage costs. They are illustrative and not an equivalent all-in quote for another platform.
+Kegryn charges $0.03 per runtime minute and $0.001 per minted token, plus the monthly plan fee, which includes monthly usage credits on Core ($70) and Shield ($375). At 10,000 runtime minutes and 10,000 minted tokens, metered usage is $310 ($300 runtime plus $10 in tokens). On Core, the monthly bill is $339 after the $70 credit ($99 + $310 - $70). On Shield, the monthly bill is $434 after the $375 credit ($499 + $310 - $375). These figures exclude taxes, concurrency add-ons and external carrier, model and storage costs. They are illustrative and not an equivalent all-in quote for another platform.
 
 ## Sources
 

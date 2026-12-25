@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import {
   Sidebar,
   SidebarContent,
@@ -8,7 +9,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@kegryn/ui/components/sidebar";
-import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import Link from "next/link";
 import { NavLink } from "./nav-link";
 import { consoleUrl, navigation } from "./navigation";

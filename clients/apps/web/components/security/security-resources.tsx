@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Button } from "@kegryn/ui/components/button";
+import Link from "next/link";
 import { Section } from "@/components/layout/section";
 
 const resources = [

@@ -1,6 +1,6 @@
 import "server-only";
-import { createElement, type ReactElement } from "react";
 import { ImageResponse } from "next/og";
+import { createElement, type ReactElement } from "react";
 import { brandFonts } from "./fonts";
 
 export const assetHeaders = {

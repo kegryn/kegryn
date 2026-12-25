@@ -4,11 +4,11 @@ import { Article } from "@/components/brand/article";
 import { Avatar } from "@/components/brand/avatar";
 import { Cover, Lockup } from "@/components/brand/cover";
 import { OpenGraph } from "@/components/brand/open-graph";
+import { getPost } from "@/lib/blog";
 import { brandFonts } from "@/lib/brand/fonts";
 import { covers, pages } from "@/lib/brand/presets";
 import { assetHeaders, renderImage } from "@/lib/brand/render";
 import { palettes, passage } from "@/lib/brand/tokens";
-import { getPost } from "@/lib/blog";
 
 const assetParameters: Record<string, readonly string[]> = {
   logo: ["format"],

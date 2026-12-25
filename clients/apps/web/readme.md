@@ -19,21 +19,21 @@ The development server runs at http://localhost:3000. Validate changes with `bun
 
 Public guidelines are available at `/brand`. Social assets are generated on demand for manual download and upload. All endpoints use GET.
 
-| Asset | Endpoint | Format | Dimensions |
-| --- | --- | --- | --- |
-| Light symbol | `/api/brand/symbol?theme=dark` | SVG | 100 × 100 viewBox |
-| Dark symbol | `/api/brand/symbol?theme=light` | SVG | 100 × 100 viewBox |
-| Logo | `/api/brand/logo?format=svg` | SVG | 420 × 120 viewBox |
-| Logo | `/api/brand/logo?format=png` | PNG | 1000 × 320 |
-| Favicon | `/api/brand/favicon` | PNG | 64 × 64 |
-| Profile picture | `/api/brand/avatar` | PNG | 1024 × 1024 |
-| X cover | `/api/brand/cover?platform=x` | PNG | 1500 × 500 |
-| LinkedIn cover | `/api/brand/cover?platform=linkedin` | PNG | 1128 × 191 |
-| GitHub social preview | `/api/brand/cover?platform=github` | PNG | 1280 × 640 |
-| Announcement | `/api/brand/announcement` | PNG | 1200 × 1200 |
-| Open Graph | `/api/brand/og?page=home` | PNG | 1200 × 630 |
-| Blog article | `/api/brand/article?post=SLUG` | PNG | 1200 × 630 |
-| Blog Open Graph | `/api/brand/og?post=SLUG` | PNG | 1200 × 630 |
+| Asset                 | Endpoint                             | Format | Dimensions        |
+| --------------------- | ------------------------------------ | ------ | ----------------- |
+| Light symbol          | `/api/brand/symbol?theme=dark`       | SVG    | 100 × 100 viewBox |
+| Dark symbol           | `/api/brand/symbol?theme=light`      | SVG    | 100 × 100 viewBox |
+| Logo                  | `/api/brand/logo?format=svg`         | SVG    | 420 × 120 viewBox |
+| Logo                  | `/api/brand/logo?format=png`         | PNG    | 1000 × 320        |
+| Favicon               | `/api/brand/favicon`                 | PNG    | 64 × 64           |
+| Profile picture       | `/api/brand/avatar`                  | PNG    | 1024 × 1024       |
+| X cover               | `/api/brand/cover?platform=x`        | PNG    | 1500 × 500        |
+| LinkedIn cover        | `/api/brand/cover?platform=linkedin` | PNG    | 1128 × 191        |
+| GitHub social preview | `/api/brand/cover?platform=github`   | PNG    | 1280 × 640        |
+| Announcement          | `/api/brand/announcement`            | PNG    | 1200 × 1200       |
+| Open Graph            | `/api/brand/og?page=home`            | PNG    | 1200 × 630        |
+| Blog article          | `/api/brand/article?post=SLUG`       | PNG    | 1200 × 630        |
+| Blog Open Graph       | `/api/brand/og?post=SLUG`            | PNG    | 1200 × 630        |
 
 ### Parameters
 

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Authorization } from "@/components/security/authorization";
 import { DataProtection } from "@/components/security/data-protection";
 import { Infrastructure } from "@/components/security/infrastructure";
+import { SecurityHero } from "@/components/security/security-hero";
 import { SecurityPrinciples } from "@/components/security/security-principles";
 import { SecurityResources } from "@/components/security/security-resources";
-import { SecurityHero } from "@/components/security/security-hero";
 
 export const metadata: Metadata = {
   openGraph: {

@@ -1,0 +1,33 @@
+---
+title: "Tool configuration"
+description: "Manage built-in tool permissions for an agent."
+---
+
+Tool permissions are configured per agent. Listing permissions reports the tool name, operation, enabled status and any custom token lifetime.
+
+## Enable or disable a tool
+
+The permission update requires an explicit `enabled` value. For example:
+
+```json
+{
+  "enabled": true
+}
+```
+
+To disable the tool, set `enabled` to false. Only the supported tool name `call_status` can be configured.
+
+## Custom token lifetime
+
+Where your plan permits custom token policies, an enabled tool can specify `token_ttl_seconds` as an integer from 1 to 9.
+
+```json
+{
+  "enabled": true,
+  "token_ttl_seconds": 3
+}
+```
+
+Omitting the lifetime uses the platform-managed policy rather than preserving a custom override. Do not include a custom lifetime when disabling a tool.
+
+Tool availability is subject to plan entitlements. A configured permission does not guarantee that a particular invocation will be authorized. Do not assume enabling a tool immediately changes the model's available tool declarations in an existing runtime session.

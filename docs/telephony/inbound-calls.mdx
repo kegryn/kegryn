@@ -1,0 +1,31 @@
+---
+title: "Inbound calls"
+description: "Understand how incoming carrier calls reach a voice agent."
+---
+
+Inbound voice calls are routed using the receiving trunk and destination phone number.
+
+## Routing requirements
+
+- An active inbound or bidirectional trunk with inbound calling enabled.
+- Valid carrier authentication.
+- An active, voice-enabled number associated with that trunk.
+- A ready agent bound to the number.
+- PCMU included in the trunk codec configuration.
+- Available traffic capacity.
+
+## Call flow
+
+1. Your carrier delivers a call to Kegryn.
+2. Kegryn identifies the receiving trunk and destination number.
+3. The configured number binding selects the agent.
+4. Voice processing starts in a runtime session.
+5. Call and runtime session states reflect their respective lifecycles.
+
+An inbound call can fail before voice processing starts if routing, configuration or capacity requirements are not met.
+
+## Before testing
+
+Verify carrier routing, trunk authentication, number format, agent readiness and codec compatibility. Use a number you control for testing.
+
+See [Calls](/concepts/calls) and [Runtime sessions](/concepts/runtime-sessions).

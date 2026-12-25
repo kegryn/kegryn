@@ -1,0 +1,20 @@
+---
+title: "Voice activity detection"
+description: "Understand speech onset and end-of-turn detection."
+---
+
+Voice activity detection (VAD) estimates whether incoming audio contains speech. It is distinct from speech recognition, which converts speech into text.
+
+## Audio processing
+
+Kegryn's VAD supports mono audio at 8 kHz and 16 kHz. Speech probability is evaluated in 32 ms windows. The sample rate remains fixed during an active VAD session.
+
+## Turn detection
+
+The runtime confirms speech onset across consecutive windows and retains a short audio history to preserve the beginning of an utterance.
+
+End-of-turn detection combines local silence duration with recognition endpoint hints. Resumed speech invalidates an earlier endpoint hint. Longer utterances and hesitations can extend the silence required to finish a turn.
+
+These behaviors are runtime-managed. Window duration is not a guarantee of response latency, and no developer-facing tuning interface is assumed.
+
+See [Speech-to-text](/runtime/speech-to-text) and [Interruptions](/runtime/interruptions).

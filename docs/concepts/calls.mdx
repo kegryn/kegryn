@@ -1,0 +1,43 @@
+---
+title: "Calls"
+description: "Understand telephony call direction, state and media state."
+---
+
+A call represents a telephony interaction. It has its own identifier, source and destination addresses, direction and lifecycle.
+
+## Direction
+
+- Inbound: a call received through telephony infrastructure.
+- Outbound: a call initiated through Kegryn.
+
+Call records can include the selected trunk, trunk endpoint and SIP Call-ID. Use the Kegryn call identifier when referring to a call in your integration.
+
+## Call states
+
+| State | Meaning |
+| --- | --- |
+| `initiating` | Call setup has begun. |
+| `ringing` | The call is ringing. |
+| `answered` | The call has been answered. |
+| `active` | The call is active. |
+| `completed` | The call has ended. |
+| `failed` | The call failed. |
+| `cancelled` | The call was cancelled. |
+
+Completed, failed and cancelled are terminal states. Not every call passes through every nonterminal state.
+
+## Media state
+
+Media state is tracked separately from call state. The media can be `active` or `held`. A held call is not necessarily a terminated call.
+
+## Observing calls
+
+Call records may include start, answer and end timestamps and a hangup reason. These values depend on the events observed during the call.
+
+A successful outbound creation request does not establish that the destination has answered. Observe the call state before treating the interaction as connected.
+
+Use the call hangup operation to request termination. A hangup request for an already terminal call succeeds without ending it again.
+
+See [Telephony](/telephony/overview) and [Runtime sessions](/concepts/runtime-sessions).
+
+See [Webhook event types](/webhooks/event-types) for lifecycle notifications.

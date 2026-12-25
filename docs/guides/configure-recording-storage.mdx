@@ -1,0 +1,45 @@
+---
+title: "Configure recording storage"
+description: "Connect a storage bucket and verify recording access."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Use an eligible plan, an existing S3-compatible bucket and credentials scoped to the required object operations. Obtain consent and permissions before recording calls.
+
+<Steps>
+  <Step title="Create the integration">
+    Send POST /v1/storage with the following structure. Supply actual endpoint and bucket settings and inject credentials securely on your server.
+
+    ```json
+    {
+      "name": "Call recordings",
+      "endpoint_url": "https://storage.example.com",
+      "region": "us-east-1",
+      "bucket": "YOUR_BUCKET",
+      "access_key_id": "YOUR_ACCESS_KEY_ID",
+      "secret_access_key": "YOUR_SECRET_ACCESS_KEY",
+      "record_calls": false
+    }
+    ```
+  </Step>
+  <Step title="Test storage">
+    Send POST /v1/storage/{storage_integration_id}/test. Resolve write, read or delete failures before enabling capture.
+  </Step>
+  <Step title="Enable recording">
+    Send PUT /v1/storage/{storage_integration_id}/recording.
+
+    ```json
+    {
+      "record_calls": true
+    }
+    ```
+  </Step>
+  <Step title="Verify a test recording">
+    Complete a consented test call. List GET /v1/recordings and check the associated recording status. Once completed, request GET /v1/recordings/{id}/playback and authenticate the returned content URL.
+  </Step>
+</Steps>
+
+Coordinate [Retention policies](/data/retention-policies) with bucket lifecycle rules. See [Storage integrations](/infrastructure/storage-integrations).

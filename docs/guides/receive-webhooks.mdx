@@ -1,0 +1,37 @@
+---
+title: "Receive webhook events"
+description: "Register a receiver and verify signed event delivery."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Deploy an HTTPS POST receiver you control. Preserve the raw request body and implement [Signature verification](/webhooks/signatures) before processing notifications.
+
+<Steps>
+  <Step title="Register the endpoint">
+    Send POST /v1/webhooks.
+
+    ```json
+    {
+      "url": "https://example.com/webhooks/kegryn",
+      "subscribed_events": ["call.completed"],
+      "enabled": true
+    }
+    ```
+
+    Replace the example URL. Store the returned signing secret securely and configure the receiver to use it.
+  </Step>
+  <Step title="Test the receiver">
+    Send POST /v1/webhooks/{webhook_id}/test. Verify the signature and check the reported receiver status. Handle the synthetic webhook.test event separately from normal event deduplication.
+  </Step>
+  <Step title="Process a lifecycle event">
+    Complete an authorized test call. Verify the incoming signature, persist the event by ID and acknowledge accepted events with a 2xx response.
+  </Step>
+  <Step title="Inspect delivery">
+    Retrieve GET /v1/webhooks/{webhook_id}/deliveries. Check response status, attempt count and errors. After fixing a failed receiver, use POST /v1/webhooks/{webhook_id}/deliveries/{delivery_id}/retry for a failed delivery on an enabled endpoint.
+  </Step>
+</Steps>
+
+Do not assume delivery ordering or exactly-once delivery. See [Delivery and retries](/webhooks/delivery).

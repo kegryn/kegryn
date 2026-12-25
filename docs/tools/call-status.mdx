@@ -1,0 +1,25 @@
+---
+title: "Call status"
+description: "Read the current call state through a built-in agent tool."
+---
+
+The `call_status` tool reads the state of the call associated with the current runtime session.
+
+| Property | Value |
+| --- | --- |
+| Name | `call_status` |
+| Operation | `read` |
+| Arguments | Empty JSON object |
+| Result | Object containing the current call state |
+
+The tool accepts no call identifier or additional arguments. It cannot inspect an unrelated call, terminate a call or modify call state.
+
+An illustrative successful result is:
+
+```json
+{
+  "state": "<current_call_state>"
+}
+```
+
+The actual state is determined at execution time. See [Calls](/concepts/calls) for call lifecycle information. Enable the tool through [Tool configuration](/tools/configuration) before expecting an agent to use it.

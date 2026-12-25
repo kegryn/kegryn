@@ -1,0 +1,20 @@
+---
+title: "Privacy processing"
+description: "Understand runtime text and tool payload privacy boundaries."
+---
+
+Kegryn applies privacy processing to finalized caller transcripts and tool payloads. Detected personal information is replaced with redaction markers under the default configuration.
+
+## Coverage
+
+The default detector is configured for English text. Detection categories include names, contact details, payment and account identifiers, selected government identifiers and credentials. Tool arguments and results are also checked, including sensitive structured fields.
+
+Privacy checks fail closed: when processing fails or exceeds its deadline, the affected content is withheld rather than forwarded unchecked through that boundary.
+
+## Limitations
+
+Detection is not guaranteed to identify every sensitive value. Audio reaches speech recognition before transcript redaction. Recorded audio is a separate data path and is not anonymized by this text processor.
+
+Privacy processing does not establish zero retention, universal language coverage or compliance certification. External provider data handling remains subject to provider configuration and terms.
+
+Do not place secrets in agent instructions or request unnecessary personal information. No developer-facing detector tuning interface is assumed.

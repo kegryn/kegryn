@@ -1,0 +1,26 @@
+---
+title: "Outbound calls"
+description: "Understand carrier route selection and outbound call origination."
+---
+
+Outbound calls originate through your configured SIP carrier.
+
+## Required configuration
+
+Provide a source URI, destination URI and primary trunk identifier. The primary trunk is required by the routing implementation even though the current schema does not mark it required.
+
+The selected trunk must have an eligible outbound route. Use authorized caller identities and destinations for which you have permission to place calls.
+
+## Route fallback
+
+Where your plan permits failover, you can provide up to eight distinct alternative trunk identifiers in addition to the primary trunk.
+
+Fallback is evaluated before dialing, when the primary trunk has no eligible route. Alternatives are evaluated in the supplied order. This is not a retry mechanism for calls that have already been dialed.
+
+## Call lifecycle
+
+A successful origination request does not mean that the destination has answered. Observe the call state and available timestamps.
+
+Outbound origination is documented separately from inbound agent routing. Do not assume that creating an outbound call automatically attaches an agent or starts a runtime session.
+
+See [Calls](/concepts/calls) for lifecycle states and termination.

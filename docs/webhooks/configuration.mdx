@@ -1,0 +1,32 @@
+---
+title: "Configuration"
+description: "Configure HTTPS webhook endpoints and manage signing secrets."
+---
+
+An endpoint requires an HTTPS URL and at least one subscribed event name. New endpoints are enabled by default.
+
+```json
+{
+  "url": "https://example.com/webhooks/kegryn",
+  "subscribed_events": ["call.completed", "recording.completed"],
+  "enabled": true
+}
+```
+
+Use a publicly reachable HTTPS endpoint you control. Redirects are not followed. Subscriptions match exact event names; duplicate names are removed. Acceptance of a subscription name does not establish that the event is emitted.
+
+## Signing secret
+
+Creation and secret rotation return a signing_secret alongside the endpoint metadata. Store the secret securely; ordinary endpoint retrieval does not return it.
+
+Rotation replaces the signing key. No dual-key grace period is established. Coordinate receiver updates and account for requests already in flight.
+
+## Testing
+
+An enabled endpoint can receive a signed webhook.test request. The test reports the receiver HTTP status. It uses the envelope ID "test" and data containing test: true, and omits X-Kegryn-Event-ID. It is not a normal queued event.
+
+## Disabling
+
+Disabling an endpoint pauses eligible delivery processing. Deleting an endpoint disables it and cancels pending and retrying deliveries. It does not establish permanent erasure of delivery history.
+
+See [Signature verification](/webhooks/signatures).

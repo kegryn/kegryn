@@ -1,0 +1,195 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "version": 1,
+  "name": "Kegryn",
+  "colors": {
+    "primary": "#059669",
+    "light": "#10B981",
+    "dark": "#059669"
+  },
+  "appearance": {
+    "default": "dark",
+    "strict": true
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "global": {
+      "anchors": [
+        {
+          "anchor": "Website",
+          "href": "https://kegryn.com",
+          "icon": "globe"
+        },
+        {
+          "anchor": "Blog",
+          "href": "https://kegryn.com/blog",
+          "icon": "newspaper"
+        },
+        {
+          "anchor": "System status",
+          "href": "https://status.kegryn.com",
+          "icon": "signal"
+        }
+      ]
+    },
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "index",
+          "quickstart",
+          "authentication"
+        ]
+      },
+      {
+        "group": "Core concepts",
+        "pages": [
+          "concepts/overview",
+          "concepts/agents",
+          "concepts/calls",
+          "concepts/runtime-sessions"
+        ]
+      },
+      {
+        "group": "Telephony",
+        "pages": [
+          "telephony/overview",
+          "telephony/trunks",
+          "telephony/endpoints",
+          "telephony/authentication",
+          "telephony/phone-numbers",
+          "telephony/inbound-calls",
+          "telephony/outbound-calls",
+          "telephony/webrtc"
+        ]
+      },
+      {
+        "group": "Voice runtime",
+        "pages": [
+          "runtime/overview",
+          "runtime/providers",
+          "runtime/speech-to-text",
+          "runtime/language-models",
+          "runtime/text-to-speech",
+          "runtime/voice-activity-detection",
+          "runtime/interruptions"
+        ]
+      },
+      {
+        "group": "Tools",
+        "pages": [
+          "tools/overview",
+          "tools/call-status",
+          "tools/configuration",
+          "tools/authorization",
+          "tools/execution"
+        ]
+      },
+      {
+        "group": "Infrastructure",
+        "pages": [
+          "infrastructure/overview",
+          "infrastructure/byoc",
+          "infrastructure/byom",
+          "infrastructure/byos",
+          "infrastructure/provider-credentials",
+          "infrastructure/storage-integrations",
+          "infrastructure/network-policies"
+        ]
+      },
+      {
+        "group": "Data & observability",
+        "pages": [
+          "data/overview",
+          "data/recordings",
+          "data/playback",
+          "data/retention-policies",
+          "data/privacy",
+          "data/audit-events"
+        ]
+      },
+      {
+        "group": "Webhooks",
+        "pages": [
+          "webhooks/overview",
+          "webhooks/configuration",
+          "webhooks/event-types",
+          "webhooks/signatures",
+          "webhooks/delivery"
+        ]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/connect-sip-carrier",
+          "guides/configure-agent",
+          "guides/receive-first-call",
+          "guides/make-outbound-call",
+          "guides/enable-agent-tools",
+          "guides/configure-recording-storage",
+          "guides/receive-webhooks"
+        ]
+      },
+      {
+        "group": "Resources",
+        "pages": [
+          "resources/usage-and-limits",
+          "resources/error-handling",
+          "resources/troubleshooting"
+        ]
+      }
+    ]
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Contact",
+        "href": "mailto:contact@kegryn.com"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Console",
+      "href": "https://console.kegryn.com"
+    }
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "perplexity",
+      "mcp",
+      "cursor",
+      "vscode"
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/kegryn"
+    }
+  },
+  "background": {
+    "color": {
+      "dark": "#09090B"
+    }
+  },
+  "fonts": {
+    "family": "Instrument Sans"
+  },
+  "description": "Developer documentation for Kegryn. Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents.",
+  "seo": {
+    "indexing": "navigable",
+    "metatags": {
+      "og:site_name": "Kegryn Documentation",
+      "og:type": "website",
+      "twitter:card": "summary_large_image"
+    }
+  }
+}

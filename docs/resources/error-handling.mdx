@@ -1,0 +1,46 @@
+---
+title: "Error handling"
+description: "Interpret API errors and retry requests safely."
+---
+
+## Response format
+
+Standard JSON errors contain a success flag and an error object with code and message.
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "Invalid request"
+  }
+}
+```
+
+The message above is illustrative. Use HTTP status and error code for programmatic handling; messages may vary. Successful JSON responses generally contain success: true and data. Some operations return HTTP 204 without a body. Recording content responses stream audio rather than a JSON envelope.
+
+## Common errors
+
+| HTTP status | Code | Handling |
+| --- | --- | --- |
+| 400 | BAD_REQUEST | Correct the request fields or format. |
+| 401 | UNAUTHORIZED | Check authentication and credential validity. |
+| 403 | FORBIDDEN | Check permissions, network policies and entitlements. |
+| 404 | NOT_FOUND | Check the resource ID and accessibility. |
+| 409 | CONFLICT | Retrieve current resource state and resolve the conflict. |
+| 413 | PAYLOAD_TOO_LARGE | Reduce the request body size. |
+| 429 | TOO_MANY_REQUESTS | Respect Retry-After when present and reduce request frequency. |
+| 500 | INTERNAL_ERROR | Investigate and retry only when safe. |
+| 503 | SERVICE_UNAVAILABLE | Check dependency availability and use bounded backoff when safe. |
+
+Not every operation returns every listed status. Handle unexpected non-JSON responses and network failures separately.
+
+## Safe retries
+
+Use bounded exponential backoff with jitter for transient failures on safe operations. A timeout does not establish that a write failed. Before retrying creation or call origination, reconcile resource state to avoid duplicates. A general idempotency-key contract is not established.
+
+For runtime session stop conflicts, retrieve the current session and use its current generation if termination is still appropriate.
+
+Do not retry unchanged validation or permission failures. Record sanitized diagnostic information without logging credentials or sensitive payloads.
+
+See [Troubleshooting](/resources/troubleshooting).

@@ -1,0 +1,34 @@
+---
+title: "Delivery and retries"
+description: "Understand delivery states, retry policy and duplicate handling."
+---
+
+Kegryn sends signed JSON requests asynchronously. A successful delivery requires an HTTP 2xx response without a transport or response-read error.
+
+## Retry behavior
+
+Network errors, missing responses, HTTP 408, 425, 429 and 5xx responses are retryable. Other non-2xx responses are terminal failures unless a transport error occurs. Redirects are not followed.
+
+The default delivery policy uses eight attempts, exponential backoff starting at two seconds and capped at five minutes, and a ten-second HTTP request timeout. These are implementation defaults, not guaranteed delivery times.
+
+| Status | Meaning |
+| --- | --- |
+| pending | Awaiting delivery |
+| retrying | Awaiting another attempt |
+| succeeded | Delivery acknowledged |
+| failed | Terminal delivery failure |
+| canceled | Delivery canceled |
+
+Five consecutive terminal delivery failures disable an endpoint under the default policy. Successful delivery resets the failure counter for enabled endpoints. Re-enabling does not itself reset that counter.
+
+## Manual retry
+
+A failed delivery can be queued again while its endpoint is enabled. Manual retry preserves the attempt count and event ID; it does not create a fresh automatic retry budget. General replay of successful or canceled deliveries is not exposed by the current route contract.
+
+Delivery records expose attempt counts, timestamps, response status, error details and up to 4096 bytes of response body. Avoid returning sensitive information in responses.
+
+## Receiver design
+
+Verify signatures, persist events durably and acknowledge accepted events promptly. Handle duplicates idempotently using the event ID and do not depend on delivery ordering. A retry can arrive after your application has already processed an event.
+
+See [Signature verification](/webhooks/signatures).

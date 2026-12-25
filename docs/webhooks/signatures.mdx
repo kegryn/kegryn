@@ -1,0 +1,44 @@
+---
+title: "Signature verification"
+description: "Verify webhook authenticity using the raw request body."
+---
+
+Kegryn signs HTTPS webhook requests using HMAC-SHA256.
+
+| Header | Meaning |
+| --- | --- |
+| X-Kegryn-Event | Event name |
+| X-Kegryn-Event-ID | Event UUID for normal deliveries |
+| X-Kegryn-Timestamp | Unix timestamp in seconds |
+| X-Kegryn-Signature | v1= followed by hexadecimal HMAC |
+
+The timestamp is the delivery signing time, not the event occurrence time.
+
+## Verification
+
+Decode the returned signing_secret as unpadded Base64URL to obtain the raw key bytes. Compute HMAC-SHA256 over the timestamp string, a literal period and the exact raw request body. Compare the result using a constant-time comparison before parsing or processing the event.
+
+Example using Node.js:
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verify(rawBody, timestamp, signature, secret) {
+  if (typeof timestamp !== "string" || !/^\d+$/.test(timestamp)) return false;
+  if (typeof signature !== "string" || !/^v1=[a-f0-9]{64}$/.test(signature)) return false;
+  const age = Math.abs(Date.now() / 1000 - Number(timestamp));
+  if (!Number.isFinite(age) || age > 300) return false;
+
+  const key = Buffer.from(secret, "base64url");
+  if (key.length !== 32) return false;
+  const expected = createHmac("sha256", key)
+    .update(timestamp + ".")
+    .update(rawBody)
+    .digest();
+  return timingSafeEqual(expected, Buffer.from(signature.slice(3), "hex"));
+}
+```
+
+Pass the original body as a Buffer, not reserialized JSON. The five-minute timestamp tolerance is an illustrative receiver policy, not a Kegryn delivery guarantee. Reject missing or invalid signatures. After verification, deduplicate normal events by event ID. Test notifications use a fixed ID and should be handled separately.
+
+Keep signing secrets server-side and avoid logging them.

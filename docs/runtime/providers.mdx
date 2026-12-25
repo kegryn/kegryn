@@ -1,0 +1,27 @@
+---
+title: "Providers"
+description: "Select supported providers and configure model references."
+---
+
+Kegryn supports bring-your-own-models (BYOM) through separate speech recognition, language model and speech synthesis bindings.
+
+## Supported roles
+
+| Provider identifier | STT | LLM | TTS |
+| --- | --- | --- | --- |
+| `assemblyai` | Yes | No | No |
+| `cartesia` | No | No | Yes |
+| `deepgram` | Yes | No | Yes |
+| `elevenlabs` | No | No | Yes |
+| `gemini` | No | Yes | No |
+| `openai` | No | Yes | Yes |
+
+The provider catalog describes available roles. A provider's external product catalog may include capabilities not exposed by Kegryn.
+
+## Model bindings
+
+Each of the three required roles has a provider identifier, model selection and credential ID. Credentials must belong to the selected provider. Kegryn verifies credentials and model selections when saving agent configuration.
+
+Provider credentials are separate from Kegryn API credentials. Verification does not guarantee future provider availability, quota or model access.
+
+See [Agents](/concepts/agents) and [Authentication](/authentication).

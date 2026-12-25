@@ -1,0 +1,50 @@
+---
+title: "Connect a SIP carrier"
+description: "Configure a trunk and verify carrier connectivity."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Obtain your carrier's SIP destination, transport, authentication settings and authorized source networks. Use [developer API authentication](/authentication) for the following management requests.
+
+## Steps
+
+<Steps>
+  <Step title="Create a trunk">
+    Send POST /v1/trunks with a configuration appropriate to your carrier. This example starts with outbound routing only.
+
+    ```json
+    {
+      "name": "My carrier",
+      "direction": "outbound",
+      "codecs": ["PCMU"]
+    }
+    ```
+
+    Save the returned trunk ID.
+  </Step>
+  <Step title="Add an endpoint">
+    Send POST /v1/trunks/{trunk_id}/endpoints.
+
+    ```json
+    {
+      "host": "sip.example.com",
+      "port": 5060,
+      "transport": "udp",
+      "direction": "outbound"
+    }
+    ```
+
+    Replace the illustrative host, port and transport with your carrier settings.
+  </Step>
+  <Step title="Configure authentication">
+    Use PUT /v1/trunks/{trunk_id}/outbound-auth if your carrier requires digest credentials. Supply the carrier's method, username, realm and secret. For inbound service, configure inbound authentication separately and enable inbound traffic on an inbound or bidirectional trunk.
+  </Step>
+  <Step title="Validate">
+    Send POST /v1/trunks/{trunk_id}/validate and inspect endpoint health. Resolve configuration errors before placing a test call.
+  </Step>
+</Steps>
+
+See [Trunk authentication](/telephony/authentication) and [Trunk endpoints](/telephony/endpoints). Validation does not guarantee carrier acceptance of a call.

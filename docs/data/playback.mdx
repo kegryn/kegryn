@@ -1,0 +1,16 @@
+---
+title: "Recording playback"
+description: "Retrieve authenticated audio for completed recordings."
+---
+
+Playback is available for completed recordings with an accessible storage destination and the required plan entitlement.
+
+The playback operation returns a relative Kegryn API content URL, not a public storage URL. Resolve it against the API origin and authenticate the content request. Keep developer credentials on your server.
+
+The content operation streams audio from the configured storage destination. A playback URL does not guarantee that the underlying object remains available.
+
+## Failure handling
+
+A recording that has not completed returns a conflict when playback is requested. Storage access failures can return a service unavailable error. Check recording status, storage availability and credential configuration before retrying.
+
+See [Recordings](/data/recordings) and [Authentication](/authentication).

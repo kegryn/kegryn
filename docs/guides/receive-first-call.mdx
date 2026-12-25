@@ -1,0 +1,44 @@
+---
+title: "Receive your first call"
+description: "Bind a registered number to a ready agent and verify inbound routing."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Complete [Connect a SIP carrier](/guides/connect-sip-carrier) and [Configure a voice agent](/guides/configure-agent). Configure an active inbound or bidirectional trunk with inbound enabled, PCMU and valid carrier authentication. Obtain the assigned inbound SIP destination through your service configuration; no universal destination is assumed here.
+
+<Steps>
+  <Step title="Register your number">
+    Send POST /v1/numbers with the number you control, its country code and receiving trunk ID.
+
+    ```json
+    {
+      "number": "+12025550123",
+      "country_code": "US",
+      "trunk_id": "YOUR_TRUNK_UUID",
+      "voice_enabled": true
+    }
+    ```
+
+    Replace the reserved example number and trunk ID.
+  </Step>
+  <Step title="Bind the agent">
+    Send PUT /v1/numbers/{number_id}/agent.
+
+    ```json
+    {
+      "agent_id": "YOUR_AGENT_UUID"
+    }
+    ```
+  </Step>
+  <Step title="Configure carrier routing">
+    Route the registered number to the assigned Kegryn SIP destination using your carrier's configuration. Confirm the number is active and the agent is ready.
+  </Step>
+  <Step title="Test the call">
+    Call your own test number with permission. Inspect GET /v1/calls and verify that the agent can hear and respond to ordinary speech.
+  </Step>
+</Steps>
+
+If the call fails, check carrier routing, trunk authentication, number association, agent readiness and available capacity. See [Inbound calls](/telephony/inbound-calls).

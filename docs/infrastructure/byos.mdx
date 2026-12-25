@@ -1,0 +1,16 @@
+---
+title: "Bring your own storage"
+description: "Use customer-controlled S3-compatible storage for call audio."
+---
+
+Bring your own storage (BYOS) allows eligible plans to use customer-controlled S3-compatible object storage for call recordings.
+
+You supply the bucket, endpoint and storage credentials. Kegryn verifies access and manages recording operations against the configured integration.
+
+## Ownership boundaries
+
+You manage bucket access, storage charges, location and provider-side lifecycle rules. Kegryn recording configuration and retention policies are separate from bucket lifecycle configuration.
+
+Enabling external audio storage does not move every type of platform data into your bucket. It does not establish zero retention or a guarantee of data residency.
+
+See [Storage integrations](/infrastructure/storage-integrations) for connection requirements and recording configuration.

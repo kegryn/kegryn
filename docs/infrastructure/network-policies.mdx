@@ -1,0 +1,25 @@
+---
+title: "Network policies"
+description: "Restrict applicable API requests by source network."
+---
+
+Network policies restrict requests on API routes where network policy enforcement is enabled. They complement authentication and do not replace it.
+
+## Configuration
+
+A policy has a name, an action (allow or deny), a source CIDR and an active or disabled status. CIDR notation supports IPv4 and IPv6 networks.
+
+## Evaluation
+
+| Condition | Decision |
+| --- | --- |
+| Matching active deny rule | Deny |
+| Matching active allow rule without a matching deny | Allow |
+| No matching rule, with at least one active allow rule | Deny |
+| No matching rule, with no active allow rules | Allow |
+
+Disabled policies are ignored. A matching deny takes precedence regardless of prefix specificity.
+
+Plan policy changes carefully to avoid blocking legitimate integrations. Confirm the actual source addresses of your authorized clients before restricting access.
+
+Network policies are distinct from SIP trunk source authentication. Do not assume they apply to every API route, media connection or external provider request.

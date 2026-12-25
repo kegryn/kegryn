@@ -1,0 +1,45 @@
+---
+title: "Usage and limits"
+description: "Understand runtime metering, capacity and API request budgets."
+---
+
+## Plan entitlements
+
+| Capability | Sandbox | Core | Shield | Sovereign |
+| --- | --- | --- | --- | --- |
+| Included concurrency | 5 | 15 | 50 | Contracted |
+| Additional concurrency | None | Up to 10 | Up to 250 | Contracted |
+| Maximum log window | 24 hours | 7 days | 30 days | Contracted |
+| External audio storage | No | Yes | Yes | Yes |
+| Multi-trunk failover | No | Yes | Yes | Yes |
+| Custom token policies | No | No | Yes | Yes |
+
+These are plan defaults, not guaranteed available capacity. Effective entitlements depend on your active subscription or contract. Trunk limits and traffic admission also apply independently.
+
+## Metering
+
+The standard usage meters are runtime_second and authorization_token. Monetary amounts in usage records are expressed in USD micros, where one dollar equals 1,000,000 micros.
+
+| Meter | Standard unit price |
+| --- | --- |
+| Runtime second | 500 micros ($0.0005, equivalent to $0.03/minute) |
+| Authorization token | 1,000 micros ($0.001) |
+
+Authorization tokens are not language model tokens. Carrier, model provider and external storage charges are separate. Contracted rates may differ. See [Pricing](https://kegryn.com/pricing) for commercial terms.
+
+Daily and monthly spending limits and maximum call duration are separate controls. Billing and entitlement management currently require authenticated management access rather than developer bearer authentication.
+
+## API rate limits
+
+| Request class | Account-wide requests/minute | Per-credential requests/minute |
+| --- | --- | --- |
+| GET and HEAD | 1200 | 600 |
+| Other methods | 600 | 300 |
+
+Both budgets apply on routes using standard rate-limit enforcement. Individual operations can have additional restrictions.
+
+Responses from this middleware expose X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset (Unix seconds) for the applicable budget selected by the middleware. A rate-limit rejection returns HTTP 429 with Retry-After in seconds.
+
+Respect Retry-After, reduce polling frequency and use bounded backoff. Do not treat the reported remaining budget as a reservation of future capacity.
+
+See [Error handling](/resources/error-handling).

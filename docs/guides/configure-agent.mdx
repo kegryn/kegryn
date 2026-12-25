@@ -1,0 +1,44 @@
+---
+title: "Configure a voice agent"
+description: "Create an agent using verified model bindings."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Provision provider credentials through authenticated management before creating an agent. Obtain the credential IDs and supported model identifiers for all three roles. See [Provider credentials](/infrastructure/provider-credentials).
+
+## Create the agent
+
+Send POST /v1/agents with the following request structure. Replace every placeholder with a real selection; credential IDs must be UUIDs.
+
+```json
+{
+  "name": "Support agent",
+  "instructions": "Greet the caller and answer general support questions.",
+  "model_configuration": {
+    "stt": {
+      "provider": "deepgram",
+      "model": "YOUR_STT_MODEL",
+      "credential_id": "YOUR_STT_CREDENTIAL_ID"
+    },
+    "llm": {
+      "provider": "openai",
+      "model": "YOUR_LLM_MODEL",
+      "credential_id": "YOUR_LLM_CREDENTIAL_ID"
+    },
+    "tts": {
+      "provider": "cartesia",
+      "model": "YOUR_MODEL_ID:YOUR_VOICE_ID",
+      "credential_id": "YOUR_TTS_CREDENTIAL_ID"
+    }
+  }
+}
+```
+
+## Verify readiness
+
+Retrieve the agent with GET /v1/agents/{id}. Confirm active status and ready: true. If verification fails, check provider access, model identifiers and credential ownership.
+
+Creating an agent does not start a call. Continue to [Receive your first call](/guides/receive-first-call).

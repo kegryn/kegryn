@@ -16,7 +16,7 @@ Kegryn uses a transparent, unbundled pricing model: bring your own SIP carrier (
 | Concurrent live sessions | 5 (test) | 15 (+$12/session/mo, cap 25) | 50 (+$12/session/mo, up to 250 extra) | 250+ dedicated |
 | Team seats | 1 | 3 | 10 | Custom |
 | BYOC SIP | Included | Included | Included | Included |
-| Call-bound identity & 8 kHz VAD | Included | Included | Included | Included |
+| Call-bound identity & telephony-native VAD | Included | Included | Included | Included |
 | PII redaction | Always-on | Always-on | Always-on | Always-on |
 | BYOS audio storage | — | Included | Included | Included |
 | Configurable token TTL (1–9s) | — | — | Included | Included |

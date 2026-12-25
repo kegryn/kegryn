@@ -31,7 +31,7 @@ export const bland = {
     {
       label: "Pricing model",
       kegryn:
-        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
+        "Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly usage credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers.",
       competitor:
         "Start: $0/mo and $0.14/min. Build: $299/mo and $0.12/min. Enterprise: custom. Transfer time costs $0.05/min on Start and $0.04/min on Build with Bland telephony, and BYOT customers do not pay transfer fees.",
     },

@@ -14,9 +14,9 @@ export function MeteredUsage() {
           ["Ephemeral token minting", meteredRates.token],
           ["Concurrent session add-ons", meteredRates.concurrency],
         ].map(([label, rate]) => (
-          <div key={label} className="flex flex-col gap-2">
+          <div key={label} className="flex flex-col gap-2 border-t pt-4">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-heading font-medium tabular-nums">{rate}</dd>
+            <dd className="text-title font-medium tabular-nums">{rate}</dd>
           </div>
         ))}
       </dl>

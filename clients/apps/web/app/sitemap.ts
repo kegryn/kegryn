@@ -8,7 +8,6 @@ const routes = [
   "/architecture",
   "/brand",
   "/changelog",
-  "/contact",
   "/pricing",
   "/security",
   "/compare",

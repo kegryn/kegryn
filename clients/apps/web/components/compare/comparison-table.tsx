@@ -9,57 +9,60 @@ import {
 import type { Comparison } from "@/lib/comparisons/types";
 
 export function ComparisonTable({ comparison }: { comparison: Comparison }) {
-  const rows = [
-    [
-      "Architecture",
-      "Telephony runtime with call-bound authorization",
-      comparison.sections.find((section) => section.title === "Architecture")
-        ?.body,
-    ],
-    [
-      "Pricing model",
-      "Platform subscription and metered runtime and token usage",
-      comparison.sections.find(
-        (section) => section.title === "Pricing and runtime economics",
-      )?.body,
-    ],
-    [
-      "Deployment focus",
-      "Separately owned infrastructure and task-scoped identity",
-      comparison.description,
-    ],
-  ];
   return (
-    <div className="min-w-0 rounded-lg border">
-      <Table className="min-w-[36rem] table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col" className="w-1/5">
-              Dimension
-            </TableHead>
-            <TableHead scope="col">Kegryn</TableHead>
-            <TableHead scope="col">{comparison.name}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(([label, kegryn, competitor]) => (
-            <TableRow key={label}>
-              <TableHead
-                scope="row"
-                className="h-auto whitespace-normal align-top py-3"
-              >
-                {label}
+    <>
+      <div className="flex flex-col gap-4 md:hidden">
+        {comparison.rows.map((row) => (
+          <section key={row.label} className="rounded-lg border p-4">
+            <h2 className="font-medium">{row.label}</h2>
+            <dl className="mt-3 flex flex-col gap-3 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Kegryn
+                </dt>
+                <dd className="mt-1 leading-relaxed">{row.kegryn}</dd>
+              </div>
+              <div className="border-t pt-3">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  {comparison.name}
+                </dt>
+                <dd className="mt-1 leading-relaxed">{row.competitor}</dd>
+              </div>
+            </dl>
+          </section>
+        ))}
+      </div>
+      <div className="hidden min-w-0 overflow-x-auto rounded-lg border md:block">
+        <Table className="min-w-[48rem] table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col" className="w-1/6">
+                Dimension
               </TableHead>
-              <TableCell className="whitespace-normal align-top">
-                {kegryn}
-              </TableCell>
-              <TableCell className="whitespace-normal align-top">
-                {competitor}
-              </TableCell>
+              <TableHead scope="col">Kegryn</TableHead>
+              <TableHead scope="col">{comparison.name}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {comparison.rows.map((row) => (
+              <TableRow key={row.label}>
+                <TableHead
+                  scope="row"
+                  className="h-auto whitespace-normal align-top py-3"
+                >
+                  {row.label}
+                </TableHead>
+                <TableCell className="whitespace-normal align-top">
+                  {row.kegryn}
+                </TableCell>
+                <TableCell className="whitespace-normal align-top">
+                  {row.competitor}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
   );
 }

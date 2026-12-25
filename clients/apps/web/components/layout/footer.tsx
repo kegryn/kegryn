@@ -54,7 +54,10 @@ const legal = [
 const linkClass =
   "text-muted-foreground transition-colors hover:text-foreground";
 
-export function Footer() {
+export async function Footer() {
+  "use cache";
+  const year = new Date().getFullYear();
+
   return (
     <footer className="border-t border-border">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-gutter py-10 md:py-14">
@@ -96,9 +99,7 @@ export function Footer() {
               ))}
             </ul>
           </nav>
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} Kegryn
-          </p>
+          <p className="text-xs text-muted-foreground">© {year} Kegryn</p>
         </div>
       </div>
     </footer>

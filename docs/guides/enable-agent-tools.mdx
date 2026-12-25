@@ -1,0 +1,30 @@
+---
+title: "Enable agent tools"
+description: "Enable the built-in call status tool and verify its configuration."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Use an existing agent and an eligible plan. The current tool surface supports the read-only call_status tool.
+
+## Configure permission
+
+Send PUT /v1/agents/{id}/tools/call_status with:
+
+```json
+{
+  "enabled": true
+}
+```
+
+Retrieve GET /v1/agents/{id}/tools to verify the permission. Configure agent instructions to check the current call state when relevant and report uncertainty if the tool fails.
+
+## Test
+
+Start a new inbound test call using your configured agent. Ask a question about the current call state. The model may propose the tool; execution remains subject to call-bound authorization.
+
+A spoken answer alone does not prove that a tool executed. To disable the permission, repeat the update with enabled set to false.
+
+See [Tool configuration](/tools/configuration) and [Authorization](/tools/authorization).

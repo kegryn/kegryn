@@ -20,4 +20,4 @@
 - Do not publish internal infrastructure details, credentials or speculative capabilities.
 - Do not invent performance measurements, compliance claims or availability guarantees.
 - Keep unfinished content out of production navigation.
-- Use the established Kegryn palette and Passage geometry from `clients/packages/ui/src/lib/brand.ts`.
+- Use the established Kegryn palette from `clients/apps/web/lib/brand/tokens.ts` and Passage geometry from `clients/packages/ui/src/lib/brand.ts`.

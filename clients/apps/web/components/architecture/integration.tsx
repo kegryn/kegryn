@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
 import { ApplicationIntegration } from "@/components/graphics/application-integration";
@@ -12,8 +13,13 @@ export function Integration() {
       <div className="flex flex-col gap-3">
         <h3 className="text-heading font-medium">Model provider integrations</h3>
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
-          {["AssemblyAI", "Cartesia", "Deepgram", "ElevenLabs", "Google Gemini", "OpenAI"].map((provider) => (
-            <li key={provider} className="rounded-lg border bg-card p-4 text-center font-medium">{provider}</li>
+          {[{ name: "AssemblyAI", slug: "assemblyai" }, { name: "Cartesia", slug: "cartesia" }, { name: "Deepgram", slug: "deepgram" }, { name: "ElevenLabs", slug: "elevenlabs" }, { name: "Google Gemini", slug: "gemini" }, { name: "OpenAI", slug: "openai" }].map(({ name, slug }) => (
+            <li key={slug} className="flex flex-col items-center gap-3 rounded-lg border bg-card p-4 text-center font-medium">
+              <div className="flex size-12 items-center justify-center rounded-md bg-white p-2">
+                <Image src={`/providers/${slug}.svg`} alt="" width={32} height={32} unoptimized className="size-8 object-contain" />
+              </div>
+              <span>{name}</span>
+            </li>
           ))}
         </ul>
         <p className="text-xs text-muted-foreground">Provider adapters available in the runtime. Capabilities vary by provider.</p>

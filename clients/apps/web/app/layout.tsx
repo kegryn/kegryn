@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     template: "%s | Kegryn",
   },
   description:
-    "The carrier-grade runtime and zero-trust identity proxy for autonomous voice agents.",
+    "Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,4 +1,4 @@
-export const positioning = "The carrier-grade runtime and zero-trust identity proxy for autonomous voice agents.";
+export const positioning = "Carrier-grade runtime & zero-trust identity for deploying autonomous voice agents.";
 
 export const palettes = {
   dark: { background: "#09090B", foreground: "#FAFAFA", muted: "#A1A1AA", border: "#27272A" },
@@ -10,4 +10,4 @@ export type Palette = (typeof palettes)[Theme];
 export { passage } from "@kegryn/ui/lib/brand";
 
 // Bump when renderer templates, fonts, geometry or presets change.
-export const brandVersion = "2";
+export const brandVersion = "3";

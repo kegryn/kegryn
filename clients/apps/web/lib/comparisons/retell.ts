@@ -26,7 +26,7 @@ export const retell = {
       kegryn:
         "Bring your own model providers (BYOM). Speech, language and voice providers are selected and billed separately. Capabilities vary by provider.",
       competitor:
-        "Itemised per-minute rates. Voice infrastructure is $0.055/min, platform voices start at $0.015/min and ElevenLabs voices cost more. Language models are priced by model.",
+        "Itemized per-minute rates. Voice infrastructure is $0.055/min, platform voices start at $0.015/min and ElevenLabs voices cost more. Language models are priced by model.",
     },
     {
       label: "Pricing model",
@@ -75,7 +75,7 @@ export const retell = {
     },
     {
       title: "Pricing and runtime economics",
-      body: "Retell uses pay as you go pricing with no published monthly platform fee. Voice infrastructure costs $0.055/min. Voices start at $0.015/min for platform and partner voices, and some ElevenLabs voices cost more. Language models are listed with per-minute rates by model, and telephony is billed separately. Retell quotes all-in voice agents from $0.07/min, with the total driven by the model, voice and telephony choices. New accounts get $10 in free credits and 20 concurrent calls are included on the self-serve plan. PII removal costs an additional $0.01/min.",
+      body: "Retell uses pay as you go pricing with no published monthly platform fee. Voice infrastructure costs $0.055/min. Voices start at $0.015/min for platform and partner voices, and some ElevenLabs voices cost more. Language models are listed with per-minute rates by model, and telephony is billed separately. Retell quotes all-in voice agents from $0.07/min, with the total driven by the model, voice and telephony choices. New accounts get $10 in free credits and 20 concurrent calls are included on the self-serve plan. PII removal costs an additional $0.01/min. Retell also scales per-minute LLM charges above 4,000 input tokens per turn, in proportion to tokens divided by 4,000, whereas BYOM keeps model token billing directly with your provider.",
     },
     {
       title: "Security and data ownership",
@@ -93,6 +93,7 @@ export const retell = {
   sources: [
     "https://www.retellai.com/pricing",
     "https://www.retellai.com/pricing-calculator",
+    "https://docs.retellai.com/accounts/billing-exceptions",
     "https://www.retellai.com/blog/cloudtalk-alternatives",
     "https://kegryn.com/pricing",
   ],

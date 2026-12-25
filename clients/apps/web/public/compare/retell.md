@@ -10,7 +10,7 @@ Retell focuses on managed voice agent deployment with pay-as-you-go component pr
 | :--- | :--- | :--- |
 | Architecture | Telephony runtime with a separate authorization boundary. The model proposes an action and policy decides. | Managed voice agents with configurable language model, voice and telephony options for inbound and outbound phone calls. |
 | Telephony | Bring your own SIP carrier (BYOC) for inbound and outbound calls. Telephony-native VAD supports 8 kHz and 16 kHz audio inputs. | Bring your own SIP trunk or custom telephony at no Retell telephony charge, with carrier costs separate. Managed Twilio telephony costs $0.015/min for US numbers. |
-| Models and voices | Bring your own model providers (BYOM). Speech, language and voice providers are selected and billed separately. Capabilities vary by provider. | Itemised per-minute rates. Voice infrastructure is $0.055/min, platform voices start at $0.015/min and ElevenLabs voices cost more. Language models are priced by model. |
+| Models and voices | Bring your own model providers (BYOM). Speech, language and voice providers are selected and billed separately. Capabilities vary by provider. | Itemized per-minute rates. Voice infrastructure is $0.055/min, platform voices start at $0.015/min and ElevenLabs voices cost more. Language models are priced by model. |
 | Pricing model | Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers. | Pay as you go with no published monthly platform fee. Voice infrastructure is $0.055/min plus voice, language model and telephony. Voice agents start at $0.07/min before language model and telephony charges. |
 | Authorization | Call-bound identity. The runtime verifies live call state, evaluates policy and mints short-lived, task-scoped tokens for permitted tool calls. | Agents can run tools and workflows defined in the platform. Confirm how credentials are stored and scoped for each call. |
 | Data and privacy | Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign. | PII removal is a published add-on at $0.01/min. Review log retention, recording storage and data handling for the selected plan separately. |
@@ -57,7 +57,7 @@ Retell suits teams seeking managed agent deployment with transparent component p
 
 ### Pricing and runtime economics
 
-Retell uses pay as you go pricing with no published monthly platform fee. Voice infrastructure costs $0.055/min. Voices start at $0.015/min for platform and partner voices, and some ElevenLabs voices cost more. Language models are listed with per-minute rates by model, and telephony is billed separately. Retell quotes all-in voice agents from $0.07/min, with the total driven by the model, voice and telephony choices. New accounts get $10 in free credits and 20 concurrent calls are included on the self-serve plan. PII removal costs an additional $0.01/min.
+Retell uses pay as you go pricing with no published monthly platform fee. Voice infrastructure costs $0.055/min. Voices start at $0.015/min for platform and partner voices, and some ElevenLabs voices cost more. Language models are listed with per-minute rates by model, and telephony is billed separately. Retell quotes all-in voice agents from $0.07/min, with the total driven by the model, voice and telephony choices. New accounts get $10 in free credits and 20 concurrent calls are included on the self-serve plan. PII removal costs an additional $0.01/min. Retell also scales per-minute LLM charges above 4,000 input tokens per turn, in proportion to tokens divided by 4,000, whereas BYOM keeps model token billing directly with your provider.
 
 ### Kegryn plans and billing limits
 
@@ -73,5 +73,6 @@ Competitor references are provided for verification. Pricing and capabilities ma
 
 - https://www.retellai.com/pricing
 - https://www.retellai.com/pricing-calculator
+- https://docs.retellai.com/accounts/billing-exceptions
 - https://www.retellai.com/blog/cloudtalk-alternatives
 - https://kegryn.com/pricing

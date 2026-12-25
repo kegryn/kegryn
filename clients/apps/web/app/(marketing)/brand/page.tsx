@@ -1,4 +1,3 @@
-import { AssetGallery } from "@/components/brand/asset-gallery";
 import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
@@ -125,15 +124,14 @@ export default function BrandPage() {
             Download SVG logo
           </a>
           <a
-            href="/api/brand/favicon"
+            href="/api/brand/logo?format=png"
             download
             className="text-sm font-medium underline underline-offset-4"
           >
-            Download favicon
+            Download PNG logo
           </a>
         </div>
       </Section>
-      <AssetGallery />
       <Section title="Color" className="border-t">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {colors.map((color) => (

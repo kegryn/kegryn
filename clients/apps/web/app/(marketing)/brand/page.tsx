@@ -1,5 +1,4 @@
 import { AssetGallery } from "@/components/brand/asset-gallery";
-import { brandVersion } from "@/lib/brand/tokens";
 import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
@@ -7,11 +6,11 @@ import { Section } from "@/components/layout/section";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: `/api/brand/og?page=brand&v=${brandVersion}`, width: 1200, height: 630 }],
+    images: [{ url: "/api/brand/og?page=brand", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [`/api/brand/og?page=brand&v=${brandVersion}`],
+    images: ["/api/brand/og?page=brand"],
   },
   title: "Brand",
   description:

@@ -7,7 +7,7 @@ import { OpenGraph } from "@/components/brand/open-graph";
 import { brandFonts } from "@/lib/brand/fonts";
 import { covers, pages } from "@/lib/brand/presets";
 import { assetHeaders, renderImage } from "@/lib/brand/render";
-import { brandVersion, palettes, passage } from "@/lib/brand/tokens";
+import { palettes, passage } from "@/lib/brand/tokens";
 import { getPost } from "@/lib/blog";
 
 export const runtime = "nodejs";
@@ -26,13 +26,10 @@ function invalid(message: string, status = 400) {
   );
 }
 
-function renderSvg(svg: string, filename: string, immutable: boolean) {
+function renderSvg(svg: string, filename: string) {
   return new Response(svg, {
     headers: {
       ...assetHeaders,
-      ...(immutable
-        ? { "Cache-Control": "public, max-age=31536000, immutable" }
-        : {}),
       "Content-Type": "image/svg+xml",
       "Content-Disposition": `inline; filename="${filename}.svg"`,
     },
@@ -52,17 +49,8 @@ export async function GET(
   }
 
   const palette = palettes[theme];
-  const version = query.get("v");
-
-  if (version !== null && version !== brandVersion) {
-    return invalid("Unknown asset version", 404);
-  }
-
-  const immutable =
-    version === brandVersion && !query.has("post") && asset !== "article";
   const allowed = [
     "theme",
-    "v",
     ...(Object.hasOwn(assetParameters, asset) ? assetParameters[asset] : []),
   ];
 
@@ -78,7 +66,7 @@ export async function GET(
   <path fill="${palette.foreground}" d="${passage}"/>
 </svg>`;
 
-      return renderSvg(svg, "kegryn-symbol", immutable);
+      return renderSvg(svg, "kegryn-symbol");
     }
 
     case "favicon":
@@ -87,7 +75,6 @@ export async function GET(
         64,
         64,
         "kegryn-favicon",
-        immutable,
       );
 
     case "logo": {
@@ -113,7 +100,7 @@ export async function GET(
   </g>
 </svg>`;
 
-        return renderSvg(svg, "kegryn-logo", immutable);
+        return renderSvg(svg, "kegryn-logo");
       }
 
       return renderImage(
@@ -134,7 +121,6 @@ export async function GET(
         1000,
         320,
         "kegryn-logo",
-        immutable,
       );
     }
 
@@ -144,7 +130,6 @@ export async function GET(
         1024,
         1024,
         "kegryn-avatar",
-        immutable,
       );
 
     case "cover": {
@@ -161,7 +146,6 @@ export async function GET(
         width,
         height,
         `kegryn-${platform}`,
-        immutable,
       );
     }
 
@@ -171,7 +155,6 @@ export async function GET(
         1200,
         1200,
         "kegryn-announcement",
-        immutable,
       );
 
     case "article":
@@ -220,7 +203,6 @@ export async function GET(
         1200,
         630,
         "kegryn-og",
-        immutable,
       );
     }
 

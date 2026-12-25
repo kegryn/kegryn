@@ -1,4 +1,3 @@
-import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { ComparisonCard } from "@/components/compare/comparison-card";
 import { PageHeader } from "@/components/layout/page-header";
@@ -7,11 +6,11 @@ import { comparisons } from "@/lib/comparisons";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: `/api/brand/og?page=compare&v=${brandVersion}`, width: 1200, height: 630 }],
+    images: [{ url: "/api/brand/og?page=compare", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [`/api/brand/og?page=compare&v=${brandVersion}`],
+    images: ["/api/brand/og?page=compare"],
   },
   title: "Compare Voice Agent Runtimes",
   description:

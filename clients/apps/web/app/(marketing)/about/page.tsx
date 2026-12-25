@@ -1,4 +1,3 @@
-import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { AboutHero } from "@/components/about/about-hero";
 import { Connect } from "@/components/about/connect";
@@ -8,11 +7,11 @@ import { Principles } from "@/components/about/principles";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: `/api/brand/og?page=about&v=${brandVersion}`, width: 1200, height: 630 }],
+    images: [{ url: "/api/brand/og?page=about", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [`/api/brand/og?page=about&v=${brandVersion}`],
+    images: ["/api/brand/og?page=about"],
   },
   title: "About",
   description:

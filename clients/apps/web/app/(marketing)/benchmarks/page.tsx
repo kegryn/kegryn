@@ -1,4 +1,3 @@
-import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { BenchmarkHero } from "@/components/benchmarks/benchmark-hero";
 import { Methodology } from "@/components/benchmarks/methodology";
@@ -7,11 +6,11 @@ import { Results } from "@/components/benchmarks/results";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: `/api/brand/og?page=benchmarks&v=${brandVersion}`, width: 1200, height: 630 }],
+    images: [{ url: "/api/brand/og?page=benchmarks", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [`/api/brand/og?page=benchmarks&v=${brandVersion}`],
+    images: ["/api/brand/og?page=benchmarks"],
   },
   title: "Benchmarks",
   description:

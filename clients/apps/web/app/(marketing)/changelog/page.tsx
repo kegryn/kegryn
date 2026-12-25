@@ -1,4 +1,3 @@
-import { brandVersion } from "@/lib/brand/tokens";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
@@ -6,11 +5,11 @@ import { changelog } from "@/lib/changelog";
 
 export const metadata: Metadata = {
   openGraph: {
-    images: [{ url: `/api/brand/og?page=changelog&v=${brandVersion}`, width: 1200, height: 630 }],
+    images: [{ url: "/api/brand/og?page=changelog", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [`/api/brand/og?page=changelog&v=${brandVersion}`],
+    images: ["/api/brand/og?page=changelog"],
   },
   title: "Changelog",
   description: "Product and platform updates from Kegryn.",

@@ -47,7 +47,7 @@ export const livekit = {
       kegryn:
         "Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign.",
       competitor:
-        "Review room access controls, recording and observability retention, and data residency for the selected plan. Recording and observability are metered resources on LiveKit Cloud.",
+        "Agent observability data is deleted 30 days after a session ends. LiveKit Inference is zero data retention on all plans by default, which covers prompts, audio and model outputs sent through Inference, not observability data. Export of session recordings, transcripts, traces and logs to cloud storage is marked Coming soon on Ship, Scale and Enterprise, and not included on Build. AWS Assume Role for S3 egress is available on Enterprise. Recording and observability are metered resources on LiveKit Cloud.",
     },
     {
       label: "Deployment",
@@ -79,7 +79,7 @@ export const livekit = {
     },
     {
       title: "Security and data ownership",
-      body: "Compare room access controls, application tool authorization, recording policies and PII handling. LiveKit room tokens grant access to rooms and participants. Kegryn lists call-bound identity, scoped ephemeral tokens and always-on PII redaction. Room access and tool authorization solve different problems, so review both layers for any voice agent that takes real actions. LiveKit Cloud also meters recording and observability, so check their retention settings.",
+      body: "Compare room access controls, application tool authorization, recording policies and PII handling. LiveKit room tokens grant access to rooms and participants. LiveKit Cloud deletes agent observability data 30 days after a session ends. LiveKit Inference is zero data retention on all plans by default, but that covers prompts, audio and model outputs sent through Inference, not stored observability data. Export of observability artifacts to your own cloud storage is marked Coming soon on Ship, Scale and Enterprise, and not included on Build. AWS Assume Role for S3 egress is available on Enterprise. Kegryn lists call-bound identity, scoped ephemeral tokens, always-on PII redaction and customer-owned audio storage on paid plans. Room access and tool authorization solve different problems, so review both layers for any voice agent that takes real actions.",
     },
     {
       title: "Authorization and tool access",
@@ -94,6 +94,8 @@ export const livekit = {
     "https://docs.livekit.io/agents/",
     "https://docs.livekit.io/deploy/admin/billing",
     "https://docs.livekit.io/deploy/admin/quotas-and-limits/",
+    "https://docs.livekit.io/testing/observability/insights",
+    "https://docs.livekit.io/agents/models/inference",
     "https://livekit.com/pricing",
     "https://kegryn.com/pricing",
   ],

@@ -13,7 +13,7 @@ LiveKit offers an open-source agent framework with cloud or self-hosted deployme
 | Models and voices | Bring your own model providers (BYOM). Speech, language and voice providers are selected and billed separately. Capabilities vary by provider. | LiveKit Inference or external speech, language and voice providers. Inference credits are included in each plan, and external provider costs stay separate. |
 | Pricing model | Monthly platform fee plus metered runtime minutes and minted tokens. Plans range from $0 Sandbox to custom Sovereign. Core ($99/mo) includes $70 in monthly runtime credit and Shield ($499/mo) includes $375. Runtime is $0.03/min and tokens cost $0.001 each. BYOC and BYOM costs stay with your providers. | Build: $0 with 1,000 agent minutes. Ship: from $50/mo with 5,000 minutes, then $0.01/min. Scale: from $500/mo with 50,000 minutes, then $0.01/min. Enterprise: custom. |
 | Authorization | Call-bound identity. The runtime verifies live call state, evaluates policy and mints short-lived, task-scoped tokens for permitted tool calls. | Tokens control room and participant access. Tool authorization for business actions remains application code. |
-| Data and privacy | Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign. | Review room access controls, recording and observability retention, and data residency for the selected plan. Recording and observability are metered resources on LiveKit Cloud. |
+| Data and privacy | Always-on PII redaction on all plans. Audio storage in your own S3-compatible bucket on paid plans. Log retention is 24 hours on Sandbox, 7 days on Core, 30 days on Shield and custom on Sovereign. | Agent observability data is deleted 30 days after a session ends. LiveKit Inference is zero data retention on all plans by default, which covers prompts, audio and model outputs sent through Inference, not observability data. Export of session recordings, transcripts, traces and logs to cloud storage is marked Coming soon on Ship, Scale and Enterprise, and not included on Build. AWS Assume Role for S3 egress is available on Enterprise. Recording and observability are metered resources on LiveKit Cloud. |
 | Deployment | Managed runtime with customer-owned carrier, model and storage accounts. Storage is available on paid plans. | LiveKit Cloud provides managed scaling and per-second metering. Self-hosting shifts cost to compute, networking, operations and model providers. |
 | Best fit | Teams that need a voice agent runtime and a separate authorization layer for real-world actions. | Code-first teams building real-time voice, video or multimodal agents that want deployment flexibility. |
 
@@ -37,7 +37,7 @@ LiveKit Agents is an open-source framework for real-time audio, video and text a
 
 ### Security and data ownership
 
-Compare room access controls, application tool authorization, recording policies and PII handling. LiveKit room tokens grant access to rooms and participants. Kegryn lists call-bound identity, scoped ephemeral tokens and always-on PII redaction. Room access and tool authorization solve different problems, so review both layers for any voice agent that takes real actions. LiveKit Cloud also meters recording and observability, so check their retention settings.
+Compare room access controls, application tool authorization, recording policies and PII handling. LiveKit room tokens grant access to rooms and participants. LiveKit Cloud deletes agent observability data 30 days after a session ends. LiveKit Inference is zero data retention on all plans by default, but that covers prompts, audio and model outputs sent through Inference, not stored observability data. Export of observability artifacts to your own cloud storage is marked Coming soon on Ship, Scale and Enterprise, and not included on Build. AWS Assume Role for S3 egress is available on Enterprise. Kegryn lists call-bound identity, scoped ephemeral tokens, always-on PII redaction and customer-owned audio storage on paid plans. Room access and tool authorization solve different problems, so review both layers for any voice agent that takes real actions.
 
 ### Authorization and tool access
 
@@ -74,5 +74,7 @@ Competitor references are provided for verification. Pricing and capabilities ma
 - https://docs.livekit.io/agents/
 - https://docs.livekit.io/deploy/admin/billing
 - https://docs.livekit.io/deploy/admin/quotas-and-limits/
+- https://docs.livekit.io/testing/observability/insights
+- https://docs.livekit.io/agents/models/inference
 - https://livekit.com/pricing
 - https://kegryn.com/pricing

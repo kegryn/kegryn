@@ -10,8 +10,6 @@ import { assetHeaders, renderImage } from "@/lib/brand/render";
 import { palettes, passage } from "@/lib/brand/tokens";
 import { getPost } from "@/lib/blog";
 
-export const runtime = "nodejs";
-
 const assetParameters: Record<string, readonly string[]> = {
   logo: ["format"],
   cover: ["platform"],

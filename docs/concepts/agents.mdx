@@ -1,0 +1,31 @@
+---
+title: "Agents"
+description: "Understand agent configuration, status and readiness."
+---
+
+An agent is a reusable configuration for voice processing. It is not a call or a running session.
+
+## Configuration
+
+| Property | Purpose |
+| --- | --- |
+| Name | Identifies the agent in your integration. |
+| Instructions | Defines the conversational task and behavioral constraints. |
+| Model configuration | Selects speech-to-text, language model and text-to-speech providers. |
+| Status | Indicates whether the agent is active or disabled. |
+
+Each model binding requires a provider, model and provider credential reference. All three model roles are required when creating an agent. Kegryn verifies model bindings when saving a new configuration or activating an agent.
+
+## Status and readiness
+
+An agent has an `active` or `disabled` status. New agents default to active when status is omitted.
+
+The separate `ready` field reports readiness. Do not interpret active status alone as proof that the agent is ready to handle calls.
+
+## Connecting an agent
+
+Associate an agent with a registered phone number for inbound voice processing. Agent configuration and the phone number's telephony configuration are separate resources.
+
+A runtime session references the agent configuration used for that execution. Do not assume edits to an agent immediately change a running session.
+
+See [Calls](/concepts/calls), [Runtime sessions](/concepts/runtime-sessions) and [Voice runtime](/runtime/overview).

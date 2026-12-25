@@ -12,7 +12,7 @@ export function Runtime() {
           </div>
           <Waveform />
           <div className="grid grid-cols-2 gap-3 border-t pt-4">
-            <div><p className="text-xs text-muted-foreground">Voice activity detection</p><p className="font-mono text-heading">8 kHz</p></div>
+            <div><p className="text-xs text-muted-foreground">Voice activity detection</p><p className="font-mono text-heading">8 / 16 kHz</p></div>
             <div><p className="text-xs text-muted-foreground">Carrier</p><p className="font-mono text-heading">BYOC</p></div>
           </div>
           <figcaption className="text-xs text-muted-foreground">Illustrative session, not live telemetry.</figcaption>

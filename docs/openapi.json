@@ -1635,6 +1635,9 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateTrunk"
+              },
+              "example": {
+                "name": "Production SIP trunk"
               }
             }
           },

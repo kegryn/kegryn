@@ -29,7 +29,9 @@ export function ArchitectureHero() {
           </div>
         </header>
         <figure className="rounded-lg border bg-card p-5 md:p-8">
-          <div className="mx-auto w-full max-w-xl"><InfrastructureTopology /></div>
+          <div className="mx-auto w-full max-w-xl">
+            <InfrastructureTopology />
+          </div>
           <figcaption className="text-center text-sm text-muted-foreground">
             Conceptual integration topology
           </figcaption>

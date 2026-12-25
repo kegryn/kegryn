@@ -1,0 +1,36 @@
+---
+title: "Quickstart"
+description: "Understand the resources required to configure your first voice agent and connect telephony."
+---
+
+A voice agent requires a model configuration and a way to connect calls to the runtime. This guide describes the setup sequence rather than a runnable integration.
+
+## Prerequisites
+
+- Access to Kegryn.
+- Credentials for your chosen speech-to-text, language model and text-to-speech providers.
+- A SIP carrier and phone number for a telephony integration.
+
+## Setup sequence
+
+<Steps>
+  <Step title="Configure providers">
+    Select a provider and model for speech recognition, language processing and speech synthesis. Each model configuration references a provider credential.
+  </Step>
+  <Step title="Configure an agent">
+    Define the agent name, instructions and model configuration. Start with a narrowly scoped conversational task.
+  </Step>
+  <Step title="Connect telephony">
+    Configure a SIP trunk for your carrier. Register the phone number you intend to use and associate it with the appropriate trunk and agent.
+  </Step>
+  <Step title="Verify the integration">
+    Use a number you control for testing. Verify that calls reach the intended agent and that speech recognition and synthesis work as expected.
+  </Step>
+</Steps>
+
+## Next steps
+
+- [Core concepts](/concepts/overview)
+- [Telephony](/telephony/overview)
+- [Voice runtime](/runtime/overview)
+- [Authentication](/authentication)

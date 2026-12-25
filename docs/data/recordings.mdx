@@ -1,0 +1,33 @@
+---
+title: "Recordings"
+description: "Understand call audio capture and recording lifecycle."
+---
+
+Call recordings are separate resources associated with a call identifier. Recording requires an eligible storage integration with recording enabled. See [Storage integrations](/infrastructure/storage-integrations).
+
+## Audio format
+
+The current capture implementation produces stereo WAV audio with 16-bit PCM samples at 8 kHz. The first channel contains incoming audio and the second contains outgoing audio.
+
+Obtain the required permissions and consent before recording calls. Transcript redaction does not redact recorded audio.
+
+## Lifecycle
+
+| Status | Meaning |
+| --- | --- |
+| `reserved` | Recording resource allocated. |
+| `recording` | Audio capture in progress. |
+| `uploading` | Recording being transferred to storage. |
+| `completed` | Recording upload completed. |
+| `failed` | Recording could not complete. |
+| `deleted` | Recording marked deleted. |
+
+Recording failure does not necessarily mean the call failed. Metadata may include duration, format, size and start and completion timestamps. List recordings by call ID or supported status; deleted recordings are not a supported list status.
+
+## Deletion
+
+Completed recordings are deleted from their configured storage destination before their metadata is marked deleted. Failed recordings can also be deleted. Reserved, recording and uploading resources cannot be deleted through this operation. Repeating deletion of an already deleted recording succeeds.
+
+Storage versioning, backups and provider lifecycle rules can affect physical data removal.
+
+See [Recording playback](/data/playback) and [Retention policies](/data/retention-policies).

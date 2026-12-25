@@ -3,10 +3,22 @@ import { Section } from "@/components/layout/section";
 const metrics = [
   { name: "Call setup", measure: "Connection latency and success rate" },
   { name: "Voice response", measure: "End-to-end response latency" },
-  { name: "Audio processing", measure: "Voice activity detection and interruption latency" },
-  { name: "Authorization", measure: "Policy evaluation and scoped token issuance latency" },
-  { name: "Concurrency", measure: "Sustained sessions and resource utilization" },
-  { name: "Reliability", measure: "Session failure rate and recovery behavior" },
+  {
+    name: "Audio processing",
+    measure: "Voice activity detection and interruption latency",
+  },
+  {
+    name: "Authorization",
+    measure: "Policy evaluation and scoped token issuance latency",
+  },
+  {
+    name: "Concurrency",
+    measure: "Sustained sessions and resource utilization",
+  },
+  {
+    name: "Reliability",
+    measure: "Session failure rate and recovery behavior",
+  },
   { name: "Economics", measure: "Cost per minute for a defined workload" },
 ] as const;
 

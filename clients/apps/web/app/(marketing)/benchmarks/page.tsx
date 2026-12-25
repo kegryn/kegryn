@@ -6,7 +6,8 @@ import { Results } from "@/components/benchmarks/results";
 
 export const metadata: Metadata = {
   title: "Benchmarks",
-  description: "Explore the planned methodology for measuring Kegryn voice runtime performance and call-bound authorization.",
+  description:
+    "Explore the planned methodology for measuring Kegryn voice runtime performance and call-bound authorization.",
   robots: { index: false, follow: true },
 };
 

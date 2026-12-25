@@ -6,7 +6,8 @@ export function Results() {
       <div className="rounded-lg border bg-card p-6">
         <p className="font-medium">No published benchmarks</p>
         <p className="mt-2 text-muted-foreground">
-          Results will be listed with their methodology and runtime version once measurements are available and reviewed.
+          Results will be listed with their methodology and runtime version once
+          measurements are available and reviewed.
         </p>
       </div>
     </Section>

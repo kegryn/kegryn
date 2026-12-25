@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 
 export const metadata: Metadata = {
@@ -78,12 +79,10 @@ export default function BrandPage() {
   return (
     <main>
       <Section>
-        <header className="flex max-w-3xl flex-col gap-stack">
-          <h1 className="text-display font-medium">Kegryn brand.</h1>
-          <p className="text-lg text-muted-foreground">
-            Wordmark, color and typography guidance for Kegryn surfaces.
-          </p>
-        </header>
+        <PageHeader
+          title="Brand"
+          description="Our visual identity and design language"
+        />
       </Section>
       <Section title="Wordmark" className="border-t">
         <figure className="flex flex-col gap-4 rounded-xl border bg-card p-8 md:p-12">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ComparisonCard } from "@/components/compare/comparison-card";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { comparisons } from "@/lib/comparisons";
 
@@ -13,15 +14,10 @@ export default function Page() {
   return (
     <main>
       <Section>
-        <header className="flex max-w-3xl flex-col gap-stack">
-          <h1 className="text-display font-medium">
-            Compare voice agent runtimes.
-          </h1>
-          <p className="text-lg text-muted-foreground">
-            Evaluate architecture, authorization, infrastructure ownership and
-            runtime economics for action-taking voice agents.
-          </p>
-        </header>
+        <PageHeader
+          title="Compare voice runtimes"
+          description="Find the right infrastructure for your voice agents"
+        />
       </Section>
       {(
         [

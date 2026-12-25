@@ -1,5 +1,6 @@
 import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { sharedSections } from "@/lib/comparisons";
 import type { Comparison } from "@/lib/comparisons/types";
@@ -60,24 +61,30 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
   return (
     <main>
       <Section>
-        <header className="flex max-w-3xl flex-col gap-stack">
-          <h1 className="text-display font-medium">
-            Kegryn vs. {comparison.name}
-          </h1>
-          <p className="text-lg text-muted-foreground">{comparison.overview}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button render={<Link href="/pricing" />} nativeButton={false}>
-              View pricing
-            </Button>
-            <Button
-              variant="outline"
-              render={<a href="mailto:contact@kegryn.com" />}
-              nativeButton={false}
-            >
-              Contact sales
-            </Button>
-          </div>
-        </header>
+        <PageHeader
+          title={`Kegryn vs. ${comparison.name}`}
+          description="Compare architecture, authorization and runtime economics"
+          actions={
+            <>
+              <Button
+                size="lg"
+                render={<Link href="/pricing" />}
+                nativeButton={false}
+              >
+                View pricing
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                render={<a href="mailto:contact@kegryn.com" />}
+                nativeButton={false}
+              >
+                Contact sales
+              </Button>
+            </>
+          }
+        />
+        <p className="max-w-3xl text-muted-foreground">{comparison.overview}</p>
         <ComparisonTable comparison={comparison} />
       </Section>
       <Section title="Architecture and security" className="border-t">

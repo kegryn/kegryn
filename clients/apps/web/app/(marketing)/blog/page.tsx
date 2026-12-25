@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FeaturedPost } from "@/components/blog/featured-post";
 import { PostCard } from "@/components/blog/post-card";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { getPosts } from "@/lib/blog";
 
@@ -14,12 +15,10 @@ export default function BlogPage() {
   return (
     <main>
       <Section>
-        <header className="flex flex-col gap-2">
-          <h1 className="text-title font-medium">Blog</h1>
-          <p className="text-heading text-muted-foreground">
-            Engineering and product updates.
-          </p>
-        </header>
+        <PageHeader
+          title="Blog"
+          description="Engineering and product updates"
+        />
         {featured ? (
           <FeaturedPost post={featured} />
         ) : (

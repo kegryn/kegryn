@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { changelog } from "@/lib/changelog";
 
@@ -11,12 +12,7 @@ export default function ChangelogPage() {
   return (
     <main>
       <Section>
-        <header className="flex max-w-3xl flex-col gap-stack">
-          <h1 className="text-display font-medium">Changelog.</h1>
-          <p className="text-lg text-muted-foreground">
-            Product and platform updates from Kegryn.
-          </p>
-        </header>
+        <PageHeader title="Changelog" description="What's new at Kegryn" />
       </Section>
       <Section className="border-t">
         <ol className="flex flex-col gap-8">

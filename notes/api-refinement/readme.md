@@ -13,4 +13,4 @@ Working design notes for simplifying Kegryn's public API. These notes describe p
 
 ## Resources
 
-- [SIP trunks](sip-trunks.md)
+- [Carriers, trunks and phone numbers](sip-trunks.md)

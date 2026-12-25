@@ -6,7 +6,57 @@ import type { Comparison } from "@/lib/comparisons/types";
 import { ComparisonSources } from "./comparison-sources";
 import { ComparisonTable } from "./comparison-table";
 
+type ComparisonSection = Comparison["sections"][number];
+
+function pickSections(
+  sections: ComparisonSection[],
+  titles: string[],
+): ComparisonSection[] {
+  return titles.flatMap((title) =>
+    sections.filter((section) => section.title === title),
+  );
+}
+
+function SectionGrid({ sections }: { sections: ComparisonSection[] }) {
+  return (
+    <div className="grid gap-stack md:grid-cols-2">
+      {sections.map((section) => (
+        <section key={section.title} className="flex flex-col gap-3">
+          <h3 className="text-heading font-medium">{section.title}</h3>
+          <p className="leading-relaxed text-muted-foreground">
+            {section.body}
+          </p>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
+  const architectureAndSecurity = [
+    ...pickSections(sharedSections, [
+      "Zero standing agent credentials",
+      "Infrastructure sovereignty",
+      "Production privacy and telephony",
+    ]),
+    ...pickSections(comparison.sections, [
+      "Architecture",
+      "Security and data ownership",
+      "Authorization and tool access",
+    ]),
+  ];
+  const telephonyAndDeployment = pickSections(comparison.sections, [
+    "Telephony",
+    "Deployment trade-offs",
+  ]);
+  const runtimeEconomics = [
+    ...pickSections(comparison.sections, ["Pricing and runtime economics"]),
+    ...pickSections(sharedSections, [
+      "Kegryn plans and billing limits",
+      "Kegryn cost model",
+    ]),
+  ];
+
   return (
     <main>
       <Section>
@@ -21,7 +71,7 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
             </Button>
             <Button
               variant="outline"
-              render={<Link href="/contact" />}
+              render={<a href="mailto:contact@kegryn.com" />}
               nativeButton={false}
             >
               Contact sales
@@ -31,51 +81,13 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
         <ComparisonTable comparison={comparison} />
       </Section>
       <Section title="Architecture and security" className="border-t">
-        <div className="grid gap-stack md:grid-cols-2">
-          {[
-            ...sharedSections.filter(
-              (section) => section.title !== "Kegryn cost model",
-            ),
-            ...comparison.sections.filter(
-              (section) => section.title === "Security and data ownership",
-            ),
-          ].map((section) => (
-            <section key={section.title} className="flex flex-col gap-3">
-              <h3 className="text-heading font-medium">{section.title}</h3>
-              <p className="leading-relaxed text-muted-foreground">
-                {section.body}
-              </p>
-            </section>
-          ))}
-        </div>
+        <SectionGrid sections={architectureAndSecurity} />
+      </Section>
+      <Section title="Telephony and deployment" className="border-t">
+        <SectionGrid sections={telephonyAndDeployment} />
       </Section>
       <Section title="Runtime economics" className="border-t">
-        <div className="grid gap-stack md:grid-cols-2">
-          {[
-            ...comparison.sections.filter(
-              (section) => section.title === "Pricing and runtime economics",
-            ),
-            ...sharedSections.filter(
-              (section) => section.title === "Kegryn cost model",
-            ),
-          ].map((section) => (
-            <section key={section.title} className="flex flex-col gap-3">
-              <h3 className="text-heading font-medium">{section.title}</h3>
-              <p className="leading-relaxed text-muted-foreground">
-                {section.body}
-              </p>
-            </section>
-          ))}
-        </div>
-      </Section>
-      <Section title="Deployment trade-offs" className="border-t">
-        <p className="max-w-3xl leading-relaxed text-muted-foreground">
-          {
-            comparison.sections.find(
-              (section) => section.title === "Deployment trade-offs",
-            )?.body
-          }
-        </p>
+        <SectionGrid sections={runtimeEconomics} />
       </Section>
       <ComparisonSources sources={comparison.sources} />
     </main>

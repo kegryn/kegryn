@@ -7,8 +7,16 @@ export function GetStarted() {
     <Section className="items-center border-t text-center">
       <h2 className="text-title font-medium">Build your next voice agent.</h2>
       <div className="flex flex-wrap justify-center gap-3">
-        <Button render={<Link href="/pricing" />} nativeButton={false}>View pricing</Button>
-        <Button variant="outline" render={<a href="mailto:contact@kegryn.com" />} nativeButton={false}>Contact sales</Button>
+        <Button render={<Link href="/pricing" />} nativeButton={false}>
+          View pricing
+        </Button>
+        <Button
+          variant="outline"
+          render={<a href="mailto:contact@kegryn.com" />}
+          nativeButton={false}
+        >
+          Contact sales
+        </Button>
       </div>
     </Section>
   );

@@ -6,7 +6,8 @@ import { Runtime } from "@/components/architecture/runtime";
 
 export const metadata: Metadata = {
   title: "Architecture",
-  description: "Explore Kegryn's voice runtime, provider integrations and call-bound authorization architecture.",
+  description:
+    "Explore Kegryn's voice runtime, provider integrations and call-bound authorization architecture.",
 };
 
 export default function ArchitecturePage() {

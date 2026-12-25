@@ -15,7 +15,14 @@ export function ProviderLogos() {
       {providers.map(({ name, slug }) => (
         <li key={slug} className="flex items-center justify-center gap-2">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-white p-1.5">
-            <Image src={`/providers/${slug}.svg`} alt="" width={24} height={24} unoptimized className="size-6 object-contain" />
+            <Image
+              src={`/providers/${slug}.svg`}
+              alt=""
+              width={24}
+              height={24}
+              unoptimized
+              className="size-6 object-contain"
+            />
           </span>
           <span className="text-sm font-medium">{name}</span>
         </li>

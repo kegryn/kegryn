@@ -8,12 +8,19 @@ export function Integration() {
   return (
     <Section title="Bring your own providers" className="border-t">
       <figure className="rounded-lg border bg-card p-5 md:p-8">
-        <div className="mx-auto max-w-lg"><ApplicationIntegration /></div>
+        <div className="mx-auto max-w-lg">
+          <ApplicationIntegration />
+        </div>
       </figure>
       <div className="flex flex-col gap-3">
-        <h3 className="text-heading font-medium">Model provider integrations</h3>
+        <h3 className="text-heading font-medium">
+          Model provider integrations
+        </h3>
         <ProviderLogos />
-        <p className="text-xs text-muted-foreground">Provider adapters available in the runtime. Capabilities vary by provider.</p>
+        <p className="text-xs text-muted-foreground">
+          Provider adapters available in the runtime. Capabilities vary by
+          provider.
+        </p>
       </div>
       <dl className="grid gap-stack md:grid-cols-3">
         {[
@@ -28,8 +35,16 @@ export function Integration() {
         ))}
       </dl>
       <div className="flex flex-wrap gap-3">
-        <Button render={<Link href="/pricing" />} nativeButton={false}>View pricing</Button>
-        <Button variant="outline" render={<a href="mailto:contact@kegryn.com" />} nativeButton={false}>Contact sales</Button>
+        <Button render={<Link href="/pricing" />} nativeButton={false}>
+          View pricing
+        </Button>
+        <Button
+          variant="outline"
+          render={<a href="mailto:contact@kegryn.com" />}
+          nativeButton={false}
+        >
+          Contact sales
+        </Button>
       </div>
     </Section>
   );

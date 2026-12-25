@@ -13,16 +13,21 @@ export function SecurityHero() {
           description="Zero-trust identity for autonomous voice agents"
           actions={
             <>
-<Button size="lg" render={<Link href="/architecture" />} nativeButton={false}>
-              Explore architecture
-            </Button>
-            <Button size="lg"
-              variant="outline"
-              render={<a href="mailto:contact@kegryn.com" />}
-              nativeButton={false}
-            >
-              Contact sales
-            </Button>
+              <Button
+                size="lg"
+                render={<Link href="/architecture" />}
+                nativeButton={false}
+              >
+                Explore architecture
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                render={<a href="mailto:contact@kegryn.com" />}
+                nativeButton={false}
+              >
+                Contact sales
+              </Button>
             </>
           }
         />

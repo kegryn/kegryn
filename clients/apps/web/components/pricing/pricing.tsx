@@ -13,19 +13,21 @@ export function Pricing() {
         description="Pay for the infrastructure you use"
         actions={
           <>
-<Button size="lg"
-            render={<Link href="https://console.kegryn.com" />}
-            nativeButton={false}
-          >
-            Get started
-          </Button>
-          <Button size="lg"
-            variant="outline"
-            render={<a href="mailto:contact@kegryn.com" />}
-            nativeButton={false}
-          >
-            Contact sales
-          </Button>
+            <Button
+              size="lg"
+              render={<Link href="https://console.kegryn.com" />}
+              nativeButton={false}
+            >
+              Get started
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              render={<a href="mailto:contact@kegryn.com" />}
+              nativeButton={false}
+            >
+              Contact sales
+            </Button>
           </>
         }
       />

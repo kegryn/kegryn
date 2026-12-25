@@ -13,19 +13,21 @@ export function Hero() {
         description="The runtime for voice agents that take action."
         actions={
           <>
-<Button size="lg"
-            render={<a href="https://console.kegryn.com" />}
-            nativeButton={false}
-          >
-            Get started
-          </Button>
-          <Button size="lg"
-            variant="outline"
-            render={<Link href="/architecture" />}
-            nativeButton={false}
-          >
-            Explore architecture
-          </Button>
+            <Button
+              size="lg"
+              render={<a href="https://console.kegryn.com" />}
+              nativeButton={false}
+            >
+              Get started
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              render={<Link href="/architecture" />}
+              nativeButton={false}
+            >
+              Explore architecture
+            </Button>
           </>
         }
       />

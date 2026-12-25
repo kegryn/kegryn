@@ -13,16 +13,21 @@ export function ArchitectureHero() {
           description="Connect telephony, intelligence and business systems"
           actions={
             <>
-<Button size="lg" render={<Link href="/docs" />} nativeButton={false}>
-              Documentation
-            </Button>
-            <Button size="lg"
-              variant="outline"
-              render={<Link href="/security" />}
-              nativeButton={false}
-            >
-              Explore security
-            </Button>
+              <Button
+                size="lg"
+                render={<Link href="/docs" />}
+                nativeButton={false}
+              >
+                Documentation
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                render={<Link href="/security" />}
+                nativeButton={false}
+              >
+                Explore security
+              </Button>
             </>
           }
         />

@@ -80,9 +80,9 @@ export default function BrandPage() {
     <main>
       <Section>
         <PageHeader
-        title="Brand"
-        description="Our visual identity and design language"
-      />
+          title="Brand"
+          description="Our visual identity and design language"
+        />
       </Section>
       <Section title="Wordmark" className="border-t">
         <figure className="flex flex-col gap-4 rounded-xl border bg-card p-8 md:p-12">

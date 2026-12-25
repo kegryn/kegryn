@@ -12,10 +12,7 @@ export default function ChangelogPage() {
   return (
     <main>
       <Section>
-        <PageHeader
-        title="Changelog"
-        description="What's new at Kegryn"
-      />
+        <PageHeader title="Changelog" description="What's new at Kegryn" />
       </Section>
       <Section className="border-t">
         <ol className="flex flex-col gap-8">

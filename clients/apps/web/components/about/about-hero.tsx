@@ -6,7 +6,10 @@ export function AboutHero() {
   return (
     <Section>
       <div className="grid items-center gap-stack lg:grid-cols-2">
-        <PageHeader title="About Kegryn" description="Building infrastructure for the autonomous era" />
+        <PageHeader
+          title="About Kegryn"
+          description="Building infrastructure for the autonomous era"
+        />
         <div className="overflow-hidden bg-card">
           <BrandFlow />
         </div>

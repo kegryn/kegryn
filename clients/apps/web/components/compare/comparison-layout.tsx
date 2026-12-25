@@ -66,16 +66,21 @@ export function ComparisonLayout({ comparison }: { comparison: Comparison }) {
           description="Compare architecture, authorization and runtime economics"
           actions={
             <>
-<Button size="lg" render={<Link href="/pricing" />} nativeButton={false}>
-              View pricing
-            </Button>
-            <Button size="lg"
-              variant="outline"
-              render={<a href="mailto:contact@kegryn.com" />}
-              nativeButton={false}
-            >
-              Contact sales
-            </Button>
+              <Button
+                size="lg"
+                render={<Link href="/pricing" />}
+                nativeButton={false}
+              >
+                View pricing
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                render={<a href="mailto:contact@kegryn.com" />}
+                nativeButton={false}
+              >
+                Contact sales
+              </Button>
             </>
           }
         />

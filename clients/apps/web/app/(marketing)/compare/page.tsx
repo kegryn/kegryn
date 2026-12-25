@@ -15,9 +15,9 @@ export default function Page() {
     <main>
       <Section>
         <PageHeader
-        title="Compare voice runtimes"
-        description="Find the right infrastructure for your voice agents"
-      />
+          title="Compare voice runtimes"
+          description="Find the right infrastructure for your voice agents"
+        />
       </Section>
       {(
         [

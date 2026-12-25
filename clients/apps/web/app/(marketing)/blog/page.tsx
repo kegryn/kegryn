@@ -16,9 +16,9 @@ export default function BlogPage() {
     <main>
       <Section>
         <PageHeader
-        title="Blog"
-        description="Engineering and product updates"
-      />
+          title="Blog"
+          description="Engineering and product updates"
+        />
         {featured ? (
           <FeaturedPost post={featured} />
         ) : (

@@ -9,7 +9,8 @@
     "dark": "#059669"
   },
   "appearance": {
-    "default": "dark"
+    "default": "dark",
+    "strict": true
   },
   "favicon": "/favicon.svg",
   "navigation": {
@@ -75,5 +76,13 @@
     "socials": {
       "github": "https://github.com/kegryn"
     }
+  },
+  "background": {
+    "color": {
+      "dark": "#09090B"
+    }
+  },
+  "fonts": {
+    "family": "Instrument Sans"
   }
 }

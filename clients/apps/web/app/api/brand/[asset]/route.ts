@@ -1,3 +1,4 @@
+import { brandVersion } from "@/lib/brand/metadata";
 import { createElement } from "react";
 import { Announcement } from "@/components/brand/announcement";
 import { Article } from "@/components/brand/article";
@@ -21,7 +22,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
   const theme = query.get("theme") ?? "dark";
   if (theme !== "dark" && theme !== "light") return invalid("Invalid theme");
   const palette = palettes[theme];
-  const allowed = ["theme", ...(asset === "cover" ? ["platform"] : asset === "og" ? ["page", "post"] : asset === "article" ? ["post"] : [])];
+  const version = query.get("v");
+  if (version !== null && version !== brandVersion) return invalid("Unknown asset version", 404);
+  const immutable = version === brandVersion && !query.has("post") && asset !== "article";
+  const allowed = ["theme", "v", ...(asset === "cover" ? ["platform"] : asset === "og" ? ["page", "post"] : asset === "article" ? ["post"] : [])];
   for (const key of query.keys()) {
     if (!allowed.includes(key) || query.getAll(key).length !== 1) return invalid("Invalid query parameter");
   }
@@ -29,20 +33,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
   switch (asset) {
     case "symbol":
       return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="${palette.foreground}" d="${passage}"/></svg>`, {
-        headers: { ...assetHeaders, "Content-Type": "image/svg+xml", "Content-Disposition": 'inline; filename="kegryn-symbol.svg"' },
+        headers: { ...assetHeaders, ...(immutable ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}), "Content-Type": "image/svg+xml", "Content-Disposition": 'inline; filename="kegryn-symbol.svg"' },
       });
     case "logo":
-      return renderImage(createElement("div", { style: { display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", background: palette.background } }, createElement(Lockup, { palette, size: 120 })), 1000, 320, "kegryn-logo");
+      return renderImage(createElement("div", { style: { display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", background: palette.background } }, createElement(Lockup, { palette, size: 120 })), 1000, 320, "kegryn-logo", immutable);
     case "avatar":
-      return renderImage(createElement(Avatar, { palette }), 1024, 1024, "kegryn-avatar");
+      return renderImage(createElement(Avatar, { palette }), 1024, 1024, "kegryn-avatar", immutable);
     case "cover": {
       const platform = query.get("platform") ?? "x";
       if (platform !== "x" && platform !== "linkedin" && platform !== "github") return invalid("Invalid platform");
       const { width, height } = covers[platform];
-      return renderImage(createElement(Cover, { palette, height }), width, height, `kegryn-${platform}`);
+      return renderImage(createElement(Cover, { palette, height }), width, height, `kegryn-${platform}`, immutable);
     }
     case "announcement":
-      return renderImage(createElement(Announcement, { palette }), 1200, 1200, "kegryn-announcement");
+      return renderImage(createElement(Announcement, { palette }), 1200, 1200, "kegryn-announcement", immutable);
     case "article":
     case "og": {
       const slug = query.get("post");
@@ -54,7 +58,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
       }
       const page = query.get("page") ?? "home";
       if (!Object.hasOwn(pages, page)) return invalid("Unknown page", 404);
-      return renderImage(createElement(OpenGraph, { palette, ...pages[page as keyof typeof pages] }), 1200, 630, "kegryn-og");
+      return renderImage(createElement(OpenGraph, { palette, ...pages[page as keyof typeof pages] }), 1200, 630, "kegryn-og", immutable);
     }
     default:
       return invalid("Unknown asset", 404);

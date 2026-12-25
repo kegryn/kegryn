@@ -1,3 +1,4 @@
+import { brandMetadata } from "@/lib/brand/metadata";
 import type { Metadata } from "next";
 import { FeaturedPost } from "@/components/blog/featured-post";
 import { PostCard } from "@/components/blog/post-card";
@@ -6,6 +7,7 @@ import { Section } from "@/components/layout/section";
 import { getPosts } from "@/lib/blog";
 
 export const metadata: Metadata = {
+  ...brandMetadata("blog"),
   title: "Blog",
   description: "Engineering and product updates from Kegryn.",
 };

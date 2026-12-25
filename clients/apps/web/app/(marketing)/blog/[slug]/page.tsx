@@ -16,6 +16,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = getPost((await params).slug);
   if (!post) return {};
+  const image = post.cover ?? (post.draft ? undefined : `/api/brand/article?post=${encodeURIComponent(post.slug)}`);
   return {
     title: post.title,
     description: post.description,
@@ -26,8 +27,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: post.title,
       description: post.description,
       publishedTime: post.date,
-      ...(post.cover ? { images: [post.cover] } : {}),
+      ...(image ? { images: [image] } : {}),
     },
+    twitter: { card: "summary_large_image", ...(image ? { images: [image] } : {}) },
   };
 }
 

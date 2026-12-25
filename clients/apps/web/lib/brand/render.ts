@@ -8,12 +8,12 @@ export const assetHeaders = {
   "X-Content-Type-Options": "nosniff",
 };
 
-export function renderImage(element: ReactElement, width: number, height: number, filename: string) {
+export function renderImage(element: ReactElement, width: number, height: number, filename: string, immutable = false) {
   const fonts = brandFonts();
   return new ImageResponse(element, {
     width,
     height,
     ...(fonts.length ? { fonts } : {}),
-    headers: { ...assetHeaders, "Content-Disposition": `inline; filename="${filename}.png"` },
+    headers: { ...assetHeaders, ...(immutable ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}), "Content-Disposition": `inline; filename="${filename}.png"` },
   });
 }

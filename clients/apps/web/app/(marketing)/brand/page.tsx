@@ -1,9 +1,11 @@
+import { brandMetadata } from "@/lib/brand/metadata";
 import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 
 export const metadata: Metadata = {
+  ...brandMetadata("brand"),
   title: "Brand",
   description:
     "Kegryn brand guidelines: wordmark, color palette, typography and usage.",

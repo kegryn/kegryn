@@ -1,9 +1,11 @@
+import { brandMetadata } from "@/lib/brand/metadata";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { changelog } from "@/lib/changelog";
 
 export const metadata: Metadata = {
+  ...brandMetadata("changelog"),
   title: "Changelog",
   description: "Product and platform updates from Kegryn.",
 };

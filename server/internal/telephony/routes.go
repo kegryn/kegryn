@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
+	"github.com/kegryn/kegryn/server/internal/telephony/carriers"
 	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
@@ -27,6 +28,10 @@ func RegisterRoutes(
 	router.Route("/numbers", func(r chi.Router) {
 		r.Use(access("numbers"))
 		numbers.RegisterRoutes(httpapi.Mount(r, config, "/numbers"), module.Numbers.Handler, idempotency)
+	})
+	router.Route("/carriers", func(r chi.Router) {
+		r.Use(access("carriers"))
+		carriers.RegisterRoutes(httpapi.Mount(r, config, "/carriers"), module.Carriers.Handler)
 	})
 	router.Route("/trunks", func(r chi.Router) {
 		r.Use(access("trunks"))

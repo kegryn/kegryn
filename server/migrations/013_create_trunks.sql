@@ -1,7 +1,25 @@
+CREATE TABLE IF NOT EXISTS carriers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_carriers_id_org UNIQUE (id, organization_id),
+    CONSTRAINT uq_carriers_org_name UNIQUE (organization_id, name),
+    CONSTRAINT chk_carriers_name CHECK (length(btrim(name)) > 0)
+);
+
+CREATE TRIGGER set_carriers_updated_at
+BEFORE UPDATE ON carriers
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
 CREATE TABLE IF NOT EXISTS trunks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 
+    carrier_id UUID NOT NULL,
     name TEXT NOT NULL,
     direction TEXT NOT NULL DEFAULT 'bidirectional',
     status TEXT NOT NULL DEFAULT 'active',
@@ -20,12 +38,14 @@ CREATE TABLE IF NOT EXISTS trunks (
     max_cps INTEGER NOT NULL DEFAULT 10,
     max_concurrent_calls INTEGER NOT NULL DEFAULT 100,
     codecs TEXT[] NOT NULL DEFAULT '{PCMU,PCMA}',
-    supports_video BOOLEAN NOT NULL DEFAULT false,
-    supports_fax BOOLEAN NOT NULL DEFAULT false,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    CONSTRAINT fk_trunks_carrier_scope
+        FOREIGN KEY (carrier_id, organization_id)
+        REFERENCES carriers(id, organization_id)
+        ON DELETE NO ACTION,
     CONSTRAINT uq_trunks_org_name UNIQUE (organization_id, name),
     CONSTRAINT uq_trunks_id_org UNIQUE (id, organization_id),
     CONSTRAINT chk_trunks_name CHECK (length(btrim(name)) > 0),

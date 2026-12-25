@@ -283,6 +283,14 @@ type Call struct {
 	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type Carrier struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Name           string             `db:"name" json:"name"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
 type ConfiguredAgent struct {
 	ID                 uuid.UUID          `db:"id" json:"id"`
 	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
@@ -609,6 +617,7 @@ type TrafficTotal struct {
 type Trunk struct {
 	ID                      uuid.UUID          `db:"id" json:"id"`
 	OrganizationID          uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CarrierID               uuid.UUID          `db:"carrier_id" json:"carrier_id"`
 	Name                    string             `db:"name" json:"name"`
 	Direction               string             `db:"direction" json:"direction"`
 	Status                  string             `db:"status" json:"status"`
@@ -624,8 +633,6 @@ type Trunk struct {
 	MaxCps                  int32              `db:"max_cps" json:"max_cps"`
 	MaxConcurrentCalls      int32              `db:"max_concurrent_calls" json:"max_concurrent_calls"`
 	Codecs                  []string           `db:"codecs" json:"codecs"`
-	SupportsVideo           bool               `db:"supports_video" json:"supports_video"`
-	SupportsFax             bool               `db:"supports_fax" json:"supports_fax"`
 	CreatedAt               pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt               pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }

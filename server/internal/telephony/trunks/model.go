@@ -17,6 +17,7 @@ type DigestCredential struct {
 }
 
 type CreateTrunk struct {
+	CarrierID          uuid.UUID         `json:"carrier_id" format:"uuid"`
 	Name               string            `json:"name"`
 	Direction          *string           `json:"direction,omitempty"`
 	Status             *string           `json:"status,omitempty"`
@@ -27,8 +28,6 @@ type CreateTrunk struct {
 	MaxCPS             *int32            `json:"max_cps,omitempty"`
 	MaxConcurrentCalls *int32            `json:"max_concurrent_calls,omitempty"`
 	Codecs             []string          `json:"codecs,omitempty"`
-	SupportsVideo      *bool             `json:"supports_video,omitempty"`
-	SupportsFax        *bool             `json:"supports_fax,omitempty"`
 }
 
 type UpdateTrunk struct {
@@ -39,8 +38,6 @@ type UpdateTrunk struct {
 	MaxCPS             *int32    `json:"max_cps,omitempty"`
 	MaxConcurrentCalls *int32    `json:"max_concurrent_calls,omitempty"`
 	Codecs             *[]string `json:"codecs,omitempty"`
-	SupportsVideo      *bool     `json:"supports_video,omitempty"`
-	SupportsFax        *bool     `json:"supports_fax,omitempty"`
 }
 
 type AuthRequest struct {
@@ -95,6 +92,7 @@ type Event struct {
 }
 
 type TrunkResponse struct {
+	CarrierID              uuid.UUID `json:"carrier_id" format:"uuid"`
 	ID                     uuid.UUID `json:"id"                          format:"uuid"`
 	OrganizationID         uuid.UUID `json:"organization_id"             format:"uuid"`
 	Name                   string    `json:"name"`
@@ -112,8 +110,6 @@ type TrunkResponse struct {
 	MaxCPS                 int32     `json:"max_cps"`
 	MaxConcurrentCalls     int32     `json:"max_concurrent_calls"`
 	Codecs                 []string  `json:"codecs"`
-	SupportsVideo          bool      `json:"supports_video"`
-	SupportsFax            bool      `json:"supports_fax"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
 }
@@ -155,6 +151,7 @@ type ValidationResponse struct {
 
 func response(trunk sqlc.Trunk) TrunkResponse {
 	return TrunkResponse{
+		CarrierID:              trunk.CarrierID,
 		ID:                     trunk.ID,
 		OrganizationID:         trunk.OrganizationID,
 		Name:                   trunk.Name,
@@ -172,8 +169,6 @@ func response(trunk sqlc.Trunk) TrunkResponse {
 		MaxCPS:                 trunk.MaxCps,
 		MaxConcurrentCalls:     trunk.MaxConcurrentCalls,
 		Codecs:                 trunk.Codecs,
-		SupportsVideo:          trunk.SupportsVideo,
-		SupportsFax:            trunk.SupportsFax,
 		CreatedAt:              pgconv.TimestamptzToTime(trunk.CreatedAt),
 		UpdatedAt:              pgconv.TimestamptzToTime(trunk.UpdatedAt),
 	}

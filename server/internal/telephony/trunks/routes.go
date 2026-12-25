@@ -34,7 +34,7 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Input:             CreateTrunk{},
 		Output:            httpapi.Success[TrunkResponse]{},
 		Status:            http.StatusCreated,
-		Errors:            []int{409, 503},
+		Errors:            []int{404, 409, 503},
 	}.RegisterOrganization(api, h.Create)
 
 	httpapi.Route{

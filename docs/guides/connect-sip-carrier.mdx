@@ -12,12 +12,24 @@ Obtain your carrier's SIP destination, transport, authentication settings and au
 ## Steps
 
 <Steps>
-  <Step title="Create a trunk">
-    Send POST /v1/trunks with a configuration appropriate to your carrier. This example starts with outbound routing only.
+  <Step title="Create a carrier">
+    Send `POST /v1/carriers` with a name for your carrier account.
 
     ```json
     {
-      "name": "My carrier",
+      "name": "My carrier"
+    }
+    ```
+
+    Save the returned carrier ID.
+  </Step>
+  <Step title="Create a trunk">
+    Send `POST /v1/trunks` with the carrier ID and a trunk configuration. This example starts with outbound routing only.
+
+    ```json
+    {
+      "carrier_id": "YOUR_CARRIER_UUID",
+      "name": "Production",
       "direction": "outbound",
       "codecs": ["PCMU"]
     }

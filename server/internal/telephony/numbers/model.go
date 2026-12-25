@@ -11,10 +11,10 @@ import (
 )
 
 type CreateNumber struct {
-	Number       string     `json:"number"`
-	CountryCode  string     `json:"country_code"`
-	TrunkID      *uuid.UUID `json:"trunk_id,omitempty"      format:"uuid"`
-	VoiceEnabled *bool      `json:"voice_enabled,omitempty"`
+	Number       string    `json:"number"`
+	CountryCode  string    `json:"country_code"`
+	TrunkID      uuid.UUID `json:"trunk_id"      format:"uuid"`
+	VoiceEnabled *bool     `json:"voice_enabled,omitempty"`
 }
 
 type UpdateNumber struct {

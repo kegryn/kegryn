@@ -45,6 +45,7 @@ function scope(org: string) {
     voice_enabled: z.boolean(),
   }) satisfies z.ZodType<Schema["NumberResponse"]>;
   const trunkResponse = z.strictObject({
+    carrier_id: uuid,
     codecs: z.array(z.string()).nullable(),
     created_at: timestamp,
     direction: z.string(),
@@ -63,8 +64,6 @@ function scope(org: string) {
     outbound_realm: z.string().optional(),
     outbound_username: z.string().optional(),
     status: z.string(),
-    supports_fax: z.boolean(),
-    supports_video: z.boolean(),
     updated_at: timestamp,
   }) satisfies z.ZodType<Schema["TrunkResponse"]>;
   const endpointResponse = z.strictObject({

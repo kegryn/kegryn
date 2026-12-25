@@ -40,8 +40,8 @@ func normalizeCreate(req *CreateNumber) error {
 		req.CountryCode[1] < 'A' || req.CountryCode[1] > 'Z' {
 		return apperror.NewBadRequest("country_code must be a two-letter ISO country code")
 	}
-	if req.TrunkID != nil && *req.TrunkID == uuid.Nil {
-		return apperror.NewBadRequest("trunk_id must be a valid UUID")
+	if req.TrunkID == uuid.Nil {
+		return apperror.NewBadRequest("trunk_id is required")
 	}
 	return nil
 }

@@ -45,6 +45,7 @@ const createTrunk = `-- name: CreateTrunk :one
 INSERT INTO trunks (
     id,
     organization_id,
+    carrier_id,
     name,
     direction,
     status,
@@ -59,13 +60,12 @@ INSERT INTO trunks (
     inbound_secret_ciphertext,
     max_cps,
     max_concurrent_calls,
-    codecs,
-    supports_video,
-    supports_fax
+    codecs
 )
 SELECT
     $1 AS id,
     $2 AS organization_id,
+    c.id AS carrier_id,
     $3 AS name,
     COALESCE($4, 'bidirectional') AS direction,
     COALESCE($5, 'active') AS status,
@@ -80,14 +80,14 @@ SELECT
     $14 AS inbound_secret_ciphertext,
     COALESCE($15, 10) AS max_cps,
     COALESCE($16, 100) AS max_concurrent_calls,
-    COALESCE($17, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs,
-    COALESCE($18, false) AS supports_video,
-    COALESCE($19, false) AS supports_fax
+    COALESCE($17, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
 FROM organizations AS o
+JOIN carriers AS c ON c.organization_id = o.id
 WHERE o.id = $2
+  AND c.id = $18
   AND o.status = 'active'
   AND o.deleted_at IS NULL
-RETURNING id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
+RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type CreateTrunkParams struct {
@@ -108,8 +108,7 @@ type CreateTrunkParams struct {
 	MaxCps                  *int32    `db:"max_cps" json:"max_cps"`
 	MaxConcurrentCalls      *int32    `db:"max_concurrent_calls" json:"max_concurrent_calls"`
 	Codecs                  []string  `db:"codecs" json:"codecs"`
-	SupportsVideo           *bool     `db:"supports_video" json:"supports_video"`
-	SupportsFax             *bool     `db:"supports_fax" json:"supports_fax"`
+	CarrierID               uuid.UUID `db:"carrier_id" json:"carrier_id"`
 }
 
 func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk, error) {
@@ -131,13 +130,13 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		arg.MaxCps,
 		arg.MaxConcurrentCalls,
 		arg.Codecs,
-		arg.SupportsVideo,
-		arg.SupportsFax,
+		arg.CarrierID,
 	)
 	var i Trunk
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
+		&i.CarrierID,
 		&i.Name,
 		&i.Direction,
 		&i.Status,
@@ -153,8 +152,6 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.SupportsVideo,
-		&i.SupportsFax,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -342,7 +339,7 @@ SET status = 'disabled',
 WHERE id = $1
   AND organization_id = $2
   AND status = 'active'
-RETURNING id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
+RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type DisableTrunkParams struct {
@@ -356,6 +353,7 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
+		&i.CarrierID,
 		&i.Name,
 		&i.Direction,
 		&i.Status,
@@ -371,8 +369,6 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.SupportsVideo,
-		&i.SupportsFax,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -429,7 +425,7 @@ func (q *Queries) GetActiveOutboundTrunkEndpoint(ctx context.Context, arg GetAct
 }
 
 const getTrunkByID = `-- name: GetTrunkByID :one
-SELECT id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
+SELECT id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 FROM trunks
 WHERE id = $1
   AND organization_id = $2
@@ -447,6 +443,7 @@ func (q *Queries) GetTrunkByID(ctx context.Context, arg GetTrunkByIDParams) (Tru
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
+		&i.CarrierID,
 		&i.Name,
 		&i.Direction,
 		&i.Status,
@@ -462,8 +459,6 @@ func (q *Queries) GetTrunkByID(ctx context.Context, arg GetTrunkByIDParams) (Tru
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.SupportsVideo,
-		&i.SupportsFax,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -713,7 +708,7 @@ func (q *Queries) ListTrunkSourceIPs(ctx context.Context, arg ListTrunkSourceIPs
 }
 
 const listTrunksByOrganizationID = `-- name: ListTrunksByOrganizationID :many
-SELECT id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
+SELECT id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 FROM trunks
 WHERE organization_id = $1
   AND ($2::text IS NULL OR status = $2::text)
@@ -770,6 +765,7 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
+			&i.CarrierID,
 			&i.Name,
 			&i.Direction,
 			&i.Status,
@@ -785,8 +781,6 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 			&i.MaxCps,
 			&i.MaxConcurrentCalls,
 			&i.Codecs,
-			&i.SupportsVideo,
-			&i.SupportsFax,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1057,12 +1051,10 @@ SET
     max_cps = COALESCE($5, max_cps),
     max_concurrent_calls = COALESCE($6, max_concurrent_calls),
     codecs = COALESCE($7, codecs),
-    supports_video = COALESCE($8, supports_video),
-    supports_fax = COALESCE($9, supports_fax),
     updated_at = NOW()
-WHERE id = $10
-  AND organization_id = $11
-RETURNING id, organization_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, supports_video, supports_fax, created_at, updated_at
+WHERE id = $8
+  AND organization_id = $9
+RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type UpdateTrunkParams struct {
@@ -1073,8 +1065,6 @@ type UpdateTrunkParams struct {
 	MaxCps             *int32    `db:"max_cps" json:"max_cps"`
 	MaxConcurrentCalls *int32    `db:"max_concurrent_calls" json:"max_concurrent_calls"`
 	Codecs             []string  `db:"codecs" json:"codecs"`
-	SupportsVideo      *bool     `db:"supports_video" json:"supports_video"`
-	SupportsFax        *bool     `db:"supports_fax" json:"supports_fax"`
 	ID                 uuid.UUID `db:"id" json:"id"`
 	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
 }
@@ -1088,8 +1078,6 @@ func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk
 		arg.MaxCps,
 		arg.MaxConcurrentCalls,
 		arg.Codecs,
-		arg.SupportsVideo,
-		arg.SupportsFax,
 		arg.ID,
 		arg.OrganizationID,
 	)
@@ -1097,6 +1085,7 @@ func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
+		&i.CarrierID,
 		&i.Name,
 		&i.Direction,
 		&i.Status,
@@ -1112,8 +1101,6 @@ func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.SupportsVideo,
-		&i.SupportsFax,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

@@ -131,6 +131,7 @@ func (s *Service) Create(
 	item, err := transactionRepo.Create(ctx, sqlc.CreateTrunkParams{
 		ID:                      id,
 		OrganizationID:          organizationID,
+		CarrierID:               req.CarrierID,
 		Name:                    req.Name,
 		Direction:               req.Direction,
 		Status:                  req.Status,
@@ -146,9 +147,10 @@ func (s *Service) Create(
 		MaxCps:                  req.MaxCPS,
 		MaxConcurrentCalls:      req.MaxConcurrentCalls,
 		Codecs:                  req.Codecs,
-		SupportsVideo:           req.SupportsVideo,
-		SupportsFax:             req.SupportsFax,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.Trunk{}, apperror.NewNotFound("carrier not found")
+	}
 	if err != nil {
 		return sqlc.Trunk{}, writeError(
 			err,
@@ -365,8 +367,6 @@ func (s *Service) Update(
 				MaxCps:             req.MaxCPS,
 				MaxConcurrentCalls: req.MaxConcurrentCalls,
 				Codecs:             codecs,
-				SupportsVideo:      req.SupportsVideo,
-				SupportsFax:        req.SupportsFax,
 				ID:                 id,
 				OrganizationID:     organizationID,
 			})

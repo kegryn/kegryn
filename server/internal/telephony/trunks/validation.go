@@ -37,6 +37,9 @@ var (
 )
 
 func normalizeCreate(req *CreateTrunk) error {
+	if req.CarrierID == uuid.Nil {
+		return apperror.NewBadRequest("carrier_id is required")
+	}
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return err
@@ -110,9 +113,7 @@ func normalizeUpdate(req *UpdateTrunk) error {
 		req.InboundEnabled == nil &&
 		req.MaxCPS == nil &&
 		req.MaxConcurrentCalls == nil &&
-		req.Codecs == nil &&
-		req.SupportsVideo == nil &&
-		req.SupportsFax == nil {
+		req.Codecs == nil {
 		return apperror.NewBadRequest("at least one field is required")
 	}
 

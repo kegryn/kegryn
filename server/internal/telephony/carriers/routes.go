@@ -1,1 +1,33 @@
 package carriers
+
+import (
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
+)
+
+func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
+	httpapi.Route{
+		ID:                "createCarrier",
+		Method:            http.MethodPost,
+		Path:              "/",
+		Tag:               "Carriers",
+		OrganizationToken: true,
+		Input:             CreateCarrier{},
+		Output:            httpapi.Success[CarrierResponse]{},
+		Status:            http.StatusCreated,
+		Errors:            []int{404, 409},
+	}.RegisterOrganization(api, h.Create)
+
+	httpapi.Route{
+		ID:                "getCarrier",
+		Method:            http.MethodGet,
+		Path:              "/{carrier_id}",
+		Tag:               "Carriers",
+		OrganizationToken: true,
+		Output:            httpapi.Success[CarrierResponse]{},
+		Parameters:        []*huma.Param{httpapi.UUIDPath("carrier_id")},
+		Errors:            []int{404},
+	}.RegisterOrganization(api, h.Get)
+}

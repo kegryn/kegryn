@@ -2,6 +2,7 @@
 INSERT INTO trunks (
     id,
     organization_id,
+    carrier_id,
     name,
     direction,
     status,
@@ -16,13 +17,12 @@ INSERT INTO trunks (
     inbound_secret_ciphertext,
     max_cps,
     max_concurrent_calls,
-    codecs,
-    supports_video,
-    supports_fax
+    codecs
 )
 SELECT
     sqlc.arg(id) AS id,
     sqlc.arg(organization_id) AS organization_id,
+    c.id AS carrier_id,
     sqlc.arg(name) AS name,
     COALESCE(sqlc.narg(direction), 'bidirectional') AS direction,
     COALESCE(sqlc.narg(status), 'active') AS status,
@@ -37,11 +37,11 @@ SELECT
     sqlc.narg(inbound_secret_ciphertext) AS inbound_secret_ciphertext,
     COALESCE(sqlc.narg(max_cps), 10) AS max_cps,
     COALESCE(sqlc.narg(max_concurrent_calls), 100) AS max_concurrent_calls,
-    COALESCE(sqlc.narg(codecs), ARRAY['PCMU','PCMA']::TEXT[]) AS codecs,
-    COALESCE(sqlc.narg(supports_video), false) AS supports_video,
-    COALESCE(sqlc.narg(supports_fax), false) AS supports_fax
+    COALESCE(sqlc.narg(codecs), ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
 FROM organizations AS o
+JOIN carriers AS c ON c.organization_id = o.id
 WHERE o.id = sqlc.arg(organization_id)
+  AND c.id = sqlc.arg(carrier_id)
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 RETURNING *;
@@ -100,8 +100,6 @@ SET
     max_cps = COALESCE(sqlc.narg(max_cps), max_cps),
     max_concurrent_calls = COALESCE(sqlc.narg(max_concurrent_calls), max_concurrent_calls),
     codecs = COALESCE(sqlc.narg(codecs), codecs),
-    supports_video = COALESCE(sqlc.narg(supports_video), supports_video),
-    supports_fax = COALESCE(sqlc.narg(supports_fax), supports_fax),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND organization_id = sqlc.arg(organization_id)

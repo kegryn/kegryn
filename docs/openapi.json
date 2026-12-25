@@ -30,6 +30,9 @@
       "name": "Runtime sessions"
     },
     {
+      "name": "Carriers"
+    },
+    {
       "name": "SIP trunks"
     },
     {
@@ -1456,6 +1459,207 @@
         ],
         "summary": "Stop runtime session",
         "description": "Request a stop using the current session generation."
+      }
+    },
+    "/v1/carriers": {
+      "post": {
+        "operationId": "createCarrier",
+        "parameters": [
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCarrier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessCarrierResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Create a carrier",
+        "description": "Create a carrier in the current organization."
+      }
+    },
+    "/v1/carriers/{carrier_id}": {
+      "get": {
+        "operationId": "getCarrier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carrier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessCarrierResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Get a carrier",
+        "description": "Retrieve a carrier in the current organization by ID."
       }
     },
     "/v1/trunks": {
@@ -7951,6 +8155,10 @@
       "CreateTrunk": {
         "additionalProperties": false,
         "properties": {
+          "carrier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "codecs": {
             "items": {
               "type": "string"
@@ -7988,15 +8196,10 @@
           },
           "status": {
             "type": "string"
-          },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
           }
         },
         "required": [
+          "carrier_id",
           "name"
         ],
         "type": "object"
@@ -8048,12 +8251,6 @@
           },
           "status": {
             "type": "string"
-          },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -8295,7 +8492,8 @@
         },
         "required": [
           "number",
-          "country_code"
+          "country_code",
+          "trunk_id"
         ],
         "type": "object"
       },
@@ -9286,6 +9484,10 @@
       "TrunkResponse": {
         "additionalProperties": false,
         "properties": {
+          "carrier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "codecs": {
             "items": {
               "type": "string"
@@ -9351,18 +9553,13 @@
           "status": {
             "type": "string"
           },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
-          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
           }
         },
         "required": [
+          "carrier_id",
           "id",
           "organization_id",
           "name",
@@ -9376,8 +9573,6 @@
           "max_cps",
           "max_concurrent_calls",
           "codecs",
-          "supports_video",
-          "supports_fax",
           "created_at",
           "updated_at"
         ],
@@ -10231,6 +10426,69 @@
           "urls",
           "username",
           "credential"
+        ],
+        "type": "object"
+      },
+      "CreateCarrier": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CarrierResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SuccessCarrierResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CarrierResponse"
+          },
+          "success": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "data"
         ],
         "type": "object"
       }

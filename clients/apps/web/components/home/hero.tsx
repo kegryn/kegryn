@@ -9,8 +9,8 @@ export function Hero() {
   return (
     <Section>
       <PageHeader
-        title="Voice infrastructure"
-        description="Deploy autonomous voice agents with your carrier, models and policies"
+        title="Voice agents. Authorized by design."
+        description="The voice runtime for agents that take real actions. Your carrier, your models, your policies"
         actions={
           <>
 <Button size="lg"

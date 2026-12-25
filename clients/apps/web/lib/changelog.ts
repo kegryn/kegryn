@@ -55,6 +55,7 @@ export const changelog: ChangelogEntry[] = [
       "Runtime tool authorization is complete and services report telemetry.",
     changes: [
       "Completed runtime tool provisioning and authorization.",
+      "Required Ed25519 and ML-DSA-65 signatures for runtime tool-authorization grants.",
       "Added telemetry collection from the Go services and Python runtime.",
     ],
   },
@@ -62,9 +63,6 @@ export const changelog: ChangelogEntry[] = [
     date: "2026-12-11",
     title: "Organization-owned audio storage",
     summary: "Recordings can be stored in an organization-owned S3 bucket.",
-    changes: [
-      "Added organization-owned S3 recording storage.",
-      "Required Ed25519 and ML-DSA-65 signatures for console identity assertions.",
-    ],
+    changes: ["Added organization-owned S3 recording storage."],
   },
 ];

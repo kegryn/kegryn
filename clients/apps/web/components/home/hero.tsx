@@ -2,35 +2,33 @@ import { Button } from "@kegryn/ui/components/button";
 import Link from "next/link";
 import { Waveform } from "@/components/graphics/waveform";
 import { EventLog } from "@/components/graphics/event-log";
+import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 
 export function Hero() {
   return (
     <Section>
-      <header className="flex max-w-4xl flex-col items-start gap-stack">
-        <h1 className="text-display font-medium">
-          Voice agents. Authorized by design.
-        </h1>
-        <p className="max-w-xl text-lg text-muted-foreground">
-          The voice runtime for agents that take real actions. Your carrier,
-          your models, your policies.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button
+      <PageHeader
+        title="Voice infrastructure"
+        description="Deploy autonomous voice agents with your carrier, models and policies"
+        actions={
+          <>
+<Button size="lg"
             render={<a href="https://console.kegryn.com" />}
             nativeButton={false}
           >
             Get started
           </Button>
-          <Button
+          <Button size="lg"
             variant="outline"
             render={<Link href="/architecture" />}
             nativeButton={false}
           >
             Explore architecture
           </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
       <figure className="grid w-full gap-0 overflow-hidden rounded-xl border bg-card md:grid-cols-[3fr_2fr]">
         <div className="flex flex-col justify-center gap-5 p-6 md:p-12">
           <div className="flex items-center justify-between font-mono text-xs">

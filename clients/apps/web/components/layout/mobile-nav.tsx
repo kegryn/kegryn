@@ -8,6 +8,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@kegryn/ui/components/sidebar";
+import { BrandLogo } from "@kegryn/ui/components/brand-logo";
 import Link from "next/link";
 import { NavLink } from "./nav-link";
 import { consoleUrl, navigation } from "./navigation";
@@ -20,7 +21,7 @@ function MobileNavigation() {
     <>
       <div className="flex w-full items-center justify-between px-gutter py-5">
         <Link href="/" className="text-xl font-semibold tracking-tight">
-          Kegryn
+          <BrandLogo />
         </Link>
         <SidebarTrigger
           aria-label="Open navigation"
@@ -34,7 +35,7 @@ function MobileNavigation() {
             onClick={close}
             className="text-xl font-semibold tracking-tight"
           >
-            Kegryn
+            <BrandLogo />
           </Link>
           <SidebarTrigger aria-label="Close navigation" />
         </SidebarHeader>

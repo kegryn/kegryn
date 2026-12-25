@@ -26,11 +26,4 @@ See the [Mintlify documentation](https://mintlify.com/docs) for platform configu
 
 ## API Reference
 
-The canonical contract is `server/openapi.json`. Explicit HTTP method and path entries in the API Reference tab of `docs.json` select the public operations. From the repository root, run:
-
-```sh
-bun scripts/generate-docs-openapi.ts
-bun scripts/generate-docs-openapi.ts --check
-```
-
-Commit the generated `docs/openapi.json`; do not edit it manually. Review new operations and referenced schemas before publication.
+Maintain the developer-facing OpenAPI specification directly in `docs/openapi.json`. Review operation schemas and navigation when changing the public API contract.

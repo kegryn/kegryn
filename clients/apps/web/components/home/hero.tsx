@@ -7,7 +7,7 @@ import { Section } from "@/components/layout/section";
 export function Hero() {
   return (
     <Section>
-      <header className="mx-auto flex max-w-4xl flex-col items-center gap-stack text-center">
+      <header className="flex max-w-4xl flex-col items-start gap-stack">
         <h1 className="text-display font-medium">
           Voice agents. Authorized by design.
         </h1>
@@ -15,7 +15,7 @@ export function Hero() {
           The voice runtime for agents that take real actions. Your carrier,
           your models, your policies.
         </p>
-        <div className="flex flex-wrap justify-center gap-3">
+        <div className="flex flex-wrap gap-3">
           <Button
             render={<a href="https://console.kegryn.com" />}
             nativeButton={false}
@@ -31,8 +31,8 @@ export function Hero() {
           </Button>
         </div>
       </header>
-      <figure className="mx-auto grid w-full max-w-5xl gap-0 overflow-hidden rounded-xl border bg-card md:grid-cols-2">
-        <div className="flex flex-col justify-center gap-5 p-6 md:p-8">
+      <figure className="grid w-full gap-0 overflow-hidden rounded-xl border bg-card md:grid-cols-[3fr_2fr]">
+        <div className="flex flex-col justify-center gap-5 p-6 md:p-12">
           <div className="flex items-center justify-between font-mono text-xs">
             <span>Voice session</span>
             <span className="text-signal">Active</span>

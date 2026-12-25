@@ -1,0 +1,20 @@
+---
+title: "Authentication"
+description: "Authenticate requests to the Kegryn developer API."
+---
+
+Developer API operations that support bearer authentication require an API credential.
+
+## Authenticate requests
+
+Include your credential in the HTTP Authorization header.
+
+```http
+Authorization: Bearer YOUR_API_TOKEN
+```
+
+Keep credentials on your server. Do not embed them in browser code, mobile applications, public repositories or agent instructions.
+
+## Credential boundaries
+
+A Kegryn API credential authenticates requests to Kegryn. Provider credentials authenticate requests to external speech and model providers. These credentials are not interchangeable.

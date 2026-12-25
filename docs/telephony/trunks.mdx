@@ -1,0 +1,36 @@
+---
+title: "SIP trunks"
+description: "Configure carrier connections and trunk capabilities."
+---
+
+A SIP trunk represents a connection to your carrier. Trunks define call direction, authentication, endpoints and traffic limits.
+
+## Configuration
+
+| Setting | Default |
+| --- | --- |
+| Direction | `bidirectional` |
+| Status | `active` |
+| Inbound enabled | `false` |
+| Inbound authentication | `ip` |
+| Outbound authentication | `none` without credentials |
+| Calls per second | 10 |
+| Concurrent calls | 100 |
+| Codecs | PCMU, PCMA |
+
+These are trunk configuration defaults, not plan entitlements or guaranteed capacity.
+
+Direction can be inbound, outbound or bidirectional. Inbound traffic must be explicitly enabled even on a bidirectional trunk.
+
+## Configure a carrier connection
+
+1. Obtain the SIP connection settings from your carrier.
+2. Configure the trunk direction and authentication.
+3. Add carrier endpoints for outbound routing or configure inbound source authentication.
+4. Validate the trunk configuration before testing calls.
+
+See [Trunk endpoints](/telephony/endpoints) and [Trunk authentication](/telephony/authentication).
+
+## Media compatibility
+
+The trunk configuration accepts PCMU, PCMA, G722, OPUS and G729 codec identifiers. Acceptance of a codec setting does not guarantee voice runtime compatibility. The current inbound agent route requires PCMU (G.711 mu-law).

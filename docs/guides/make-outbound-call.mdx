@@ -1,0 +1,30 @@
+---
+title: "Make an outbound call"
+description: "Originate a test call through an eligible SIP trunk."
+---
+
+All API paths below are relative to your configured API origin. Authenticate management requests as described in [Authentication](/authentication). Examples require your own resource IDs and integration settings.
+
+## Prerequisites
+
+Configure an active outbound or bidirectional trunk with an eligible carrier endpoint. Use a caller identity authorized by your carrier and a test destination you control or have permission to call.
+
+## Originate
+
+Send POST /v1/calls with the carrier-compatible source and destination SIP URIs and the primary trunk ID.
+
+```json
+{
+  "from_uri": "sip:+12025550123@sip.example.com",
+  "to_uri": "sip:+12025550124@sip.example.com",
+  "trunk_id": "YOUR_TRUNK_UUID"
+}
+```
+
+Replace the reserved numbers, example domain and UUID with your authorized settings.
+
+## Verify and finish
+
+Save the returned call ID and retrieve GET /v1/calls/{id} to observe its state. A successful creation response does not mean the call has answered. To request termination of your test call, send POST /v1/calls/{id}/hangup.
+
+If origination fails, check endpoint health, carrier authentication, URI format and traffic limits. This workflow tests telephony origination, not outbound agent attachment. See [Outbound calls](/telephony/outbound-calls).

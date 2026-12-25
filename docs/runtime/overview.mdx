@@ -1,0 +1,39 @@
+---
+title: "Overview"
+description: "Understand the streaming voice processing lifecycle."
+---
+
+Kegryn combines speech-to-text (STT), a language model (LLM) and text-to-speech (TTS) into a voice runtime. Each role uses a separately selected provider, model and credential reference.
+
+## Voice processing
+
+1. Voice activity detection identifies caller speech.
+2. Streaming recognition converts audio into transcript events.
+3. The finalized utterance passes through privacy processing before language model generation.
+4. The language model generates a response using agent instructions and conversation context. Configured tools may participate in response generation.
+5. Speech synthesis converts response text into audio for playback.
+
+Speech detection continues to distinguish new caller turns from ongoing assistant playback. Provider performance and media conditions affect response timing.
+
+<CardGroup cols={2}>
+  <Card title="Providers" icon="server" href="/runtime/providers">
+    Select provider roles and model bindings.
+  </Card>
+  <Card title="Speech-to-text" icon="microphone" href="/runtime/speech-to-text">
+    Understand streaming recognition.
+  </Card>
+  <Card title="Language models" icon="brain" href="/runtime/language-models">
+    Configure conversational response generation.
+  </Card>
+  <Card title="Text-to-speech" icon="volume-high" href="/runtime/text-to-speech">
+    Select synthesis models and voices.
+  </Card>
+  <Card title="Voice activity detection" icon="waveform" href="/runtime/voice-activity-detection">
+    Understand speech onset and turn completion.
+  </Card>
+  <Card title="Interruptions" icon="comment" href="/runtime/interruptions">
+    Understand overlapping speech detection.
+  </Card>
+</CardGroup>
+
+See [Privacy processing](/data/privacy) for redaction coverage and limitations.

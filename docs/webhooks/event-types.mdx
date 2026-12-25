@@ -1,0 +1,30 @@
+---
+title: "Event types"
+description: "Understand call and recording lifecycle notifications."
+---
+
+The following event names are verified in the call and recording publication contracts. This is not an exhaustive catalog of every platform event.
+
+| Call events | Recording events |
+| --- | --- |
+| `call.initiated` | `recording.started` |
+| `call.ringing` | `recording.stopped` |
+| `call.answered` | `recording.completed` |
+| `call.active` | `recording.failed` |
+| `call.held` | `recording.deleted` |
+| `call.resumed` | |
+| `call.completed` | |
+| `call.failed` | |
+| `call.cancelled` | |
+
+## Envelope
+
+Every normal delivery contains an event UUID in id, an event name in type, an occurrence timestamp in occurred_at and an object in data.
+
+Call payloads contain event_type, organization_id, call_id, resource and occurred_at. Recording payloads additionally contain recording_id, with resource representing recording metadata rather than audio content.
+
+The resource is a snapshot associated with the event. Retrieve the current resource when you need its latest state.
+
+The synthetic webhook.test notification is not a lifecycle event. See [Configuration](/webhooks/configuration).
+
+Do not assume every call passes through every state or that events arrive in lifecycle order.

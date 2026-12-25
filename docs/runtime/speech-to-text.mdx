@@ -1,0 +1,20 @@
+---
+title: "Speech-to-text"
+description: "Understand streaming recognition and transcript finalization."
+---
+
+Speech-to-text (STT) converts caller audio into text for the language model. Registered STT providers are AssemblyAI and Deepgram.
+
+## Recognition lifecycle
+
+Audio is streamed to the recognizer while the caller speaks. Recognition can produce intermediate and final transcript events. The runtime aggregates transcript events and forwards the finalized utterance after the user turn ends.
+
+Provider end-of-turn hints can assist local speech endpoint detection. A partial transcript is not treated as a completed user instruction.
+
+## Model selection
+
+Select a streaming recognition model available to your provider credential. Model availability, language coverage and recognition quality depend on the selected provider and model.
+
+If recognition fails, do not assume an incomplete utterance was successfully processed.
+
+See [Voice activity detection](/runtime/voice-activity-detection).

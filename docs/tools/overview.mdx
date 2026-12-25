@@ -1,0 +1,23 @@
+---
+title: "Overview"
+description: "Understand agent tools and their authorization boundaries."
+---
+
+Tools allow a language model to request operations during a voice conversation. Kegryn separates the model's proposal from permission to execute it.
+
+The currently supported tool is [Call status](/tools/call-status), a built-in read operation. Custom HTTP tools, arbitrary function registration and external write operations are not part of the current developer-facing tool contract.
+
+<CardGroup cols={2}>
+  <Card title="Call status" icon="phone" href="/tools/call-status">
+    Read the state of the current call.
+  </Card>
+  <Card title="Tool configuration" icon="sliders" href="/tools/configuration">
+    Manage permissions for an agent.
+  </Card>
+  <Card title="Authorization" icon="shield" href="/tools/authorization">
+    Understand call-bound, single-use authorization.
+  </Card>
+  <Card title="Execution" icon="play" href="/tools/execution">
+    Understand invocation results and failures.
+  </Card>
+</CardGroup>

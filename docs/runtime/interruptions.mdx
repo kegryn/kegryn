@@ -1,0 +1,18 @@
+---
+title: "Interruptions"
+description: "Understand how overlapping caller speech is detected."
+---
+
+An interruption, also called barge-in, occurs when the caller begins speaking during an assistant response.
+
+The runtime evaluates consecutive speech windows before confirming a new caller turn. Speech detected during assistant playback requires stronger confirmation than ordinary speech onset. Borderline speech can require additional confirmation time.
+
+This helps distinguish intentional interruptions from short noise. It does not guarantee that every interruption will be detected or that background speech will always be ignored.
+
+## Integration considerations
+
+Keep agent responses concise and test with representative telephone audio, pauses and overlapping speech. Do not assume that an interruption reverses an external action that has already completed.
+
+Interruption detection is runtime-managed. Developer-configurable thresholds and exact playback cancellation latency are not established here.
+
+See [Voice activity detection](/runtime/voice-activity-detection).

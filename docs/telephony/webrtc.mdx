@@ -1,0 +1,10 @@
+---
+title: "WebRTC connectivity"
+description: "Understand the available ICE credential capability."
+---
+
+Kegryn exposes a credential issuance operation for Interactive Connectivity Establishment (ICE). ICE server configuration helps WebRTC clients establish network connectivity.
+
+The credential response contains ICE server URLs, temporary authentication credentials and an expiration timestamp. Treat credentials as confidential and respect their expiration. Issuance is subject to rate and traffic limits.
+
+ICE credential issuance is only one component of WebRTC connectivity. It does not establish a complete browser calling workflow, signaling contract or agent attachment mechanism. Those integration details are not documented until verified.

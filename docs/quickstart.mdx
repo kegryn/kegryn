@@ -1,47 +1,40 @@
 ---
 title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+description: "Understand the resources required to configure your first voice agent and connect telephony."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+A voice agent requires a model configuration and a way to connect calls to the runtime. This guide describes the setup sequence rather than a runnable integration.
 
 ## Prerequisites
 
-Before you begin, you must have:
+- Access to Kegryn.
+- Credentials for your chosen speech-to-text, language model and text-to-speech providers.
+- A SIP carrier and phone number for a telephony integration.
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+## Setup sequence
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
-
-    ```bash inline
-    npm install your-package
-    ```
+  <Step title="Configure providers">
+    Select a provider and model for speech recognition, language processing and speech synthesis. Each model configuration references a provider credential.
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
-
-    ```bash inline
-    your-cli init
-    ```
+  <Step title="Configure an agent">
+    Define the agent name, instructions and model configuration. Start with a narrowly scoped conversational task.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
-
-    ```bash inline
-    your-cli start
-    ```
+  <Step title="Connect telephony">
+    Configure a SIP trunk for your carrier. Register the phone number you intend to use and associate it with the appropriate trunk and agent.
+  </Step>
+  <Step title="Verify the integration">
+    Use a number you control for testing. Verify that calls reach the intended agent and that speech recognition and synthesis work as expected.
   </Step>
 </Steps>
 
-<Check>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Next steps
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Check>
+- [Core concepts](/concepts/overview)
+- [Telephony](/telephony/overview)
+- [Voice runtime](/runtime/overview)
+- [Authentication](/authentication)
+
+## Continue with integration guides
+
+Follow [Connect a SIP carrier](/guides/connect-sip-carrier), [Configure a voice agent](/guides/configure-agent) and [Receive your first call](/guides/receive-first-call) for API request examples and verification steps.

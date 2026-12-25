@@ -1,0 +1,16 @@
+---
+title: "Audit events"
+description: "Inspect recorded activity through the audit event resource."
+---
+
+Audit events describe recorded management activity. They include an event identifier, actor type and identifier, action, target type and identifier, metadata and occurrence timestamp.
+
+## Query activity
+
+The listing operation supports filters for action, actor type, actor ID, target type, target ID and search, alongside pagination and time filters. Page limits range from 1 to 100. Results can be sorted by occurrence time or action.
+
+Use audit events to investigate recorded changes to resources. Treat metadata as potentially sensitive and restrict access appropriately.
+
+Audit events are not a complete conversation transcript, tool invocation trace or internal infrastructure log. Do not assume every operation produces an event or that the event stream is a tamper-proof compliance archive.
+
+See [Retention policies](/data/retention-policies) for policy configuration boundaries.

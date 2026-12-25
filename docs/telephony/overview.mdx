@@ -1,0 +1,32 @@
+---
+title: "Overview"
+description: "Connect your SIP carrier to Kegryn and understand telephony resources."
+---
+
+Kegryn uses a bring-your-own-carrier model. SIP trunks describe carrier connections, endpoints describe SIP destinations, and phone numbers associate incoming traffic with agents.
+
+Inbound agent routing and outbound call origination are separate workflows. Call state and runtime session state are also distinct.
+
+<CardGroup cols={2}>
+  <Card title="SIP trunks" icon="phone" href="/telephony/trunks">
+    Configure your carrier connection.
+  </Card>
+  <Card title="Trunk endpoints" icon="server" href="/telephony/endpoints">
+    Configure carrier destinations.
+  </Card>
+  <Card title="Trunk authentication" icon="key" href="/telephony/authentication">
+    Authenticate SIP traffic.
+  </Card>
+  <Card title="Phone numbers" icon="hashtag" href="/telephony/phone-numbers">
+    Register numbers and bind agents.
+  </Card>
+  <Card title="Inbound calls" icon="phone" href="/telephony/inbound-calls">
+    Route incoming calls to agents.
+  </Card>
+  <Card title="Outbound calls" icon="phone" href="/telephony/outbound-calls">
+    Originate calls through your carrier.
+  </Card>
+  <Card title="WebRTC connectivity" icon="network-wired" href="/telephony/webrtc">
+    Understand ICE credential issuance.
+  </Card>
+</CardGroup>

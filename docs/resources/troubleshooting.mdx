@@ -1,0 +1,44 @@
+---
+title: "Troubleshooting"
+description: "Diagnose common telephony, runtime and integration failures."
+---
+
+Start by identifying the affected resource, its current state and the exact error response. Call state, runtime session state and recording status are separate.
+
+## Telephony
+
+| Symptom | Check |
+| --- | --- |
+| Inbound call does not reach the agent | Carrier routing, trunk direction, inbound enabled, source authentication, active number, agent binding and readiness. |
+| Outbound origination fails | Primary trunk, endpoint health, carrier authentication, authorized SIP URIs and available capacity. |
+| Call connects but voice processing fails | Agent readiness, PCMU compatibility, provider access and runtime session state where available. |
+
+See [Inbound calls](/telephony/inbound-calls) and [Outbound calls](/telephony/outbound-calls).
+
+## Voice runtime and tools
+
+| Symptom | Check |
+| --- | --- |
+| Agent is not ready | Required model bindings, matching credential providers and model access. |
+| Speech recognition or synthesis fails | Provider availability, quotas, supported model and voice identifiers. |
+| Tool does not execute | Agent permission, live call context and applicable authorization policy. |
+| Unexpected turn detection | Representative audio, background noise and overlapping speech. |
+
+See [Providers](/runtime/providers), [Interruptions](/runtime/interruptions) and [Tool execution](/tools/execution).
+
+## Storage and webhooks
+
+| Symptom | Check |
+| --- | --- |
+| Storage test fails | HTTPS endpoint, bucket, region, addressing mode and object permissions. |
+| Recording unavailable | Recording enabled, status completed, plan eligibility and object access. |
+| Webhook signature mismatch | Raw request body, Base64URL-decoded secret, timestamp and signature format. |
+| Webhook delivery fails | Endpoint enabled, HTTPS reachability, response status and attempt history. |
+
+See [Storage integrations](/infrastructure/storage-integrations), [Recording playback](/data/playback) and [Delivery and retries](/webhooks/delivery).
+
+## Request support
+
+If the issue persists, collect the affected resource IDs, UTC timestamps, sanitized error codes and messages, relevant state transitions and steps to reproduce. Do not include API tokens, provider secrets, signing secrets, recordings or personal information unless an authorized secure support process explicitly requires them.
+
+Check [System status](https://status.kegryn.com) and contact [support](mailto:contact@kegryn.com) with the relevant diagnostic details.

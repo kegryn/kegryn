@@ -89,7 +89,13 @@
       {
         "group": "Infrastructure",
         "pages": [
-          "infrastructure/overview"
+          "infrastructure/overview",
+          "infrastructure/byoc",
+          "infrastructure/byom",
+          "infrastructure/byos",
+          "infrastructure/provider-credentials",
+          "infrastructure/storage-integrations",
+          "infrastructure/network-policies"
         ]
       }
     ]

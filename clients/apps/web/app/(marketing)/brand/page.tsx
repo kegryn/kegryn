@@ -95,8 +95,20 @@ export default function BrandPage() {
           </figcaption>
         </figure>
         <div className="flex flex-wrap gap-3">
-          <a href="/brand/passage-light.svg" download className="text-sm font-medium underline underline-offset-4">Download light symbol</a>
-          <a href="/brand/passage-dark.svg" download className="text-sm font-medium underline underline-offset-4">Download dark symbol</a>
+          <a
+            href="/brand/passage-light.svg"
+            download
+            className="text-sm font-medium underline underline-offset-4"
+          >
+            Download light symbol
+          </a>
+          <a
+            href="/brand/passage-dark.svg"
+            download
+            className="text-sm font-medium underline underline-offset-4"
+          >
+            Download dark symbol
+          </a>
           <a
             href="/favicon.ico"
             download

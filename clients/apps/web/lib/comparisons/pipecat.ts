@@ -54,7 +54,7 @@ export const pipecat = {
       kegryn:
         "Managed runtime with customer-owned carrier, model and storage accounts. Storage is available on paid plans.",
       competitor:
-        "Self-hosted, Pipecat Cloud or custom infrastructure. Teams own transport, scaling, observability and upgrades.",
+        "Self-hosted or custom deployments require teams to operate the stack; Pipecat Cloud is a managed deployment option.",
     },
     {
       label: "Best fit",

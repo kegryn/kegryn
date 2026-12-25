@@ -1,0 +1,12 @@
+---
+title: "Authentication"
+description: "Authenticate developer API requests."
+---
+
+The API specification defines an HTTP bearer authentication scheme for organization tokens. For operations that support organization tokens, send the credential in the Authorization header.
+
+```http
+Authorization: Bearer YOUR_ORGANIZATION_TOKEN
+```
+
+Keep credentials confidential. Account and organization management operations may require a signed-in session instead. Consult each operation's authentication requirements.

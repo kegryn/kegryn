@@ -77,6 +77,16 @@
         ]
       },
       {
+        "group": "Tools",
+        "pages": [
+          "tools/overview",
+          "tools/call-status",
+          "tools/configuration",
+          "tools/authorization",
+          "tools/execution"
+        ]
+      },
+      {
         "group": "Infrastructure",
         "pages": [
           "infrastructure/overview"

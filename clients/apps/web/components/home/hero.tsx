@@ -10,7 +10,7 @@ export function Hero() {
     <Section>
       <PageHeader
         title="Voice agents. Authorized by design."
-        description="The voice runtime for agents that take real actions. Your carrier, your models, your policies"
+        description="The runtime for voice agents that take action."
         actions={
           <>
 <Button size="lg"

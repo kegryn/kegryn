@@ -21,7 +21,7 @@ export function FeaturedPost({ post }: { post: BlogPost }) {
           alt=""
           width={1200}
           height={675}
-          sizes="(max-width: 1024px) 100vw, 50vw"
+          sizes="(max-width: 1023px) 100vw, 50vw"
           className="aspect-video w-full rounded-lg object-cover"
         />
       )}

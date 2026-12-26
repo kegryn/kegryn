@@ -10,15 +10,9 @@ LIMIT 1;
 SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
 -- name: AdmitRuntimeSession :one
-WITH admitted AS (
-UPDATE runtime_sessions AS s
-SET
-    state = 'starting',
-    runtime_instance_id = sqlc.arg(runtime_instance_id),
-    allow_knowledge_search = sqlc.arg(knowledge_enabled)::boolean AND EXISTS (
-        SELECT 1 FROM agent_knowledge a
-        WHERE a.organization_id = s.organization_id AND a.agent_id = s.agent_id
-    )
+WITH eligible AS (
+    SELECT s.id, s.agent_id, s.organization_id
+    FROM runtime_sessions s
 WHERE s.organization_id = sqlc.arg(organization_id)
   AND s.id = sqlc.arg(id)
   AND s.generation = sqlc.arg(generation)
@@ -37,22 +31,30 @@ WHERE s.organization_id = sqlc.arg(organization_id)
       WHERE i.id = sqlc.arg(runtime_instance_id)
         AND i.status = 'registered'
   )
-RETURNING s.*
+    FOR UPDATE OF s
 ), knowledge_binding AS (
-    INSERT INTO agent_tools (organization_id, agent_id, name, operation, tool_version, configuration)
-    SELECT organization_id, agent_id, 'search_knowledge', 'read', 1, '{}'::jsonb
-    FROM admitted WHERE allow_knowledge_search
+    INSERT INTO agent_tools (organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration)
+    SELECT e.organization_id, e.agent_id, t.id, t.scope_id, t.name, 'read', 1, '{}'::jsonb
+    FROM eligible e
+    JOIN tools t ON t.organization_id IS NULL AND t.name = 'search_knowledge'
+    WHERE sqlc.arg(knowledge_enabled)::boolean AND EXISTS (
+        SELECT 1 FROM agent_knowledge a WHERE a.organization_id = e.organization_id AND a.agent_id = e.agent_id
+    )
     ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
     DO UPDATE SET name = EXCLUDED.name
-    RETURNING *
-), knowledge_snapshot AS (
-    INSERT INTO runtime_session_tools (session_id, organization_id, agent_id, tool_id, name, tool_version, operation)
-    SELECT s.id, b.organization_id, b.agent_id, b.tool_id, b.name, b.tool_version, b.operation
-    FROM admitted s
-    JOIN knowledge_binding b ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
-    ON CONFLICT DO NOTHING
+    RETURNING tool_id, agent_id, organization_id
 )
-SELECT * FROM admitted;
+UPDATE runtime_sessions s
+SET state = 'starting',
+    runtime_instance_id = sqlc.arg(runtime_instance_id),
+    allow_knowledge_search = b.tool_id IS NOT NULL,
+    tool_bindings = CASE WHEN b.tool_id IS NOT NULL
+        THEN array_append(array_remove(s.tool_bindings, b.tool_id), b.tool_id)
+        ELSE s.tool_bindings END
+FROM eligible e
+LEFT JOIN knowledge_binding b ON b.agent_id = e.agent_id AND b.organization_id = e.organization_id
+WHERE s.id = e.id
+RETURNING s.*;
 
 -- name: ActivateRuntimeSession :one
 UPDATE runtime_sessions
@@ -188,7 +190,6 @@ WHERE s.id = sqlc.arg(session_id)
 RETURNING s.*;
 
 -- name: EnsureRuntimeSession :one
-WITH created AS (
 INSERT INTO runtime_sessions (
     id,
     organization_id,
@@ -196,10 +197,12 @@ INSERT INTO runtime_sessions (
     agent_id,
     instructions,
     model_configuration,
-    allow_call_status
+    allow_call_status,
+    tool_bindings
 )
 SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
-    a.instructions, a.model_configuration, a.allow_call_status
+    a.instructions, a.model_configuration, a.allow_call_status,
+    array_remove(ARRAY[a.call_status_tool_id], NULL)
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
@@ -219,16 +222,7 @@ WHERE c.id = sqlc.arg(call_id)
   AND c.ended_at IS NULL
   AND a.id = sqlc.arg(agent_id)
 ON CONFLICT DO NOTHING
-RETURNING *
-), bindings AS (
-    INSERT INTO runtime_session_tools (session_id, organization_id, agent_id, tool_id, name, tool_version, operation)
-    SELECT s.id, s.organization_id, s.agent_id, b.tool_id, b.name, b.tool_version, b.operation
-    FROM created s
-    JOIN agent_tools b ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
-    WHERE b.name = 'call_status' AND b.operation = 'read'
-      AND b.status = 'active' AND b.deleted_at IS NULL
-)
-SELECT * FROM created;
+RETURNING *;
 
 -- name: RegisterRuntimeBoot :exec
 INSERT INTO runtime_instances (id, identity, endpoint)

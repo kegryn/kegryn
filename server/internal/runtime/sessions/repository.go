@@ -85,7 +85,7 @@ func (r *Repository) Admit(
 	if _, err := policy.CheckSession(ctx, tx, org); err != nil {
 		return Session{}, err
 	}
-	admitted, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
+	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
 		KnowledgeEnabled:  knowledgeEnabled,
 		OrganizationID:    org,
 		ID:                id,
@@ -98,7 +98,6 @@ func (r *Repository) Admit(
 	if err = recordings.Reserve(ctx, q, policy.WithTx(tx), org, id); err != nil {
 		return Session{}, err
 	}
-	row := sqlc.RuntimeSession(admitted)
 	if err = publish(ctx, tx, row, s.Generation); err != nil {
 		return Session{}, err
 	}

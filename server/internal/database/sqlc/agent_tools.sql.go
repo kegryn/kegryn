@@ -32,14 +32,13 @@ func (q *Queries) DisableCallStatus(ctx context.Context, arg DisableCallStatusPa
 
 const enableCallStatus = `-- name: EnableCallStatus :exec
 INSERT INTO agent_tools (
-    organization_id, agent_id, name, operation, tool_version, configuration
+    organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration
 )
-VALUES (
-    $1, $2, 'call_status', 'read', 1,
+SELECT $1::uuid, $2::uuid, t.id, t.scope_id, t.name, 'read', 1,
     CASE WHEN $3::int = 0 THEN '{}'::jsonb
          ELSE jsonb_build_object('token_policy', jsonb_build_object('ttl_seconds', $3::int))
     END
-)
+FROM tools t WHERE t.organization_id IS NULL AND t.name = 'call_status'
 ON CONFLICT (agent_id, name, operation)
     WHERE status = 'active' AND deleted_at IS NULL
 DO UPDATE SET configuration = (agent_tools.configuration - 'token_policy') || EXCLUDED.configuration
@@ -88,9 +87,9 @@ func (q *Queries) GetAgentToolPermission(ctx context.Context, arg GetAgentToolPe
 }
 
 const listBuiltinToolVersions = `-- name: ListBuiltinToolVersions :many
-SELECT name, version, executor_kind, input_schema, output_schema
-FROM tool_versions
-WHERE name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read'
+SELECT v.name, v.version, v.executor_kind, v.input_schema, v.output_schema
+FROM tool_versions v JOIN tools t ON t.id = v.tool_id
+WHERE t.organization_id IS NULL AND v.name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read'
 `
 
 type ListBuiltinToolVersionsRow struct {

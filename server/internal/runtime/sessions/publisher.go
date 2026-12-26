@@ -43,11 +43,7 @@ func transition[P any](
 }
 
 func Ensure(ctx context.Context, db Database, params sqlc.EnsureRuntimeSessionParams) error {
-	write := func(q *sqlc.Queries, ctx context.Context, p sqlc.EnsureRuntimeSessionParams) (sqlc.RuntimeSession, error) {
-		row, err := q.EnsureRuntimeSession(ctx, p)
-		return sqlc.RuntimeSession(row), err
-	}
-	_, err := transition(ctx, db, write, params, 1)
+	_, err := transition(ctx, db, (*sqlc.Queries).EnsureRuntimeSession, params, 1)
 	// An attach retry reads and verifies the existing assignment before starting.
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

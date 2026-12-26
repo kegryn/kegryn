@@ -20,14 +20,13 @@ FOR UPDATE;
 
 -- name: EnableCallStatus :exec
 INSERT INTO agent_tools (
-    organization_id, agent_id, name, operation, tool_version, configuration
+    organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration
 )
-VALUES (
-    sqlc.arg(organization_id), sqlc.arg(agent_id), 'call_status', 'read', 1,
+SELECT sqlc.arg(organization_id)::uuid, sqlc.arg(agent_id)::uuid, t.id, t.scope_id, t.name, 'read', 1,
     CASE WHEN sqlc.arg(ttl_seconds)::int = 0 THEN '{}'::jsonb
          ELSE jsonb_build_object('token_policy', jsonb_build_object('ttl_seconds', sqlc.arg(ttl_seconds)::int))
     END
-)
+FROM tools t WHERE t.organization_id IS NULL AND t.name = 'call_status'
 ON CONFLICT (agent_id, name, operation)
     WHERE status = 'active' AND deleted_at IS NULL
 DO UPDATE SET configuration = (agent_tools.configuration - 'token_policy') || EXCLUDED.configuration
@@ -42,6 +41,6 @@ WHERE organization_id = sqlc.arg(organization_id)
     AND status = 'active' AND deleted_at IS NULL;
 
 -- name: ListBuiltinToolVersions :many
-SELECT name, version, executor_kind, input_schema, output_schema
-FROM tool_versions
-WHERE name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read';
+SELECT v.name, v.version, v.executor_kind, v.input_schema, v.output_schema
+FROM tool_versions v JOIN tools t ON t.id = v.tool_id
+WHERE t.organization_id IS NULL AND v.name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read';

@@ -401,6 +401,24 @@ func (s *Service) KnowledgeObject(
 	org, integrationID uuid.UUID,
 	key string,
 ) (*s3.Object, error) {
+	client, err := s.knowledgeClient(ctx, org, integrationID, key)
+	if err != nil {
+		return nil, err
+	}
+	return client.GetObject(ctx, key)
+}
+
+func (s *Service) DeleteKnowledgeObject(ctx context.Context, org, integrationID uuid.UUID, key string) error {
+	client, err := s.knowledgeClient(ctx, org, integrationID, key)
+	if err != nil {
+		return err
+	}
+	return client.DeleteObject(ctx, key)
+}
+
+func (s *Service) knowledgeClient(
+	ctx context.Context, org, integrationID uuid.UUID, key string,
+) (*s3.Client, error) {
 	if !strings.HasPrefix(key, "kegryn/knowledge/") {
 		return nil, fmt.Errorf("invalid knowledge object key")
 	}
@@ -411,9 +429,5 @@ func (s *Service) KnowledgeObject(
 	if row.Status != "active" && row.Status != "retired" {
 		return nil, fmt.Errorf("knowledge storage destination is unavailable")
 	}
-	client, err := s.client(row)
-	if err != nil {
-		return nil, err
-	}
-	return client.GetObject(ctx, key)
+	return s.client(row)
 }

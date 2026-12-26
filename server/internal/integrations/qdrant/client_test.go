@@ -39,13 +39,16 @@ func TestRevisionSearchIsolation(t *testing.T) {
 	if err := client.HealthCheck(ctx); err != nil {
 		t.Fatal(err)
 	}
+	active := Revision{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
+	if err := client.DeleteRevision(ctx, active); err != nil {
+		t.Fatalf("delete revision before the collection exists: %v", err)
+	}
 	for range 2 {
 		if err := client.EnsureCollection(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	active := Revision{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	stale := active
 	stale.RevisionID = uuid.New()
 	foreign := Revision{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
@@ -81,8 +84,10 @@ func TestRevisionSearchIsolation(t *testing.T) {
 		t.Fatalf("expected only the updated active revision, got %+v", results)
 	}
 
-	if err := client.DeleteRevision(ctx, active); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := client.DeleteRevision(ctx, active); err != nil {
+			t.Fatal(err)
+		}
 	}
 	results, err = client.Search(
 		ctx,

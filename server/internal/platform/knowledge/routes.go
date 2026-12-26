@@ -60,6 +60,13 @@ func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.
 		}.RegisterOrganization(api, h.GetSource)
 
 		httpapi.Route{
+			ID: "deleteKnowledgeSource", Tag: "Knowledge", Method: http.MethodDelete,
+			Path: "/{knowledge_id}/sources/{source_id}", OrganizationToken: true,
+			Parameters: []*huma.Param{httpapi.UUIDPath("knowledge_id"), httpapi.UUIDPath("source_id")},
+			NoContent:  true,
+		}.RegisterOrganization(api, h.DeleteSource)
+
+		httpapi.Route{
 			ID: "attachAgentKnowledge", Tag: "Knowledge", Method: http.MethodPut,
 			Path: "/{knowledge_id}/agents/{agent_id}", OrganizationToken: true,
 			Parameters: []*huma.Param{httpapi.UUIDPath("knowledge_id"), httpapi.UUIDPath("agent_id")},

@@ -100,6 +100,22 @@ func (h *Handler) GetSource(w http.ResponseWriter, r *http.Request) {
 	httputil.OK(w, result)
 }
 
+func (h *Handler) DeleteSource(w http.ResponseWriter, r *http.Request) {
+	org, knowledge, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	source, ok := routeID(w, r, "source_id")
+	if !ok {
+		return
+	}
+	if err := h.service.DeleteSource(r.Context(), org, knowledge, source); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) Attach(w http.ResponseWriter, r *http.Request) {
 	h.changeAttachment(w, r, h.service.Attach)
 }

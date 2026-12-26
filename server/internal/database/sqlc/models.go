@@ -360,6 +360,8 @@ type KnowledgeSource struct {
 	KnowledgeID      uuid.UUID          `db:"knowledge_id" json:"knowledge_id"`
 	Name             string             `db:"name" json:"name"`
 	ActiveRevisionID *uuid.UUID         `db:"active_revision_id" json:"active_revision_id"`
+	DeletedAt        pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	CleanupAfter     pgtype.Timestamptz `db:"cleanup_after" json:"cleanup_after"`
 	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 

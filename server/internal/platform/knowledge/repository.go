@@ -135,3 +135,35 @@ func (r *Repository) liveRevisions(ctx context.Context, session LiveSession) (uu
 	}
 	return rows[0].OrganizationID, revisions, nil
 }
+
+func (r *Repository) deleteSource(ctx context.Context, org, knowledge, source uuid.UUID) error {
+	return r.queries.DeleteKnowledgeSource(ctx, sqlc.DeleteKnowledgeSourceParams{
+		OrganizationID: org, KnowledgeID: knowledge, SourceID: source,
+	})
+}
+
+func (r *Repository) claimCleanup(ctx context.Context) (sqlc.ClaimKnowledgeCleanupRow, error) {
+	return r.queries.ClaimKnowledgeCleanup(ctx)
+}
+
+func (r *Repository) cleanupRevisions(
+	ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow,
+) ([]sqlc.ListKnowledgeCleanupRevisionsRow, error) {
+	return r.queries.ListKnowledgeCleanupRevisions(ctx, sqlc.ListKnowledgeCleanupRevisionsParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID,
+	})
+}
+
+func (r *Repository) finishCleanupRevision(
+	ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow, revision uuid.UUID,
+) error {
+	return r.queries.FinishKnowledgeCleanupRevision(ctx, sqlc.FinishKnowledgeCleanupRevisionParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID, RevisionID: revision,
+	})
+}
+
+func (r *Repository) finishCleanup(ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow) error {
+	return r.queries.FinishKnowledgeCleanup(ctx, sqlc.FinishKnowledgeCleanupParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID,
+	})
+}

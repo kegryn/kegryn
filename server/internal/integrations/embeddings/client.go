@@ -55,7 +55,7 @@ func New(address string) (*Client, error) {
 		endpoint: endpoint.String(),
 		http: &http.Client{
 			Timeout:       10 * time.Second,
-			Transport:     observability.Transport{Service: "knowledge_embeddings", Base: transport},
+			Transport:     observability.Transport{Service: "embeddings", Base: transport},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}, nil

@@ -104,14 +104,17 @@ func (s *Service) UploadPDF(
 		sourceID: source, revisionID: revision, organizationID: org, knowledgeID: knowledge,
 		storageID: storageID, name: name, objectKey: key,
 	}
-	err = s.repo.createPDF(ctx, upload)
+	// Anchor the write deadline before creating the pending revision.
+	uploadCtx, stopUpload := context.WithTimeout(ctx, 2*time.Minute)
+	defer stopUpload()
+	err = s.repo.createPDF(uploadCtx, upload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SourceRevision{}, apperror.NewConflict("knowledge collection or storage destination changed")
 	}
 	if err != nil {
 		return SourceRevision{}, apperror.NewInternal("prepare knowledge upload", err)
 	}
-	uploadErr := client.PutObject(ctx, key, "application/pdf", bytes.NewReader(data), int64(len(data)))
+	uploadErr := client.PutObject(uploadCtx, key, "application/pdf", bytes.NewReader(data), int64(len(data)))
 	status := "uploaded"
 	if uploadErr != nil {
 		status = "failed"
@@ -139,6 +142,13 @@ func (s *Service) GetSource(ctx context.Context, org, knowledge, source uuid.UUI
 	return result, nil
 }
 
+func (s *Service) DeleteSource(ctx context.Context, org, knowledge, source uuid.UUID) error {
+	if err := s.repo.deleteSource(ctx, org, knowledge, source); err != nil {
+		return apperror.NewInternal("delete knowledge source", err)
+	}
+	return nil
+}
+
 var (
 	ErrSessionInactive = errors.New("knowledge search session is inactive")
 	ErrInvalidQuery    = errors.New("knowledge search query must contain 1 to 1000 characters")
@@ -158,14 +168,18 @@ func OpenIndex(qdrantAddress, embeddingAddress string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	vectors, err := qdrant.New(qdrant.Config{
-		Address: qdrantAddress, Collection: "knowledge_nomic_v1_5_q_fe0100_" + embeddings.Revision[:12],
-		Dimensions: embeddings.Dimensions,
-	})
+	vectors, err := openVectors(qdrantAddress)
 	if err != nil {
 		return nil, err
 	}
 	return &Index{vectors: vectors, embeddings: client}, nil
+}
+
+func openVectors(address string) (*qdrant.Client, error) {
+	return qdrant.New(qdrant.Config{
+		Address: address, Collection: "knowledge_nomic_v1_5_q_fe0100_" + embeddings.Revision[:12],
+		Dimensions: embeddings.Dimensions,
+	})
 }
 
 func (i *Index) Close() error {

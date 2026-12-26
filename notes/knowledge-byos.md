@@ -31,9 +31,16 @@ Run the same offline concurrency check on the deployment host to measure query i
 
 ```bash
 compose=(docker compose --env-file .env -f deploy/compose/compose.yaml)
-image=$("${compose[@]}" config --images knowledge-embeddings)
+image=$("${compose[@]}" config --images embeddings)
 docker run --rm -i --network none --cpus 3 --memory 1g --memory-swap 1g \
-  --entrypoint python "$image" - < containers/knowledge-embeddings/check_concurrency.py
+  --entrypoint python "$image" - < containers/embeddings/check_concurrency.py
 ```
 
 Agents with Knowledge attached at call admission get the built-in `search_knowledge` tool. It accepts a query and returns up to three excerpts. The control plane resolves the agent and organization from the authenticated live session and checks current attachments and active revisions before returning excerpts. Detaching Knowledge removes it from search during an active call.
+
+
+## Delete a source
+
+Send `DELETE /v1/knowledge/{knowledge_id}/sources/{source_id}` with `knowledge:write`. The API returns `204` once the source is hidden from reads and live search. Repeating the request returns `204`.
+
+The worker waits for any in-flight upload or indexing attempt, then removes each revision's Qdrant points and deletes the original object from the BYOS integration that accepted it. A failed operation is retried. The database retains the cleanup record until both stores confirm deletion. Bucket versioning, retention, and object lock rules still apply to historical object versions.

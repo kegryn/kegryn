@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	sdk "github.com/qdrant/go-client/qdrant"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -103,6 +105,9 @@ func (c *Client) DeleteRevision(ctx context.Context, revision Revision) error {
 			sdk.NewMatch(revisionField, revision.RevisionID.String()),
 		}}),
 	})
+	if status.Code(err) == codes.NotFound {
+		return nil
+	}
 	return completed("delete Qdrant revision", result, err)
 }
 

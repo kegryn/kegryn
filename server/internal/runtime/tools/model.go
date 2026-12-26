@@ -4,6 +4,13 @@ import "github.com/google/uuid"
 
 const CallStatus = "call_status"
 
+const (
+	maxSchemaBytes = 16 << 10
+	maxSchemaDepth = 4
+	maxSchemaProperties = 64
+	maxSchemaEnum = 64
+)
+
 type Permission struct {
 	Name            string `json:"name"                        enum:"call_status"`
 	Operation       string `json:"operation"                   enum:"read"`

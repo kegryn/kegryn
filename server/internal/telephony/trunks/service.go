@@ -237,7 +237,9 @@ func (s *Service) Update(
 			}
 			if item.InboundEnabled && (req.InboundEnabled != nil || req.Direction != nil) {
 				if item.Direction == "outbound" {
-					return sqlc.Trunk{}, apperror.NewConflict("outbound-only trunks cannot enable inbound traffic")
+					return sqlc.Trunk{}, apperror.NewConflict(
+						"outbound-only trunks cannot enable inbound traffic",
+					)
 				}
 				if item.InboundAuthMethod == "ip" {
 					auth, err := repo.GetInboundAuth(ctx, organizationID, id)
@@ -245,7 +247,9 @@ func (s *Service) Update(
 						return sqlc.Trunk{}, err
 					}
 					if len(auth.SourceIps) == 0 {
-						return sqlc.Trunk{}, apperror.NewConflict("configure inbound authentication before enabling inbound traffic")
+						return sqlc.Trunk{}, apperror.NewConflict(
+							"configure inbound authentication before enabling inbound traffic",
+						)
 					}
 				}
 			}

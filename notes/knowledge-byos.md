@@ -21,6 +21,10 @@ Attach or detach an agent with `PUT` or `DELETE /v1/knowledge/{knowledge_id}/age
 
 The upload commits the revision and its outbox job together. The worker consumes the job from JetStream, reads the PDF from the recorded BYOS destination, and extracts text using Poppler. PDF sources need a text layer. Scanned pages require OCR before upload. The revision status reports `ready` after indexing and `failed` if extraction fails or indexing exhausts its retries.
 
-Set `KNOWLEDGE_OPENAI_API_KEY` on the API and worker to enable indexing and retrieval. Both use OpenAI `text-embedding-3-small`. Kegryn sends extracted text and search queries to the embedding API. Original PDFs stay in BYOS. The API and worker use the internal Qdrant endpoint at `qdrant:6334` by default.
+Compose runs one private FastEmbed service with the quantized `nomic-ai/nomic-embed-text-v1.5-Q` model on CPU. The image downloads the pinned ONNX snapshot at build time and verifies inference with networking disabled. During operation, the API and worker send queries and PDF chunks to this service on a private network. The service needs no API key and has no external network access. Retrieved excerpts are shared with the agent's configured language model to answer the caller.
+
+Documents and queries use Nomic's `search_document:` and `search_query:` prefixes. PostgreSQL records the model ID, snapshot revision, and 768 dimensions when a revision is ready. Search selects matching revisions and queries the corresponding Qdrant collection using cosine similarity. Changing the embedding model requires rebuilding that collection from BYOS before switching search over.
+
+Outside Compose, set `KNOWLEDGE_EMBEDDINGS_ADDRESS` on the API and worker to the private embedding service's host and port. The index uses `QDRANT_ADDRESS`, which defaults to `qdrant:6334`.
 
 Agents with Knowledge attached at call admission get the built-in `search_knowledge` tool. It accepts a query and returns up to three excerpts. The control plane resolves the agent and organization from the authenticated live session and checks current attachments and active revisions before returning excerpts. Detaching Knowledge removes it from search during an active call.

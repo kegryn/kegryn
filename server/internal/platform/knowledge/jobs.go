@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 )
@@ -23,7 +24,6 @@ const (
 	maxPDFChunks    = 512
 	chunkRunes      = 1400
 	overlapRunes    = 180
-	embeddingBatch  = 16
 )
 
 var errPDFText = errors.New("PDF has no usable text or exceeds the indexing limits")
@@ -104,9 +104,9 @@ func (j *IndexJob) indexPDF(
 	if err := j.index.vectors.DeleteRevision(ctx, revision); err != nil {
 		return err
 	}
-	for offset := 0; offset < len(chunks); offset += embeddingBatch {
-		batch := chunks[offset:min(offset+embeddingBatch, len(chunks))]
-		vectors, err := j.index.embeddings.Embed(ctx, batch)
+	for offset := 0; offset < len(chunks); offset += embeddings.BatchSize {
+		batch := chunks[offset:min(offset+embeddings.BatchSize, len(chunks))]
+		vectors, err := j.index.embeddings.Documents(ctx, batch)
 		if err != nil {
 			return err
 		}

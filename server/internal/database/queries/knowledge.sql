@@ -81,7 +81,10 @@ SELECT status FROM knowledge_source_revisions WHERE id = sqlc.arg(revision_id);
 -- name: FinishKnowledgeIndex :one
 WITH finished AS (
     UPDATE knowledge_source_revisions AS revision
-    SET status = sqlc.arg(status), index_attempt_id = NULL, index_started_at = NULL
+    SET status = sqlc.arg(status), index_attempt_id = NULL, index_started_at = NULL,
+        embedding_model = CASE WHEN sqlc.arg(status)::text = 'ready' THEN sqlc.arg(embedding_model)::text END,
+        embedding_revision = CASE WHEN sqlc.arg(status)::text = 'ready' THEN sqlc.arg(embedding_revision)::text END,
+        embedding_dimensions = CASE WHEN sqlc.arg(status)::text = 'ready' THEN sqlc.arg(embedding_dimensions)::integer END
     WHERE revision.id = sqlc.arg(revision_id) AND revision.status = 'indexing'
       AND revision.index_attempt_id = sqlc.arg(attempt_id)::uuid
     RETURNING revision.id, revision.source_id, revision.organization_id, revision.status, revision.created_at
@@ -111,6 +114,9 @@ LEFT JOIN knowledge_sources source
  AND EXISTS (
      SELECT 1 FROM knowledge_source_revisions revision
      WHERE revision.id = source.active_revision_id AND revision.status = 'ready'
+       AND revision.embedding_model = sqlc.arg(embedding_model)::text
+       AND revision.embedding_revision = sqlc.arg(embedding_revision)::text
+       AND revision.embedding_dimensions = sqlc.arg(embedding_dimensions)::integer
  )
 WHERE session.id = sqlc.arg(session_id)
   AND session.runtime_instance_id = sqlc.arg(instance_id)::uuid

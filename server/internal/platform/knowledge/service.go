@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kegryn/kegryn/server/internal/integrations/openai"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -146,22 +146,26 @@ var (
 
 type Index struct {
 	vectors    *qdrant.Client
-	embeddings *openai.Embeddings
+	embeddings *embeddings.Client
 }
 
-// OpenIndex enables document and query embeddings only when an operator configures a key.
-func OpenIndex(address, key string) (*Index, error) {
-	if key = strings.TrimSpace(key); key == "" {
+// OpenIndex enables Knowledge when a local embedding endpoint is configured.
+func OpenIndex(qdrantAddress, embeddingAddress string) (*Index, error) {
+	if embeddingAddress == "" {
 		return nil, nil
 	}
+	client, err := embeddings.New(embeddingAddress)
+	if err != nil {
+		return nil, err
+	}
 	vectors, err := qdrant.New(qdrant.Config{
-		Address: address, Collection: "knowledge_openai_text_embedding_3_small_v1",
-		Dimensions: openai.EmbeddingDimensions,
+		Address: qdrantAddress, Collection: "knowledge_nomic_v1_5_q_fe0100_" + embeddings.Revision[:12],
+		Dimensions: embeddings.Dimensions,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &Index{vectors: vectors, embeddings: openai.NewEmbeddings(key)}, nil
+	return &Index{vectors: vectors, embeddings: client}, nil
 }
 
 func (i *Index) Close() error {
@@ -182,11 +186,11 @@ func (i *Index) Search(
 	if err != nil || len(revisions) == 0 {
 		return nil, err
 	}
-	embedded, err := i.embeddings.Embed(ctx, []string{query})
+	embedded, err := i.embeddings.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-	results, err := i.vectors.Search(ctx, org, revisions, embedded[0], 3)
+	results, err := i.vectors.Search(ctx, org, revisions, embedded, 3)
 	if err != nil || len(results) == 0 {
 		return results, err
 	}

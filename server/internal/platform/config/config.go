@@ -36,8 +36,8 @@ type Config struct {
 	TrustedProxyCIDRs   []string `env:"TRUSTED_PROXY_CIDRS"                                                                                                         envSeparator:","`
 	SIPAllowedEgressIPs []string `env:"SIP_ALLOWED_EGRESS_IPS"                                                                                                      envSeparator:","`
 
-	QdrantAddress         string `env:"QDRANT_ADDRESS"           envDefault:"qdrant:6334"`
-	KnowledgeEmbeddingKey string `env:"KNOWLEDGE_OPENAI_API_KEY"`
+	QdrantAddress              string `env:"QDRANT_ADDRESS"               envDefault:"qdrant:6334"`
+	KnowledgeEmbeddingsAddress string `env:"KNOWLEDGE_EMBEDDINGS_ADDRESS"`
 }
 
 func Load() (Config, error) {
@@ -75,7 +75,7 @@ func (c *Config) normalize() {
 	c.DatabaseURL = strings.TrimSpace(c.DatabaseURL)
 	c.ValkeyAddress = strings.TrimSpace(c.ValkeyAddress)
 	c.NATSURL = strings.TrimSpace(c.NATSURL)
-	c.KnowledgeEmbeddingKey = strings.TrimSpace(c.KnowledgeEmbeddingKey)
+	c.KnowledgeEmbeddingsAddress = strings.TrimSpace(c.KnowledgeEmbeddingsAddress)
 	c.OpenSIPSMIURL = strings.TrimRight(strings.TrimSpace(c.OpenSIPSMIURL), "/")
 	c.EncryptionKey = strings.TrimSpace(c.EncryptionKey)
 	c.TURNAuthSecret = strings.TrimSpace(c.TURNAuthSecret)

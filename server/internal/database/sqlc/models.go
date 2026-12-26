@@ -372,6 +372,9 @@ type KnowledgeSourceRevision struct {
 	Status               string             `db:"status" json:"status"`
 	IndexAttemptID       *uuid.UUID         `db:"index_attempt_id" json:"index_attempt_id"`
 	IndexStartedAt       pgtype.Timestamptz `db:"index_started_at" json:"index_started_at"`
+	EmbeddingModel       *string            `db:"embedding_model" json:"embedding_model"`
+	EmbeddingRevision    *string            `db:"embedding_revision" json:"embedding_revision"`
+	EmbeddingDimensions  *int32             `db:"embedding_dimensions" json:"embedding_dimensions"`
 	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 

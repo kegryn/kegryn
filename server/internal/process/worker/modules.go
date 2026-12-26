@@ -177,7 +177,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize webhook delivery worker: %w", err)
 	}
 
-	index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingKey)
+	index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingsAddress)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize knowledge indexing: %w", err)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 )
 
 type Repository struct {
@@ -108,6 +109,8 @@ func (r *Repository) indexStatus(ctx context.Context, revision uuid.UUID) (strin
 func (r *Repository) finishIndex(ctx context.Context, revision, attempt uuid.UUID, status string) error {
 	_, err := r.queries.FinishKnowledgeIndex(ctx, sqlc.FinishKnowledgeIndexParams{
 		RevisionID: revision, AttemptID: attempt, Status: status,
+		EmbeddingModel: embeddings.Model, EmbeddingRevision: embeddings.Revision,
+		EmbeddingDimensions: embeddings.Dimensions,
 	})
 	return err
 }
@@ -115,6 +118,8 @@ func (r *Repository) finishIndex(ctx context.Context, revision, attempt uuid.UUI
 func (r *Repository) liveRevisions(ctx context.Context, session LiveSession) (uuid.UUID, []uuid.UUID, error) {
 	rows, err := r.queries.LiveKnowledgeRevisions(ctx, sqlc.LiveKnowledgeRevisionsParams{
 		SessionID: session.ID, InstanceID: session.InstanceID, SessionGeneration: session.Generation,
+		EmbeddingModel: embeddings.Model, EmbeddingRevision: embeddings.Revision,
+		EmbeddingDimensions: embeddings.Dimensions,
 	})
 	if err != nil {
 		return uuid.Nil, nil, err

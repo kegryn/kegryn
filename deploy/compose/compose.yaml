@@ -80,7 +80,7 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             QDRANT_ADDRESS: qdrant:6334
-            KNOWLEDGE_OPENAI_API_KEY: ${KNOWLEDGE_OPENAI_API_KEY:-}
+            KNOWLEDGE_EMBEDDINGS_ADDRESS: knowledge-embeddings:8080
             RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
             SERVER_TOKEN: ${SERVER_TOKEN:?required}
             MEDIA_TOKEN: ${MEDIA_TOKEN:?required}
@@ -99,6 +99,7 @@ services:
             data:
             events:
             knowledge_index:
+            knowledge_embeddings:
             runtime_control:
                 ipv4_address: 172.30.7.2
             opensips_control:
@@ -134,7 +135,7 @@ services:
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
             QDRANT_ADDRESS: qdrant:6334
-            KNOWLEDGE_OPENAI_API_KEY: ${KNOWLEDGE_OPENAI_API_KEY:-}
+            KNOWLEDGE_EMBEDDINGS_ADDRESS: knowledge-embeddings:8080
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
             PADDLE_ENVIRONMENT: ${PADDLE_ENVIRONMENT:?PADDLE_ENVIRONMENT is required}
             PADDLE_API_KEY: ${PADDLE_API_KEY:?PADDLE_API_KEY is required}
@@ -149,6 +150,7 @@ services:
             - data
             - events
             - knowledge_index
+            - knowledge_embeddings
             - opensips_control
             - egress
 
@@ -273,6 +275,26 @@ services:
             retries: 5
         networks:
             - knowledge_index
+
+    knowledge-embeddings:
+        cpus: "3"
+        mem_limit: 1024m
+        memswap_limit: 1024m
+        init: true
+        build:
+            context: ../../containers/knowledge-embeddings
+        restart: unless-stopped
+        logging: *logging
+        read_only: true
+        tmpfs:
+            - /tmp:size=32m
+        healthcheck:
+            test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=2).close()"]
+            interval: 10s
+            timeout: 3s
+            retries: 5
+        networks:
+            - knowledge_embeddings
 
     # Private event transport. NATS ports are not published to the host.
     nats:
@@ -454,6 +476,9 @@ networks:
                 - subnet: 172.30.6.0/24
 
     knowledge_index:
+        internal: true
+
+    knowledge_embeddings:
         internal: true
 
     runtime_egress:

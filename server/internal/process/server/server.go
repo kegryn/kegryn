@@ -60,7 +60,7 @@ func Run(ctx context.Context) error {
 		if runtimeToken == controlToken || runtimeToken == mediaToken {
 			return errors.New("runtime service credentials must be distinct")
 		}
-		index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingKey)
+		index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingsAddress)
 		if err != nil {
 			return fmt.Errorf("initialize knowledge search: %w", err)
 		}

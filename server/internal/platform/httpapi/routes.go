@@ -162,8 +162,8 @@ func SortableParams(sort ...any) []*huma.Param {
 	return pageParams(false, sort)
 }
 
-func pageParams(dates bool, sort []any) []*huma.Param {
-	params := []*huma.Param{
+func PaginationParams() []*huma.Param {
+	return []*huma.Param{
 		{
 			Name:   "limit",
 			In:     "query",
@@ -171,6 +171,10 @@ func pageParams(dates bool, sort []any) []*huma.Param {
 		},
 		{Name: "offset", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: new(0.0)}},
 	}
+}
+
+func pageParams(dates bool, sort []any) []*huma.Param {
+	params := PaginationParams()
 	if dates {
 		params = append(params,
 			&huma.Param{Name: "from", In: "query", Schema: &huma.Schema{Type: "string", Format: "date-time"}},

@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Repository struct {
@@ -166,4 +167,60 @@ func (r *Repository) finishCleanup(ctx context.Context, source sqlc.ClaimKnowled
 	return r.queries.FinishKnowledgeCleanup(ctx, sqlc.FinishKnowledgeCleanupParams{
 		SourceID: source.ID, OrganizationID: source.OrganizationID,
 	})
+}
+
+func (r *Repository) abandonStaleUploads(ctx context.Context) error {
+	_, err := r.queries.AbandonStaleKnowledgeUploads(ctx)
+	return err
+}
+
+func (r *Repository) listCollections(
+	ctx context.Context, org uuid.UUID, page listquery.Page,
+) ([]KnowledgeCollection, error) {
+	rows, err := r.queries.ListKnowledgeCollections(ctx, sqlc.ListKnowledgeCollectionsParams{
+		OrganizationID: org, FetchLimit: page.Limit + 1, PageOffset: page.Offset,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]KnowledgeCollection, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, collection(row))
+	}
+	return items, nil
+}
+
+func (r *Repository) listSources(
+	ctx context.Context, org, id uuid.UUID, page listquery.Page,
+) ([]SourceRevision, error) {
+	rows, err := r.queries.ListKnowledgeSources(ctx, sqlc.ListKnowledgeSourcesParams{
+		OrganizationID: org, KnowledgeID: id, FetchLimit: page.Limit + 1, PageOffset: page.Offset,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]SourceRevision, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, SourceRevision{
+			SourceID: row.SourceID, RevisionID: row.RevisionID, Name: row.Name,
+			Status: row.Status, CreatedAt: row.CreatedAt.Time,
+		})
+	}
+	return items, nil
+}
+
+func (r *Repository) listAgents(
+	ctx context.Context, org, id uuid.UUID, page listquery.Page,
+) ([]AgentAttachment, error) {
+	rows, err := r.queries.ListKnowledgeAgents(ctx, sqlc.ListKnowledgeAgentsParams{
+		OrganizationID: org, KnowledgeID: id, FetchLimit: page.Limit + 1, PageOffset: page.Offset,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]AgentAttachment, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, AgentAttachment(row))
+	}
+	return items, nil
 }

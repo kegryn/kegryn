@@ -73,3 +73,30 @@ RETURNING live.call_state;
 UPDATE tool_invocations
 SET state = sqlc.arg(state), completed_at = clock_timestamp()
 WHERE id = sqlc.arg(id) AND state = 'executing';
+
+-- name: ExpireUnusedToolGrants :execrows
+WITH stale AS (
+    SELECT id FROM tool_invocations
+    WHERE state = 'authorized' AND expires_at <= statement_timestamp()
+    ORDER BY expires_at, id
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE tool_invocations i
+SET state = 'expired', completed_at = statement_timestamp()
+FROM stale
+WHERE i.id = stale.id AND i.state = 'authorized';
+
+-- name: FailInterruptedReadTools :execrows
+WITH stale AS (
+    SELECT id FROM tool_invocations
+    WHERE state = 'executing' AND operation = 'read'
+      AND consumed_at <= statement_timestamp() - interval '30 seconds'
+    ORDER BY consumed_at, id
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE tool_invocations i
+SET state = 'failed', completed_at = statement_timestamp()
+FROM stale
+WHERE i.id = stale.id AND i.state = 'executing';

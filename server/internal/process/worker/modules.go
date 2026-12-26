@@ -21,12 +21,14 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
+	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/trunks"
 )
 
 type modules struct {
+	toolRecovery            *tools.RecoveryJob
 	knowledgeCleanup        *knowledge.CleanupJob
 	knowledgeIndex          *knowledge.Index
 	knowledgeConsumer       *knowledge.Consumer
@@ -202,7 +204,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize knowledge cleanup: %w", err)
 	}
 	return &modules{
-		knowledgeCleanup:  cleanup,
+		toolRecovery: tools.NewRecoveryJob(queries), knowledgeCleanup: cleanup,
 		knowledgeIndex:    index,
 		knowledgeConsumer: knowledgeConsumer,
 		metrics:           metrics.New(),

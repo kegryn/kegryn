@@ -6,6 +6,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.Handler) {
@@ -13,6 +14,36 @@ func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(auth)
 		api := httpapi.Mount(r, prefix)
+
+		httpapi.Route{
+			ID: "listKnowledgeCollections", Tag: "Knowledge", Method: http.MethodGet,
+			Path: "/", OrganizationToken: true, Parameters: httpapi.PaginationParams(),
+			Output: listquery.Result[KnowledgeCollection]{},
+		}.RegisterOrganization(api, h.ListCollections)
+
+		httpapi.Route{
+			ID:                "listKnowledgeSources",
+			Tag:               "Knowledge",
+			Method:            http.MethodGet,
+			Path:              "/{knowledge_id}/sources",
+			OrganizationToken: true,
+			Parameters: append(
+				[]*huma.Param{httpapi.UUIDPath("knowledge_id")},
+				httpapi.PaginationParams()...),
+			Output: listquery.Result[SourceRevision]{},
+		}.RegisterOrganization(api, h.ListSources)
+
+		httpapi.Route{
+			ID:                "listKnowledgeAgents",
+			Tag:               "Knowledge",
+			Method:            http.MethodGet,
+			Path:              "/{knowledge_id}/agents",
+			OrganizationToken: true,
+			Parameters: append(
+				[]*huma.Param{httpapi.UUIDPath("knowledge_id")},
+				httpapi.PaginationParams()...),
+			Output: listquery.Result[AgentAttachment]{},
+		}.RegisterOrganization(api, h.ListAgents)
 
 		httpapi.Route{
 			ID:                "createKnowledgeCollection",

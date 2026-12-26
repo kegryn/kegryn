@@ -12,6 +12,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Handler struct {
@@ -161,4 +162,58 @@ func routeID(w http.ResponseWriter, r *http.Request, field string) (uuid.UUID, b
 		return uuid.Nil, false
 	}
 	return id, true
+}
+
+func (h *Handler) ListCollections(w http.ResponseWriter, r *http.Request) {
+	org, err := middleware.RequireOrganizationID(r.Context())
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	writeList(w, r, func(page listquery.Page) ([]KnowledgeCollection, error) {
+		return h.service.ListCollections(r.Context(), org, page)
+	})
+}
+
+func (h *Handler) ListSources(w http.ResponseWriter, r *http.Request) {
+	org, id, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	writeList(w, r, func(page listquery.Page) ([]SourceRevision, error) {
+		return h.service.ListSources(r.Context(), org, id, page)
+	})
+}
+
+func (h *Handler) ListAgents(w http.ResponseWriter, r *http.Request) {
+	org, id, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	writeList(w, r, func(page listquery.Page) ([]AgentAttachment, error) {
+		return h.service.ListAgents(r.Context(), org, id, page)
+	})
+}
+
+func writeList[T any](
+	w http.ResponseWriter, r *http.Request, fetch func(listquery.Page) ([]T, error),
+) {
+	values := r.URL.Query()
+	for key := range values {
+		if key != "limit" && key != "offset" {
+			httputil.Error(w, apperror.NewBadRequest("unsupported query parameter"))
+			return
+		}
+	}
+	page, err := listquery.ParsePage(values, []string{"created_at"})
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	items, err := fetch(page)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.JSON(w, http.StatusOK, listquery.Collection(items, page.Limit, page.Offset))
 }

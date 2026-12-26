@@ -16,6 +16,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
+	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
 type Service struct {
@@ -217,4 +218,46 @@ func (i *Index) Search(
 	return slices.DeleteFunc(results, func(result qdrant.Result) bool {
 		return !slices.Contains(current, result.RevisionID)
 	}), nil
+}
+
+func (s *Service) ListCollections(
+	ctx context.Context,
+	org uuid.UUID,
+	page listquery.Page,
+) ([]KnowledgeCollection, error) {
+	items, err := s.repo.listCollections(ctx, org, page)
+	if err != nil {
+		return nil, apperror.NewInternal("list knowledge collections", err)
+	}
+	return items, nil
+}
+
+func (s *Service) ListSources(
+	ctx context.Context,
+	org, id uuid.UUID,
+	page listquery.Page,
+) ([]SourceRevision, error) {
+	if _, err := s.Get(ctx, org, id); err != nil {
+		return nil, err
+	}
+	items, err := s.repo.listSources(ctx, org, id, page)
+	if err != nil {
+		return nil, apperror.NewInternal("list knowledge sources", err)
+	}
+	return items, nil
+}
+
+func (s *Service) ListAgents(
+	ctx context.Context,
+	org, id uuid.UUID,
+	page listquery.Page,
+) ([]AgentAttachment, error) {
+	if _, err := s.Get(ctx, org, id); err != nil {
+		return nil, err
+	}
+	items, err := s.repo.listAgents(ctx, org, id, page)
+	if err != nil {
+		return nil, apperror.NewInternal("list knowledge agents", err)
+	}
+	return items, nil
 }

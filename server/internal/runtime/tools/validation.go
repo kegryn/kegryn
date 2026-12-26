@@ -12,13 +12,6 @@ import (
 	"unicode/utf8"
 )
 
-const (
-	maxSchemaBytes = 16 << 10
-	maxSchemaDepth = 4
-	maxSchemaProperties = 64
-	maxSchemaEnum = 64
-)
-
 // ValidateSchema checks the restricted tool schema profile, not authorization.
 func ValidateSchema(raw []byte) error {
 	_, err := compileSchema(raw)
@@ -40,6 +33,7 @@ type schemaNode struct {
 	properties map[string]*schemaNode
 	required map[string]bool
 	items *schemaNode
+	uniqueItems bool
 	enum []any
 	min, max *big.Rat
 	minSize, maxSize int
@@ -178,7 +172,7 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 		if s.minSize>s.maxSize{return nil,fmt.Errorf("inverted size bounds")}
 		if s.kind=="array" {
 			s.items,err=compileNode(m["items"],depth+1,count,false); if err!=nil{return nil,err}
-			if u,exists:=m["uniqueItems"];exists { if u!=false { return nil,fmt.Errorf("uniqueItems true not supported in this increment") } }
+			if u,exists:=m["uniqueItems"];exists { s.uniqueItems,ok=u.(bool); if !ok { return nil,fmt.Errorf("uniqueItems must be boolean") } }
 		} else {
 			if p,exists:=m["pattern"];exists {
 				str,ok:=p.(string); if !ok || len(str)>512{return nil,fmt.Errorf("invalid pattern")}
@@ -199,6 +193,7 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 	enums:=s.enum
 	s.enum=nil
 	for _, e:=range enums {if err:=checkValue(s,e);err!=nil{return nil,fmt.Errorf("invalid enum value: %w",err)}}
+	if !uniqueValues(enums) { return nil,fmt.Errorf("duplicate enum value") }
 	s.enum=enums
 	if d,exists:=m["default"];exists {if err:=checkValue(s,d);err!=nil{return nil,fmt.Errorf("invalid default: %w",err)}}
 	return s,nil
@@ -214,6 +209,7 @@ func checkValue(s *schemaNode,v any) error {
 	case "array":
 		a,ok:=v.([]any);if !ok || len(a)<s.minSize || len(a)>s.maxSize{return invalid}
 		for _,x:=range a{if err:=checkValue(s.items,x);err!=nil{return err}}
+		if s.uniqueItems && !uniqueValues(a) { return invalid }
 	case "string":
 		str,ok:=v.(string);if !ok{return invalid}
 		n:=utf8.RuneCountInString(str);if n<s.minSize || n>s.maxSize{return invalid}
@@ -232,4 +228,40 @@ func checkValue(s *schemaNode,v any) error {
 		return invalid
 	}
 	return nil
+}
+
+// uniqueValues compares JSON values structurally, with exact numeric equality.
+// Type tags prevent collisions between strings and normalized numbers.
+func uniqueValues(values []any) bool {
+	seen := make(map[string]struct{}, len(values))
+	for _, v := range values {
+		key, err := json.Marshal(normalizeEquality(v))
+		if err != nil { return false }
+		if _, exists := seen[string(key)]; exists { return false }
+		seen[string(key)] = struct{}{}
+	}
+	return true
+}
+
+func normalizeEquality(v any) any {
+	switch x := v.(type) {
+	case json.Number:
+		n, ok := schemaNumber(x)
+		if !ok { return []any{"invalid-number", string(x)} }
+		return []any{"number", n.RatString()}
+	case string:
+		return []any{"string", x}
+	case bool:
+		return []any{"boolean", x}
+	case []any:
+		a := make([]any, len(x))
+		for i, item := range x { a[i] = normalizeEquality(item) }
+		return []any{"array", a}
+	case map[string]any:
+		m := make(map[string]any, len(x))
+		for k, item := range x { m[k] = normalizeEquality(item) }
+		return []any{"object", m}
+	default:
+		return []any{"null"}
+	}
 }

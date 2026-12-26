@@ -15,7 +15,7 @@ from ..frames.tools import ToolCallFrame, ToolReadBatch, ToolResultFrame
 from ..pipeline.context import PipelineContext
 from ..pipeline.processor import Processor
 from ..privacy.processor import PrivacyProcessor
-from ..providers.contracts import ToolAuthorization
+from ..providers.contracts import ToolAuthorization, ToolUnavailable
 
 
 class ToolAuthorizer(Protocol):
@@ -55,12 +55,6 @@ class ToolGateway(Protocol):
         """Execute one operation after validating its single-use token."""
 
 
-class KnowledgeSearcher(Protocol):
-    async def search_knowledge(
-        self, *, session_id: str, generation: int, query: str
-    ) -> Mapping[str, object]: ...
-
-
 MAX_PARALLEL_READS = 4
 MAX_SESSION_KEYS = 4096
 AUTHORIZATION_SECONDS = 2.0
@@ -84,12 +78,10 @@ class ToolInvocationProcessor(Processor):
         gateway: ToolGateway,
         *,
         privacy: PrivacyProcessor | None = None,
-        knowledge_searcher: KnowledgeSearcher | None = None,
     ) -> None:
         self._authorizer = authorizer
         self._gateway = gateway
         self._privacy = privacy
-        self._knowledge_searcher = knowledge_searcher
 
     async def process(self, frame: Frame, context: PipelineContext) -> tuple[Frame, ...]:
         if isinstance(frame, ToolReadBatch):
@@ -108,6 +100,25 @@ class ToolInvocationProcessor(Processor):
         return (frame,)
 
     async def _invoke(self, frame: ToolCallFrame, context: PipelineContext) -> ToolResultFrame:
+        if frame.session_id != context.session_id:
+            raise ValueError("tool call session mismatch")
+        try:
+            return await self._invoke_authorized(frame, context)
+        except (ToolUnavailable, TimeoutError):
+            if frame.tool_name != "search_knowledge" or frame.operation != "read":
+                raise
+            return ToolResultFrame(
+                frame.session_id,
+                frame.sequence,
+                frame.task_id,
+                frame.tool_name,
+                {"status": "unavailable", "excerpts": []},
+                frame.provider_call_id,
+            )
+
+    async def _invoke_authorized(
+        self, frame: ToolCallFrame, context: PipelineContext
+    ) -> ToolResultFrame:
         # Reserve before yielding. Never evict an earlier execution to admit a replay.
         keys = {("task", frame.task_id)}
         effect = None
@@ -127,9 +138,6 @@ class ToolInvocationProcessor(Processor):
         if len(context.tool_keys) + len(keys) + 1 > MAX_SESSION_KEYS:
             raise RuntimeError("session tool limit exceeded")
         context.tool_keys.update(keys)
-
-        if frame.tool_name == "search_knowledge" and frame.operation == "read":
-            return await self._search_knowledge(frame, context)
 
         started_at = monotonic()
         try:
@@ -157,9 +165,7 @@ class ToolInvocationProcessor(Processor):
         task = asyncio.current_task()
         if task and task.cancelling():
             raise asyncio.CancelledError
-        deadline = asyncio.get_running_loop().time() + min(
-            EXECUTION_SECONDS, (authorization.expires_at - now).total_seconds()
-        )
+        deadline = asyncio.get_running_loop().time() + EXECUTION_SECONDS
         if effect is None:
             return await self._execute(frame, context, authorization, deadline)
 
@@ -184,29 +190,6 @@ class ToolInvocationProcessor(Processor):
             raise InterruptedTool(result)
         context.tool_keys.remove(effect)
         return result
-
-    async def _search_knowledge(
-        self, frame: ToolCallFrame, context: PipelineContext
-    ) -> ToolResultFrame:
-        result: Mapping[str, object] = {"status": "unavailable", "excerpts": []}
-        if self._knowledge_searcher is not None and frame.session_id == context.session_id:
-            query = frame.arguments.get("query")
-            if isinstance(query, str) and 0 < len(query.strip()) <= 1000:
-                result = await self._knowledge_searcher.search_knowledge(
-                    session_id=context.session_id,
-                    generation=int(str(context.metadata.get("session_generation", 0))),
-                    query=query,
-                )
-                if self._privacy:
-                    result = await self._privacy.payload(result)
-        return ToolResultFrame(
-            frame.session_id,
-            frame.sequence,
-            frame.task_id,
-            frame.tool_name,
-            result,
-            frame.provider_call_id,
-        )
 
     async def _execute(
         self,

@@ -85,6 +85,7 @@ class AgentComposer:
                         "properties": {
                             "query": {
                                 "type": "string",
+                                "minLength": 1,
                                 "maxLength": 1000,
                                 "description": (
                                     "A concise natural-language search query. "
@@ -149,7 +150,6 @@ class AgentComposer:
                 privacy_processor=self._privacy,
                 tool_authorizer=control,
                 tool_gateway=control,
-                knowledge_searcher=control if config.allow_knowledge_search else None,
             )
             pipeline.usage = {
                 role: ProviderUsage(

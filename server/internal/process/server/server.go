@@ -72,6 +72,7 @@ func Run(ctx context.Context) error {
 			}()
 		}
 		control, err := transport.New(
+			ctx,
 			controlToken,
 			mediaToken,
 			modules.postgres.Pool(),

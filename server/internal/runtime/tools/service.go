@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/entitlements"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
@@ -84,32 +86,71 @@ func agentError(err error) error {
 	return err
 }
 
+type builtinKey struct {
+	name    string
+	version int32
+}
+
+type builtin struct {
+	input, output *CompiledSchema
+	kind          string
+}
+
 type Gateway struct {
-	policy   *entitlements.Service
-	queries  *sqlc.Queries
-	verifier authorization.Verifier
+	policy        *entitlements.Service
+	queries       *sqlc.Queries
+	verifier      authorization.Verifier
+	builtins      map[builtinKey]builtin
+	knowledge     *knowledge.Index
+	knowledgeRepo *knowledge.Repository
 }
 
 func NewGateway(
+	ctx context.Context,
 	queries *sqlc.Queries,
 	verifier authorization.Verifier,
 	policy *entitlements.Service,
-) *Gateway {
-	return &Gateway{
-		policy:   policy,
-		queries:  queries,
-		verifier: verifier,
+	index *knowledge.Index,
+) (*Gateway, error) {
+	versions, err := queries.ListBuiltinToolVersions(ctx)
+	if err != nil {
+		return nil, err
 	}
+	builtins := make(map[builtinKey]builtin, len(versions))
+	for _, version := range versions {
+		if version.ExecutorKind != version.Name {
+			return nil, errors.New("invalid builtin executor")
+		}
+		input, err := CompileSchema(version.InputSchema)
+		if err != nil {
+			return nil, err
+		}
+		output, err := CompileSchema(version.OutputSchema)
+		if err != nil {
+			return nil, err
+		}
+		builtins[builtinKey{version.Name, version.Version}] = builtin{input, output, version.ExecutorKind}
+	}
+	if _, ok := builtins[builtinKey{CallStatus, 1}]; !ok {
+		return nil, errors.New("missing call status tool version")
+	}
+	if index != nil {
+		if _, ok := builtins[builtinKey{"search_knowledge", 1}]; !ok {
+			return nil, errors.New("missing knowledge search tool version")
+		}
+	}
+	return &Gateway{
+		policy: policy, queries: queries, verifier: verifier, builtins: builtins,
+		knowledge: index, knowledgeRepo: knowledge.NewRepository(queries),
+	}, nil
 }
 
-// Execute reads call_status and consumes the signed grant in one database
-// statement. The caller cannot supply a different call or change the arguments.
 func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 	if g.verifier == nil || g.queries == nil {
 		return nil, errors.New("gateway unavailable")
 	}
 	if req.InstanceID == uuid.Nil || req.SessionID == uuid.Nil ||
-		len(req.TaskID) == 0 || len(req.TaskID) > 256 || string(req.Arguments) != "{}" {
+		len(req.TaskID) == 0 || len(req.TaskID) > 256 || len(req.Arguments) > maxSchemaBytes {
 		return nil, authorization.ErrDenied
 	}
 	claims, err := g.verifier.Verify(ctx, req.Token)
@@ -123,13 +164,34 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		subtle.ConstantTimeCompare(digest[:], claims.ArgumentsDigest) != 1 {
 		return nil, authorization.ErrDenied
 	}
-	custom, err := g.policy.CustomTokenPolicies(ctx, claims.OrganizationID)
-	if err != nil {
+	tool, ok := g.builtins[builtinKey{claims.ToolName, claims.ToolVersion}]
+	if !ok || tool.input.Validate(req.Arguments) != nil {
 		return nil, authorization.ErrDenied
+	}
+	custom := false
+	var query string
+	if tool.kind == "search_knowledge" {
+		var arguments struct {
+			Query string `json:"query"`
+		}
+		if json.Unmarshal(req.Arguments, &arguments) != nil || strings.TrimSpace(arguments.Query) == "" {
+			return nil, authorization.ErrDenied
+		}
+		if g.knowledge == nil {
+			return nil, authorization.ErrDenied
+		}
+		query = arguments.Query
+	} else {
+		custom, err = g.policy.CustomTokenPolicies(ctx, claims.OrganizationID)
+		if err != nil {
+			return nil, authorization.ErrDenied
+		}
 	}
 	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_consume", pgx.ErrNoRows)
 	state, err := g.queries.ConsumeToolInvocation(checkCtx, sqlc.ConsumeToolInvocationParams{
 		AllowCustomPolicy: custom,
+		ToolName:          claims.ToolName,
+		ToolVersion:       claims.ToolVersion,
 		ID:                claims.InvocationID,
 		OrganizationID:    claims.OrganizationID,
 		SessionID:         claims.SessionID,
@@ -147,5 +209,52 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]string{"state": state})
+	result, execErr := g.executeBuiltin(ctx, tool, claims, state, query)
+	if execErr == nil {
+		execErr = tool.output.Validate(result)
+	}
+	outcome := "succeeded"
+	if execErr != nil {
+		outcome = "failed"
+	}
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	err = g.queries.FinishToolInvocation(finishCtx, sqlc.FinishToolInvocationParams{
+		ID: claims.InvocationID, State: outcome,
+	})
+	if execErr != nil {
+		return nil, execErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (g *Gateway) executeBuiltin(
+	ctx context.Context, tool builtin, claims authorization.Claims, state, query string,
+) ([]byte, error) {
+	switch tool.kind {
+	case CallStatus:
+		return json.Marshal(map[string]string{"state": state})
+	case "search_knowledge":
+		results, err := g.knowledge.Search(ctx, g.knowledgeRepo, knowledge.LiveSession{
+			ID: claims.SessionID, InstanceID: claims.InstanceID, Generation: claims.Generation,
+		}, query)
+		if errors.Is(err, knowledge.ErrSessionInactive) || errors.Is(err, knowledge.ErrInvalidQuery) {
+			return nil, authorization.ErrDenied
+		}
+		if err != nil {
+			return nil, err
+		}
+		excerpts := make([]map[string]string, 0, len(results))
+		for _, result := range results {
+			excerpts = append(excerpts, map[string]string{
+				"source_id": result.SourceID.String(), "text": result.Text,
+			})
+		}
+		return json.Marshal(map[string]any{"excerpts": excerpts})
+	default:
+		return nil, authorization.ErrDenied
+	}
 }

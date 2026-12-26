@@ -38,12 +38,13 @@ type AgentTool struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	AgentID        uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID         uuid.UUID          `db:"tool_id" json:"tool_id"`
+	DefinitionID   uuid.UUID          `db:"definition_id" json:"definition_id"`
+	ToolScopeID    uuid.UUID          `db:"tool_scope_id" json:"tool_scope_id"`
 	Operation      string             `db:"operation" json:"operation"`
-	InputSchema    []byte             `db:"input_schema" json:"input_schema"`
+	ToolVersion    int32              `db:"tool_version" json:"tool_version"`
 	Configuration  []byte             `db:"configuration" json:"configuration"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	Name           string             `db:"name" json:"name"`
-	Description    string             `db:"description" json:"description"`
 	Status         string             `db:"status" json:"status"`
 	DeletedAt      pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
@@ -390,6 +391,7 @@ type LiveCallTool struct {
 	ToolID            uuid.UUID   `db:"tool_id" json:"tool_id"`
 	Name              string      `db:"name" json:"name"`
 	Operation         string      `db:"operation" json:"operation"`
+	ToolVersion       int32       `db:"tool_version" json:"tool_version"`
 	CallState         string      `db:"call_state" json:"call_state"`
 	CustomPolicy      interface{} `db:"custom_policy" json:"custom_policy"`
 	TtlSeconds        interface{} `db:"ttl_seconds" json:"ttl_seconds"`
@@ -577,7 +579,8 @@ type RuntimeSession struct {
 	AgentID              uuid.UUID          `db:"agent_id" json:"agent_id"`
 	Instructions         string             `db:"instructions" json:"instructions"`
 	ModelConfiguration   []byte             `db:"model_configuration" json:"model_configuration"`
-	CallStatusToolID     *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
+	ToolBindings         []uuid.UUID        `db:"tool_bindings" json:"tool_bindings"`
+	AllowCallStatus      bool               `db:"allow_call_status" json:"allow_call_status"`
 	AllowKnowledgeSearch bool               `db:"allow_knowledge_search" json:"allow_knowledge_search"`
 	RuntimeInstanceID    *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
 	State                string             `db:"state" json:"state"`
@@ -602,12 +605,21 @@ type StorageIntegration struct {
 	UpdatedAt                 pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type Tool struct {
+	ID             uuid.UUID  `db:"id" json:"id"`
+	OrganizationID *uuid.UUID `db:"organization_id" json:"organization_id"`
+	ScopeID        *uuid.UUID `db:"scope_id" json:"scope_id"`
+	Name           string     `db:"name" json:"name"`
+}
+
 type ToolInvocation struct {
 	ID                uuid.UUID          `db:"id" json:"id"`
 	OrganizationID    uuid.UUID          `db:"organization_id" json:"organization_id"`
 	SessionID         uuid.UUID          `db:"session_id" json:"session_id"`
 	AgentID           uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID            uuid.UUID          `db:"tool_id" json:"tool_id"`
+	ToolVersion       int32              `db:"tool_version" json:"tool_version"`
+	ToolName          string             `db:"tool_name" json:"tool_name"`
 	Operation         string             `db:"operation" json:"operation"`
 	TaskID            string             `db:"task_id" json:"task_id"`
 	SessionGeneration int64              `db:"session_generation" json:"session_generation"`
@@ -619,6 +631,18 @@ type ToolInvocation struct {
 	CompletedAt       pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
 	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type ToolVersion struct {
+	ToolID        uuid.UUID `db:"tool_id" json:"tool_id"`
+	Name          string    `db:"name" json:"name"`
+	Version       int32     `db:"version" json:"version"`
+	Operation     string    `db:"operation" json:"operation"`
+	Description   string    `db:"description" json:"description"`
+	InputSchema   []byte    `db:"input_schema" json:"input_schema"`
+	OutputSchema  []byte    `db:"output_schema" json:"output_schema"`
+	ExecutorKind  string    `db:"executor_kind" json:"executor_kind"`
+	Configuration []byte    `db:"configuration" json:"configuration"`
 }
 
 type TrafficCommitment struct {

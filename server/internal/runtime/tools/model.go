@@ -1,8 +1,19 @@
 package tools
 
-import "github.com/google/uuid"
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
 
 const CallStatus = "call_status"
+
+const (
+	maxSchemaBytes      = 16 << 10
+	maxSchemaDepth      = 4
+	maxSchemaProperties = 64
+	maxSchemaEnum       = 64
+)
 
 type Permission struct {
 	Name            string `json:"name"                        enum:"call_status"`
@@ -22,4 +33,17 @@ type Execution struct {
 	TaskID     string
 	Token      string
 	Arguments  []byte
+}
+
+// Stable validation errors. Registration may wrap ErrInvalidSchema with
+// diagnostics; invocation-facing validation returns only the sentinel errors.
+var (
+	ErrInvalidSchema    = errors.New("tool_schema_invalid")
+	ErrInvalidArguments = errors.New("tool_arguments_invalid")
+)
+
+// CompiledSchema is immutable after construction and safe for concurrent
+// validation. Its zero value is invalid.
+type CompiledSchema struct {
+	root *schemaNode
 }

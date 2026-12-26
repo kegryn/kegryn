@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BlogHero } from "@/components/blog/blog-hero";
@@ -74,10 +75,13 @@ async function BlogArticle({ params }: Props) {
     <article>
       <BlogHero post={post} />
       {post.cover && (
-        <img
+        <Image
           src={post.cover}
           alt=""
-          className="mx-auto w-full max-w-5xl rounded-lg"
+          width={1600}
+          height={900}
+          sizes="(max-width: 1024px) 100vw, 1024px"
+          className="mx-auto h-auto w-full max-w-5xl rounded-lg"
         />
       )}
       <div data-prose>

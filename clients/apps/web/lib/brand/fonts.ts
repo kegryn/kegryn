@@ -7,7 +7,8 @@ const directory = join(process.cwd(), "lib", "brand", "assets");
 let fonts: ReturnType<typeof loadFonts> | undefined;
 
 export function brandFonts() {
-  return (fonts ??= loadFonts());
+  if (!fonts) fonts = loadFonts();
+  return fonts;
 }
 
 function loadFonts() {

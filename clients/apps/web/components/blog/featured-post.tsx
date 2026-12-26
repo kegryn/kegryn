@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { BlogPost } from "@/lib/blog";
 
@@ -15,9 +16,12 @@ export function FeaturedPost({ post }: { post: BlogPost }) {
         </time>
       </div>
       {post.cover && (
-        <img
+        <Image
           src={post.cover}
           alt=""
+          width={1200}
+          height={675}
+          sizes="(max-width: 1024px) 100vw, 50vw"
           className="aspect-video w-full rounded-lg object-cover"
         />
       )}

@@ -35,7 +35,7 @@ CREATE TABLE knowledge_source_revisions (
     FOREIGN KEY (source_id, organization_id)
         REFERENCES knowledge_sources(id, organization_id) ON DELETE CASCADE,
     FOREIGN KEY (storage_integration_id, organization_id)
-        REFERENCES storage_integrations(id, organization_id)
+        REFERENCES storage_integrations(id, organization_id) DEFERRABLE INITIALLY DEFERRED
 );
 
 ALTER TABLE knowledge_sources ADD CONSTRAINT fk_knowledge_source_active_revision

@@ -13,11 +13,11 @@ import (
 
 const authorizeToolInvocation = `-- name: AuthorizeToolInvocation :one
 INSERT INTO tool_invocations (
-    organization_id, session_id, agent_id, tool_id,
+    organization_id, session_id, agent_id, tool_id, tool_version,
     operation, task_id, session_generation, arguments_digest,
     state, authorized_at, expires_at
 )
-SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id,
+SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id, t.tool_version,
        t.operation, $1, t.generation, $2,
        'authorized', statement_timestamp(), statement_timestamp() + t.ttl_seconds * interval '1 second'
 FROM live_call_tools t
@@ -39,7 +39,7 @@ WHERE t.session_id = $3
   AND (NOT t.custom_policy OR $11::boolean)
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
-RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
+RETURNING id, organization_id, session_id, agent_id, tool_id, tool_version, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
 `
 
 type AuthorizeToolInvocationParams struct {
@@ -77,6 +77,7 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 		&i.SessionID,
 		&i.AgentID,
 		&i.ToolID,
+		&i.ToolVersion,
 		&i.Operation,
 		&i.TaskID,
 		&i.SessionGeneration,
@@ -94,7 +95,7 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 
 const consumeToolInvocation = `-- name: ConsumeToolInvocation :one
 WITH live AS (
-    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.call_state, t.custom_policy, t.ttl_seconds FROM live_call_tools t
+    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.tool_version, t.call_state, t.custom_policy, t.ttl_seconds FROM live_call_tools t
     WHERE t.session_id = $4
       AND t.organization_id = $5
       AND t.runtime_instance_id = $6::uuid
@@ -115,6 +116,7 @@ WHERE i.id = $1
   AND i.organization_id = live.organization_id
   AND i.agent_id = live.agent_id
   AND i.tool_id = live.tool_id
+  AND i.tool_version = live.tool_version
   AND i.operation = live.operation
   AND i.session_generation = live.generation
   AND i.task_id = $2

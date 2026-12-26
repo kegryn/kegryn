@@ -37,3 +37,10 @@ Unauthorized requests receive uniform denials before tool-specific validation. P
 - [ ] Add integration tests for cross-tenant denial, revocation, replay, malformed unauthorized requests, provider compatibility and ambiguous writes.
 
 No external actions are enabled by this specification. Existing Knowledge behavior remains unchanged.
+
+
+## Versioned call status
+
+The built-in catalogue seeds `call_status` version 1. The control plane compiles its stored input and output schemas at startup. An agent permission binds to that version, and session creation records the binding and version in the same statement as the session. Each grant refers to an invocation linked to that snapshot. Consumption still checks the live binding, session generation, argument digest, and expiry. Disabling a binding revokes it for active sessions. Enabling the permission again creates a new binding for future sessions.
+
+Knowledge search still uses its dedicated runtime RPC. Customer tool publishing and HTTP execution are later increments.

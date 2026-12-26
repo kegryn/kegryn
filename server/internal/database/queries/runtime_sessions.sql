@@ -172,6 +172,7 @@ WHERE s.id = sqlc.arg(session_id)
 RETURNING s.*;
 
 -- name: EnsureRuntimeSession :one
+WITH created AS (
 INSERT INTO runtime_sessions (
     id,
     organization_id,
@@ -179,10 +180,10 @@ INSERT INTO runtime_sessions (
     agent_id,
     instructions,
     model_configuration,
-    call_status_tool_id
+    allow_call_status
 )
 SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
-    a.instructions, a.model_configuration, a.call_status_tool_id
+    a.instructions, a.model_configuration, a.allow_call_status
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
@@ -202,7 +203,16 @@ WHERE c.id = sqlc.arg(call_id)
   AND c.ended_at IS NULL
   AND a.id = sqlc.arg(agent_id)
 ON CONFLICT DO NOTHING
-RETURNING *;
+RETURNING *
+), bindings AS (
+    INSERT INTO runtime_session_tools (session_id, organization_id, agent_id, tool_id, name, tool_version, operation)
+    SELECT s.id, s.organization_id, s.agent_id, b.tool_id, b.name, b.tool_version, b.operation
+    FROM created s
+    JOIN agent_tools b ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
+    WHERE b.name = 'call_status' AND b.operation = 'read'
+      AND b.status = 'active' AND b.deleted_at IS NULL
+)
+SELECT * FROM created;
 
 -- name: RegisterRuntimeBoot :exec
 INSERT INTO runtime_instances (id, identity, endpoint)

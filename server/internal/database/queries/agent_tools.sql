@@ -20,11 +20,10 @@ FOR UPDATE;
 
 -- name: EnableCallStatus :exec
 INSERT INTO agent_tools (
-    organization_id, agent_id, name, operation, description, input_schema, configuration
+    organization_id, agent_id, name, operation, tool_version, configuration
 )
 VALUES (
-    sqlc.arg(organization_id), sqlc.arg(agent_id), 'call_status', 'read', 'Read current call state',
-    '{"type":"object","properties":{},"additionalProperties":false}',
+    sqlc.arg(organization_id), sqlc.arg(agent_id), 'call_status', 'read', 1,
     CASE WHEN sqlc.arg(ttl_seconds)::int = 0 THEN '{}'::jsonb
          ELSE jsonb_build_object('token_policy', jsonb_build_object('ttl_seconds', sqlc.arg(ttl_seconds)::int))
     END
@@ -41,3 +40,8 @@ WHERE organization_id = sqlc.arg(organization_id)
     AND agent_id = sqlc.arg(agent_id)
     AND name = 'call_status' AND operation = 'read'
     AND status = 'active' AND deleted_at IS NULL;
+
+-- name: GetCallStatusToolVersion :one
+SELECT input_schema, output_schema
+FROM tool_versions
+WHERE name = 'call_status' AND version = 1 AND operation = 'read' AND executor_kind = 'call_status';

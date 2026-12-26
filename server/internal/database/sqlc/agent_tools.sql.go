@@ -32,11 +32,10 @@ func (q *Queries) DisableCallStatus(ctx context.Context, arg DisableCallStatusPa
 
 const enableCallStatus = `-- name: EnableCallStatus :exec
 INSERT INTO agent_tools (
-    organization_id, agent_id, name, operation, description, input_schema, configuration
+    organization_id, agent_id, name, operation, tool_version, configuration
 )
 VALUES (
-    $1, $2, 'call_status', 'read', 'Read current call state',
-    '{"type":"object","properties":{},"additionalProperties":false}',
+    $1, $2, 'call_status', 'read', 1,
     CASE WHEN $3::int = 0 THEN '{}'::jsonb
          ELSE jsonb_build_object('token_policy', jsonb_build_object('ttl_seconds', $3::int))
     END
@@ -85,6 +84,24 @@ func (q *Queries) GetAgentToolPermission(ctx context.Context, arg GetAgentToolPe
 	row := q.db.QueryRow(ctx, getAgentToolPermission, arg.OrganizationID, arg.ID)
 	var i GetAgentToolPermissionRow
 	err := row.Scan(&i.AllowCallStatus, &i.TtlSeconds)
+	return i, err
+}
+
+const getCallStatusToolVersion = `-- name: GetCallStatusToolVersion :one
+SELECT input_schema, output_schema
+FROM tool_versions
+WHERE name = 'call_status' AND version = 1 AND operation = 'read' AND executor_kind = 'call_status'
+`
+
+type GetCallStatusToolVersionRow struct {
+	InputSchema  []byte `db:"input_schema" json:"input_schema"`
+	OutputSchema []byte `db:"output_schema" json:"output_schema"`
+}
+
+func (q *Queries) GetCallStatusToolVersion(ctx context.Context) (GetCallStatusToolVersionRow, error) {
+	row := q.db.QueryRow(ctx, getCallStatusToolVersion)
+	var i GetCallStatusToolVersionRow
+	err := row.Scan(&i.InputSchema, &i.OutputSchema)
 	return i, err
 }
 

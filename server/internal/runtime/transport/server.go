@@ -19,6 +19,7 @@ import (
 
 // New authenticates the runtime and signaling adapter independently.
 func New(
+	ctx context.Context,
 	control, media string,
 	db *pgxpool.Pool,
 	registry *metrics.Registry,
@@ -41,12 +42,16 @@ func New(
 	if err != nil {
 		return nil, err
 	}
+	gateway, err := tools.NewGateway(ctx, queries, keys, payments.Entitlements)
+	if err != nil {
+		return nil, err
+	}
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
 		db:            db,
 		knowledge:     index,
 		knowledgeRepo: knowledge.NewRepository(queries),
 		authorizer:    authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
-		gateway:       tools.NewGateway(queries, keys, payments.Entitlements),
+		gateway:       gateway,
 	})
 	return server, nil
 }

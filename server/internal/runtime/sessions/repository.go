@@ -48,7 +48,7 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	s := Session{
 		Instructions:         row.Instructions,
 		ModelConfiguration:   row.ModelConfiguration,
-		AllowCallStatus:      row.CallStatusToolID != nil,
+		AllowCallStatus:      row.AllowCallStatus,
 		AllowKnowledgeSearch: row.AllowKnowledgeSearch,
 		ID:                   row.ID.String(),
 		OrganizationID:       row.OrganizationID.String(),

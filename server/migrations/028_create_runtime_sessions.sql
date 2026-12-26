@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     -- Session retries use the same prompt and credential IDs. No keys are stored here.
     instructions TEXT NOT NULL,
     model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
-    call_status_tool_id UUID,
+    allow_call_status BOOLEAN NOT NULL DEFAULT false,
     allow_knowledge_search BOOLEAN NOT NULL DEFAULT false,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
@@ -71,3 +71,20 @@ CREATE TRIGGER set_runtime_sessions_updated_at
 BEFORE UPDATE ON runtime_sessions
 FOR EACH ROW
 EXECUTE FUNCTION set_updated_at();
+
+CREATE TABLE IF NOT EXISTS runtime_session_tools (
+    session_id UUID NOT NULL,
+    organization_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
+    tool_id UUID NOT NULL,
+    name TEXT NOT NULL,
+    tool_version INTEGER NOT NULL,
+    operation TEXT NOT NULL,
+    PRIMARY KEY (session_id, tool_id, operation),
+    UNIQUE (session_id, organization_id, agent_id, tool_id, operation, tool_version),
+    FOREIGN KEY (session_id, organization_id, agent_id)
+        REFERENCES runtime_sessions(id, organization_id, agent_id) ON DELETE RESTRICT,
+    FOREIGN KEY (agent_id, tool_id, operation, organization_id, name, tool_version)
+        REFERENCES agent_tools(agent_id, tool_id, operation, organization_id, name, tool_version)
+        ON DELETE RESTRICT
+);

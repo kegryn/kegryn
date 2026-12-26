@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     session_id UUID NOT NULL,
     agent_id UUID NOT NULL,
     tool_id UUID NOT NULL,
+    tool_version INTEGER NOT NULL,
     operation TEXT NOT NULL,
     task_id TEXT NOT NULL,
     session_generation BIGINT NOT NULL,
@@ -22,8 +23,8 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
         REFERENCES runtime_sessions(id, organization_id, agent_id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_tool_invocations_binding_scope
-        FOREIGN KEY (agent_id, tool_id, operation, organization_id)
-        REFERENCES agent_tools(agent_id, tool_id, operation, organization_id)
+        FOREIGN KEY (session_id, organization_id, agent_id, tool_id, operation, tool_version)
+        REFERENCES runtime_session_tools(session_id, organization_id, agent_id, tool_id, operation, tool_version)
         ON DELETE RESTRICT,
     CONSTRAINT chk_tool_invocations_authorization_timestamps CHECK ((authorized_at IS NULL) = (expires_at IS NULL)),
     CONSTRAINT chk_tool_invocations_expiry CHECK (expires_at IS NULL OR expires_at > authorized_at),
@@ -67,7 +68,7 @@ EXECUTE FUNCTION set_updated_at();
 -- original permission. A replacement permission applies only to new sessions.
 CREATE VIEW live_call_tools AS
 SELECT s.id AS session_id, s.organization_id, s.agent_id, s.call_id,
-       s.runtime_instance_id, s.generation, b.tool_id, b.name, b.operation,
+       s.runtime_instance_id, s.generation, b.tool_id, t.name, t.operation, t.tool_version,
        c.state AS call_state,
        b.configuration ? 'token_policy' AS custom_policy,
        CASE WHEN NOT (b.configuration ? 'token_policy') THEN 10
@@ -78,9 +79,12 @@ FROM runtime_sessions s
 JOIN calls c ON c.id = s.call_id AND c.organization_id = s.organization_id
 JOIN agents a ON a.id = s.agent_id AND a.organization_id = s.organization_id
 JOIN runtime_instances w ON w.id = s.runtime_instance_id
+JOIN runtime_session_tools t
+  ON t.session_id = s.id AND t.organization_id = s.organization_id AND t.agent_id = s.agent_id
 JOIN agent_tools b
   ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
- AND b.tool_id = s.call_status_tool_id
+ AND b.tool_id = t.tool_id AND b.operation = t.operation
+ AND b.name = t.name AND b.tool_version = t.tool_version
 WHERE s.state = 'active'
   AND s.updated_at > statement_timestamp() - interval '30 seconds'
   AND c.state IN ('answered', 'active') AND c.ended_at IS NULL
@@ -88,4 +92,4 @@ WHERE s.state = 'active'
   AND a.status = 'active' AND a.deleted_at IS NULL
   AND w.status IN ('registered', 'draining')
   AND b.status = 'active' AND b.deleted_at IS NULL
-  AND b.name = 'call_status' AND b.operation = 'read';
+  AND b.name = 'call_status' AND b.operation = 'read' AND t.tool_version = 1;

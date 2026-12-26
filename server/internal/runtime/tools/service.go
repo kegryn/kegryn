@@ -85,21 +85,37 @@ func agentError(err error) error {
 }
 
 type Gateway struct {
-	policy   *entitlements.Service
-	queries  *sqlc.Queries
-	verifier authorization.Verifier
+	policy        *entitlements.Service
+	queries       *sqlc.Queries
+	verifier      authorization.Verifier
+	input, output *CompiledSchema
 }
 
 func NewGateway(
+	ctx context.Context,
 	queries *sqlc.Queries,
 	verifier authorization.Verifier,
 	policy *entitlements.Service,
-) *Gateway {
+) (*Gateway, error) {
+	version, err := queries.GetCallStatusToolVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	input, err := CompileSchema(version.InputSchema)
+	if err != nil {
+		return nil, err
+	}
+	output, err := CompileSchema(version.OutputSchema)
+	if err != nil {
+		return nil, err
+	}
 	return &Gateway{
 		policy:   policy,
 		queries:  queries,
 		verifier: verifier,
-	}
+		input:    input,
+		output:   output,
+	}, nil
 }
 
 // Execute reads call_status and consumes the signed grant in one database
@@ -109,7 +125,7 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		return nil, errors.New("gateway unavailable")
 	}
 	if req.InstanceID == uuid.Nil || req.SessionID == uuid.Nil ||
-		len(req.TaskID) == 0 || len(req.TaskID) > 256 || string(req.Arguments) != "{}" {
+		len(req.TaskID) == 0 || len(req.TaskID) > 256 || len(req.Arguments) > maxSchemaBytes {
 		return nil, authorization.ErrDenied
 	}
 	claims, err := g.verifier.Verify(ctx, req.Token)
@@ -124,7 +140,7 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 		return nil, authorization.ErrDenied
 	}
 	custom, err := g.policy.CustomTokenPolicies(ctx, claims.OrganizationID)
-	if err != nil {
+	if err != nil || g.input.Validate(req.Arguments) != nil {
 		return nil, authorization.ErrDenied
 	}
 	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_consume", pgx.ErrNoRows)
@@ -147,5 +163,12 @@ func (g *Gateway) Execute(ctx context.Context, req Execution) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]string{"state": state})
+	result, err := json.Marshal(map[string]string{"state": state})
+	if err != nil {
+		return nil, err
+	}
+	if err := g.output.Validate(result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }

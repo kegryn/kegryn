@@ -216,6 +216,9 @@ func (j *CleanupJob) cleanupNext(ctx context.Context) (bool, error) {
 	// Finish before the database lease expires so another worker can safely retry.
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	if err := j.repo.abandonStaleUploads(ctx); err != nil {
+		return false, fmt.Errorf("reconcile stale knowledge uploads: %w", err)
+	}
 	source, err := j.repo.claimCleanup(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

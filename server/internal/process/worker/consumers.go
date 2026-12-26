@@ -40,6 +40,11 @@ func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules)
 			logger.Warn(ctx, "knowledge cleanup will retry", "error", err)
 		})
 	})
+	run("tool invocation recovery", func(ctx context.Context) error {
+		return modules.toolRecovery.Run(ctx, func(err error) {
+			logger.Warn(ctx, "tool invocation recovery will retry", "error", err)
+		})
+	})
 	run("webhook consumer", modules.webhookConsumer.Run)
 	run("webhook delivery worker", modules.webhookDelivery.Run)
 	run("recording reconciliation", modules.recordingReconciliation.Run)

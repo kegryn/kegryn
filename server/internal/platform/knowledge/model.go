@@ -41,3 +41,8 @@ type LiveSession struct {
 	InstanceID uuid.UUID
 	Generation int64
 }
+
+type AgentAttachment struct {
+	AgentID uuid.UUID `json:"agent_id" format:"uuid"`
+	Name    string    `json:"name"`
+}

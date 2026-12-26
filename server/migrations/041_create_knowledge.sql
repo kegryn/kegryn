@@ -72,3 +72,10 @@ CREATE TABLE IF NOT EXISTS agent_knowledge (
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_knowledge_collection ON agent_knowledge (knowledge_id);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_pending_uploads
+    ON knowledge_source_revisions (created_at, id)
+    WHERE status = 'pending_upload';
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_collection_list
+    ON knowledge_collections (organization_id, created_at DESC, id DESC);

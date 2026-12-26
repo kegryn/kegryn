@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abandonStaleKnowledgeUploads = `-- name: AbandonStaleKnowledgeUploads :execrows
+WITH candidates AS (
+    SELECT r.id
+    FROM knowledge_source_revisions r
+    JOIN knowledge_sources s ON s.id = r.source_id AND s.organization_id = r.organization_id
+    WHERE r.status = 'pending_upload' AND r.created_at <= now() - interval '3 minutes'
+      AND s.deleted_at IS NULL AND s.active_revision_id IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM knowledge_source_revisions other WHERE other.source_id = s.id AND other.id <> r.id
+      )
+    ORDER BY r.created_at, r.id
+    LIMIT 100
+    FOR UPDATE OF r SKIP LOCKED
+), stalled AS (
+    UPDATE knowledge_source_revisions r
+    SET status = 'failed'
+    FROM candidates c
+    WHERE r.id = c.id AND r.status = 'pending_upload'
+    RETURNING r.source_id, r.organization_id
+)
+UPDATE knowledge_sources s
+SET deleted_at = now(), cleanup_after = now()
+FROM stalled r
+WHERE s.id = r.source_id AND s.organization_id = r.organization_id AND s.deleted_at IS NULL
+`
+
+func (q *Queries) AbandonStaleKnowledgeUploads(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, abandonStaleKnowledgeUploads)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const attachAgentKnowledge = `-- name: AttachAgentKnowledge :one
 WITH eligible AS (
     SELECT a.organization_id, a.id AS agent_id, k.id AS knowledge_id
@@ -321,6 +355,13 @@ WITH finished AS (
     WHERE revision.id = $2 AND revision.organization_id = $3
       AND revision.status = 'pending_upload'
     RETURNING revision.id, revision.organization_id, revision.source_id, revision.storage_integration_id, revision.object_key, revision.status, revision.index_attempt_id, revision.index_started_at, revision.embedding_model, revision.embedding_revision, revision.embedding_dimensions, revision.created_at
+), abandon AS (
+    UPDATE knowledge_sources s
+    SET deleted_at = now(), cleanup_after = now()
+    FROM finished f
+    WHERE f.status = 'failed' AND s.id = f.source_id AND s.organization_id = f.organization_id
+      AND s.deleted_at IS NULL AND s.active_revision_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM knowledge_source_revisions r WHERE r.source_id = s.id AND r.id <> f.id)
 ), queued AS (
     INSERT INTO outbox_events (subject, aggregate_type, aggregate_id, payload)
     SELECT 'kegryn.job.knowledge.index', 'knowledge_revision', finished.id,
@@ -451,6 +492,53 @@ func (q *Queries) GetKnowledgeSourceRevision(ctx context.Context, arg GetKnowled
 	return i, err
 }
 
+const listKnowledgeAgents = `-- name: ListKnowledgeAgents :many
+SELECT a.id AS agent_id, a.name
+FROM agent_knowledge attachment
+JOIN agents a ON a.id = attachment.agent_id AND a.organization_id = attachment.organization_id
+WHERE attachment.organization_id = $1
+  AND attachment.knowledge_id = $2 AND a.deleted_at IS NULL
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListKnowledgeAgentsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	PageOffset     int32     `db:"page_offset" json:"page_offset"`
+	FetchLimit     int32     `db:"fetch_limit" json:"fetch_limit"`
+}
+
+type ListKnowledgeAgentsRow struct {
+	AgentID uuid.UUID `db:"agent_id" json:"agent_id"`
+	Name    string    `db:"name" json:"name"`
+}
+
+func (q *Queries) ListKnowledgeAgents(ctx context.Context, arg ListKnowledgeAgentsParams) ([]ListKnowledgeAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeAgents,
+		arg.OrganizationID,
+		arg.KnowledgeID,
+		arg.PageOffset,
+		arg.FetchLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeAgentsRow{}
+	for rows.Next() {
+		var i ListKnowledgeAgentsRow
+		if err := rows.Scan(&i.AgentID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnowledgeCleanupRevisions = `-- name: ListKnowledgeCleanupRevisions :many
 SELECT r.id, r.storage_integration_id, r.object_key
 FROM knowledge_source_revisions r
@@ -481,6 +569,107 @@ func (q *Queries) ListKnowledgeCleanupRevisions(ctx context.Context, arg ListKno
 	for rows.Next() {
 		var i ListKnowledgeCleanupRevisionsRow
 		if err := rows.Scan(&i.ID, &i.StorageIntegrationID, &i.ObjectKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeCollections = `-- name: ListKnowledgeCollections :many
+SELECT id, organization_id, name, created_at
+FROM knowledge_collections
+WHERE organization_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListKnowledgeCollectionsParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	PageOffset     int32     `db:"page_offset" json:"page_offset"`
+	FetchLimit     int32     `db:"fetch_limit" json:"fetch_limit"`
+}
+
+func (q *Queries) ListKnowledgeCollections(ctx context.Context, arg ListKnowledgeCollectionsParams) ([]KnowledgeCollection, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeCollections, arg.OrganizationID, arg.PageOffset, arg.FetchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnowledgeCollection{}
+	for rows.Next() {
+		var i KnowledgeCollection
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.Name,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeSources = `-- name: ListKnowledgeSources :many
+SELECT r.id AS revision_id, s.id AS source_id, s.name, r.status, r.created_at
+FROM knowledge_sources s
+JOIN LATERAL (
+    SELECT revision.id, revision.status, revision.created_at
+    FROM knowledge_source_revisions revision
+    WHERE revision.source_id = s.id AND revision.organization_id = s.organization_id
+    ORDER BY revision.created_at DESC, revision.id DESC
+    LIMIT 1
+) r ON true
+WHERE s.organization_id = $1
+  AND s.knowledge_id = $2 AND s.deleted_at IS NULL
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListKnowledgeSourcesParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	PageOffset     int32     `db:"page_offset" json:"page_offset"`
+	FetchLimit     int32     `db:"fetch_limit" json:"fetch_limit"`
+}
+
+type ListKnowledgeSourcesRow struct {
+	RevisionID uuid.UUID          `db:"revision_id" json:"revision_id"`
+	SourceID   uuid.UUID          `db:"source_id" json:"source_id"`
+	Name       string             `db:"name" json:"name"`
+	Status     string             `db:"status" json:"status"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) ListKnowledgeSources(ctx context.Context, arg ListKnowledgeSourcesParams) ([]ListKnowledgeSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeSources,
+		arg.OrganizationID,
+		arg.KnowledgeID,
+		arg.PageOffset,
+		arg.FetchLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeSourcesRow{}
+	for rows.Next() {
+		var i ListKnowledgeSourcesRow
+		if err := rows.Scan(
+			&i.RevisionID,
+			&i.SourceID,
+			&i.Name,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

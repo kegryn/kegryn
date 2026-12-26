@@ -49,6 +49,13 @@ WITH finished AS (
     WHERE revision.id = sqlc.arg(id) AND revision.organization_id = sqlc.arg(organization_id)
       AND revision.status = 'pending_upload'
     RETURNING revision.*
+), abandon AS (
+    UPDATE knowledge_sources s
+    SET deleted_at = now(), cleanup_after = now()
+    FROM finished f
+    WHERE f.status = 'failed' AND s.id = f.source_id AND s.organization_id = f.organization_id
+      AND s.deleted_at IS NULL AND s.active_revision_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM knowledge_source_revisions r WHERE r.source_id = s.id AND r.id <> f.id)
 ), queued AS (
     INSERT INTO outbox_events (subject, aggregate_type, aggregate_id, payload)
     SELECT 'kegryn.job.knowledge.index', 'knowledge_revision', finished.id,
@@ -190,3 +197,59 @@ WHERE s.id = sqlc.arg(source_id) AND s.organization_id = sqlc.arg(organization_i
   AND NOT EXISTS (
       SELECT 1 FROM knowledge_source_revisions r WHERE r.source_id = s.id AND r.organization_id = s.organization_id
   );
+
+-- name: AbandonStaleKnowledgeUploads :execrows
+WITH candidates AS (
+    SELECT r.id
+    FROM knowledge_source_revisions r
+    JOIN knowledge_sources s ON s.id = r.source_id AND s.organization_id = r.organization_id
+    WHERE r.status = 'pending_upload' AND r.created_at <= now() - interval '3 minutes'
+      AND s.deleted_at IS NULL AND s.active_revision_id IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM knowledge_source_revisions other WHERE other.source_id = s.id AND other.id <> r.id
+      )
+    ORDER BY r.created_at, r.id
+    LIMIT 100
+    FOR UPDATE OF r SKIP LOCKED
+), stalled AS (
+    UPDATE knowledge_source_revisions r
+    SET status = 'failed'
+    FROM candidates c
+    WHERE r.id = c.id AND r.status = 'pending_upload'
+    RETURNING r.source_id, r.organization_id
+)
+UPDATE knowledge_sources s
+SET deleted_at = now(), cleanup_after = now()
+FROM stalled r
+WHERE s.id = r.source_id AND s.organization_id = r.organization_id AND s.deleted_at IS NULL;
+
+-- name: ListKnowledgeCollections :many
+SELECT *
+FROM knowledge_collections
+WHERE organization_id = sqlc.arg(organization_id)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(fetch_limit) OFFSET sqlc.arg(page_offset);
+
+-- name: ListKnowledgeSources :many
+SELECT r.id AS revision_id, s.id AS source_id, s.name, r.status, r.created_at
+FROM knowledge_sources s
+JOIN LATERAL (
+    SELECT revision.id, revision.status, revision.created_at
+    FROM knowledge_source_revisions revision
+    WHERE revision.source_id = s.id AND revision.organization_id = s.organization_id
+    ORDER BY revision.created_at DESC, revision.id DESC
+    LIMIT 1
+) r ON true
+WHERE s.organization_id = sqlc.arg(organization_id)
+  AND s.knowledge_id = sqlc.arg(knowledge_id) AND s.deleted_at IS NULL
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT sqlc.arg(fetch_limit) OFFSET sqlc.arg(page_offset);
+
+-- name: ListKnowledgeAgents :many
+SELECT a.id AS agent_id, a.name
+FROM agent_knowledge attachment
+JOIN agents a ON a.id = attachment.agent_id AND a.organization_id = attachment.organization_id
+WHERE attachment.organization_id = sqlc.arg(organization_id)
+  AND attachment.knowledge_id = sqlc.arg(knowledge_id) AND a.deleted_at IS NULL
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT sqlc.arg(fetch_limit) OFFSET sqlc.arg(page_offset);

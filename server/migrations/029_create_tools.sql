@@ -294,3 +294,7 @@ WHERE s.state = 'active'
   AND b.status = 'active' AND b.deleted_at IS NULL
   AND b.operation = 'read' AND b.tool_version = 1
   AND (b.name = 'call_status' OR (b.name = 'search_knowledge' AND s.allow_knowledge_search));
+
+CREATE INDEX IF NOT EXISTS idx_tool_invocations_interrupted_reads
+    ON tool_invocations (consumed_at, id)
+    WHERE state = 'executing' AND operation = 'read';

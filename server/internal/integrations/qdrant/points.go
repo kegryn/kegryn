@@ -43,7 +43,8 @@ type Result struct {
 }
 
 func (r Revision) validate() error {
-	if r.OrganizationID == uuid.Nil || r.KnowledgeID == uuid.Nil || r.SourceID == uuid.Nil || r.RevisionID == uuid.Nil {
+	if r.OrganizationID == uuid.Nil || r.KnowledgeID == uuid.Nil || r.SourceID == uuid.Nil ||
+		r.RevisionID == uuid.Nil {
 		return fmt.Errorf("Qdrant revision requires organization, knowledge, source, and revision IDs")
 	}
 	return nil
@@ -106,7 +107,13 @@ func (c *Client) DeleteRevision(ctx context.Context, revision Revision) error {
 }
 
 // Search expects revision IDs resolved from the agent's authorized attachments by the caller.
-func (c *Client) Search(ctx context.Context, organizationID uuid.UUID, revisionIDs []uuid.UUID, vector []float32, limit uint64) ([]Result, error) {
+func (c *Client) Search(
+	ctx context.Context,
+	organizationID uuid.UUID,
+	revisionIDs []uuid.UUID,
+	vector []float32,
+	limit uint64,
+) ([]Result, error) {
 	if organizationID == uuid.Nil || limit == 0 {
 		return nil, fmt.Errorf("Qdrant search requires an organization ID and a positive limit")
 	}
@@ -132,7 +139,13 @@ func (c *Client) Search(ctx context.Context, organizationID uuid.UUID, revisionI
 			sdk.NewMatch(organizationField, organizationID.String()),
 			sdk.NewMatchKeywords(revisionField, revisions...),
 		}},
-		WithPayload: sdk.NewWithPayloadInclude(knowledgeField, sourceField, revisionField, chunkField, textField),
+		WithPayload: sdk.NewWithPayloadInclude(
+			knowledgeField,
+			sourceField,
+			revisionField,
+			chunkField,
+			textField,
+		),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("search Qdrant: %w", err)

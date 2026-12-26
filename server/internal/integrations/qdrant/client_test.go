@@ -51,15 +51,29 @@ func TestRevisionSearchIsolation(t *testing.T) {
 	foreign := Revision{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	vector := []float32{1, 0, 0}
 	for _, revision := range []Revision{active, stale, foreign} {
-		if err := client.Upsert(ctx, revision, []Chunk{{Index: 0, Text: "old text", Vector: vector}}); err != nil {
+		if err := client.Upsert(
+			ctx,
+			revision,
+			[]Chunk{{Index: 0, Text: "old text", Vector: vector}},
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := client.Upsert(ctx, active, []Chunk{{Index: 0, Text: "updated text", Vector: vector}}); err != nil {
+	if err := client.Upsert(
+		ctx,
+		active,
+		[]Chunk{{Index: 0, Text: "updated text", Vector: vector}},
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	results, err := client.Search(ctx, active.OrganizationID, []uuid.UUID{active.RevisionID, foreign.RevisionID}, vector, 10)
+	results, err := client.Search(
+		ctx,
+		active.OrganizationID,
+		[]uuid.UUID{active.RevisionID, foreign.RevisionID},
+		vector,
+		10,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +84,13 @@ func TestRevisionSearchIsolation(t *testing.T) {
 	if err := client.DeleteRevision(ctx, active); err != nil {
 		t.Fatal(err)
 	}
-	results, err = client.Search(ctx, active.OrganizationID, []uuid.UUID{active.RevisionID, stale.RevisionID}, vector, 10)
+	results, err = client.Search(
+		ctx,
+		active.OrganizationID,
+		[]uuid.UUID{active.RevisionID, stale.RevisionID},
+		vector,
+		10,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,10 +9,10 @@ import (
 const CallStatus = "call_status"
 
 const (
-	maxSchemaBytes = 16 << 10
-	maxSchemaDepth = 4
+	maxSchemaBytes      = 16 << 10
+	maxSchemaDepth      = 4
 	maxSchemaProperties = 64
-	maxSchemaEnum = 64
+	maxSchemaEnum       = 64
 )
 
 type Permission struct {
@@ -38,7 +38,7 @@ type Execution struct {
 // Stable validation errors. Registration may wrap ErrInvalidSchema with
 // diagnostics; invocation-facing validation returns only the sentinel errors.
 var (
-	ErrInvalidSchema = errors.New("tool_schema_invalid")
+	ErrInvalidSchema    = errors.New("tool_schema_invalid")
 	ErrInvalidArguments = errors.New("tool_arguments_invalid")
 )
 

@@ -73,32 +73,39 @@ const admitRuntimeSession = `-- name: AdmitRuntimeSession :one
 WITH eligible AS (
     SELECT s.id, s.agent_id, s.organization_id
     FROM runtime_sessions s
-WHERE s.organization_id = $2
-  AND s.id = $3
-  AND s.generation = $4
-  AND s.state = 'pending'
-  AND s.updated_at > statement_timestamp() - interval '30 seconds'
-  AND EXISTS (
-      SELECT 1
-      FROM calls AS c
-      WHERE c.id = s.call_id
-        AND c.organization_id = s.organization_id
-        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
-  )
-  AND EXISTS (
-      SELECT 1
-      FROM runtime_instances AS i
-      WHERE i.id = $1
-        AND i.status = 'registered'
-  )
+    WHERE s.organization_id = $2
+      AND s.id = $3
+      AND s.generation = $4
+      AND s.state = 'pending'
+      AND s.updated_at > statement_timestamp() - interval '30 seconds'
+      AND EXISTS (
+          SELECT 1
+          FROM calls AS c
+          WHERE c.id = s.call_id
+            AND c.organization_id = s.organization_id
+            AND (
+              c.state IN ('answered', 'active')
+              OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+          )
+      )
+      AND EXISTS (
+          SELECT 1
+          FROM runtime_instances AS i
+          WHERE i.id = $1
+            AND i.status = 'registered'
+      )
     FOR UPDATE OF s
 ), knowledge_binding AS (
-    INSERT INTO agent_tools (organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration)
+    INSERT INTO agent_tools (
+        organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration
+    )
     SELECT e.organization_id, e.agent_id, t.id, t.scope_id, t.name, 'read', 1, '{}'::jsonb
     FROM eligible e
     JOIN tools t ON t.organization_id IS NULL AND t.name = 'search_knowledge'
     WHERE $5::boolean AND EXISTS (
-        SELECT 1 FROM agent_knowledge a WHERE a.organization_id = e.organization_id AND a.agent_id = e.agent_id
+        SELECT 1
+        FROM agent_knowledge a
+        WHERE a.organization_id = e.organization_id AND a.agent_id = e.agent_id
     )
     ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
     DO UPDATE SET name = EXCLUDED.name
@@ -108,9 +115,10 @@ UPDATE runtime_sessions s
 SET state = 'starting',
     runtime_instance_id = $1,
     allow_knowledge_search = b.tool_id IS NOT NULL,
-    tool_bindings = CASE WHEN b.tool_id IS NOT NULL
-        THEN array_append(array_remove(s.tool_bindings, b.tool_id), b.tool_id)
-        ELSE s.tool_bindings END
+    tool_bindings = CASE
+        WHEN b.tool_id IS NOT NULL THEN array_append(array_remove(s.tool_bindings, b.tool_id), b.tool_id)
+        ELSE s.tool_bindings
+    END
 FROM eligible e
 LEFT JOIN knowledge_binding b ON b.agent_id = e.agent_id AND b.organization_id = e.organization_id
 WHERE s.id = e.id

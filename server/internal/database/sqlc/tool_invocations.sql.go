@@ -105,11 +105,11 @@ WITH live AS (
       AND t.organization_id = $7
       AND t.runtime_instance_id = $8::uuid
       AND t.call_id = $9
-  AND traffic_live(t.organization_id, t.call_id)
-  AND (t.name <> 'search_knowledge' OR EXISTS (
-      SELECT 1 FROM agent_knowledge a
-      WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
-  ))
+      AND traffic_live(t.organization_id, t.call_id)
+      AND (t.name <> 'search_knowledge' OR EXISTS (
+          SELECT 1 FROM agent_knowledge a
+          WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
+      ))
       AND t.agent_id = $10
       AND t.generation = $11
       AND (NOT t.custom_policy OR $12::boolean)

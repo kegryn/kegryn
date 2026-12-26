@@ -1,7 +1,9 @@
 CREATE TABLE IF NOT EXISTS tools (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE RESTRICT,
-    scope_id UUID GENERATED ALWAYS AS (COALESCE(organization_id, '00000000-0000-0000-0000-000000000000'::uuid)) STORED,
+    scope_id UUID GENERATED ALWAYS AS (
+        COALESCE(organization_id, '00000000-0000-0000-0000-000000000000'::uuid)
+    ) STORED,
     name TEXT NOT NULL CHECK (name ~ '^[a-z][a-z0-9_]{0,63}$'),
     CHECK (organization_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     CHECK (organization_id IS NULL OR name NOT IN ('call_status', 'search_knowledge')),
@@ -36,16 +38,85 @@ BEFORE UPDATE OR DELETE ON tool_versions
 FOR EACH ROW EXECUTE FUNCTION reject_tool_version_change();
 
 INSERT INTO tools (name) VALUES ('call_status'), ('search_knowledge');
-INSERT INTO tool_versions (tool_id, name, version, operation, description, input_schema, output_schema, executor_kind)
+INSERT INTO tool_versions (
+    tool_id, name, version, operation, description, input_schema, output_schema, executor_kind
+)
 VALUES (
-    (SELECT id FROM tools WHERE organization_id IS NULL AND name = 'call_status'), 'call_status', 1, 'read', 'Read current call state',
-    '{"type":"object","properties":{},"additionalProperties":false}',
-    '{"type":"object","properties":{"state":{"type":"string","description":"Current call state","maxLength":32}},"required":["state"],"additionalProperties":false}',
+    (SELECT id FROM tools WHERE organization_id IS NULL AND name = 'call_status'),
+    'call_status', 1, 'read', 'Read current call state',
+    '{
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    }',
+    '{
+        "type": "object",
+        "properties": {
+            "state": {
+                "type": "string",
+                "description": "Current call state",
+                "maxLength": 32
+            }
+        },
+        "required": [
+            "state"
+        ],
+        "additionalProperties": false
+    }',
     'call_status'
 ), (
-    (SELECT id FROM tools WHERE organization_id IS NULL AND name = 'search_knowledge'), 'search_knowledge', 1, 'read', 'Find excerpts in attached Knowledge',
-    '{"type":"object","properties":{"query":{"type":"string","description":"Search query","minLength":1,"maxLength":1000}},"required":["query"],"additionalProperties":false}',
-    '{"type":"object","properties":{"excerpts":{"type":"array","description":"Matching excerpts","maxItems":3,"items":{"type":"object","properties":{"source_id":{"type":"string","description":"Source identifier","minLength":36,"maxLength":36},"text":{"type":"string","description":"Excerpt text","maxLength":1400}},"required":["source_id","text"],"additionalProperties":false}}},"required":["excerpts"],"additionalProperties":false}',
+    (SELECT id FROM tools WHERE organization_id IS NULL AND name = 'search_knowledge'),
+    'search_knowledge', 1, 'read', 'Find excerpts in attached Knowledge',
+    '{
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Search query",
+                "minLength": 1,
+                "maxLength": 1000
+            }
+        },
+        "required": [
+            "query"
+        ],
+        "additionalProperties": false
+    }',
+    '{
+        "type": "object",
+        "properties": {
+            "excerpts": {
+                "type": "array",
+                "description": "Matching excerpts",
+                "maxItems": 3,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "source_id": {
+                            "type": "string",
+                            "description": "Source identifier",
+                            "minLength": 36,
+                            "maxLength": 36
+                        },
+                        "text": {
+                            "type": "string",
+                            "description": "Excerpt text",
+                            "maxLength": 1400
+                        }
+                    },
+                    "required": [
+                        "source_id",
+                        "text"
+                    ],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": [
+            "excerpts"
+        ],
+        "additionalProperties": false
+    }',
     'search_knowledge'
 );
 
@@ -67,7 +138,8 @@ CREATE TABLE IF NOT EXISTS agent_tools (
     CONSTRAINT pk_agent_tools PRIMARY KEY (tool_id),
     CONSTRAINT uq_agent_tools_binding_scope UNIQUE (agent_id, tool_id, operation, organization_id, name, tool_version),
     FOREIGN KEY (definition_id, tool_scope_id, name) REFERENCES tools(id, scope_id, name),
-    FOREIGN KEY (definition_id, name, tool_version, operation) REFERENCES tool_versions(tool_id, name, version, operation),
+    FOREIGN KEY (definition_id, name, tool_version, operation)
+        REFERENCES tool_versions(tool_id, name, version, operation),
     CONSTRAINT fk_agent_tools_agent_scope
         FOREIGN KEY (agent_id, organization_id)
         REFERENCES agents(id, organization_id)

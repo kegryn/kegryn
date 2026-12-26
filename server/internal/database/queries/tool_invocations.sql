@@ -39,11 +39,11 @@ WITH live AS (
       AND t.organization_id = sqlc.arg(organization_id)
       AND t.runtime_instance_id = sqlc.arg(instance_id)::uuid
       AND t.call_id = sqlc.arg(call_id)
-  AND traffic_live(t.organization_id, t.call_id)
-  AND (t.name <> 'search_knowledge' OR EXISTS (
-      SELECT 1 FROM agent_knowledge a
-      WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
-  ))
+      AND traffic_live(t.organization_id, t.call_id)
+      AND (t.name <> 'search_knowledge' OR EXISTS (
+          SELECT 1 FROM agent_knowledge a
+          WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
+      ))
       AND t.agent_id = sqlc.arg(agent_id)
       AND t.generation = sqlc.arg(session_generation)
       AND (NOT t.custom_policy OR sqlc.arg(allow_custom_policy)::boolean)

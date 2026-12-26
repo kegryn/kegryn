@@ -4,10 +4,12 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-func RegisterRoutes(api httpapi.MountedAPI, h *Controller) {
+func RegisterRoutes(router chi.Router, h *Controller, auth func(http.Handler) http.Handler) {
+	api := httpapi.Mount(router.With(auth), "")
 	httpapi.Route{
 		ID:                "getRuntimeSession",
 		Tag:               "Runtime sessions",

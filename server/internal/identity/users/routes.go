@@ -3,19 +3,17 @@ package users
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	requireOrigin func(http.Handler) http.Handler,
 	requireUser func(http.Handler) http.Handler,
 ) {
-	api := httpapi.Mount(router.With(requireOrigin, requireUser), config, "")
+	api := httpapi.Mount(router.With(requireOrigin, requireUser), "")
 	httpapi.Route{
 		ID:       "currentUser",
 		Method:   http.MethodGet,

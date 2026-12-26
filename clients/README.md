@@ -93,7 +93,7 @@ For tenancy reads, use the generated React Query options from
 `lib/api/tenancy.ts` in the console. They scope caches by session and tenant
 and pair organization path parameters with the required header. Use the
 membership provider's actions to refresh those caches after writes.
-Identity uses Huma's Chi adapter with strict JSON decoding. The browser manages
+Huma generates the OpenAPI contract and Chi serves the routes. Identity handlers use strict JSON decoding. The browser manages
 the flow and session cookies. A delivery failure may include a committed flow
 version, and an absent current flow returns HTTP 204. Register new Huma
 operations in their Chi groups and include the same registrations in

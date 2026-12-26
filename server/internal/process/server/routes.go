@@ -70,13 +70,11 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 	router.Route(httpapi.VersionPath, func(r chi.Router) {
 		r.Use(middleware.Browser(cfg.FrontendURL))
 		r.Use(modules.rateLimit.HandleAuth)
-		contracts := identity.Contracts()
-		identity.RegisterRoutes(r, contracts, modules.identity, modules.authn.RequireUser)
-		billing.RegisterRoutes(router, r, contracts, modules.billing, userOrganizationAccess)
+		identity.RegisterRoutes(r, modules.identity, modules.authn.RequireUser)
+		billing.RegisterRoutes(router, r, modules.billing, userOrganizationAccess)
 
 		tenancy.RegisterRoutes(
 			r,
-			contracts,
 			modules.tenancy,
 			modules.authn.RequireUser,
 			organizationContextAccess,
@@ -84,14 +82,13 @@ func newRouter(cfg config.Config, logger *logging.Logger, modules *modules) *chi
 		)
 		platform.RegisterRoutes(
 			r,
-			contracts, modules.platform,
+			modules.platform,
 			organizationAccess,
 		)
-		governance.RegisterRoutes(r, contracts, modules.governance, organizationAccess)
-		runtimeapi.RegisterRoutes(r, contracts, modules.runtime, organizationAccess, userOrganizationAccess)
+		governance.RegisterRoutes(r, modules.governance, organizationAccess)
+		runtimeapi.RegisterRoutes(r, modules.runtime, organizationAccess, userOrganizationAccess)
 		telephony.RegisterRoutes(
 			r,
-			contracts,
 			modules.telephony,
 			organizationAccess,
 			modules.platform.Idempotency.Middleware.Handle,

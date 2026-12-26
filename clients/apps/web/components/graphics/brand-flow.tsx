@@ -6,7 +6,7 @@ export function BrandFlow() {
         const bend = 180 + Math.sin(index * 0.3) * 120;
         return (
           <path
-            key={index}
+            key={y}
             d={`M0 ${y} C180 ${y} 200 ${bend} 320 ${bend} S460 ${y} 640 ${y}`}
             fill="none"
             stroke={index % 5 === 0 ? "var(--signal)" : "var(--border)"}

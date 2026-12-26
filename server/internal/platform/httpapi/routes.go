@@ -6,11 +6,11 @@ import (
 	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 )
 
-// Route uses Huma's Chi adapter directly for handlers that own strict JSON
-// decoding, cookie rotation and multiple success or error representations.
+// Route documents an operation and registers its handler on the Chi group.
+// Handlers own strict JSON decoding, cookie rotation and multiple success or
+// error representations.
 type Route struct {
 	ID                string
 	Method            string
@@ -31,7 +31,7 @@ type Route struct {
 	ErrorBodies       map[int]any
 }
 
-func (r Route) operation(api MountedAPI) *huma.Operation {
+func (r Route) operation() *huma.Operation {
 	op := &huma.Operation{
 		Method:      r.Method,
 		Path:        r.Path,
@@ -51,7 +51,7 @@ func (r Route) operation(api MountedAPI) *huma.Operation {
 		}
 	}
 	content := func(model any) map[string]*huma.MediaType {
-		schema := api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(model), true, "")
+		schema := contract.OpenAPI.Components.Schemas.Schema(reflect.TypeOf(model), true, "")
 		return map[string]*huma.MediaType{"application/json": {Schema: schema}}
 	}
 	if r.Input != nil {
@@ -102,19 +102,15 @@ func (r Route) operation(api MountedAPI) *huma.Operation {
 }
 
 func (r Route) Register(api MountedAPI, handler http.HandlerFunc) {
-	op := r.operation(api)
+	op := r.operation()
 	api.DocumentOperation(op)
-	api.Adapter().Handle(op, api.Middlewares().Handler(func(ctx huma.Context) {
-		req, w := humachi.Unwrap(ctx)
-		w.Header().Set("Cache-Control", "no-store")
-		handler(w, req)
-	}))
+	api.Handle(op.Method, op.Path, handler)
 }
 
 // Document records the contract without registering a Chi route. Use it for
 // handlers that keep a fixed path outside the mounted API prefix.
 func (r Route) Document(api MountedAPI) {
-	api.DocumentOperation(r.operation(api))
+	api.DocumentOperation(r.operation())
 }
 
 // RegisterSession documents the standard httputil error envelope. The parent

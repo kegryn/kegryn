@@ -10,12 +10,11 @@ import (
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	requireOrigin func(http.Handler) http.Handler,
 	requireUser func(http.Handler) http.Handler,
 ) {
-	api := httpapi.Mount(router.With(requireOrigin, requireUser), config, "")
+	api := httpapi.Mount(router.With(requireOrigin, requireUser), "")
 	httpapi.Route{
 		ID:         "listSessions",
 		Method:     http.MethodGet,

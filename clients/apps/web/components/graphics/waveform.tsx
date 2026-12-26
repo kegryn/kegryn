@@ -8,12 +8,13 @@ export function Waveform() {
     >
       <path d="M0 48H320" stroke="var(--border)" />
       {Array.from({ length: 64 }, (_, index) => {
+        const x = index * 5 + 1;
         const height =
           4 + Math.abs(Math.sin(index * 0.49) * Math.cos(index * 0.17)) * 76;
         return (
           <rect
-            key={index}
-            x={index * 5 + 1}
+            key={x}
+            x={x}
             y={48 - height / 2}
             width="2"
             height={height}

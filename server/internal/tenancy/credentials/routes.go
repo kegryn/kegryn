@@ -9,11 +9,11 @@ import (
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-func RegisterRoutes(router chi.Router, config huma.Config, h *Handler, auth func(http.Handler) http.Handler) {
+func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.Handler) {
 	const prefix = "/organizations/{organization_id}/credentials"
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(auth)
-		api := httpapi.Mount(r, config, prefix)
+		api := httpapi.Mount(r, prefix)
 
 		httpapi.Route{
 			ID:         "createAPICredential",

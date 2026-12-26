@@ -3,13 +3,13 @@ package overview
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-func RegisterRoutes(api httpapi.MountedAPI, h Handler) {
+func RegisterRoutes(router chi.Router, h Handler, auth func(http.Handler) http.Handler) {
+	api := httpapi.Mount(router.With(auth), "")
 	accounts.Register(api, httpapi.Route{
 		ID:     "getBillingOverview",
 		Method: http.MethodGet,
@@ -17,8 +17,5 @@ func RegisterRoutes(api httpapi.MountedAPI, h Handler) {
 		Output: httpapi.Success[BillingOverview]{},
 	}, h.Get)
 	// Preserve the existing trailing-slash alias without duplicating the operation.
-	api.Adapter().Handle(&huma.Operation{Method: http.MethodGet, Path: "/billing/"}, func(ctx huma.Context) {
-		req, w := humachi.Unwrap(ctx)
-		accounts.WithOrganization(h.Get)(w, req)
-	})
+	api.Handle(http.MethodGet, "/billing/", accounts.WithOrganization(h.Get))
 }

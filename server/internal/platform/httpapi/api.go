@@ -6,37 +6,49 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/pkg/httputil"
 )
 
 const VersionPath = "/v1"
 
-// New shares one schema registry across Chi groups without publishing docs or
-// injecting Huma's $schema field into existing responses.
-func New(sessionCookie, flowCookie string) huma.Config {
+// Cookie names shared by the identity handlers and the contract security schemes.
+const (
+	SessionCookie = "__Host-kegryn"
+	FlowCookie    = "__Host-kegryn-flow"
+)
+
+// contract is the single OpenAPI registry shared by every route package.
+var contract = newContract()
+
+func newContract() huma.Config {
 	config := huma.DefaultConfig("Kegryn API", "1.0.0")
 	config.OpenAPIPath = ""
 	config.DocsPath = ""
 	config.SchemasPath = ""
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"session":           {Type: "apiKey", In: "cookie", Name: sessionCookie},
+		"session":           {Type: "apiKey", In: "cookie", Name: SessionCookie},
 		"organizationToken": {Type: "http", Scheme: "bearer"},
-		"flow":              {Type: "apiKey", In: "cookie", Name: flowCookie},
+		"flow":              {Type: "apiKey", In: "cookie", Name: FlowCookie},
 	}
 	return config
 }
 
+// Mount binds a Chi group to the shared contract. Huma documents the routes;
+// Chi serves them.
 type MountedAPI struct {
-	huma.API
+	router chi.Router
 	prefix string
 }
 
-// Mount preserves the middleware and relative paths of an existing Chi group.
-func Mount(r chi.Router, config huma.Config, prefix string) MountedAPI {
-	return MountedAPI{API: humachi.New(r, config), prefix: path.Join(VersionPath, prefix)}
+func Mount(r chi.Router, prefix string) MountedAPI {
+	return MountedAPI{router: r, prefix: path.Join(VersionPath, prefix)}
+}
+
+// OpenAPI returns the shared document for contract generation.
+func OpenAPI() *huma.OpenAPI {
+	return contract.OpenAPI
 }
 
 func (a MountedAPI) DocumentOperation(op *huma.Operation) {
@@ -45,7 +57,15 @@ func (a MountedAPI) DocumentOperation(op *huma.Operation) {
 	}
 	documented := *op
 	documented.Path = path.Join(a.prefix, op.Path)
-	a.OpenAPI().AddOperation(&documented)
+	contract.OpenAPI.AddOperation(&documented)
+}
+
+// Handle serves a route on the Chi group without documenting it.
+func (a MountedAPI) Handle(method, route string, handler http.HandlerFunc) {
+	a.router.Method(method, route, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		handler(w, r)
+	}))
 }
 
 type Success[T any] struct {

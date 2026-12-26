@@ -3,16 +3,15 @@ package webhooks
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
 const routePath = "/webhooks/paddle"
 
-func RegisterRoutes(router chi.Router, config huma.Config, h *Handler) {
+func RegisterRoutes(router chi.Router, h *Handler) {
 	router.Post(httpapi.VersionPath+routePath, h.ServeHTTP)
-	api := httpapi.Mount(router, config, "")
+	api := httpapi.Mount(router, "")
 	httpapi.Route{
 		ID:                "paddleWebhook",
 		Tag:               "Billing",

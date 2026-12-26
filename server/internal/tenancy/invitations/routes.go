@@ -11,14 +11,13 @@ import (
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	requireSession, requireMembers func(http.Handler) http.Handler,
 ) {
 	const prefix = "/organizations/{organization_id}/invitations"
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(requireMembers)
-		api := httpapi.Mount(r, config, prefix)
+		api := httpapi.Mount(r, prefix)
 		httpapi.Route{
 			ID:         "createInvitation",
 			Method:     http.MethodPost,
@@ -69,7 +68,7 @@ func RegisterRoutes(
 			Errors:     []int{400, 404},
 		}.RegisterSession(api, handler.Revoke)
 	})
-	api := httpapi.Mount(router.With(requireSession), config, "")
+	api := httpapi.Mount(router.With(requireSession), "")
 	httpapi.Route{
 		ID:     "acceptInvitation",
 		Method: http.MethodPost,

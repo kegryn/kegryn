@@ -2,7 +2,14 @@ import { type Palette, passage } from "@/lib/brand/tokens";
 
 export function Mark({ color, size }: { color: string; size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill={color}>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      fill={color}
+      role="img"
+      aria-label="Kegryn"
+    >
       <path d={passage} />
     </svg>
   );

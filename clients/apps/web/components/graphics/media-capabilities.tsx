@@ -15,6 +15,7 @@ export function MediaCapabilities() {
           </div>
           <svg viewBox="0 0 320 48" className="w-full" aria-hidden="true">
             {Array.from({ length: count }, (_, i) => {
+              const x = (i * 320) / count;
               const h =
                 3 +
                 Math.abs(
@@ -23,8 +24,8 @@ export function MediaCapabilities() {
                   40;
               return (
                 <rect
-                  key={i}
-                  x={(i * 320) / count}
+                  key={x}
+                  x={x}
                   y={24 - h / 2}
                   width={320 / count - 2}
                   height={h}

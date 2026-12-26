@@ -20,7 +20,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-const FlowCookie = "__Host-kegryn-flow"
+const FlowCookie = httpapi.FlowCookie
 
 type Handler struct {
 	Service Service

@@ -4,12 +4,14 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/billing/accounts"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-func RegisterRoutes(api httpapi.MountedAPI, reader *Reader) {
+func RegisterRoutes(router chi.Router, reader *Reader, auth func(http.Handler) http.Handler) {
+	api := httpapi.Mount(router.With(auth), "")
 	accounts.Register(api, httpapi.Route{
 		ID:     "getWallet",
 		Method: http.MethodGet,

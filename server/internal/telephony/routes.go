@@ -18,10 +18,36 @@ func RegisterRoutes(
 	access func(string) func(http.Handler) http.Handler,
 	idempotency func(http.Handler) http.Handler,
 ) {
-	calls.RegisterRoutes(router, module.Calls.Handler, access("calls"), idempotency)
-	numbers.RegisterRoutes(router, module.Numbers.Handler, access("numbers"), idempotency)
-	carriers.RegisterRoutes(router, module.Carriers.Handler, access("carriers"))
-	trunks.RegisterRoutes(router, module.Trunks.Handler, access("trunks"))
-	recordings.RegisterRoutes(router, module.Recordings.Handler, access("recordings"))
-	webrtc.RegisterRoutes(router, module.WebRTC.Handler, access("webrtc"))
+	calls.RegisterRoutes(
+		router,
+		module.Calls.Handler,
+		access("calls"),
+		idempotency,
+	)
+	numbers.RegisterRoutes(
+		router,
+		module.Numbers.Handler,
+		access("numbers"),
+		idempotency,
+	)
+	carriers.RegisterRoutes(
+		router,
+		module.Carriers.Handler,
+		access("carriers"),
+	)
+	trunks.RegisterRoutes(
+		router,
+		module.Trunks.Handler,
+		access("trunks"),
+	)
+	recordings.RegisterRoutes(
+		router,
+		module.Recordings.Handler,
+		access("recordings"),
+	)
+	webrtc.RegisterRoutes(
+		router,
+		module.WebRTC.Handler,
+		access("webrtc"),
+	)
 }

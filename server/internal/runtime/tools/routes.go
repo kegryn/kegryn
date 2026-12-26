@@ -4,10 +4,12 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-func RegisterRoutes(api httpapi.MountedAPI, s *Service) {
+func RegisterRoutes(router chi.Router, s *Service, auth func(http.Handler) http.Handler) {
+	api := httpapi.Mount(router.With(auth), "")
 	h := Handler{service: s}
 	httpapi.Route{
 		ID:                "listAgentTools",

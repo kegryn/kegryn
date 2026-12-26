@@ -4,11 +4,13 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-func RegisterRoutes(api httpapi.MountedAPI, s *Service) {
+func RegisterRoutes(router chi.Router, s *Service, auth func(http.Handler) http.Handler) {
+	api := httpapi.Mount(router.With(auth), "")
 	h := Handler{service: s}
 	filters := append(
 		httpapi.PageParams("created_at", "name", "status", "updated_at"),

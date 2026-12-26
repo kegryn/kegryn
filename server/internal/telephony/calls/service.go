@@ -110,7 +110,11 @@ func (s *Service) Hangup(ctx context.Context, org, id uuid.UUID) (resultErr erro
 	if call.SipCallID == nil {
 		return apperror.NewConflict("call has no SIP dialog identity")
 	}
-	if err := s.opensips.Hangup(ctx, *call.SipCallID); err != nil {
+	hangup := s.opensips.Hangup
+	if call.Direction == string(DirectionInbound) {
+		hangup = s.opensips.HangupInbound
+	}
+	if err := hangup(ctx, *call.SipCallID); err != nil {
 		return apperror.NewInternal("hangup OpenSIPS dialog", err)
 	}
 	return nil

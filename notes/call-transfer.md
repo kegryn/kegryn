@@ -80,10 +80,14 @@ The OpenSIPS client exposes origination and hangup for individual SIP dialogs. I
 
 OpenSIPS `b2b_entities` owns the SIP dialogs. `b2b_logic` owns their relationship and coordinates signaling. Go owns authorization, durable state and timeouts. JetStream delivers workflow commands to the controller, which invokes OpenSIPS over private MI and reconciles signaling outcomes before retrying. RTPengine relays media, and the Python agent supplies consultation audio.
 
-The isolated [ownership check](../containers/opensips/tests/b2b_ownership.py) sends a local caller INVITE through OpenSIPS to a simulated agent. It checks that the SIP Call-IDs differ and MI associates both dialogs with one B2B session key. Run it in an isolated environment with Python 3 and the pinned OpenSIPS modules installed.
+The isolated [ownership check](../containers/opensips/tests/b2b_ownership.py) exercises a proxy in front of OpenSIPS B2BUA. It verifies distinct SIP Call-IDs and a shared B2B session key, relay SDP on both legs, MI hangup and relay cleanup, and a declined agent call. It uses simulated SIP peers and a stub for RTPengine's control protocol.
 
 ```sh
 python3 containers/opensips/tests/b2b_ownership.py
 ```
 
-Production ingress currently authenticates and admits the call, negotiates RTPengine media, and tracks a proxy dialog before relaying to voice signaling. A B2BUA ingress must preserve those checks while correlating both SIP Call-IDs with the logical call and OpenSIPS node. The B2B session key identifies the live session on that node. In OpenSIPS 4.0.1, the basic MI bridge command replaces a peer. The warm flow needs explicit private consultation and acceptance before that replacement, plus confirmation and recovery if a destination declines or times out.
+Set `VOICE_B2BUA_ENABLED=1` in staging to send admitted calls through the private B2B listener before the agent. The ingress proxy still authenticates trunks, runs admission, enforces the dialog duration and owns the RTPengine relay. The B2B listener accepts session setup from the ingress socket for the private voice adapter only. The call record continues to use the agent leg's SIP Call-ID. Hangup can resolve that ID to a B2B session through the owning node's MI.
+
+The direct `rtp_relay` experiment on OpenSIPS 4.0.1 reported internal relay-context errors. The proxy-first design keeps SDP negotiation and cleanup on the existing path. Validate the production Compose topology, both trunk authentication modes, and actual RTP audio before enabling the feature by default.
+
+The voice adapter currently treats agent dialog termination as the end of the logical call. A successful human handoff needs separate ownership of agent-session completion and caller-leg completion, plus private consultation media, human acceptance and failure recovery. The basic MI bridge command replaces a peer and cannot provide that sequence on its own. The transfer endpoint still needs a worker that can execute and reconcile the full flow.

@@ -37,7 +37,7 @@ func (r Response) Validate() error {
 		return fmt.Errorf("invalid OpenSIPS JSON-RPC version %q", r.JSONRPC)
 	}
 	if r.Error != nil {
-		return fmt.Errorf("OpenSIPS MI error %d: %s", r.Error.Code, r.Error.Message)
+		return r.Error
 	}
 	return nil
 }

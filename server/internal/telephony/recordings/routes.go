@@ -22,7 +22,11 @@ func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.
 			Path:              "/",
 			Parameters: append(
 				httpapi.PageParams("created_at", "status"),
-				&huma.Param{Name: "call_id", In: "query", Schema: &huma.Schema{Type: "string", Format: "uuid"}},
+				&huma.Param{
+					Name:   "call_id",
+					In:     "query",
+					Schema: &huma.Schema{Type: "string", Format: "uuid"},
+				},
 				&huma.Param{
 					Name: "status",
 					In:   "query",

@@ -30,22 +30,6 @@ func (r *Repository) Create(
 	return r.queries.CreateTrunk(ctx, arg)
 }
 
-func (r *Repository) InsertDigest(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-	direction, ha1 string,
-) error {
-	return r.queries.InsertTrunkDigestCredential(
-		ctx,
-		sqlc.InsertTrunkDigestCredentialParams{
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-			Direction:      direction,
-			Ha1Md5:         ha1,
-		},
-	)
-}
-
 func (r *Repository) List(
 	ctx context.Context,
 	organizationID uuid.UUID,
@@ -170,85 +154,20 @@ func (r *Repository) CreateSourceIP(
 	)
 }
 
-func (r *Repository) ListSourceIPs(
+func (r *Repository) GetInboundAuth(
 	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-) ([]sqlc.TrunkSourceIp, error) {
-	return r.queries.ListTrunkSourceIPs(
+	organizationID, id uuid.UUID,
+) (sqlc.GetTrunkInboundAuthRow, error) {
+	return r.queries.GetTrunkInboundAuth(
 		ctx,
-		sqlc.ListTrunkSourceIPsParams{
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-		},
+		sqlc.GetTrunkInboundAuthParams{OrganizationID: organizationID, ID: id},
 	)
 }
 
-func (r *Repository) DeleteSourceIP(
-	ctx context.Context,
-	organizationID, trunkID, sourceIPID uuid.UUID,
-) error {
-	return r.queries.DeleteTrunkSourceIP(
+func (r *Repository) DeleteSourceIPs(ctx context.Context, organizationID, id uuid.UUID) error {
+	return r.queries.DeleteTrunkSourceIPs(
 		ctx,
-		sqlc.DeleteTrunkSourceIPParams{
-			ID:             sourceIPID,
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-		},
-	)
-}
-
-func (r *Repository) CreateEndpoint(
-	ctx context.Context,
-	arg sqlc.CreateTrunkEndpointParams,
-) (sqlc.TrunkEndpoint, error) {
-	return r.queries.CreateTrunkEndpoint(ctx, arg)
-}
-
-func (r *Repository) ListEndpoints(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-) ([]sqlc.TrunkEndpoint, error) {
-	return r.queries.ListTrunkEndpoints(
-		ctx,
-		sqlc.ListTrunkEndpointsParams{
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-		},
-	)
-}
-
-func (r *Repository) GetEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) (sqlc.TrunkEndpoint, error) {
-	return r.queries.GetTrunkEndpointByID(
-		ctx,
-		sqlc.GetTrunkEndpointByIDParams{
-			ID:             id,
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-		},
-	)
-}
-
-func (r *Repository) UpdateEndpoint(
-	ctx context.Context,
-	arg sqlc.UpdateTrunkEndpointParams,
-) (sqlc.TrunkEndpoint, error) {
-	return r.queries.UpdateTrunkEndpoint(ctx, arg)
-}
-
-func (r *Repository) DeleteEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) (sqlc.TrunkEndpoint, error) {
-	return r.queries.DeleteTrunkEndpoint(
-		ctx,
-		sqlc.DeleteTrunkEndpointParams{
-			ID:             id,
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-		},
+		sqlc.DeleteTrunkSourceIPsParams{OrganizationID: organizationID, TrunkID: id},
 	)
 }
 
@@ -256,10 +175,10 @@ func (r *Repository) ListForHealthCheck(
 	ctx context.Context,
 	checkedAt, dueBefore time.Time,
 	batchSize int32,
-) ([]sqlc.TrunkEndpoint, error) {
-	return r.queries.ListTrunkEndpointsForHealthCheck(
+) ([]sqlc.Trunk, error) {
+	return r.queries.ListTrunksForHealthCheck(
 		ctx,
-		sqlc.ListTrunkEndpointsForHealthCheckParams{
+		sqlc.ListTrunksForHealthCheckParams{
 			CheckedAt: pgconv.TimeToTimestamptz(checkedAt),
 			DueBefore: pgconv.TimeToTimestamptz(dueBefore),
 			BatchSize: batchSize,
@@ -270,40 +189,40 @@ func (r *Repository) ListForHealthCheck(
 func (r *Repository) MarkHealthy(
 	ctx context.Context,
 	id uuid.UUID,
-	checkedAt time.Time,
+	claimedAt, checkedAt time.Time,
 	responseCode, latencyMs int32,
 ) error {
-	_, err := r.queries.MarkTrunkEndpointHealthy(
+	return r.queries.MarkTrunkHealthy(
 		ctx,
-		sqlc.MarkTrunkEndpointHealthyParams{
+		sqlc.MarkTrunkHealthyParams{
 			CheckedAt:    pgconv.TimeToTimestamptz(checkedAt),
 			ResponseCode: &responseCode,
 			LatencyMs:    &latencyMs,
 			ID:           id,
+			ClaimedAt:    pgconv.TimeToTimestamptz(claimedAt),
 		},
 	)
-	return err
 }
 
 func (r *Repository) MarkProbeFailed(
 	ctx context.Context,
 	id uuid.UUID,
-	checkedAt time.Time,
+	claimedAt, checkedAt time.Time,
 	latencyMs int32,
 	message string,
 	threshold int32,
 	cooldownUntil time.Time,
 ) error {
-	_, err := r.queries.MarkTrunkEndpointProbeFailed(
+	return r.queries.MarkTrunkProbeFailed(
 		ctx,
-		sqlc.MarkTrunkEndpointProbeFailedParams{
+		sqlc.MarkTrunkProbeFailedParams{
 			FailureThreshold: threshold,
 			CheckedAt:        pgconv.TimeToTimestamptz(checkedAt),
 			LatencyMs:        &latencyMs,
 			LastError:        &message,
 			CooldownUntil:    pgconv.TimeToTimestamptz(cooldownUntil),
 			ID:               id,
+			ClaimedAt:        pgconv.TimeToTimestamptz(claimedAt),
 		},
 	)
-	return err
 }

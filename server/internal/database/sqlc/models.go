@@ -265,22 +265,29 @@ type BillingWallet struct {
 }
 
 type Call struct {
-	ID              uuid.UUID          `db:"id" json:"id"`
-	OrganizationID  uuid.UUID          `db:"organization_id" json:"organization_id"`
-	TrunkID         *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
-	TrunkEndpointID *uuid.UUID         `db:"trunk_endpoint_id" json:"trunk_endpoint_id"`
-	Direction       string             `db:"direction" json:"direction"`
-	State           string             `db:"state" json:"state"`
-	MediaState      string             `db:"media_state" json:"media_state"`
-	FromUri         string             `db:"from_uri" json:"from_uri"`
-	ToUri           string             `db:"to_uri" json:"to_uri"`
-	SipCallID       *string            `db:"sip_call_id" json:"sip_call_id"`
-	StartedAt       pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	AnsweredAt      pgtype.Timestamptz `db:"answered_at" json:"answered_at"`
-	EndedAt         pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
-	HangupReason    *string            `db:"hangup_reason" json:"hangup_reason"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	TrunkID        *uuid.UUID         `db:"trunk_id" json:"trunk_id"`
+	Direction      string             `db:"direction" json:"direction"`
+	State          string             `db:"state" json:"state"`
+	MediaState     string             `db:"media_state" json:"media_state"`
+	FromUri        string             `db:"from_uri" json:"from_uri"`
+	ToUri          string             `db:"to_uri" json:"to_uri"`
+	SipCallID      *string            `db:"sip_call_id" json:"sip_call_id"`
+	StartedAt      pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	AnsweredAt     pgtype.Timestamptz `db:"answered_at" json:"answered_at"`
+	EndedAt        pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	HangupReason   *string            `db:"hangup_reason" json:"hangup_reason"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type Carrier struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Name           string             `db:"name" json:"name"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type ConfiguredAgent struct {
@@ -609,7 +616,18 @@ type TrafficTotal struct {
 type Trunk struct {
 	ID                      uuid.UUID          `db:"id" json:"id"`
 	OrganizationID          uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CarrierID               uuid.UUID          `db:"carrier_id" json:"carrier_id"`
 	Name                    string             `db:"name" json:"name"`
+	Host                    string             `db:"host" json:"host"`
+	Port                    int32              `db:"port" json:"port"`
+	Transport               string             `db:"transport" json:"transport"`
+	HealthStatus            string             `db:"health_status" json:"health_status"`
+	ConsecutiveFailures     int32              `db:"consecutive_failures" json:"consecutive_failures"`
+	LastCheckedAt           pgtype.Timestamptz `db:"last_checked_at" json:"last_checked_at"`
+	LastResponseCode        *int32             `db:"last_response_code" json:"last_response_code"`
+	LastLatencyMs           *int32             `db:"last_latency_ms" json:"last_latency_ms"`
+	LastError               *string            `db:"last_error" json:"last_error"`
+	CooldownUntil           pgtype.Timestamptz `db:"cooldown_until" json:"cooldown_until"`
 	Direction               string             `db:"direction" json:"direction"`
 	Status                  string             `db:"status" json:"status"`
 	OutboundAuthMethod      string             `db:"outbound_auth_method" json:"outbound_auth_method"`
@@ -624,8 +642,6 @@ type Trunk struct {
 	MaxCps                  int32              `db:"max_cps" json:"max_cps"`
 	MaxConcurrentCalls      int32              `db:"max_concurrent_calls" json:"max_concurrent_calls"`
 	Codecs                  []string           `db:"codecs" json:"codecs"`
-	SupportsVideo           bool               `db:"supports_video" json:"supports_video"`
-	SupportsFax             bool               `db:"supports_fax" json:"supports_fax"`
 	CreatedAt               pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt               pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
@@ -637,28 +653,6 @@ type TrunkDigestCredential struct {
 	Ha1Md5         string             `db:"ha1_md5" json:"ha1_md5"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-}
-
-type TrunkEndpoint struct {
-	ID                  uuid.UUID          `db:"id" json:"id"`
-	OrganizationID      uuid.UUID          `db:"organization_id" json:"organization_id"`
-	TrunkID             uuid.UUID          `db:"trunk_id" json:"trunk_id"`
-	Host                string             `db:"host" json:"host"`
-	Port                int32              `db:"port" json:"port"`
-	Transport           string             `db:"transport" json:"transport"`
-	Direction           string             `db:"direction" json:"direction"`
-	Priority            int32              `db:"priority" json:"priority"`
-	Weight              int32              `db:"weight" json:"weight"`
-	Enabled             bool               `db:"enabled" json:"enabled"`
-	HealthStatus        string             `db:"health_status" json:"health_status"`
-	ConsecutiveFailures int32              `db:"consecutive_failures" json:"consecutive_failures"`
-	LastCheckedAt       pgtype.Timestamptz `db:"last_checked_at" json:"last_checked_at"`
-	LastResponseCode    *int32             `db:"last_response_code" json:"last_response_code"`
-	LastLatencyMs       *int32             `db:"last_latency_ms" json:"last_latency_ms"`
-	LastError           *string            `db:"last_error" json:"last_error"`
-	CooldownUntil       pgtype.Timestamptz `db:"cooldown_until" json:"cooldown_until"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type TrunkSourceIp struct {

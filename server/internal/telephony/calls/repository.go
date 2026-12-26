@@ -115,10 +115,9 @@ func (r *Repository) SetRouteAttribution(
 	return r.queries.SetCallRouteAttribution(
 		ctx,
 		sqlc.SetCallRouteAttributionParams{
-			TrunkID:         route.TrunkID,
-			TrunkEndpointID: route.TrunkEndpointID,
-			OrganizationID:  organizationID,
-			ID:              id,
+			TrunkID:        route.TrunkID,
+			OrganizationID: organizationID,
+			ID:             id,
 		},
 	)
 }

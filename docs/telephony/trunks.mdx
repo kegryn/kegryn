@@ -3,7 +3,7 @@ title: "SIP trunks"
 description: "Configure carrier connections and trunk capabilities."
 ---
 
-A SIP trunk represents a connection to your carrier. Trunks define call direction, authentication, endpoints and traffic limits.
+A carrier represents a provider account or customer-managed SIP infrastructure. A carrier can own multiple trunks. Each trunk belongs to one carrier in the same organization. Trunks define call direction, authentication, the SIP destination and traffic limits.
 
 ## Configuration
 
@@ -20,17 +20,22 @@ A SIP trunk represents a connection to your carrier. Trunks define call directio
 
 These are trunk configuration defaults, not plan entitlements or guaranteed capacity.
 
-Direction can be inbound, outbound or bidirectional. Inbound traffic must be explicitly enabled even on a bidirectional trunk.
+Direction can be inbound, outbound or bidirectional. New trunks start active with inbound traffic disabled. Configure inbound authentication before enabling inbound traffic on an inbound or bidirectional trunk.
 
 ## Configure a carrier connection
 
 1. Obtain the SIP connection settings from your carrier.
-2. Configure the trunk direction and authentication.
-3. Add carrier endpoints for outbound routing or configure inbound source authentication.
-4. Validate the trunk configuration before testing calls.
+2. Create a carrier and use its ID when you create a trunk.
+3. Configure the trunk direction and authentication.
+4. Configure the SIP destination and, for inbound service, source authentication.
+5. Validate the trunk configuration before testing calls.
 
-See [Trunk endpoints](/telephony/endpoints) and [Trunk authentication](/telephony/authentication).
+See [Trunk routing](/telephony/endpoints) and [Trunk authentication](/telephony/authentication).
 
 ## Media compatibility
 
 The trunk configuration accepts PCMU, PCMA, G722, OPUS and G729 codec identifiers. Acceptance of a codec setting does not guarantee voice runtime compatibility. The current inbound agent route requires PCMU (G.711 mu-law).
+
+## Delete a carrier
+
+Use `DELETE /v1/carriers/{carrier_id}` to delete a carrier with no trunks. If any trunk still references the carrier, including a disabled trunk, the API returns `409 Conflict`. Disabling a trunk keeps its association and call history.

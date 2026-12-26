@@ -24,27 +24,26 @@ SELECT
     $1 AS organization_id,
     $2 AS number,
     $3 AS country_code,
-    $4 AS trunk_id,
-    COALESCE($5, true) AS voice_enabled
+    t.id AS trunk_id,
+    COALESCE($4, true) AS voice_enabled
 FROM organizations AS o
-LEFT JOIN trunks AS t
-  ON t.id = $4::UUID
+JOIN trunks AS t
+  ON t.id = $5::UUID
  AND t.organization_id = $1
  AND t.status = 'active'
  AND t.direction IN ('inbound', 'bidirectional')
 WHERE o.id = $1
   AND o.status = 'active'
   AND o.deleted_at IS NULL
-  AND ($4::UUID IS NULL OR t.id IS NOT NULL)
 RETURNING id, organization_id, number, country_code, trunk_id, voice_enabled, status, created_at, updated_at
 `
 
 type CreateBYOCPhoneNumberParams struct {
-	OrganizationID uuid.UUID  `db:"organization_id" json:"organization_id"`
-	Number         string     `db:"number" json:"number"`
-	CountryCode    string     `db:"country_code" json:"country_code"`
-	TrunkID        *uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	VoiceEnabled   *bool      `db:"voice_enabled" json:"voice_enabled"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	Number         string    `db:"number" json:"number"`
+	CountryCode    string    `db:"country_code" json:"country_code"`
+	VoiceEnabled   *bool     `db:"voice_enabled" json:"voice_enabled"`
+	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
 }
 
 func (q *Queries) CreateBYOCPhoneNumber(ctx context.Context, arg CreateBYOCPhoneNumberParams) (PhoneNumber, error) {
@@ -52,8 +51,8 @@ func (q *Queries) CreateBYOCPhoneNumber(ctx context.Context, arg CreateBYOCPhone
 		arg.OrganizationID,
 		arg.Number,
 		arg.CountryCode,
-		arg.TrunkID,
 		arg.VoiceEnabled,
+		arg.TrunkID,
 	)
 	var i PhoneNumber
 	err := row.Scan(

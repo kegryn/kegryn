@@ -34,7 +34,7 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Input:             CreateTrunk{},
 		Output:            httpapi.Success[TrunkResponse]{},
 		Status:            http.StatusCreated,
-		Errors:            []int{409, 503},
+		Errors:            []int{404, 409, 503},
 	}.RegisterOrganization(api, h.Create)
 
 	httpapi.Route{
@@ -117,96 +117,19 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Path:              "/{trunk_id}/inbound-auth",
 		Tag:               "Trunks",
 		OrganizationToken: true,
-		Input:             AuthRequest{},
+		Input:             InboundAuthRequest{},
 		Errors:            []int{409, 503},
 		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
 	}.RegisterOrganization(api, h.SetInboundAuth)
 
 	httpapi.Route{
-		ID:                "createSourceIP",
-		Method:            http.MethodPost,
-		Path:              "/{trunk_id}/source-ips",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Input:             SourceIPRequest{},
-		Output:            httpapi.Success[SourceIPResponse]{},
-		Status:            http.StatusCreated,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.CreateSourceIP)
-
-	httpapi.Route{
-		ID:                "listSourceIPs",
+		ID:                "getInboundAuth",
 		Method:            http.MethodGet,
-		Path:              "/{trunk_id}/source-ips",
+		Path:              "/{trunk_id}/inbound-auth",
 		Tag:               "Trunks",
 		OrganizationToken: true,
-		Output:            httpapi.Success[SourceIPList]{},
+		Output:            httpapi.Success[InboundAuthResponse]{},
 		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.ListSourceIPs)
+	}.RegisterOrganization(api, h.GetInboundAuth)
 
-	httpapi.Route{
-		ID:                "deleteSourceIP",
-		Method:            http.MethodDelete,
-		Path:              "/{trunk_id}/source-ips/{source_ip_id}",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id"), httpapi.UUIDPath("source_ip_id")},
-	}.RegisterOrganization(api, h.DeleteSourceIP)
-
-	httpapi.Route{
-		ID:                "createEndpoint",
-		Method:            http.MethodPost,
-		Path:              "/{trunk_id}/endpoints",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Input:             EndpointCreateRequest{},
-		Output:            httpapi.Success[EndpointResponse]{},
-		Status:            http.StatusCreated,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.CreateEndpoint)
-
-	httpapi.Route{
-		ID:                "listEndpoints",
-		Method:            http.MethodGet,
-		Path:              "/{trunk_id}/endpoints",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Output:            httpapi.Success[EndpointList]{},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.ListEndpoints)
-
-	httpapi.Route{
-		ID:                "getEndpoint",
-		Method:            http.MethodGet,
-		Path:              "/{trunk_id}/endpoints/{endpoint_id}",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Output:            httpapi.Success[EndpointResponse]{},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id"), httpapi.UUIDPath("endpoint_id")},
-	}.RegisterOrganization(api, h.GetEndpoint)
-
-	httpapi.Route{
-		ID:                "updateEndpoint",
-		Method:            http.MethodPatch,
-		Path:              "/{trunk_id}/endpoints/{endpoint_id}",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Input:             EndpointUpdateRequest{},
-		Output:            httpapi.Success[EndpointResponse]{},
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id"), httpapi.UUIDPath("endpoint_id")},
-	}.RegisterOrganization(api, h.UpdateEndpoint)
-
-	httpapi.Route{
-		ID:                "deleteEndpoint",
-		Method:            http.MethodDelete,
-		Path:              "/{trunk_id}/endpoints/{endpoint_id}",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id"), httpapi.UUIDPath("endpoint_id")},
-	}.RegisterOrganization(api, h.DeleteEndpoint)
 }

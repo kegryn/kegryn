@@ -1,26 +1,12 @@
 ---
-title: "Trunk endpoints"
-description: "Configure carrier SIP destinations and inspect endpoint health."
+title: "Trunk routing"
+description: "Configure SIP destinations and inspect trunk health."
 ---
 
-An endpoint identifies a SIP destination associated with a trunk. A trunk can have multiple endpoints.
+Each trunk has one SIP destination. Set `host`, `port` and `transport` when you create the trunk. Port defaults to 5060 for UDP and TCP and 5061 for TLS on creation. When changing transport on an existing trunk, set the port too if your carrier requires a different one.
 
-## Configuration
+Kegryn probes active outbound and bidirectional trunks with SIP OPTIONS. A trunk with unknown health can be selected. An unhealthy trunk is excluded until its health recovers. Changing the destination resets the trunk's health.
 
-| Setting | Description | Default |
-| --- | --- | --- |
-| Host | Public hostname or IP address | Required |
-| Port | SIP signaling port, 1 to 65535 | 5060 |
-| Transport | UDP, TCP or TLS | UDP |
-| Direction | Inbound, outbound or bidirectional | Bidirectional |
-| Priority | Non-negative routing priority | 10 |
-| Weight | Positive routing weight | 100 |
-| Enabled | Whether the endpoint is enabled | true |
+For alternate destinations, create separate trunks and pass their IDs in order as `fallback_trunk_ids` when originating a call. Fallback is evaluated before dialing and requires a plan that supports failover.
 
-Use carrier-provided values. Private and loopback destinations are not supported by the endpoint validation policy. TLS signaling is distinct from media encryption.
-
-## Health
-
-Endpoint records expose health status, consecutive failures and, when available, the last check time, response code, latency, error and cooldown time.
-
-An enabled endpoint is not necessarily healthy. Inspect endpoint health and validate the trunk before originating calls. Do not treat the priority and weight fields as a guarantee of a particular traffic distribution.
+See [Outbound calls](/telephony/outbound-calls).

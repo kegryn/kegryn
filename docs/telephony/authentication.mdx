@@ -7,12 +7,16 @@ SIP authentication establishes trust between Kegryn and your carrier. It is sepa
 
 ## Inbound authentication
 
+Create the trunk, configure inbound authentication, then set `inbound_enabled` to `true` with `PATCH /v1/trunks/{trunk_id}`. Use an inbound or bidirectional trunk.
+
 | Method | Configuration |
 | --- | --- |
 | IP | Carrier source network prefixes in CIDR notation |
 | Digest | Username, realm and secret |
 
-IP authentication requires at least one source CIDR for an enabled inbound trunk. Use only the source networks supplied by your carrier.
+Use `PUT /v1/trunks/{trunk_id}/inbound-auth` with `method` set to `ip` and at least one entry in `source_ips`. Supply the full list of IPv4 and IPv6 CIDRs. Each update replaces the full list. Use only the source networks supplied by your carrier.
+
+Use `GET /v1/trunks/{trunk_id}/inbound-auth` to read the current method and source CIDRs.
 
 Digest authentication requires all three credential fields. The realm must match the SIP authentication configuration.
 

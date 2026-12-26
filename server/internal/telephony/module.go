@@ -8,6 +8,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/security/encryption"
 	"github.com/kegryn/kegryn/server/internal/telephony/calls"
+	"github.com/kegryn/kegryn/server/internal/telephony/carriers"
 	"github.com/kegryn/kegryn/server/internal/telephony/numbers"
 	"github.com/kegryn/kegryn/server/internal/telephony/recordings"
 	"github.com/kegryn/kegryn/server/internal/telephony/routing"
@@ -26,12 +27,19 @@ type Dependencies struct {
 }
 
 type Module struct {
+	Carriers   CarriersModule
 	Calls      CallsModule
 	Numbers    NumbersModule
 	WebRTC     WebRTCModule
 	Recordings RecordingsModule
 	Routing    RoutingModule
 	Trunks     TrunksModule
+}
+
+type CarriersModule struct {
+	Repository *carriers.Repository
+	Service    *carriers.Service
+	Handler    *carriers.Handler
 }
 
 type CallsModule struct {
@@ -92,7 +100,15 @@ func New(deps Dependencies) (*Module, error) {
 		deps.CredentialCipher,
 	)
 
+	carrierRepository := carriers.NewRepository(deps.Queries)
+	carrierService := carriers.NewService(carrierRepository)
+
 	return &Module{
+		Carriers: CarriersModule{
+			Repository: carrierRepository,
+			Service:    carrierService,
+			Handler:    carriers.NewHandler(carrierService),
+		},
 		Calls: CallsModule{
 			Repository: callsRepository,
 			Service:    callsService,

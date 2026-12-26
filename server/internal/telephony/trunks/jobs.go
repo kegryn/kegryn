@@ -41,13 +41,13 @@ func DefaultHealthCheckConfig() HealthCheckConfig {
 }
 
 type healthRepository interface {
-	ListForHealthCheck(context.Context, time.Time, time.Time, int32) ([]sqlc.TrunkEndpoint, error)
-	MarkHealthy(context.Context, uuid.UUID, time.Time, int32, int32) error
-	MarkProbeFailed(context.Context, uuid.UUID, time.Time, int32, string, int32, time.Time) error
+	ListForHealthCheck(context.Context, time.Time, time.Time, int32) ([]sqlc.Trunk, error)
+	MarkHealthy(context.Context, uuid.UUID, time.Time, time.Time, int32, int32) error
+	MarkProbeFailed(context.Context, uuid.UUID, time.Time, time.Time, int32, string, int32, time.Time) error
 }
 
 type EndpointProber interface {
-	Probe(context.Context, sqlc.TrunkEndpoint) (int32, error)
+	Probe(context.Context, sqlc.Trunk) (int32, error)
 }
 
 type HealthCheckJob struct {
@@ -128,7 +128,7 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 		finished := j.now().UTC()
 		latency := int32(max(finished.Sub(started).Milliseconds(), 0))
 		if probeErr == nil {
-			if err := j.repo.MarkHealthy(ctx, endpoint.ID, finished, code, latency); err != nil {
+			if err := j.repo.MarkHealthy(ctx, endpoint.ID, endpoint.LastCheckedAt.Time, finished, code, latency); err != nil {
 				return fmt.Errorf("mark trunk endpoint healthy: %w", err)
 			}
 			continue
@@ -140,6 +140,7 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 		if err := j.repo.MarkProbeFailed(
 			ctx,
 			endpoint.ID,
+			endpoint.LastCheckedAt.Time,
 			finished,
 			latency,
 			message,
@@ -162,7 +163,7 @@ type SIPOptionsProber struct {
 
 // Probe validates all DNS answers and dials a validated IP directly, so
 // a second DNS lookup cannot redirect the request to a private destination.
-func (p SIPOptionsProber) Probe(ctx context.Context, endpoint sqlc.TrunkEndpoint) (int32, error) {
+func (p SIPOptionsProber) Probe(ctx context.Context, endpoint sqlc.Trunk) (int32, error) {
 	addresses, err := p.Policy.ResolveHost(ctx, endpoint.Host)
 	if err != nil {
 		return 0, fmt.Errorf("reject SIP trunk endpoint %q: %w", endpoint.Host, err)
@@ -190,7 +191,7 @@ func (p SIPOptionsProber) Probe(ctx context.Context, endpoint sqlc.TrunkEndpoint
 func (p SIPOptionsProber) probeAddress(
 	ctx context.Context,
 	dialer *net.Dialer,
-	endpoint sqlc.TrunkEndpoint,
+	endpoint sqlc.Trunk,
 	address string,
 	payload []byte,
 ) (int32, error) {

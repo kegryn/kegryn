@@ -10,9 +10,8 @@ type OutboundRequest struct {
 }
 
 type OutboundRoute struct {
-	TrunkID         uuid.UUID
-	TrunkEndpointID uuid.UUID
-	Host            string
-	Port            uint16
-	Transport       string
+	TrunkID   uuid.UUID
+	Host      string
+	Port      uint16
+	Transport string
 }

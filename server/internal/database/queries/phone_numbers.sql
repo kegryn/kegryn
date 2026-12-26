@@ -10,18 +10,17 @@ SELECT
     sqlc.arg(organization_id) AS organization_id,
     sqlc.arg(number) AS number,
     sqlc.arg(country_code) AS country_code,
-    sqlc.narg(trunk_id) AS trunk_id,
+    t.id AS trunk_id,
     COALESCE(sqlc.narg(voice_enabled), true) AS voice_enabled
 FROM organizations AS o
-LEFT JOIN trunks AS t
-  ON t.id = sqlc.narg(trunk_id)::UUID
+JOIN trunks AS t
+  ON t.id = sqlc.arg(trunk_id)::UUID
  AND t.organization_id = sqlc.arg(organization_id)
  AND t.status = 'active'
  AND t.direction IN ('inbound', 'bidirectional')
 WHERE o.id = sqlc.arg(organization_id)
   AND o.status = 'active'
   AND o.deleted_at IS NULL
-  AND (sqlc.narg(trunk_id)::UUID IS NULL OR t.id IS NOT NULL)
 RETURNING *;
 
 -- name: GetPhoneNumberByID :one

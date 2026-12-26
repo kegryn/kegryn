@@ -51,158 +51,25 @@ func (s *Service) Create(
 	if err := normalizeCreate(&req); err != nil {
 		return sqlc.Trunk{}, err
 	}
-	if s.db == nil || s.cipher == nil {
-		return sqlc.Trunk{}, apperror.NewServiceUnavailable(
-			"trunk credential store is unavailable",
-			nil,
-		)
-	}
-
-	id := uuid.New()
-	outboundMethod := "none"
-
-	var (
-		outboundUsername   *string
-		outboundRealm      *string
-		outboundCiphertext *string
-		outboundHA1        *string
-
-		inboundUsername   *string
-		inboundRealm      *string
-		inboundCiphertext *string
-		inboundHA1        *string
-	)
-
-	if req.OutboundCredential != nil {
-		outboundMethod = "digest"
-		value, err := s.cipher.EncryptForScope(
-			credentialScope(organizationID, id, "outbound"),
-			req.OutboundCredential.Secret,
-		)
-		if err != nil {
-			return sqlc.Trunk{}, apperror.NewInternal(
-				"encrypt outbound trunk credential",
-				err,
-			)
-		}
-		outboundUsername = &req.OutboundCredential.Username
-		outboundRealm = &req.OutboundCredential.Realm
-		outboundCiphertext = &value
-		ha1 := hasher.ComputeHA1MD5(
-			req.OutboundCredential.Username,
-			req.OutboundCredential.Realm,
-			req.OutboundCredential.Secret,
-		)
-		outboundHA1 = &ha1
-	}
-
-	if req.InboundCredential != nil {
-		value, err := s.cipher.EncryptForScope(
-			credentialScope(organizationID, id, "inbound"),
-			req.InboundCredential.Secret,
-		)
-		if err != nil {
-			return sqlc.Trunk{}, apperror.NewInternal(
-				"encrypt inbound trunk credential",
-				err,
-			)
-		}
-		inboundUsername = &req.InboundCredential.Username
-		inboundRealm = &req.InboundCredential.Realm
-		inboundCiphertext = &value
-		ha1 := hasher.ComputeHA1MD5(
-			req.InboundCredential.Username,
-			req.InboundCredential.Realm,
-			req.InboundCredential.Secret,
-		)
-		inboundHA1 = &ha1
-	}
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return sqlc.Trunk{}, apperror.NewInternal(
-			"begin trunk creation",
-			err,
-		)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	transactionRepo := s.repo.WithTx(tx)
-	item, err := transactionRepo.Create(ctx, sqlc.CreateTrunkParams{
-		ID:                      id,
-		OrganizationID:          organizationID,
-		Name:                    req.Name,
-		Direction:               req.Direction,
-		Status:                  req.Status,
-		OutboundAuthMethod:      &outboundMethod,
-		AuthUsername:            outboundUsername,
-		AuthRealm:               outboundRealm,
-		AuthSecretCiphertext:    outboundCiphertext,
-		InboundEnabled:          req.InboundEnabled,
-		InboundAuthMethod:       req.InboundAuthMethod,
-		InboundUsername:         inboundUsername,
-		InboundRealm:            inboundRealm,
-		InboundSecretCiphertext: inboundCiphertext,
-		MaxCps:                  req.MaxCPS,
-		MaxConcurrentCalls:      req.MaxConcurrentCalls,
-		Codecs:                  req.Codecs,
-		SupportsVideo:           req.SupportsVideo,
-		SupportsFax:             req.SupportsFax,
+	item, err := s.mutateTrunk(ctx, EventTrunkCreated, func(repo *Repository) (sqlc.Trunk, error) {
+		return repo.Create(ctx, sqlc.CreateTrunkParams{
+			ID:                 uuid.New(),
+			OrganizationID:     organizationID,
+			Host:               req.Host,
+			Port:               req.Port,
+			Transport:          req.Transport,
+			CarrierID:          req.CarrierID,
+			Name:               req.Name,
+			Direction:          req.Direction,
+			MaxCps:             req.MaxCPS,
+			MaxConcurrentCalls: req.MaxConcurrentCalls,
+			Codecs:             req.Codecs,
+		})
 	})
-	if err != nil {
-		return sqlc.Trunk{}, writeError(
-			err,
-			"trunk could not be created",
-		)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.Trunk{}, apperror.NewNotFound("carrier not found")
 	}
-
-	if outboundHA1 != nil {
-		if err := transactionRepo.InsertDigest(
-			ctx,
-			organizationID,
-			id,
-			"outbound",
-			*outboundHA1,
-		); err != nil {
-			return sqlc.Trunk{}, writeError(
-				err,
-				"outbound trunk credentials could not be created",
-			)
-		}
-	}
-	if inboundHA1 != nil {
-		if err := transactionRepo.InsertDigest(
-			ctx,
-			organizationID,
-			id,
-			"inbound",
-			*inboundHA1,
-		); err != nil {
-			return sqlc.Trunk{}, writeError(
-				err,
-				"inbound trunk credentials could not be created",
-			)
-		}
-	}
-
-	if err := s.insertEvent(
-		ctx,
-		tx,
-		EventTrunkCreated,
-		item,
-		nil,
-		response(item),
-	); err != nil {
-		return sqlc.Trunk{}, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return sqlc.Trunk{}, apperror.NewInternal(
-			"commit trunk creation",
-			err,
-		)
-	}
-	return item, nil
+	return item, writeError(err, "trunk could not be created")
 }
 
 func (s *Service) List(
@@ -271,7 +138,7 @@ func (s *Service) Validate(
 				)
 			}
 		case "ip":
-			sourceIPs, err := s.ListSourceIPs(
+			auth, err := s.GetInboundAuth(
 				ctx,
 				organizationID,
 				id,
@@ -279,7 +146,7 @@ func (s *Service) Validate(
 			if err != nil {
 				return ValidationResponse{}, err
 			}
-			if len(sourceIPs) == 0 {
+			if len(auth.SourceIPs) == 0 {
 				result.Errors = append(
 					result.Errors,
 					"inbound IP authentication requires at least one source CIDR",
@@ -297,40 +164,8 @@ func (s *Service) Validate(
 		result.Warnings = append(result.Warnings, "trunk is disabled")
 	}
 
-	endpoints, err := s.repo.ListEndpoints(ctx, organizationID, id)
-	if err != nil {
-		return ValidationResponse{}, apperror.NewInternal(
-			"list trunk endpoints",
-			err,
-		)
-	}
-
-	if trunk.Direction == "outbound" ||
-		trunk.Direction == "bidirectional" {
-		enabled := 0
-		routable := 0
-		for _, endpoint := range endpoints {
-			if !endpoint.Enabled ||
-				(endpoint.Direction != "outbound" &&
-					endpoint.Direction != "bidirectional") {
-				continue
-			}
-			enabled++
-			if endpoint.HealthStatus != "unhealthy" {
-				routable++
-			}
-		}
-		if enabled == 0 {
-			result.Errors = append(
-				result.Errors,
-				"trunk has no enabled outbound endpoint",
-			)
-		} else if routable == 0 {
-			result.Errors = append(
-				result.Errors,
-				"trunk has no healthy outbound endpoint",
-			)
-		}
+	if trunk.Direction != "inbound" && trunk.HealthStatus == "unhealthy" {
+		result.Errors = append(result.Errors, "trunk destination is unhealthy")
 	}
 
 	result.Valid = len(result.Errors) == 0
@@ -357,7 +192,10 @@ func (s *Service) Update(
 			if req.Codecs != nil {
 				codecs = *req.Codecs
 			}
-			return repo.Update(ctx, sqlc.UpdateTrunkParams{
+			item, err := repo.Update(ctx, sqlc.UpdateTrunkParams{
+				Host:               req.Host,
+				Port:               req.Port,
+				Transport:          req.Transport,
 				Name:               req.Name,
 				Direction:          req.Direction,
 				Status:             req.Status,
@@ -365,11 +203,31 @@ func (s *Service) Update(
 				MaxCps:             req.MaxCPS,
 				MaxConcurrentCalls: req.MaxConcurrentCalls,
 				Codecs:             codecs,
-				SupportsVideo:      req.SupportsVideo,
-				SupportsFax:        req.SupportsFax,
 				ID:                 id,
 				OrganizationID:     organizationID,
 			})
+			if err != nil {
+				return sqlc.Trunk{}, err
+			}
+			if item.InboundEnabled && (req.InboundEnabled != nil || req.Direction != nil) {
+				if item.Direction == "outbound" {
+					return sqlc.Trunk{}, apperror.NewConflict(
+						"outbound-only trunks cannot enable inbound traffic",
+					)
+				}
+				if item.InboundAuthMethod == "ip" {
+					auth, err := repo.GetInboundAuth(ctx, organizationID, id)
+					if err != nil {
+						return sqlc.Trunk{}, err
+					}
+					if len(auth.SourceIps) == 0 {
+						return sqlc.Trunk{}, apperror.NewConflict(
+							"configure inbound authentication before enabling inbound traffic",
+						)
+					}
+				}
+			}
+			return item, nil
 		},
 	)
 	return item, writeError(err, "trunk not found")
@@ -454,352 +312,73 @@ func (s *Service) ClearOutboundAuth(
 	return s.repo.ClearOutbound(ctx, organizationID, id)
 }
 
+func (s *Service) GetInboundAuth(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (InboundAuthResponse, error) {
+	auth, err := s.repo.GetInboundAuth(ctx, organizationID, id)
+	if err != nil {
+		return InboundAuthResponse{}, readError(err, "trunk not found")
+	}
+	return InboundAuthResponse{
+		Method:    auth.Method,
+		Username:  auth.Username,
+		Realm:     auth.Realm,
+		SourceIPs: auth.SourceIps,
+	}, nil
+}
+
 func (s *Service) SetInboundAuth(
 	ctx context.Context,
 	organizationID, id uuid.UUID,
-	req AuthRequest,
+	req InboundAuthRequest,
 ) error {
-	if err := normalizeAuth(&req, true); err != nil {
+	if err := normalizeAuth(&req.AuthRequest, true); err != nil {
 		return err
 	}
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return err
-	}
-
-	if req.Method == "ip" {
-		return s.repo.SetInboundIP(ctx, organizationID, id)
-	}
-
-	if s.cipher == nil {
-		return apperror.NewServiceUnavailable(
-			"trunk credential store is unavailable",
-			nil,
-		)
-	}
-
-	encrypted, err := s.cipher.EncryptForScope(
-		credentialScope(organizationID, id, "inbound"),
-		*req.Secret,
-	)
+	sourceIPs, err := normalizeSourceIPs(req.Method, req.SourceIPs)
 	if err != nil {
-		return apperror.NewInternal(
-			"encrypt inbound trunk credential",
-			err,
-		)
-	}
-
-	return s.repo.SetInboundDigest(
-		ctx,
-		organizationID,
-		id,
-		*req.Username,
-		*req.Realm,
-		encrypted,
-		hasher.ComputeHA1MD5(
-			*req.Username,
-			*req.Realm,
-			*req.Secret,
-		),
-	)
-}
-
-func (s *Service) CreateSourceIP(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-	value string,
-) (SourceIPResponse, error) {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return SourceIPResponse{}, err
-	}
-	cidr, err := parseCIDR(value)
-	if err != nil {
-		return SourceIPResponse{}, err
-	}
-
-	row, err := s.repo.CreateSourceIP(
-		ctx,
-		organizationID,
-		id,
-		cidr,
-	)
-	if err != nil {
-		return SourceIPResponse{}, writeError(
-			err,
-			"trunk source IP could not be created",
-		)
-	}
-	return sourceIPResponse(row), nil
-}
-
-func (s *Service) ListSourceIPs(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-) ([]SourceIPResponse, error) {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return nil, err
-	}
-
-	rows, err := s.repo.ListSourceIPs(ctx, organizationID, id)
-	if err != nil {
-		return nil, apperror.NewInternal(
-			"list trunk source IPs",
-			err,
-		)
-	}
-
-	result := make([]SourceIPResponse, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, sourceIPResponse(row))
-	}
-	return result, nil
-}
-
-func (s *Service) DeleteSourceIP(
-	ctx context.Context,
-	organizationID, id, sourceIPID uuid.UUID,
-) error {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return err
-	}
-	if sourceIPID == uuid.Nil {
-		return apperror.NewBadRequest("source_ip_id is required")
-	}
-	return s.repo.DeleteSourceIP(
-		ctx,
-		organizationID,
-		id,
-		sourceIPID,
-	)
-}
-
-func (s *Service) CreateEndpoint(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-	req EndpointCreateRequest,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	host, err := normalizeHost(req.Host)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	if req.Port != nil {
-		if err := validatePort(*req.Port); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Transport != nil {
-		value, err := normalizeChoice(
-			*req.Transport,
-			transports,
-			"transport",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Transport = &value
-	}
-	if req.Direction != nil {
-		value, err := normalizeChoice(
-			*req.Direction,
-			directions,
-			"direction",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Direction = &value
-	}
-	if req.Priority != nil {
-		if err := validatePriority(*req.Priority); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Weight != nil {
-		if err := validateWeight(*req.Weight); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-
-	item, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointCreated,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.CreateEndpoint(
-				ctx,
-				sqlc.CreateTrunkEndpointParams{
-					OrganizationID: organizationID,
-					TrunkID:        trunkID,
-					Host:           host,
-					Port:           req.Port,
-					Transport:      req.Transport,
-					Direction:      req.Direction,
-					Priority:       req.Priority,
-					Weight:         req.Weight,
-					Enabled:        req.Enabled,
-				},
-			)
-		},
-	)
-	return item, writeError(err, "trunk endpoint not found")
-}
-
-func (s *Service) ListEndpoints(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-) ([]sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return nil, err
-	}
-	items, err := s.repo.ListEndpoints(ctx, organizationID, trunkID)
-	if err != nil {
-		return nil, apperror.NewInternal("list trunk endpoints", err)
-	}
-	return items, nil
-}
-
-func (s *Service) GetEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	if err := validateID(id, "endpoint_id"); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	item, err := s.repo.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	)
-	return item, readError(err, "trunk endpoint not found")
-}
-
-func (s *Service) UpdateEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-	req EndpointUpdateRequest,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	if req.Host == nil &&
-		req.Port == nil &&
-		req.Transport == nil &&
-		req.Direction == nil &&
-		req.Priority == nil &&
-		req.Weight == nil &&
-		req.Enabled == nil {
-		return sqlc.TrunkEndpoint{}, apperror.NewBadRequest(
-			"at least one field is required",
-		)
-	}
-
-	if req.Host != nil {
-		value, err := normalizeHost(*req.Host)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Host = &value
-	}
-	if req.Port != nil {
-		if err := validatePort(*req.Port); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Transport != nil {
-		value, err := normalizeChoice(
-			*req.Transport,
-			transports,
-			"transport",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Transport = &value
-	}
-	if req.Direction != nil {
-		value, err := normalizeChoice(
-			*req.Direction,
-			directions,
-			"direction",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Direction = &value
-	}
-	if req.Priority != nil {
-		if err := validatePriority(*req.Priority); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Weight != nil {
-		if err := validateWeight(*req.Weight); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-
-	item, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointUpdated,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.UpdateEndpoint(
-				ctx,
-				sqlc.UpdateTrunkEndpointParams{
-					Host:           req.Host,
-					Port:           req.Port,
-					Transport:      req.Transport,
-					Direction:      req.Direction,
-					Priority:       req.Priority,
-					Weight:         req.Weight,
-					Enabled:        req.Enabled,
-					ID:             id,
-					TrunkID:        trunkID,
-					OrganizationID: organizationID,
-				},
-			)
-		},
-	)
-	return item, writeError(err, "trunk endpoint not found")
-}
-
-func (s *Service) DeleteEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) error {
-	if _, err := s.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	); err != nil {
 		return err
 	}
 
-	_, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointDeleted,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.DeleteEndpoint(
-				ctx,
-				organizationID,
-				trunkID,
-				id,
-			)
-		},
-	)
-	return writeError(err, "trunk endpoint not found")
+	var encrypted, ha1 string
+	if req.Method == "digest" {
+		if s.cipher == nil {
+			return apperror.NewServiceUnavailable("trunk credential store is unavailable", nil)
+		}
+		encrypted, err = s.cipher.EncryptForScope(credentialScope(organizationID, id, "inbound"), *req.Secret)
+		if err != nil {
+			return apperror.NewInternal("encrypt inbound trunk credential", err)
+		}
+		ha1 = hasher.ComputeHA1MD5(*req.Username, *req.Realm, *req.Secret)
+	}
+
+	_, err = s.mutateTrunk(ctx, EventTrunkUpdated, func(repo *Repository) (sqlc.Trunk, error) {
+		var err error
+		// Updating the trunk first serializes replacements for that trunk.
+		if req.Method == "ip" {
+			err = repo.SetInboundIP(ctx, organizationID, id)
+		} else {
+			err = repo.SetInboundDigest(ctx, organizationID, id, *req.Username, *req.Realm, encrypted, ha1)
+		}
+		if err != nil {
+			return sqlc.Trunk{}, err
+		}
+		item, err := repo.Get(ctx, organizationID, id)
+		if err != nil {
+			return sqlc.Trunk{}, err
+		}
+		if err := repo.DeleteSourceIPs(ctx, organizationID, id); err != nil {
+			return sqlc.Trunk{}, err
+		}
+		for _, cidr := range sourceIPs {
+			if _, err := repo.CreateSourceIP(ctx, organizationID, id, cidr); err != nil {
+				return sqlc.Trunk{}, err
+			}
+		}
+		return item, nil
+	})
+	return writeError(err, "update inbound authentication")
 }
 
 func (s *Service) mutateTrunk(
@@ -832,7 +411,6 @@ func (s *Service) mutateTrunk(
 		tx,
 		eventType,
 		item,
-		nil,
 		response(item),
 	); err != nil {
 		return sqlc.Trunk{}, err
@@ -847,67 +425,11 @@ func (s *Service) mutateTrunk(
 	return item, nil
 }
 
-func (s *Service) mutateEndpoint(
-	ctx context.Context,
-	eventType EventType,
-	mutation func(*Repository) (sqlc.TrunkEndpoint, error),
-) (sqlc.TrunkEndpoint, error) {
-	if s.db == nil || s.outbox == nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"trunk database is required for domain events",
-		)
-	}
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"begin trunk endpoint transaction: %w",
-			err,
-		)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	item, err := mutation(s.repo.WithTx(tx))
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	trunk, err := s.repo.WithTx(tx).Get(
-		ctx,
-		item.OrganizationID,
-		item.TrunkID,
-	)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	endpointID := item.ID
-	if err := s.insertEvent(
-		ctx,
-		tx,
-		eventType,
-		trunk,
-		&endpointID,
-		endpointResponse(item),
-	); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"commit trunk endpoint transaction: %w",
-			err,
-		)
-	}
-	return item, nil
-}
-
 func (s *Service) insertEvent(
 	ctx context.Context,
 	tx pgx.Tx,
 	eventType EventType,
 	trunk sqlc.Trunk,
-	endpointID *uuid.UUID,
 	resource any,
 ) error {
 	if _, err := s.outbox.WithTx(tx).Insert(ctx, outbox.Event{
@@ -918,7 +440,6 @@ func (s *Service) insertEvent(
 			EventType:      eventType,
 			OrganizationID: trunk.OrganizationID,
 			TrunkID:        trunk.ID,
-			EndpointID:     endpointID,
 			Resource:       resource,
 			OccurredAt:     time.Now().UTC(),
 		},
@@ -958,6 +479,10 @@ func readError(err error, message string) error {
 func writeError(err error, message string) error {
 	if err == nil {
 		return nil
+	}
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		return appErr
 	}
 
 	var pgErr *pgconn.PgError

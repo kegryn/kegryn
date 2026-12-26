@@ -30,6 +30,9 @@
       "name": "Runtime sessions"
     },
     {
+      "name": "Carriers"
+    },
+    {
       "name": "SIP trunks"
     },
     {
@@ -1458,6 +1461,415 @@
         "description": "Request a stop using the current session generation."
       }
     },
+    "/v1/carriers": {
+      "post": {
+        "operationId": "createCarrier",
+        "parameters": [
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCarrier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessCarrierResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Create a carrier",
+        "description": "Create a carrier in the current organization."
+      }
+    },
+    "/v1/carriers/{carrier_id}": {
+      "get": {
+        "operationId": "getCarrier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carrier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessCarrierResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Get a carrier",
+        "description": "Retrieve a carrier in the current organization by ID."
+      },
+      "patch": {
+        "operationId": "updateCarrier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carrier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCarrier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessCarrierResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Rename a carrier"
+      },
+      "delete": {
+        "operationId": "deleteCarrier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "carrier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Carriers"
+        ],
+        "summary": "Delete a carrier",
+        "description": "Delete a carrier with no associated trunks. A carrier with any trunk returns an HTTP 409 response."
+      }
+    },
     "/v1/trunks": {
       "get": {
         "operationId": "listTrunks",
@@ -1729,7 +2141,7 @@
           "SIP trunks"
         ],
         "summary": "Create SIP trunk",
-        "description": "Configure a SIP trunk."
+        "description": "Create an active SIP trunk with inbound disabled. Configure authentication through the dedicated trunk authentication endpoints."
       }
     },
     "/v1/trunks/{trunk_id}": {
@@ -2029,530 +2441,6 @@
         "description": "Remove a SIP trunk."
       }
     },
-    "/v1/trunks/{trunk_id}/endpoints": {
-      "get": {
-        "operationId": "listEndpoints",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEndpointList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "List trunk endpoints",
-        "description": "Retrieve endpoints configured for a SIP trunk."
-      },
-      "post": {
-        "operationId": "createEndpoint",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EndpointCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEndpointResponse"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Create trunk endpoint",
-        "description": "Add an endpoint to a SIP trunk."
-      }
-    },
-    "/v1/trunks/{trunk_id}/endpoints/{endpoint_id}": {
-      "get": {
-        "operationId": "getEndpoint",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEndpointResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Get trunk endpoint",
-        "description": "Retrieve a trunk endpoint by ID."
-      },
-      "patch": {
-        "operationId": "updateEndpoint",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EndpointUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEndpointResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Update trunk endpoint",
-        "description": "Update a trunk endpoint configuration."
-      },
-      "delete": {
-        "operationId": "deleteEndpoint",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "endpoint_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Delete trunk endpoint",
-        "description": "Remove an endpoint from a SIP trunk."
-      }
-    },
     "/v1/trunks/{trunk_id}/inbound-auth": {
       "put": {
         "operationId": "setInboundAuth",
@@ -2571,7 +2459,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AuthRequest"
+                "$ref": "#/components/schemas/InboundAuthRequest"
               }
             }
           },
@@ -2659,7 +2547,99 @@
           "SIP trunks"
         ],
         "summary": "Set inbound authentication",
-        "description": "Configure authentication for inbound SIP traffic."
+        "description": "Replace inbound authentication. IP authentication requires the complete source_ips CIDR list."
+      },
+      "get": {
+        "operationId": "getInboundAuth",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trunk_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Organization ID for the current session. Omit when using an organization bearer token.",
+            "in": "header",
+            "name": "X-Organization-ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessInboundAuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "SIP trunks"
+        ],
+        "summary": "Get inbound authentication"
       }
     },
     "/v1/trunks/{trunk_id}/outbound-auth": {
@@ -2866,314 +2846,6 @@
         ],
         "summary": "Clear outbound authentication",
         "description": "Remove outbound SIP authentication credentials."
-      }
-    },
-    "/v1/trunks/{trunk_id}/source-ips": {
-      "get": {
-        "operationId": "listSourceIPs",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessSourceIPList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "List source IP ranges",
-        "description": "Retrieve configured inbound SIP source IP ranges."
-      },
-      "post": {
-        "operationId": "createSourceIP",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SourceIPRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessSourceIPResponse"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Add source IP range",
-        "description": "Add an inbound SIP source IP range to a trunk."
-      }
-    },
-    "/v1/trunks/{trunk_id}/source-ips/{source_ip_id}": {
-      "delete": {
-        "operationId": "deleteSourceIP",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "trunk_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "source_ip_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "tags": [
-          "SIP trunks"
-        ],
-        "summary": "Delete source IP range",
-        "description": "Remove an inbound SIP source IP range from a trunk."
       }
     },
     "/v1/trunks/{trunk_id}/validate": {
@@ -7951,6 +7623,10 @@
       "CreateTrunk": {
         "additionalProperties": false,
         "properties": {
+          "carrier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "codecs": {
             "items": {
               "type": "string"
@@ -7963,11 +7639,8 @@
           "direction": {
             "type": "string"
           },
-          "inbound_auth_method": {
+          "host": {
             "type": "string"
-          },
-          "inbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
           },
           "inbound_enabled": {
             "type": "boolean"
@@ -7983,20 +7656,17 @@
           "name": {
             "type": "string"
           },
-          "outbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
+          "port": {
+            "format": "int32",
+            "type": "integer"
           },
-          "status": {
+          "transport": {
             "type": "string"
-          },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
           }
         },
         "required": [
+          "host",
+          "carrier_id",
           "name"
         ],
         "type": "object"
@@ -8032,6 +7702,9 @@
           "direction": {
             "type": "string"
           },
+          "host": {
+            "type": "string"
+          },
           "inbound_enabled": {
             "type": "boolean"
           },
@@ -8046,115 +7719,15 @@
           "name": {
             "type": "string"
           },
+          "port": {
+            "format": "int32",
+            "type": "integer"
+          },
           "status": {
             "type": "string"
           },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "SuccessEndpointList": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/EndpointList"
-          },
-          "success": {
-            "enum": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "success",
-          "data"
-        ],
-        "type": "object"
-      },
-      "EndpointCreateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "direction": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "host": {
-            "type": "string"
-          },
-          "port": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "priority": {
-            "format": "int32",
-            "type": "integer"
-          },
           "transport": {
             "type": "string"
-          },
-          "weight": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "host"
-        ],
-        "type": "object"
-      },
-      "SuccessEndpointResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/EndpointResponse"
-          },
-          "success": {
-            "enum": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "success",
-          "data"
-        ],
-        "type": "object"
-      },
-      "EndpointUpdateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "direction": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "host": {
-            "type": "string"
-          },
-          "port": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "priority": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "transport": {
-            "type": "string"
-          },
-          "weight": {
-            "format": "int32",
-            "type": "integer"
           }
         },
         "type": "object"
@@ -8178,56 +7751,6 @@
         },
         "required": [
           "method"
-        ],
-        "type": "object"
-      },
-      "SuccessSourceIPList": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SourceIPList"
-          },
-          "success": {
-            "enum": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "success",
-          "data"
-        ],
-        "type": "object"
-      },
-      "SourceIPRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "cidr": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "cidr"
-        ],
-        "type": "object"
-      },
-      "SuccessSourceIPResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SourceIPResponse"
-          },
-          "success": {
-            "enum": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "success",
-          "data"
         ],
         "type": "object"
       },
@@ -8295,7 +7818,8 @@
         },
         "required": [
           "number",
-          "country_code"
+          "country_code",
+          "trunk_id"
         ],
         "type": "object"
       },
@@ -9173,10 +8697,6 @@
           "to_uri": {
             "type": "string"
           },
-          "trunk_endpoint_id": {
-            "format": "uuid",
-            "type": "string"
-          },
           "trunk_id": {
             "format": "uuid",
             "type": "string"
@@ -9286,6 +8806,10 @@
       "TrunkResponse": {
         "additionalProperties": false,
         "properties": {
+          "carrier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "codecs": {
             "items": {
               "type": "string"
@@ -9308,6 +8832,12 @@
           "has_outbound_credentials": {
             "type": "boolean"
           },
+          "health_status": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -9322,6 +8852,10 @@
             "type": "string"
           },
           "inbound_username": {
+            "type": "string"
+          },
+          "last_checked_at": {
+            "format": "date-time",
             "type": "string"
           },
           "max_concurrent_calls": {
@@ -9348,14 +8882,15 @@
           "outbound_username": {
             "type": "string"
           },
+          "port": {
+            "format": "int32",
+            "type": "integer"
+          },
           "status": {
             "type": "string"
           },
-          "supports_fax": {
-            "type": "boolean"
-          },
-          "supports_video": {
-            "type": "boolean"
+          "transport": {
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -9363,6 +8898,11 @@
           }
         },
         "required": [
+          "host",
+          "port",
+          "transport",
+          "health_status",
+          "carrier_id",
           "id",
           "organization_id",
           "name",
@@ -9376,8 +8916,6 @@
           "max_cps",
           "max_concurrent_calls",
           "codecs",
-          "supports_video",
-          "supports_fax",
           "created_at",
           "updated_at"
         ],
@@ -9401,161 +8939,6 @@
           "username",
           "realm",
           "secret"
-        ],
-        "type": "object"
-      },
-      "EndpointList": {
-        "additionalProperties": false,
-        "properties": {
-          "endpoints": {
-            "items": {
-              "$ref": "#/components/schemas/EndpointResponse"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "endpoints"
-        ],
-        "type": "object"
-      },
-      "EndpointResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "consecutive_failures": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "cooldown_until": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "direction": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "health_status": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "last_checked_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "last_error": {
-            "type": "string"
-          },
-          "last_latency_ms": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_response_code": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "organization_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "port": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "priority": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "transport": {
-            "type": "string"
-          },
-          "trunk_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "weight": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "organization_id",
-          "trunk_id",
-          "host",
-          "port",
-          "transport",
-          "direction",
-          "priority",
-          "weight",
-          "enabled",
-          "health_status",
-          "consecutive_failures",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "SourceIPList": {
-        "additionalProperties": false,
-        "properties": {
-          "source_ips": {
-            "items": {
-              "$ref": "#/components/schemas/SourceIPResponse"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "source_ips"
-        ],
-        "type": "object"
-      },
-      "SourceIPResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "cidr": {
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "trunk_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "trunk_id",
-          "cidr",
-          "created_at"
         ],
         "type": "object"
       },
@@ -10231,6 +9614,156 @@
           "urls",
           "username",
           "credential"
+        ],
+        "type": "object"
+      },
+      "CreateCarrier": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CarrierResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SuccessCarrierResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CarrierResponse"
+          },
+          "success": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ],
+        "type": "object"
+      },
+      "InboundAuthRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "realm": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "source_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      "InboundAuthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "realm": {
+            "type": "string"
+          },
+          "source_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "source_ips"
+        ],
+        "type": "object"
+      },
+      "SuccessInboundAuthResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InboundAuthResponse"
+          },
+          "success": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ],
+        "type": "object"
+      },
+      "UpdateCarrier": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       }

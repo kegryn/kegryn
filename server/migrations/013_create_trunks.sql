@@ -1,8 +1,36 @@
+CREATE TABLE IF NOT EXISTS carriers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_carriers_id_org UNIQUE (id, organization_id),
+    CONSTRAINT uq_carriers_org_name UNIQUE (organization_id, name),
+    CONSTRAINT chk_carriers_name CHECK (length(btrim(name)) > 0)
+);
+
+CREATE TRIGGER set_carriers_updated_at
+BEFORE UPDATE ON carriers
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
 CREATE TABLE IF NOT EXISTS trunks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 
+    carrier_id UUID NOT NULL,
     name TEXT NOT NULL,
+    host TEXT NOT NULL CHECK (length(btrim(host)) > 0 AND host !~ '\s'),
+    port INTEGER NOT NULL DEFAULT 5060 CHECK (port BETWEEN 1 AND 65535),
+    transport TEXT NOT NULL DEFAULT 'udp' CHECK (transport IN ('udp', 'tcp', 'tls')),
+    health_status TEXT NOT NULL DEFAULT 'unknown' CHECK (health_status IN ('unknown', 'healthy', 'unhealthy')),
+    consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+    last_checked_at TIMESTAMPTZ,
+    last_response_code INTEGER CHECK (last_response_code BETWEEN 100 AND 699),
+    last_latency_ms INTEGER CHECK (last_latency_ms >= 0),
+    last_error TEXT,
+    cooldown_until TIMESTAMPTZ,
     direction TEXT NOT NULL DEFAULT 'bidirectional',
     status TEXT NOT NULL DEFAULT 'active',
 
@@ -20,12 +48,14 @@ CREATE TABLE IF NOT EXISTS trunks (
     max_cps INTEGER NOT NULL DEFAULT 10,
     max_concurrent_calls INTEGER NOT NULL DEFAULT 100,
     codecs TEXT[] NOT NULL DEFAULT '{PCMU,PCMA}',
-    supports_video BOOLEAN NOT NULL DEFAULT false,
-    supports_fax BOOLEAN NOT NULL DEFAULT false,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    CONSTRAINT fk_trunks_carrier_scope
+        FOREIGN KEY (carrier_id, organization_id)
+        REFERENCES carriers(id, organization_id)
+        ON DELETE NO ACTION,
     CONSTRAINT uq_trunks_org_name UNIQUE (organization_id, name),
     CONSTRAINT uq_trunks_id_org UNIQUE (id, organization_id),
     CONSTRAINT chk_trunks_name CHECK (length(btrim(name)) > 0),
@@ -83,6 +113,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_inbound_trunk_digest_identity
 
 CREATE INDEX IF NOT EXISTS idx_trunks_organization_status
     ON trunks (organization_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_trunks_carrier_id ON trunks (carrier_id);
+CREATE INDEX IF NOT EXISTS idx_trunks_health_probe ON trunks (last_checked_at)
+    WHERE status = 'active' AND direction IN ('outbound', 'bidirectional');
 
 CREATE TABLE IF NOT EXISTS trunk_source_ips (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

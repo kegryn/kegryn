@@ -21,6 +21,8 @@ const (
 	ScopeStorageWrite     Scope = "storage:write"
 	ScopeNumbersRead      Scope = "numbers:read"
 	ScopeNumbersWrite     Scope = "numbers:write"
+	ScopeCarriersRead     Scope = "carriers:read"
+	ScopeCarriersWrite    Scope = "carriers:write"
 	ScopeTrunksRead       Scope = "trunks:read"
 	ScopeTrunksWrite      Scope = "trunks:write"
 	ScopeWebhooksRead     Scope = "webhooks:read"
@@ -47,6 +49,7 @@ func (s Scope) IsValid() bool {
 		ScopeRecordingsRead, ScopeRecordingsWrite,
 		ScopeStorageRead, ScopeStorageWrite,
 		ScopeNumbersRead, ScopeNumbersWrite,
+		ScopeCarriersRead, ScopeCarriersWrite,
 		ScopeTrunksRead, ScopeTrunksWrite,
 		ScopeWebhooksRead, ScopeWebhooksWrite,
 		ScopeAuditRead, ScopeAuditWrite,

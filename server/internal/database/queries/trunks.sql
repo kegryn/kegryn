@@ -2,65 +2,35 @@
 INSERT INTO trunks (
     id,
     organization_id,
+    carrier_id,
     name,
+    host,
+    port,
+    transport,
     direction,
-    status,
-    outbound_auth_method,
-    auth_username,
-    auth_realm,
-    auth_secret_ciphertext,
-    inbound_enabled,
-    inbound_auth_method,
-    inbound_username,
-    inbound_realm,
-    inbound_secret_ciphertext,
     max_cps,
     max_concurrent_calls,
-    codecs,
-    supports_video,
-    supports_fax
+    codecs
 )
 SELECT
     sqlc.arg(id) AS id,
     sqlc.arg(organization_id) AS organization_id,
+    c.id AS carrier_id,
     sqlc.arg(name) AS name,
+    sqlc.arg(host) AS host,
+    COALESCE(sqlc.narg(port), CASE WHEN sqlc.narg(transport)::text = 'tls' THEN 5061 ELSE 5060 END) AS port,
+    COALESCE(sqlc.narg(transport), 'udp') AS transport,
     COALESCE(sqlc.narg(direction), 'bidirectional') AS direction,
-    COALESCE(sqlc.narg(status), 'active') AS status,
-    COALESCE(sqlc.narg(outbound_auth_method), 'none') AS outbound_auth_method,
-    sqlc.narg(auth_username) AS auth_username,
-    sqlc.narg(auth_realm) AS auth_realm,
-    sqlc.narg(auth_secret_ciphertext) AS auth_secret_ciphertext,
-    COALESCE(sqlc.narg(inbound_enabled), false) AS inbound_enabled,
-    COALESCE(sqlc.narg(inbound_auth_method), 'ip') AS inbound_auth_method,
-    sqlc.narg(inbound_username) AS inbound_username,
-    sqlc.narg(inbound_realm) AS inbound_realm,
-    sqlc.narg(inbound_secret_ciphertext) AS inbound_secret_ciphertext,
     COALESCE(sqlc.narg(max_cps), 10) AS max_cps,
     COALESCE(sqlc.narg(max_concurrent_calls), 100) AS max_concurrent_calls,
-    COALESCE(sqlc.narg(codecs), ARRAY['PCMU','PCMA']::TEXT[]) AS codecs,
-    COALESCE(sqlc.narg(supports_video), false) AS supports_video,
-    COALESCE(sqlc.narg(supports_fax), false) AS supports_fax
+    COALESCE(sqlc.narg(codecs), ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
 FROM organizations AS o
+JOIN carriers AS c ON c.organization_id = o.id
 WHERE o.id = sqlc.arg(organization_id)
+  AND c.id = sqlc.arg(carrier_id)
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 RETURNING *;
-
--- name: InsertTrunkDigestCredential :exec
-INSERT INTO trunk_digest_credentials (
-    trunk_id,
-    organization_id,
-    direction,
-    ha1_md5
-)
-SELECT
-    t.id,
-    t.organization_id,
-    sqlc.arg(direction)::TEXT,
-    sqlc.arg(ha1_md5)::TEXT
-FROM trunks AS t
-WHERE t.id = sqlc.arg(trunk_id)
-  AND t.organization_id = sqlc.arg(organization_id);
 
 -- name: GetTrunkByID :one
 SELECT *
@@ -94,14 +64,58 @@ OFFSET sqlc.arg(page_offset)::int;
 UPDATE trunks
 SET
     name = COALESCE(sqlc.narg(name), name),
+    host = COALESCE(sqlc.narg(host), host),
+    port = COALESCE(sqlc.narg(port), port),
+    transport = COALESCE(sqlc.narg(transport), transport),
+    health_status = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN 'unknown'
+        ELSE health_status
+    END,
+    consecutive_failures = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN 0
+        ELSE consecutive_failures
+    END,
+    last_checked_at = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
+        ELSE last_checked_at
+    END,
+    last_response_code = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
+        ELSE last_response_code
+    END,
+    last_latency_ms = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
+        ELSE last_latency_ms
+    END,
+    last_error = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
+        ELSE last_error
+    END,
+    cooldown_until = CASE
+        WHEN sqlc.narg(host)::TEXT IS NOT NULL
+          OR sqlc.narg(port)::INTEGER IS NOT NULL
+          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
+        ELSE cooldown_until
+    END,
+
     direction = COALESCE(sqlc.narg(direction), direction),
     status = COALESCE(sqlc.narg(status), status),
     inbound_enabled = COALESCE(sqlc.narg(inbound_enabled), inbound_enabled),
     max_cps = COALESCE(sqlc.narg(max_cps), max_cps),
     max_concurrent_calls = COALESCE(sqlc.narg(max_concurrent_calls), max_concurrent_calls),
     codecs = COALESCE(sqlc.narg(codecs), codecs),
-    supports_video = COALESCE(sqlc.narg(supports_video), supports_video),
-    supports_fax = COALESCE(sqlc.narg(supports_fax), supports_fax),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
   AND organization_id = sqlc.arg(organization_id)
@@ -223,177 +237,53 @@ WHERE t.id = sqlc.arg(trunk_id)
   AND t.organization_id = sqlc.arg(organization_id)
 RETURNING *;
 
--- name: ListTrunkSourceIPs :many
-SELECT *
-FROM trunk_source_ips
-WHERE trunk_id = sqlc.arg(trunk_id)
-  AND organization_id = sqlc.arg(organization_id)
-ORDER BY created_at ASC;
+-- name: GetTrunkInboundAuth :one
+SELECT t.inbound_auth_method AS method, t.inbound_username AS username, t.inbound_realm AS realm,
+       ARRAY(
+           SELECT src.cidr::text
+           FROM trunk_source_ips AS src
+           WHERE src.trunk_id = t.id AND src.organization_id = t.organization_id
+             AND t.inbound_auth_method = 'ip'
+           ORDER BY src.cidr
+       )::text[] AS source_ips
+FROM trunks AS t
+WHERE t.id = sqlc.arg(id)
+  AND t.organization_id = sqlc.arg(organization_id);
 
--- name: DeleteTrunkSourceIP :exec
+-- name: DeleteTrunkSourceIPs :exec
 DELETE FROM trunk_source_ips
-WHERE id = sqlc.arg(id)
-  AND trunk_id = sqlc.arg(trunk_id)
+WHERE trunk_id = sqlc.arg(trunk_id)
   AND organization_id = sqlc.arg(organization_id);
 
--- name: CreateTrunkEndpoint :one
-INSERT INTO trunk_endpoints (
-    organization_id,
-    trunk_id,
-    host,
-    port,
-    transport,
-    direction,
-    priority,
-    weight,
-    enabled
-)
-SELECT
-    t.organization_id AS organization_id,
-    t.id AS trunk_id,
-    sqlc.arg(host) AS host,
-    COALESCE(sqlc.narg(port), 5060) AS port,
-    COALESCE(sqlc.narg(transport), 'udp') AS transport,
-    COALESCE(sqlc.narg(direction), 'bidirectional') AS direction,
-    COALESCE(sqlc.narg(priority), 10) AS priority,
-    COALESCE(sqlc.narg(weight), 100) AS weight,
-    COALESCE(sqlc.narg(enabled), true) AS enabled
-FROM trunks AS t
-WHERE t.id = sqlc.arg(trunk_id)
-  AND t.organization_id = sqlc.arg(organization_id)
-RETURNING *;
+-- name: GetActiveOutboundTrunk :one
+SELECT id, host, port, transport
+FROM trunks
+WHERE id = sqlc.arg(trunk_id)
+  AND organization_id = sqlc.arg(organization_id)
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional')
+  AND health_status <> 'unhealthy';
 
--- name: GetTrunkEndpointByID :one
-SELECT te.*
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE te.id = sqlc.arg(id)
-  AND te.trunk_id = sqlc.arg(trunk_id)
-  AND te.organization_id = sqlc.arg(organization_id)
-LIMIT 1;
-
--- name: ListTrunkEndpoints :many
-SELECT te.*
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE te.trunk_id = sqlc.arg(trunk_id)
-  AND te.organization_id = sqlc.arg(organization_id)
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC;
-
--- name: UpdateTrunkEndpoint :one
-UPDATE trunk_endpoints AS te
-SET
-    host = COALESCE(sqlc.narg(host), te.host),
-    port = COALESCE(sqlc.narg(port), te.port),
-    transport = COALESCE(sqlc.narg(transport), te.transport),
-    direction = COALESCE(sqlc.narg(direction), te.direction),
-    priority = COALESCE(sqlc.narg(priority), te.priority),
-    weight = COALESCE(sqlc.narg(weight), te.weight),
-    enabled = COALESCE(sqlc.narg(enabled), te.enabled),
-    health_status = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN 'unknown'
-        ELSE te.health_status
-    END,
-    consecutive_failures = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN 0
-        ELSE te.consecutive_failures
-    END,
-    last_checked_at = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_checked_at
-    END,
-    last_response_code = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_response_code
-    END,
-    last_latency_ms = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_latency_ms
-    END,
-    last_error = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_error
-    END,
-    cooldown_until = CASE
-        WHEN sqlc.narg(host)::TEXT IS NOT NULL
-          OR sqlc.narg(port)::INTEGER IS NOT NULL
-          OR sqlc.narg(transport)::TEXT IS NOT NULL THEN NULL
-        ELSE te.cooldown_until
-    END,
-    updated_at = NOW()
-FROM trunks AS t
-WHERE te.id = sqlc.arg(id)
-  AND te.trunk_id = sqlc.arg(trunk_id)
-  AND te.organization_id = sqlc.arg(organization_id)
-  AND t.id = te.trunk_id
-  AND t.organization_id = te.organization_id
-RETURNING te.*;
-
--- name: DeleteTrunkEndpoint :one
-DELETE FROM trunk_endpoints AS te
-USING trunks AS t
-WHERE te.id = sqlc.arg(id)
-  AND te.trunk_id = sqlc.arg(trunk_id)
-  AND te.organization_id = sqlc.arg(organization_id)
-  AND t.id = te.trunk_id
-  AND t.organization_id = te.organization_id
-RETURNING te.*;
-
--- name: GetActiveOutboundTrunkEndpoint :one
-SELECT te.*
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE t.id = sqlc.arg(trunk_id)
-  AND t.organization_id = sqlc.arg(organization_id)
-  AND t.status = 'active'
-  AND t.direction IN ('outbound', 'bidirectional')
-  AND te.enabled = true
-  AND te.direction IN ('outbound', 'bidirectional')
-  AND te.health_status <> 'unhealthy'
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
-LIMIT 1;
-
--- name: ListTrunkEndpointsForHealthCheck :many
+-- name: ListTrunksForHealthCheck :many
 WITH due AS (
-    SELECT te.id
-    FROM trunk_endpoints AS te
-    JOIN trunks AS t
-      ON t.id = te.trunk_id
-     AND t.organization_id = te.organization_id
-    WHERE te.enabled = true
-      AND t.status = 'active'
-      AND (te.cooldown_until IS NULL OR te.cooldown_until <= sqlc.arg(checked_at))
-      AND (te.last_checked_at IS NULL OR te.last_checked_at <= sqlc.arg(due_before))
-    ORDER BY te.last_checked_at ASC NULLS FIRST
+    SELECT candidate.id
+    FROM trunks AS candidate
+    WHERE candidate.status = 'active'
+      AND candidate.direction IN ('outbound', 'bidirectional')
+      AND (candidate.cooldown_until IS NULL OR candidate.cooldown_until <= sqlc.arg(checked_at))
+      AND (candidate.last_checked_at IS NULL OR candidate.last_checked_at <= sqlc.arg(due_before))
+    ORDER BY candidate.last_checked_at ASC NULLS FIRST
     LIMIT sqlc.arg(batch_size)
-    FOR UPDATE OF te SKIP LOCKED
+    FOR UPDATE SKIP LOCKED
 )
-UPDATE trunk_endpoints AS te
+UPDATE trunks AS t
 SET last_checked_at = sqlc.arg(checked_at)
 FROM due
-WHERE te.id = due.id
-RETURNING te.*;
+WHERE t.id = due.id
+RETURNING t.*;
 
--- name: MarkTrunkEndpointHealthy :one
-UPDATE trunk_endpoints
+-- name: MarkTrunkHealthy :exec
+UPDATE trunks
 SET
     health_status = 'healthy',
     consecutive_failures = 0,
@@ -403,10 +293,12 @@ SET
     last_error = NULL,
     cooldown_until = NULL
 WHERE id = sqlc.arg(id)
-RETURNING *;
+  AND last_checked_at = sqlc.arg(claimed_at)
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional');
 
--- name: MarkTrunkEndpointProbeFailed :one
-UPDATE trunk_endpoints
+-- name: MarkTrunkProbeFailed :exec
+UPDATE trunks
 SET
     consecutive_failures = consecutive_failures + 1,
     health_status = CASE
@@ -423,5 +315,7 @@ SET
         ELSE NULL
     END
 WHERE id = sqlc.arg(id)
-RETURNING *;
+  AND last_checked_at = sqlc.arg(claimed_at)
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional');
 

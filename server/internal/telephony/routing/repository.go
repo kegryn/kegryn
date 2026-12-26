@@ -20,21 +20,20 @@ func (r *Repository) ResolveBYOCOutbound(
 	ctx context.Context,
 	organizationID, trunkID uuid.UUID,
 ) (OutboundRoute, error) {
-	endpoint, err := r.queries.GetActiveOutboundTrunkEndpoint(ctx, sqlc.GetActiveOutboundTrunkEndpointParams{
+	trunk, err := r.queries.GetActiveOutboundTrunk(ctx, sqlc.GetActiveOutboundTrunkParams{
 		TrunkID:        trunkID,
 		OrganizationID: organizationID,
 	})
 	if err != nil {
 		return OutboundRoute{}, err
 	}
-	if endpoint.Port < 1 || endpoint.Port > 65535 {
-		return OutboundRoute{}, fmt.Errorf("invalid trunk endpoint port: %d", endpoint.Port)
+	if trunk.Port < 1 || trunk.Port > 65535 {
+		return OutboundRoute{}, fmt.Errorf("invalid trunk port: %d", trunk.Port)
 	}
 	return OutboundRoute{
-		TrunkID:         trunkID,
-		TrunkEndpointID: endpoint.ID,
-		Host:            endpoint.Host,
-		Port:            uint16(endpoint.Port),
-		Transport:       endpoint.Transport,
+		TrunkID:   trunkID,
+		Host:      trunk.Host,
+		Port:      uint16(trunk.Port),
+		Transport: trunk.Transport,
 	}, nil
 }

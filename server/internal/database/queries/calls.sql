@@ -62,7 +62,6 @@ OFFSET sqlc.arg(page_offset);
 UPDATE calls
 SET
     trunk_id = sqlc.arg(trunk_id),
-    trunk_endpoint_id = sqlc.arg(trunk_endpoint_id),
     updated_at = NOW()
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)

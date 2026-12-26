@@ -37,6 +37,12 @@ var (
 )
 
 func normalizeCreate(req *CreateTrunk) error {
+	if err := normalizeDestination(&req.Host, req.Port, req.Transport); err != nil {
+		return err
+	}
+	if req.CarrierID == uuid.Nil {
+		return apperror.NewBadRequest("carrier_id is required")
+	}
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return err
@@ -50,12 +56,8 @@ func normalizeCreate(req *CreateTrunk) error {
 		}
 		req.Direction = &value
 	}
-	if req.Status != nil {
-		value, err := normalizeChoice(*req.Status, statuses, "status")
-		if err != nil {
-			return err
-		}
-		req.Status = &value
+	if req.InboundEnabled != nil && *req.InboundEnabled {
+		return apperror.NewBadRequest("configure inbound authentication before enabling inbound traffic")
 	}
 	if req.MaxCPS != nil && *req.MaxCPS < 1 {
 		return apperror.NewBadRequest("max_cps must be greater than zero")
@@ -70,49 +72,20 @@ func normalizeCreate(req *CreateTrunk) error {
 	}
 	req.Codecs = codecs
 
-	if req.OutboundCredential != nil {
-		if err := normalizeCredential(req.OutboundCredential); err != nil {
-			return apperror.NewBadRequest("outbound credential: " + err.Error())
-		}
-	}
-
-	method := "ip"
-	if req.InboundAuthMethod != nil {
-		method = strings.ToLower(strings.TrimSpace(*req.InboundAuthMethod))
-	}
-	if method != "ip" && method != "digest" {
-		return apperror.NewBadRequest("inbound_auth_method must be ip or digest")
-	}
-	req.InboundAuthMethod = &method
-
-	if method == "digest" {
-		if req.InboundCredential == nil {
-			return apperror.NewBadRequest(
-				"inbound credential is required for digest authentication",
-			)
-		}
-		if err := normalizeCredential(req.InboundCredential); err != nil {
-			return apperror.NewBadRequest("inbound credential: " + err.Error())
-		}
-	} else if req.InboundCredential != nil {
-		return apperror.NewBadRequest(
-			"inbound credential is only accepted for digest authentication",
-		)
-	}
-
 	return nil
 }
 
 func normalizeUpdate(req *UpdateTrunk) error {
-	if req.Name == nil &&
+	if err := normalizeDestination(req.Host, req.Port, req.Transport); err != nil {
+		return err
+	}
+	if req.Host == nil && req.Port == nil && req.Transport == nil && req.Name == nil &&
 		req.Direction == nil &&
 		req.Status == nil &&
 		req.InboundEnabled == nil &&
 		req.MaxCPS == nil &&
 		req.MaxConcurrentCalls == nil &&
-		req.Codecs == nil &&
-		req.SupportsVideo == nil &&
-		req.SupportsFax == nil {
+		req.Codecs == nil {
 		return apperror.NewBadRequest("at least one field is required")
 	}
 
@@ -243,6 +216,32 @@ func normalizeCodecs(values []string) ([]string, error) {
 	return result, nil
 }
 
+func normalizeSourceIPs(method string, values []string) ([]netip.Prefix, error) {
+	if method != "ip" {
+		if len(values) != 0 {
+			return nil, apperror.NewBadRequest("source_ips is only accepted for IP authentication")
+		}
+		return nil, nil
+	}
+	if len(values) == 0 {
+		return nil, apperror.NewBadRequest("IP authentication requires at least one source CIDR")
+	}
+
+	prefixes := make([]netip.Prefix, 0, len(values))
+	seen := make(map[netip.Prefix]struct{}, len(values))
+	for _, value := range values {
+		prefix, err := parseCIDR(value)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := seen[prefix]; !exists {
+			prefixes = append(prefixes, prefix)
+			seen[prefix] = struct{}{}
+		}
+	}
+	return prefixes, nil
+}
+
 func parseCIDR(value string) (netip.Prefix, error) {
 	prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
 	if err != nil {
@@ -367,4 +366,27 @@ func parseFilters(r *http.Request) (ListRequest, error) {
 		InboundEnabled: p.Bool("inbound_enabled"),
 	}
 	return req, p.Err
+}
+
+func normalizeDestination(host *string, port *int32, transport *string) error {
+	if host != nil {
+		value, err := normalizeHost(*host)
+		if err != nil {
+			return err
+		}
+		*host = value
+	}
+	if port != nil {
+		if err := validatePort(*port); err != nil {
+			return err
+		}
+	}
+	if transport != nil {
+		value, err := normalizeChoice(*transport, transports, "transport")
+		if err != nil {
+			return err
+		}
+		*transport = value
+	}
+	return nil
 }

@@ -628,6 +628,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCarrier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/carriers/{carrier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCarrier"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteCarrier"];
+        options?: never;
+        head?: never;
+        patch: operations["updateCarrier"];
+        trace?: never;
+    };
     "/v1/invitations/accept": {
         parameters: {
             query?: never;
@@ -1222,38 +1254,6 @@ export interface paths {
         patch: operations["updateTrunk"];
         trace?: never;
     };
-    "/v1/trunks/{trunk_id}/endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listEndpoints"];
-        put?: never;
-        post: operations["createEndpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/trunks/{trunk_id}/endpoints/{endpoint_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getEndpoint"];
-        put?: never;
-        post?: never;
-        delete: operations["deleteEndpoint"];
-        options?: never;
-        head?: never;
-        patch: operations["updateEndpoint"];
-        trace?: never;
-    };
     "/v1/trunks/{trunk_id}/inbound-auth": {
         parameters: {
             query?: never;
@@ -1261,7 +1261,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getInboundAuth"];
         put: operations["setInboundAuth"];
         post?: never;
         delete?: never;
@@ -1281,38 +1281,6 @@ export interface paths {
         put: operations["setOutboundAuth"];
         post?: never;
         delete: operations["clearOutboundAuth"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/trunks/{trunk_id}/source-ips": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listSourceIPs"];
-        put?: never;
-        post: operations["createSourceIP"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/trunks/{trunk_id}/source-ips/{source_ip_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["deleteSourceIP"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1671,9 +1639,18 @@ export interface components {
             state: string;
             to_uri: string;
             /** Format: uuid */
-            trunk_endpoint_id?: string;
-            /** Format: uuid */
             trunk_id?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CarrierResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1713,6 +1690,9 @@ export interface components {
             /** Format: uuid */
             trunk_id?: string;
         };
+        CreateCarrier: {
+            name: string;
+        };
         CreateInvitation: {
             email: string;
             /** @enum {string} */
@@ -1722,7 +1702,7 @@ export interface components {
             country_code: string;
             number: string;
             /** Format: uuid */
-            trunk_id?: string;
+            trunk_id: string;
             voice_enabled?: boolean;
         };
         CreateOrganization: {
@@ -1750,20 +1730,20 @@ export interface components {
             use_path_style?: boolean;
         };
         CreateTrunk: {
+            /** Format: uuid */
+            carrier_id: string;
             codecs?: string[] | null;
             direction?: string;
-            inbound_auth_method?: string;
-            inbound_credential?: components["schemas"]["DigestCredential"];
+            host: string;
             inbound_enabled?: boolean;
             /** Format: int32 */
             max_concurrent_calls?: number;
             /** Format: int32 */
             max_cps?: number;
             name: string;
-            outbound_credential?: components["schemas"]["DigestCredential"];
-            status?: string;
-            supports_fax?: boolean;
-            supports_video?: boolean;
+            /** Format: int32 */
+            port?: number;
+            transport?: string;
         };
         CreateWebhook: {
             enabled?: boolean;
@@ -1870,74 +1850,8 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        DigestCredential: {
-            realm: string;
-            secret: string;
-            username: string;
-        };
         EmailInput: {
             email: string;
-        };
-        EndpointCreateRequest: {
-            direction?: string;
-            enabled?: boolean;
-            host: string;
-            /** Format: int32 */
-            port?: number;
-            /** Format: int32 */
-            priority?: number;
-            transport?: string;
-            /** Format: int32 */
-            weight?: number;
-        };
-        EndpointList: {
-            endpoints: components["schemas"]["EndpointResponse"][] | null;
-        };
-        EndpointResponse: {
-            /** Format: int32 */
-            consecutive_failures: number;
-            /** Format: date-time */
-            cooldown_until?: string;
-            /** Format: date-time */
-            created_at: string;
-            direction: string;
-            enabled: boolean;
-            health_status: string;
-            host: string;
-            /** Format: uuid */
-            id: string;
-            /** Format: date-time */
-            last_checked_at?: string;
-            last_error?: string;
-            /** Format: int32 */
-            last_latency_ms?: number;
-            /** Format: int32 */
-            last_response_code?: number;
-            /** Format: uuid */
-            organization_id: string;
-            /** Format: int32 */
-            port: number;
-            /** Format: int32 */
-            priority: number;
-            transport: string;
-            /** Format: uuid */
-            trunk_id: string;
-            /** Format: date-time */
-            updated_at: string;
-            /** Format: int32 */
-            weight: number;
-        };
-        EndpointUpdateRequest: {
-            direction?: string;
-            enabled?: boolean;
-            host?: string;
-            /** Format: int32 */
-            port?: number;
-            /** Format: int32 */
-            priority?: number;
-            transport?: string;
-            /** Format: int32 */
-            weight?: number;
         };
         Entitlements: {
             /** Format: int64 */
@@ -2000,6 +1914,19 @@ export interface components {
             email: string;
             /** Format: int64 */
             version: number;
+        };
+        InboundAuthRequest: {
+            method: string;
+            realm?: string;
+            secret?: string;
+            source_ips?: string[] | null;
+            username?: string;
+        };
+        InboundAuthResponse: {
+            method: string;
+            realm?: string;
+            source_ips: string[];
+            username?: string;
         };
         Integration: {
             bucket: string;
@@ -2520,21 +2447,6 @@ export interface components {
             /** Format: int64 */
             usage_limit_micros: number;
         };
-        SourceIPList: {
-            source_ips: components["schemas"]["SourceIPResponse"][] | null;
-        };
-        SourceIPRequest: {
-            cidr: string;
-        };
-        SourceIPResponse: {
-            cidr: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            trunk_id: string;
-        };
         StartFlow: {
             email?: string;
         };
@@ -2592,6 +2504,11 @@ export interface components {
             /** @enum {boolean} */
             success: true;
         };
+        SuccessCarrierResponse: {
+            data: components["schemas"]["CarrierResponse"];
+            /** @enum {boolean} */
+            success: true;
+        };
         SuccessCreatedCredential: {
             data: components["schemas"]["CreatedCredential"];
             /** @enum {boolean} */
@@ -2612,16 +2529,6 @@ export interface components {
             /** @enum {boolean} */
             success: true;
         };
-        SuccessEndpointList: {
-            data: components["schemas"]["EndpointList"];
-            /** @enum {boolean} */
-            success: true;
-        };
-        SuccessEndpointResponse: {
-            data: components["schemas"]["EndpointResponse"];
-            /** @enum {boolean} */
-            success: true;
-        };
         SuccessEntitlements: {
             data: components["schemas"]["Entitlements"];
             /** @enum {boolean} */
@@ -2634,6 +2541,11 @@ export interface components {
         };
         SuccessICECredentials: {
             data: components["schemas"]["ICECredentials"];
+            /** @enum {boolean} */
+            success: true;
+        };
+        SuccessInboundAuthResponse: {
+            data: components["schemas"]["InboundAuthResponse"];
             /** @enum {boolean} */
             success: true;
         };
@@ -2732,16 +2644,6 @@ export interface components {
             /** @enum {boolean} */
             success: true;
         };
-        SuccessSourceIPList: {
-            data: components["schemas"]["SourceIPList"];
-            /** @enum {boolean} */
-            success: true;
-        };
-        SuccessSourceIPResponse: {
-            data: components["schemas"]["SourceIPResponse"];
-            /** @enum {boolean} */
-            success: true;
-        };
         SuccessStorageList: {
             data: components["schemas"]["StorageList"];
             /** @enum {boolean} */
@@ -2797,18 +2699,24 @@ export interface components {
             user_id: string;
         };
         TrunkResponse: {
+            /** Format: uuid */
+            carrier_id: string;
             codecs: string[] | null;
             /** Format: date-time */
             created_at: string;
             direction: string;
             has_inbound_credentials: boolean;
             has_outbound_credentials: boolean;
+            health_status: string;
+            host: string;
             /** Format: uuid */
             id: string;
             inbound_auth_method: string;
             inbound_enabled: boolean;
             inbound_realm?: string;
             inbound_username?: string;
+            /** Format: date-time */
+            last_checked_at?: string;
             /** Format: int32 */
             max_concurrent_calls: number;
             /** Format: int32 */
@@ -2819,9 +2727,10 @@ export interface components {
             outbound_auth_method: string;
             outbound_realm?: string;
             outbound_username?: string;
+            /** Format: int32 */
+            port: number;
             status: string;
-            supports_fax: boolean;
-            supports_video: boolean;
+            transport: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -2835,6 +2744,9 @@ export interface components {
             expires_at?: string;
             name?: string;
             scopes?: string[];
+        };
+        UpdateCarrier: {
+            name: string;
         };
         UpdateMemberRole: {
             /** @enum {string} */
@@ -2858,15 +2770,17 @@ export interface components {
         UpdateTrunk: {
             codecs?: string[];
             direction?: string;
+            host?: string;
             inbound_enabled?: boolean;
             /** Format: int32 */
             max_concurrent_calls?: number;
             /** Format: int32 */
             max_cps?: number;
             name?: string;
+            /** Format: int32 */
+            port?: number;
             status?: string;
-            supports_fax?: boolean;
-            supports_video?: boolean;
+            transport?: string;
         };
         UpdateWebhook: {
             enabled?: boolean;
@@ -6800,6 +6714,345 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCarrier"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessCarrierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path: {
+                carrier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessCarrierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteCarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path: {
+                carrier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
+                "X-Organization-ID"?: string;
+            };
+            path: {
+                carrier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCarrier"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessCarrierResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12124,7 +12377,7 @@ export interface operations {
             };
         };
     };
-    listEndpoints: {
+    getInboundAuth: {
         parameters: {
             query?: never;
             header?: {
@@ -12144,7 +12397,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuccessEndpointList"];
+                    "application/json": components["schemas"]["SuccessInboundAuthResponse"];
                 };
             };
             /** @description Bad Request */
@@ -12192,377 +12445,6 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createEndpoint: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EndpointCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEndpointResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getEndpoint: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-                endpoint_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEndpointResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteEndpoint: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-                endpoint_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateEndpoint: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-                endpoint_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EndpointUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEndpointResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12586,7 +12468,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AuthRequest"];
+                "application/json": components["schemas"]["InboundAuthRequest"];
             };
         };
         responses: {
@@ -12775,276 +12657,6 @@ export interface operations {
             };
             path: {
                 trunk_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listSourceIPs: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessSourceIPList"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createSourceIP: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SourceIPRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessSourceIPResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteSourceIP: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Organization ID for the current session. Omit when using an organization bearer token. */
-                "X-Organization-ID"?: string;
-            };
-            path: {
-                trunk_id: string;
-                source_ip_id: string;
             };
             cookie?: never;
         };

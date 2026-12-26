@@ -43,7 +43,12 @@ func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.
 			Status: http.StatusCreated, Errors: []int{409, 413, 503},
 			Parameters: []*huma.Param{
 				httpapi.UUIDPath("knowledge_id"),
-				{Name: "name", In: "query", Required: true, Schema: &huma.Schema{Type: "string", MaxLength: new(255)}},
+				{
+					Name:     "name",
+					In:       "query",
+					Required: true,
+					Schema:   &huma.Schema{Type: "string", MaxLength: new(255)},
+				},
 			},
 		}.RegisterOrganization(api, h.UploadPDF)
 

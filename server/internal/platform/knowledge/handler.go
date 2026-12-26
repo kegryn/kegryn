@@ -110,7 +110,11 @@ func (h *Handler) Detach(w http.ResponseWriter, r *http.Request) {
 	h.changeAttachment(w, r, h.service.Detach)
 }
 
-func (h *Handler) changeAttachment(w http.ResponseWriter, r *http.Request, change func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error) {
+func (h *Handler) changeAttachment(
+	w http.ResponseWriter,
+	r *http.Request,
+	change func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error,
+) {
 	org, knowledge, ok := knowledgeIDs(w, r)
 	if !ok {
 		return

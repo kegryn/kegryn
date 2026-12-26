@@ -84,7 +84,12 @@ func (s *Service) Detach(ctx context.Context, org, agent, knowledge uuid.UUID) e
 	return nil
 }
 
-func (s *Service) UploadPDF(ctx context.Context, org, knowledge uuid.UUID, name string, data []byte) (SourceRevision, error) {
+func (s *Service) UploadPDF(
+	ctx context.Context,
+	org, knowledge uuid.UUID,
+	name string,
+	data []byte,
+) (SourceRevision, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 255 || strings.ContainsRune(name, 0) {
 		return SourceRevision{}, apperror.NewBadRequest("name must contain 1 to 255 characters")
@@ -127,7 +132,13 @@ func (s *Service) UploadPDF(ctx context.Context, org, knowledge uuid.UUID, name 
 	if uploadErr != nil {
 		return SourceRevision{}, apperror.NewServiceUnavailable("could not upload PDF to storage", uploadErr)
 	}
-	return SourceRevision{SourceID: source, RevisionID: revision, Name: name, Status: row.Status, CreatedAt: row.CreatedAt.Time}, nil
+	return SourceRevision{
+		SourceID:   source,
+		RevisionID: revision,
+		Name:       name,
+		Status:     row.Status,
+		CreatedAt:  row.CreatedAt.Time,
+	}, nil
 }
 
 func (s *Service) GetSource(ctx context.Context, org, knowledge, source uuid.UUID) (SourceRevision, error) {
@@ -140,5 +151,11 @@ func (s *Service) GetSource(ctx context.Context, org, knowledge, source uuid.UUI
 	if err != nil {
 		return SourceRevision{}, apperror.NewInternal("get knowledge source", err)
 	}
-	return SourceRevision{SourceID: row.SourceID, RevisionID: row.RevisionID, Name: row.Name, Status: row.Status, CreatedAt: row.CreatedAt.Time}, nil
+	return SourceRevision{
+		SourceID:   row.SourceID,
+		RevisionID: row.RevisionID,
+		Name:       row.Name,
+		Status:     row.Status,
+		CreatedAt:  row.CreatedAt.Time,
+	}, nil
 }

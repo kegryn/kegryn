@@ -2,7 +2,9 @@ import json
 import threading
 import unittest
 from http.client import HTTPConnection
+from unittest.mock import patch
 
+import service
 from service import CONTRACT, DIMENSIONS, EmbeddingServer
 
 
@@ -27,6 +29,16 @@ class BlockingEmbedder:
 
 
 class TestEmbeddingEndpoint(unittest.TestCase):
+    def test_default_listener_uses_loopback(self):
+        with (
+            patch("sys.argv", ["service.py"]),
+            patch.object(service, "load") as load,
+            patch.object(service, "embed"),
+            patch.object(service, "EmbeddingServer") as server,
+        ):
+            service.main()
+        server.assert_called_once_with(("127.0.0.1", 8081), load.return_value)
+
     def test_query_has_capacity_during_document_inference(self):
         model = BlockingEmbedder()
         with EmbeddingServer(("127.0.0.1", 0), model) as server:

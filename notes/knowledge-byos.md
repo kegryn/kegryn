@@ -25,6 +25,15 @@ Compose runs one private FastEmbed service with the quantized `nomic-ai/nomic-em
 
 Documents and queries use Nomic's `search_document:` and `search_query:` prefixes. PostgreSQL records the model ID, snapshot revision, and 768 dimensions when a revision is ready. Search selects matching revisions and queries the corresponding Qdrant collection using cosine similarity. Changing the embedding model requires rebuilding that collection from BYOS before switching search over.
 
-Outside Compose, set `KNOWLEDGE_EMBEDDINGS_ADDRESS` on the API and worker to the private embedding service's host and port. The index uses `QDRANT_ADDRESS`, which defaults to `qdrant:6334`.
+The embedding service listens on `127.0.0.1:8081` by default. Compose explicitly listens on port `8080` inside the internal Docker network and publishes no host port. For a direct install, set `KNOWLEDGE_EMBEDDINGS_ADDRESS` on the API and worker to `127.0.0.1:8081`. Use `--host` and `--port` to select a private interface and port if the clients run on a different host. The index uses `QDRANT_ADDRESS`, which defaults to `qdrant:6334`.
+
+Run the same offline concurrency check on the deployment host to measure query inference p95 with and without a document batch. The probe compares both concurrent outputs against serial references using the actual Nomic model. It measures embedding inference time.
+
+```bash
+compose=(docker compose --env-file .env -f deploy/compose/compose.yaml)
+image=$("${compose[@]}" config --images knowledge-embeddings)
+docker run --rm -i --network none --cpus 3 --memory 1g --memory-swap 1g \
+  --entrypoint python "$image" - < containers/knowledge-embeddings/check_concurrency.py
+```
 
 Agents with Knowledge attached at call admission get the built-in `search_knowledge` tool. It accepts a query and returns up to three excerpts. The control plane resolves the agent and organization from the authenticated live session and checks current attachments and active revisions before returning excerpts. Detaching Knowledge removes it from search during an active call.

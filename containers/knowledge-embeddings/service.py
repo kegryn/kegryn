@@ -157,10 +157,18 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="listen address (default: loopback)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8081, help="listen port (default: 8081)"
+    )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--download-model", action="store_true")
     action.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if not args.host or not 1 <= args.port <= 65535:
+        parser.error("a listen address and a port between 1 and 65535 are required")
     if args.download_model:
         download()
         return
@@ -168,7 +176,7 @@ def main():
     embed(model, "query", ["Knowledge embedding readiness"])
     if args.check:
         return
-    with EmbeddingServer(("0.0.0.0", 8080), model) as server:
+    with EmbeddingServer((args.host, args.port), model) as server:
         server.serve_forever()
 
 

@@ -21,5 +21,4 @@ ENV HF_HUB_OFFLINE=1
 USER 10001:10001
 RUN --network=none python service.py --check
 
-EXPOSE 8080
 CMD ["python", "service.py"]

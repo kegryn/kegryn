@@ -21,7 +21,11 @@ func NewService(queries *sqlc.Queries) *Service {
 	return &Service{queries: queries}
 }
 
-func (s *Service) Create(ctx context.Context, org uuid.UUID, input CreateKnowledgeRequest) (KnowledgeCollection, error) {
+func (s *Service) Create(
+	ctx context.Context,
+	org uuid.UUID,
+	input CreateKnowledgeRequest,
+) (KnowledgeCollection, error) {
 	name := strings.TrimSpace(input.Name)
 	if name == "" || utf8.RuneCountInString(name) > 128 || strings.ContainsRune(name, 0) {
 		return KnowledgeCollection{}, apperror.NewBadRequest("name must contain 1 to 128 characters")
@@ -31,7 +35,9 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, input CreateKnowled
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return KnowledgeCollection{}, apperror.NewConflict("a knowledge collection with this name already exists")
+		return KnowledgeCollection{}, apperror.NewConflict(
+			"a knowledge collection with this name already exists",
+		)
 	}
 	if err != nil {
 		return KnowledgeCollection{}, apperror.NewInternal("create knowledge collection", err)

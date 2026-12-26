@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
 )
@@ -19,6 +20,7 @@ func RegisterRoutes(
 		module.Webhooks.Handler,
 		organizationAccess("webhooks"),
 	)
+	knowledge.RegisterRoutes(router, module.Knowledge, organizationAccess("knowledge"))
 	storage.RegisterRoutes(
 		router,
 		module.Storage.Handler,

@@ -62,7 +62,8 @@ func eventSubject(subject string) (string, error) {
 	if strings.ContainsAny(subject, " \t\r\n*> ") {
 		return "", fmt.Errorf("invalid outbox event subject %q", subject)
 	}
-	if strings.HasPrefix(subject, natsintegration.EventsSubjectPrefix) {
+	if strings.HasPrefix(subject, natsintegration.EventsSubjectPrefix) ||
+		strings.HasPrefix(subject, natsintegration.JobsSubjectPrefix) {
 		return subject, nil
 	}
 	return natsintegration.EventsSubjectPrefix + subject, nil

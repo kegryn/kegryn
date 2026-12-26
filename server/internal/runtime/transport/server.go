@@ -11,6 +11,7 @@ import (
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
@@ -18,10 +19,12 @@ import (
 
 // New authenticates the runtime and signaling adapter independently.
 func New(
+	ctx context.Context,
 	control, media string,
 	db *pgxpool.Pool,
 	registry *metrics.Registry,
 	payments *billing.Module,
+	index *knowledge.Index,
 ) (*grpc.Server, error) {
 	if !integration.ValidToken(control) || !integration.ValidToken(media) || control == media {
 		return nil, errors.New("distinct control and media service tokens required")
@@ -39,10 +42,14 @@ func New(
 	if err != nil {
 		return nil, err
 	}
+	gateway, err := tools.NewGateway(ctx, queries, keys, payments.Entitlements, index)
+	if err != nil {
+		return nil, err
+	}
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
 		db:         db,
 		authorizer: authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
-		gateway:    tools.NewGateway(queries, keys, payments.Entitlements),
+		gateway:    gateway,
 	})
 	return server, nil
 }

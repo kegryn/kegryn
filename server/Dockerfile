@@ -60,7 +60,8 @@ FROM alpine:3.22 AS runtime
 
 WORKDIR /kegryn
 
-RUN addgroup -S -g 10001 kegryn \
+RUN apk add --no-cache poppler-utils \
+    && addgroup -S -g 10001 kegryn \
     && adduser -S -D -H -u 10001 -G kegryn kegryn
 
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

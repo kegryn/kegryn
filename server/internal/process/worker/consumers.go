@@ -32,6 +32,14 @@ func runWorkloads(ctx context.Context, logger *logging.Logger, modules *modules)
 
 	run("email delivery worker", modules.emailDelivery.Run)
 	run("outbox publisher", modules.outbox.Run)
+	if modules.knowledgeConsumer != nil {
+		run("knowledge indexing", modules.knowledgeConsumer.Run)
+	}
+	run("knowledge cleanup", func(ctx context.Context) error {
+		return modules.knowledgeCleanup.Run(ctx, func(err error) {
+			logger.Warn(ctx, "knowledge cleanup will retry", "error", err)
+		})
+	})
 	run("webhook consumer", modules.webhookConsumer.Run)
 	run("webhook delivery worker", modules.webhookDelivery.Run)
 	run("recording reconciliation", modules.recordingReconciliation.Run)

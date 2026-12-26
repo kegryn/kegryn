@@ -13,11 +13,11 @@ import (
 
 const authorizeToolInvocation = `-- name: AuthorizeToolInvocation :one
 INSERT INTO tool_invocations (
-    organization_id, session_id, agent_id, tool_id,
+    organization_id, session_id, agent_id, tool_id, tool_version, tool_name,
     operation, task_id, session_generation, arguments_digest,
     state, authorized_at, expires_at
 )
-SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id,
+SELECT t.organization_id, t.session_id, t.agent_id, t.tool_id, t.tool_version, t.name,
        t.operation, $1, t.generation, $2,
        'authorized', statement_timestamp(), statement_timestamp() + t.ttl_seconds * interval '1 second'
 FROM live_call_tools t
@@ -26,6 +26,10 @@ WHERE t.session_id = $3
   AND t.runtime_instance_id = $5::uuid
   AND t.call_id = $6
   AND traffic_live(t.organization_id, t.call_id)
+  AND (t.name <> 'search_knowledge' OR EXISTS (
+      SELECT 1 FROM agent_knowledge a
+      WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
+  ))
   AND t.agent_id = $7
   AND t.generation = $8
   AND EXISTS (
@@ -39,7 +43,7 @@ WHERE t.session_id = $3
   AND (NOT t.custom_policy OR $11::boolean)
 FOR SHARE OF t
 ON CONFLICT (session_id, task_id) DO NOTHING
-RETURNING id, organization_id, session_id, agent_id, tool_id, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
+RETURNING id, organization_id, session_id, agent_id, tool_id, tool_version, tool_name, operation, task_id, session_generation, arguments_digest, state, authorized_at, expires_at, consumed_at, completed_at, created_at, updated_at
 `
 
 type AuthorizeToolInvocationParams struct {
@@ -77,6 +81,8 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 		&i.SessionID,
 		&i.AgentID,
 		&i.ToolID,
+		&i.ToolVersion,
+		&i.ToolName,
 		&i.Operation,
 		&i.TaskID,
 		&i.SessionGeneration,
@@ -94,31 +100,36 @@ func (q *Queries) AuthorizeToolInvocation(ctx context.Context, arg AuthorizeTool
 
 const consumeToolInvocation = `-- name: ConsumeToolInvocation :one
 WITH live AS (
-    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.call_state, t.custom_policy, t.ttl_seconds FROM live_call_tools t
-    WHERE t.session_id = $4
-      AND t.organization_id = $5
-      AND t.runtime_instance_id = $6::uuid
-      AND t.call_id = $7
-  AND traffic_live(t.organization_id, t.call_id)
-      AND t.agent_id = $8
-      AND t.generation = $9
-      AND (NOT t.custom_policy OR $10::boolean)
+    SELECT t.session_id, t.organization_id, t.agent_id, t.call_id, t.runtime_instance_id, t.generation, t.tool_id, t.name, t.operation, t.tool_version, t.call_state, t.custom_policy, t.ttl_seconds FROM live_call_tools t
+    WHERE t.session_id = $6
+      AND t.organization_id = $7
+      AND t.runtime_instance_id = $8::uuid
+      AND t.call_id = $9
+      AND traffic_live(t.organization_id, t.call_id)
+      AND (t.name <> 'search_knowledge' OR EXISTS (
+          SELECT 1 FROM agent_knowledge a
+          WHERE a.organization_id = t.organization_id AND a.agent_id = t.agent_id
+      ))
+      AND t.agent_id = $10
+      AND t.generation = $11
+      AND (NOT t.custom_policy OR $12::boolean)
     FOR SHARE OF t
 )
 UPDATE tool_invocations AS i
-SET state = 'succeeded',
-    consumed_at = statement_timestamp(),
-    completed_at = statement_timestamp()
+SET state = 'executing',
+    consumed_at = statement_timestamp()
 FROM live
 WHERE i.id = $1
   AND i.session_id = live.session_id
   AND i.organization_id = live.organization_id
   AND i.agent_id = live.agent_id
   AND i.tool_id = live.tool_id
+  AND i.tool_version = live.tool_version AND i.tool_version = $2
+  AND i.tool_name = live.name AND i.tool_name = $3
   AND i.operation = live.operation
   AND i.session_generation = live.generation
-  AND i.task_id = $2
-  AND i.arguments_digest = $3
+  AND i.task_id = $4
+  AND i.arguments_digest = $5
   AND i.state = 'authorized'
   AND i.expires_at > clock_timestamp()
   AND i.expires_at = i.authorized_at + live.ttl_seconds * interval '1 second'
@@ -127,6 +138,8 @@ RETURNING live.call_state
 
 type ConsumeToolInvocationParams struct {
 	ID                uuid.UUID `db:"id" json:"id"`
+	ToolVersion       int32     `db:"tool_version" json:"tool_version"`
+	ToolName          string    `db:"tool_name" json:"tool_name"`
 	TaskID            string    `db:"task_id" json:"task_id"`
 	ArgumentsDigest   []byte    `db:"arguments_digest" json:"arguments_digest"`
 	SessionID         uuid.UUID `db:"session_id" json:"session_id"`
@@ -141,6 +154,8 @@ type ConsumeToolInvocationParams struct {
 func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvocationParams) (string, error) {
 	row := q.db.QueryRow(ctx, consumeToolInvocation,
 		arg.ID,
+		arg.ToolVersion,
+		arg.ToolName,
 		arg.TaskID,
 		arg.ArgumentsDigest,
 		arg.SessionID,
@@ -154,4 +169,20 @@ func (q *Queries) ConsumeToolInvocation(ctx context.Context, arg ConsumeToolInvo
 	var call_state string
 	err := row.Scan(&call_state)
 	return call_state, err
+}
+
+const finishToolInvocation = `-- name: FinishToolInvocation :exec
+UPDATE tool_invocations
+SET state = $1, completed_at = clock_timestamp()
+WHERE id = $2 AND state = 'executing'
+`
+
+type FinishToolInvocationParams struct {
+	State string    `db:"state" json:"state"`
+	ID    uuid.UUID `db:"id" json:"id"`
+}
+
+func (q *Queries) FinishToolInvocation(ctx context.Context, arg FinishToolInvocationParams) error {
+	_, err := q.db.Exec(ctx, finishToolInvocation, arg.State, arg.ID)
+	return err
 }

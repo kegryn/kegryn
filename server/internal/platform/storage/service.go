@@ -376,3 +376,58 @@ func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, ena
 	_, err := s.repo.queries.SetRecordingPolicy(ctx, params)
 	return changeError(err, "set call recording policy")
 }
+
+// ForKnowledgeUpload resolves the current verified BYOS destination independently of recording.
+func (s *Service) ForKnowledgeUpload(ctx context.Context, org uuid.UUID) (uuid.UUID, *s3.Client, error) {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
+		return uuid.Nil, nil, err
+	}
+	row, err := s.repo.queries.GetActiveStorageIntegration(ctx, sqlc.GetActiveStorageIntegrationParams{
+		OrganizationID: org,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, apperror.NewConflict("an active storage integration is required")
+	}
+	if err != nil {
+		return uuid.Nil, nil, apperror.NewInternal("resolve knowledge storage", err)
+	}
+	client, err := s.client(row)
+	return row.ID, client, err
+}
+
+// KnowledgeObject reads a revision from the exact BYOS integration that accepted the upload.
+func (s *Service) KnowledgeObject(
+	ctx context.Context,
+	org, integrationID uuid.UUID,
+	key string,
+) (*s3.Object, error) {
+	client, err := s.knowledgeClient(ctx, org, integrationID, key)
+	if err != nil {
+		return nil, err
+	}
+	return client.GetObject(ctx, key)
+}
+
+func (s *Service) DeleteKnowledgeObject(ctx context.Context, org, integrationID uuid.UUID, key string) error {
+	client, err := s.knowledgeClient(ctx, org, integrationID, key)
+	if err != nil {
+		return err
+	}
+	return client.DeleteObject(ctx, key)
+}
+
+func (s *Service) knowledgeClient(
+	ctx context.Context, org, integrationID uuid.UUID, key string,
+) (*s3.Client, error) {
+	if !strings.HasPrefix(key, "kegryn/knowledge/") {
+		return nil, fmt.Errorf("invalid knowledge object key")
+	}
+	row, err := s.get(ctx, org, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	if row.Status != "active" && row.Status != "retired" {
+		return nil, fmt.Errorf("knowledge storage destination is unavailable")
+	}
+	return s.client(row)
+}

@@ -62,3 +62,7 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND status = 'active'
   AND record_calls
 FOR SHARE;
+
+-- name: GetActiveStorageIntegration :one
+SELECT * FROM storage_integrations
+WHERE organization_id = sqlc.arg(organization_id) AND status = 'active';

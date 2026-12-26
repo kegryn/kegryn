@@ -26,6 +26,7 @@ func New(
 	cipher *encryption.Cipher,
 	workers []*integration.Client,
 	policy *entitlements.Service,
+	knowledgeEnabled bool,
 ) *Module {
 	repo := agents.NewRepository(db, q)
 	registries := make([]providers.Registry, len(workers))
@@ -39,6 +40,6 @@ func New(
 		Agents:    agents.NewService(repo, credentials),
 		Tools:     tools.NewService(tools.NewRepository(db, q), policy),
 		Providers: credentials,
-		Sessions:  sessions.NewController(db, q, fleet, credentials, policy),
+		Sessions:  sessions.NewController(db, q, fleet, credentials, policy, knowledgeEnabled),
 	}
 }

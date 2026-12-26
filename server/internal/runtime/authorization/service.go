@@ -50,12 +50,15 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 		return Grant{}, err
 	}
 	defer tx.Rollback(ctx)
-	custom, err := s.policy.WithTx(tx).CustomTokenPolicies(ctx, req.OrganizationID)
-	if errors.Is(err, entitlements.ErrDenied) {
-		return Grant{}, ErrDenied
-	}
-	if err != nil {
-		return Grant{}, err
+	custom := false
+	if req.ToolName != "search_knowledge" {
+		custom, err = s.policy.WithTx(tx).CustomTokenPolicies(ctx, req.OrganizationID)
+		if errors.Is(err, entitlements.ErrDenied) {
+			return Grant{}, ErrDenied
+		}
+		if err != nil {
+			return Grant{}, err
+		}
 	}
 	checkCtx, finish := observability.BeginDecision(ctx, "authorization", "tool_policy", pgx.ErrNoRows)
 	row, err := sqlc.New(tx).AuthorizeToolInvocation(checkCtx, sqlc.AuthorizeToolInvocationParams{
@@ -82,10 +85,14 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Grant, error) {
 		return Grant{}, errors.New("missing capability expiry")
 	}
 
-	if err = s.meter.ChargeToken(ctx, tx, row); err != nil {
-		return Grant{}, err
+	if row.ToolName != "search_knowledge" {
+		if err = s.meter.ChargeToken(ctx, tx, row); err != nil {
+			return Grant{}, err
+		}
 	}
 	token, err := s.signer.Sign(ctx, Claims{
+		ToolName:        row.ToolName,
+		ToolVersion:     row.ToolVersion,
 		CallID:          req.CallID,
 		AgentID:         row.AgentID,
 		InstanceID:      req.InstanceID,

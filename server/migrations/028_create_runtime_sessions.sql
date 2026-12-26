@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     -- Session retries use the same prompt and credential IDs. No keys are stored here.
     instructions TEXT NOT NULL,
     model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
-    call_status_tool_id UUID,
+    tool_bindings UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+    allow_call_status BOOLEAN NOT NULL DEFAULT false,
+    allow_knowledge_search BOOLEAN NOT NULL DEFAULT false,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
     generation BIGINT NOT NULL DEFAULT 1,

@@ -23,9 +23,10 @@ func authenticate(control, media string) grpc.UnaryServerInterceptor {
 			pb.MediaControlService_Detach_FullMethodName:
 			token = media
 			timeout = 12 * time.Second
+		case pb.ControlPlaneService_ExecuteTool_FullMethodName:
+			timeout = 4 * time.Second
 		case pb.ControlPlaneService_CheckControlPlane_FullMethodName,
 			pb.ControlPlaneService_AuthorizeTool_FullMethodName,
-			pb.ControlPlaneService_ExecuteTool_FullMethodName,
 			pb.ControlPlaneService_RenewSession_FullMethodName:
 		default:
 			return nil, denied

@@ -30,7 +30,7 @@ WHERE runtime_sessions.organization_id = $1
   AND EXISTS (SELECT 1 FROM calls c WHERE c.id = runtime_sessions.call_id
       AND c.organization_id = runtime_sessions.organization_id
       AND (c.state IN ('answered','active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=runtime_sessions.id)) AND c.ended_at IS NULL)
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type ActivateRuntimeSessionParams struct {
@@ -55,7 +55,9 @@ func (q *Queries) ActivateRuntimeSession(ctx context.Context, arg ActivateRuntim
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -68,29 +70,59 @@ func (q *Queries) ActivateRuntimeSession(ctx context.Context, arg ActivateRuntim
 }
 
 const admitRuntimeSession = `-- name: AdmitRuntimeSession :one
-UPDATE runtime_sessions AS s
-SET
-    state = 'starting',
-    runtime_instance_id = $1
-WHERE s.organization_id = $2
-  AND s.id = $3
-  AND s.generation = $4
-  AND s.state = 'pending'
-  AND s.updated_at > statement_timestamp() - interval '30 seconds'
-  AND EXISTS (
-      SELECT 1
-      FROM calls AS c
-      WHERE c.id = s.call_id
-        AND c.organization_id = s.organization_id
-        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
-  )
-  AND EXISTS (
-      SELECT 1
-      FROM runtime_instances AS i
-      WHERE i.id = $1
-        AND i.status = 'registered'
-  )
-RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+WITH eligible AS (
+    SELECT s.id, s.agent_id, s.organization_id
+    FROM runtime_sessions s
+    WHERE s.organization_id = $2
+      AND s.id = $3
+      AND s.generation = $4
+      AND s.state = 'pending'
+      AND s.updated_at > statement_timestamp() - interval '30 seconds'
+      AND EXISTS (
+          SELECT 1
+          FROM calls AS c
+          WHERE c.id = s.call_id
+            AND c.organization_id = s.organization_id
+            AND (
+              c.state IN ('answered', 'active')
+              OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+          )
+      )
+      AND EXISTS (
+          SELECT 1
+          FROM runtime_instances AS i
+          WHERE i.id = $1
+            AND i.status = 'registered'
+      )
+    FOR UPDATE OF s
+), knowledge_binding AS (
+    INSERT INTO agent_tools (
+        organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration
+    )
+    SELECT e.organization_id, e.agent_id, t.id, t.scope_id, t.name, 'read', 1, '{}'::jsonb
+    FROM eligible e
+    JOIN tools t ON t.organization_id IS NULL AND t.name = 'search_knowledge'
+    WHERE $5::boolean AND EXISTS (
+        SELECT 1
+        FROM agent_knowledge a
+        WHERE a.organization_id = e.organization_id AND a.agent_id = e.agent_id
+    )
+    ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
+    DO UPDATE SET name = EXCLUDED.name
+    RETURNING tool_id, agent_id, organization_id
+)
+UPDATE runtime_sessions s
+SET state = 'starting',
+    runtime_instance_id = $1,
+    allow_knowledge_search = b.tool_id IS NOT NULL,
+    tool_bindings = CASE
+        WHEN b.tool_id IS NOT NULL THEN array_append(array_remove(s.tool_bindings, b.tool_id), b.tool_id)
+        ELSE s.tool_bindings
+    END
+FROM eligible e
+LEFT JOIN knowledge_binding b ON b.agent_id = e.agent_id AND b.organization_id = e.organization_id
+WHERE s.id = e.id
+RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.tool_bindings, s.allow_call_status, s.allow_knowledge_search, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 
 type AdmitRuntimeSessionParams struct {
@@ -98,6 +130,7 @@ type AdmitRuntimeSessionParams struct {
 	OrganizationID    uuid.UUID  `db:"organization_id" json:"organization_id"`
 	ID                uuid.UUID  `db:"id" json:"id"`
 	Generation        int64      `db:"generation" json:"generation"`
+	KnowledgeEnabled  bool       `db:"knowledge_enabled" json:"knowledge_enabled"`
 }
 
 func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessionParams) (RuntimeSession, error) {
@@ -106,6 +139,7 @@ func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessi
 		arg.OrganizationID,
 		arg.ID,
 		arg.Generation,
+		arg.KnowledgeEnabled,
 	)
 	var i RuntimeSession
 	err := row.Scan(
@@ -115,7 +149,9 @@ func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessi
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -136,7 +172,7 @@ WHERE organization_id = $1
   AND id = $2
   AND generation = $3
   AND state = 'pending'
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type CancelPendingSessionParams struct {
@@ -155,7 +191,9 @@ func (q *Queries) CancelPendingSession(ctx context.Context, arg CancelPendingSes
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -181,7 +219,7 @@ WHERE runtime_sessions.organization_id = $1
   AND generation = $3
   AND runtime_instance_id = $4
   AND runtime_sessions.state = 'stopping'
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type CompleteRuntimeSessionParams struct {
@@ -206,7 +244,9 @@ func (q *Queries) CompleteRuntimeSession(ctx context.Context, arg CompleteRuntim
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -244,10 +284,12 @@ INSERT INTO runtime_sessions (
     agent_id,
     instructions,
     model_configuration,
-    call_status_tool_id
+    allow_call_status,
+    tool_bindings
 )
 SELECT $1, c.organization_id, c.id, a.id,
-    a.instructions, a.model_configuration, a.call_status_tool_id
+    a.instructions, a.model_configuration, a.allow_call_status,
+    array_remove(ARRAY[a.call_status_tool_id], NULL)
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id
@@ -267,7 +309,7 @@ WHERE c.id = $2
   AND c.ended_at IS NULL
   AND a.id = $4
 ON CONFLICT DO NOTHING
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type EnsureRuntimeSessionParams struct {
@@ -292,7 +334,9 @@ func (q *Queries) EnsureRuntimeSession(ctx context.Context, arg EnsureRuntimeSes
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -313,7 +357,7 @@ SET
 WHERE id = $1
   AND generation = $2
   AND state = 'active'
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type FailUnfundedSessionParams struct {
@@ -331,7 +375,9 @@ func (q *Queries) FailUnfundedSession(ctx context.Context, arg FailUnfundedSessi
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -370,7 +416,7 @@ WHERE s.id = $1
       s.updated_at < statement_timestamp() - interval '30 seconds'
       OR (s.state <> 'stopping' AND c.state IN ('completed', 'failed', 'cancelled'))
   )
-RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.tool_bindings, s.allow_call_status, s.allow_knowledge_search, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 
 type FenceOrphanedRuntimeSessionParams struct {
@@ -399,7 +445,9 @@ func (q *Queries) FenceOrphanedRuntimeSession(ctx context.Context, arg FenceOrph
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -412,7 +460,7 @@ func (q *Queries) FenceOrphanedRuntimeSession(ctx context.Context, arg FenceOrph
 }
 
 const getRuntimeSession = `-- name: GetRuntimeSession :one
-SELECT id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+SELECT id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 FROM runtime_sessions
 WHERE organization_id = $1
   AND id = $2
@@ -434,7 +482,9 @@ func (q *Queries) GetRuntimeSession(ctx context.Context, arg GetRuntimeSessionPa
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -493,7 +543,7 @@ func (q *Queries) GetSessionStatus(ctx context.Context, arg GetSessionStatusPara
 }
 
 const listRuntimeRecoveryCandidates = `-- name: ListRuntimeRecoveryCandidates :many
-SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+SELECT s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.tool_bindings, s.allow_call_status, s.allow_knowledge_search, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 FROM runtime_sessions AS s
 JOIN calls AS c
   ON c.id = s.call_id AND c.organization_id = s.organization_id
@@ -526,7 +576,9 @@ func (q *Queries) ListRuntimeRecoveryCandidates(ctx context.Context, arg ListRun
 			&i.AgentID,
 			&i.Instructions,
 			&i.ModelConfiguration,
-			&i.CallStatusToolID,
+			&i.ToolBindings,
+			&i.AllowCallStatus,
+			&i.AllowKnowledgeSearch,
 			&i.RuntimeInstanceID,
 			&i.State,
 			&i.Generation,
@@ -584,7 +636,7 @@ WHERE target.organization_id = $1
   AND target.runtime_instance_id = $4
   AND target.state = 'starting'
   AND target.updated_at > statement_timestamp() - interval '30 seconds'
-RETURNING target.id, target.organization_id, target.call_id, target.agent_id, target.instructions, target.model_configuration, target.call_status_tool_id, target.runtime_instance_id, target.state, target.generation, target.started_at, target.ended_at, target.created_at, target.updated_at
+RETURNING target.id, target.organization_id, target.call_id, target.agent_id, target.instructions, target.model_configuration, target.tool_bindings, target.allow_call_status, target.allow_knowledge_search, target.runtime_instance_id, target.state, target.generation, target.started_at, target.ended_at, target.created_at, target.updated_at
 `
 
 type ReleaseRejectedAdmissionParams struct {
@@ -609,7 +661,9 @@ func (q *Queries) ReleaseRejectedAdmission(ctx context.Context, arg ReleaseRejec
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -639,7 +693,7 @@ WHERE s.id = $1
       c.state IN ('answered', 'active')
       OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
   )
-RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.call_status_tool_id, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.tool_bindings, s.allow_call_status, s.allow_knowledge_search, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
 `
 
 type RenewRuntimeSessionParams struct {
@@ -658,7 +712,9 @@ func (q *Queries) RenewRuntimeSession(ctx context.Context, arg RenewRuntimeSessi
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,
@@ -726,7 +782,7 @@ WHERE organization_id = $1
   AND runtime_instance_id = $4
   AND state IN ('starting', 'active')
   AND updated_at > statement_timestamp() - interval '30 seconds'
-RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, call_status_tool_id, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
+RETURNING id, organization_id, call_id, agent_id, instructions, model_configuration, tool_bindings, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at
 `
 
 type StopRuntimeSessionParams struct {
@@ -751,7 +807,9 @@ func (q *Queries) StopRuntimeSession(ctx context.Context, arg StopRuntimeSession
 		&i.AgentID,
 		&i.Instructions,
 		&i.ModelConfiguration,
-		&i.CallStatusToolID,
+		&i.ToolBindings,
+		&i.AllowCallStatus,
+		&i.AllowKnowledgeSearch,
 		&i.RuntimeInstanceID,
 		&i.State,
 		&i.Generation,

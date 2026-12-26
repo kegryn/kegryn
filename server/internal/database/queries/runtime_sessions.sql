@@ -10,28 +10,58 @@ LIMIT 1;
 SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
 -- name: AdmitRuntimeSession :one
-UPDATE runtime_sessions AS s
-SET
-    state = 'starting',
-    runtime_instance_id = sqlc.arg(runtime_instance_id)
-WHERE s.organization_id = sqlc.arg(organization_id)
-  AND s.id = sqlc.arg(id)
-  AND s.generation = sqlc.arg(generation)
-  AND s.state = 'pending'
-  AND s.updated_at > statement_timestamp() - interval '30 seconds'
-  AND EXISTS (
-      SELECT 1
-      FROM calls AS c
-      WHERE c.id = s.call_id
-        AND c.organization_id = s.organization_id
-        AND (c.state IN ('answered', 'active') OR (c.state='ringing' AND c.direction='inbound' AND c.id=s.id))
-  )
-  AND EXISTS (
-      SELECT 1
-      FROM runtime_instances AS i
-      WHERE i.id = sqlc.arg(runtime_instance_id)
-        AND i.status = 'registered'
-  )
+WITH eligible AS (
+    SELECT s.id, s.agent_id, s.organization_id
+    FROM runtime_sessions s
+    WHERE s.organization_id = sqlc.arg(organization_id)
+      AND s.id = sqlc.arg(id)
+      AND s.generation = sqlc.arg(generation)
+      AND s.state = 'pending'
+      AND s.updated_at > statement_timestamp() - interval '30 seconds'
+      AND EXISTS (
+          SELECT 1
+          FROM calls AS c
+          WHERE c.id = s.call_id
+            AND c.organization_id = s.organization_id
+            AND (
+              c.state IN ('answered', 'active')
+              OR (c.state = 'ringing' AND c.direction = 'inbound' AND c.id = s.id)
+          )
+      )
+      AND EXISTS (
+          SELECT 1
+          FROM runtime_instances AS i
+          WHERE i.id = sqlc.arg(runtime_instance_id)
+            AND i.status = 'registered'
+      )
+    FOR UPDATE OF s
+), knowledge_binding AS (
+    INSERT INTO agent_tools (
+        organization_id, agent_id, definition_id, tool_scope_id, name, operation, tool_version, configuration
+    )
+    SELECT e.organization_id, e.agent_id, t.id, t.scope_id, t.name, 'read', 1, '{}'::jsonb
+    FROM eligible e
+    JOIN tools t ON t.organization_id IS NULL AND t.name = 'search_knowledge'
+    WHERE sqlc.arg(knowledge_enabled)::boolean AND EXISTS (
+        SELECT 1
+        FROM agent_knowledge a
+        WHERE a.organization_id = e.organization_id AND a.agent_id = e.agent_id
+    )
+    ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
+    DO UPDATE SET name = EXCLUDED.name
+    RETURNING tool_id, agent_id, organization_id
+)
+UPDATE runtime_sessions s
+SET state = 'starting',
+    runtime_instance_id = sqlc.arg(runtime_instance_id),
+    allow_knowledge_search = b.tool_id IS NOT NULL,
+    tool_bindings = CASE
+        WHEN b.tool_id IS NOT NULL THEN array_append(array_remove(s.tool_bindings, b.tool_id), b.tool_id)
+        ELSE s.tool_bindings
+    END
+FROM eligible e
+LEFT JOIN knowledge_binding b ON b.agent_id = e.agent_id AND b.organization_id = e.organization_id
+WHERE s.id = e.id
 RETURNING s.*;
 
 -- name: ActivateRuntimeSession :one
@@ -175,10 +205,12 @@ INSERT INTO runtime_sessions (
     agent_id,
     instructions,
     model_configuration,
-    call_status_tool_id
+    allow_call_status,
+    tool_bindings
 )
 SELECT sqlc.arg(session_id), c.organization_id, c.id, a.id,
-    a.instructions, a.model_configuration, a.call_status_tool_id
+    a.instructions, a.model_configuration, a.allow_call_status,
+    array_remove(ARRAY[a.call_status_tool_id], NULL)
 FROM calls c
 JOIN configured_agents a
   ON a.organization_id = c.organization_id

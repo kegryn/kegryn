@@ -26,10 +26,11 @@ type RuntimeClient interface {
 }
 
 type Service struct {
-	policy     *entitlements.Service
-	providers  *providers.Service
-	repository *Repository
-	client     RuntimeClient
+	knowledgeEnabled bool
+	policy           *entitlements.Service
+	providers        *providers.Service
+	repository       *Repository
+	client           RuntimeClient
 }
 
 func NewService(
@@ -37,12 +38,14 @@ func NewService(
 	client RuntimeClient,
 	credentials *providers.Service,
 	policy *entitlements.Service,
+	knowledgeEnabled bool,
 ) *Service {
 	return &Service{
-		policy:     policy,
-		repository: repository,
-		client:     client,
-		providers:  credentials,
+		knowledgeEnabled: knowledgeEnabled,
+		policy:           policy,
+		repository:       repository,
+		client:           client,
+		providers:        credentials,
 	}
 }
 
@@ -89,7 +92,7 @@ func (s *Service) Start(
 	switch session.State {
 	case "pending":
 		session.RuntimeInstanceID = instanceID
-		session, err = s.repository.Admit(ctx, session, s.policy)
+		session, err = s.repository.Admit(ctx, session, s.policy, s.knowledgeEnabled)
 		if err != nil {
 			return nil, err
 		}
@@ -128,11 +131,12 @@ func (s *Service) Start(
 		AgentId:        session.AgentID,
 		Generation:     uint64(session.Generation),
 		Agent: &runtimepb.AgentConfiguration{
-			AllowCallStatus: session.AllowCallStatus,
-			Instructions:    session.Instructions,
-			Stt:             ref(models.STT),
-			Llm:             ref(models.LLM),
-			Tts:             ref(models.TTS),
+			AllowCallStatus:      session.AllowCallStatus,
+			AllowKnowledgeSearch: session.AllowKnowledgeSearch,
+			Instructions:         session.Instructions,
+			Stt:                  ref(models.STT),
+			Llm:                  ref(models.LLM),
+			Tts:                  ref(models.TTS),
 		},
 	}
 	response, err := s.client.StartSession(ctx, request)
@@ -190,11 +194,12 @@ func (s *Service) Start(
 
 // Controller shares placement and generation checks across HTTP and gRPC.
 type Controller struct {
-	policy    *entitlements.Service
-	providers *providers.Service
-	db        Database
-	q         *sqlc.Queries
-	placement *placement.Service
+	knowledgeEnabled bool
+	policy           *entitlements.Service
+	providers        *providers.Service
+	db               Database
+	q                *sqlc.Queries
+	placement        *placement.Service
 }
 
 func NewController(
@@ -203,13 +208,15 @@ func NewController(
 	workers *placement.Service,
 	credentials *providers.Service,
 	policy *entitlements.Service,
+	knowledgeEnabled bool,
 ) *Controller {
 	return &Controller{
-		policy:    policy,
-		db:        db,
-		q:         q,
-		placement: workers,
-		providers: credentials,
+		knowledgeEnabled: knowledgeEnabled,
+		policy:           policy,
+		db:               db,
+		q:                q,
+		placement:        workers,
+		providers:        credentials,
 	}
 }
 
@@ -231,7 +238,7 @@ func (c *Controller) Start(
 		if err != nil {
 			return nil, err
 		}
-		service := NewService(repo, client, c.providers, c.policy)
+		service := NewService(repo, client, c.providers, c.policy, c.knowledgeEnabled)
 		attempts++
 		response, err := service.Start(
 			ctx,

@@ -11,7 +11,7 @@ from uuid import uuid4
 import grpc
 from kegryn.runtime import runtime_pb2, runtime_pb2_grpc
 
-from ..providers.contracts import ToolAuthorization
+from ..providers.contracts import ToolAuthorization, ToolUnavailable
 from ..telemetry.rpc import control_call
 from .interceptors import ControlAuthentication
 
@@ -24,7 +24,7 @@ def canonical(arguments: Mapping[str, object]) -> bytes:
     ).encode()
 
 
-class BridgeError(RuntimeError):
+class BridgeError(ToolUnavailable):
     """Raised when the control plane cannot authorize a tool invocation."""
 
 
@@ -111,20 +111,26 @@ class ControlPlaneClient:
         session_id: str,
         task_id: str,
         arguments: Mapping[str, object],
+        tool_name: str = "",
         **_: object,
     ) -> Mapping[str, object]:
-        response = await control_call(
-            "ExecuteTool",
-            self._stub.ExecuteTool,
-            runtime_pb2.ExecuteToolRequest(
-                token=authorization.token,
-                session_id=session_id,
-                task_id=task_id,
-                arguments=canonical(arguments),
-                instance_id=self.instance_id,
-            ),
-            deadline_seconds=self._timeout,
-        )
+        try:
+            response = await control_call(
+                "ExecuteTool",
+                self._stub.ExecuteTool,
+                runtime_pb2.ExecuteToolRequest(
+                    token=authorization.token,
+                    session_id=session_id,
+                    task_id=task_id,
+                    arguments=canonical(arguments),
+                    instance_id=self.instance_id,
+                ),
+                deadline_seconds=4.0 if tool_name == "search_knowledge" else self._timeout,
+            )
+        except grpc.aio.AioRpcError as exc:
+            if tool_name == "search_knowledge":
+                raise BridgeError("knowledge search unavailable") from exc
+            raise
         result = json.loads(response.result)
         if not isinstance(result, dict):
             raise BridgeError("invalid gateway response")

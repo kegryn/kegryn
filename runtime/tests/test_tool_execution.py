@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
-from runtime.frames.tools import ToolCallFrame
+from runtime.frames.tools import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors import tools
@@ -217,5 +217,45 @@ def test_concurrent_duplicate_rejected_before_authorization_and_session_isolated
                 PipelineContext("other", "agent"),
             )
         assert gateway.calls == [1, 1]
+
+    asyncio.run(scenario())
+
+
+def test_knowledge_search_uses_live_session_scope_and_returns_excerpts():
+    class SearchGateway(Gateway):
+        async def authorize_tool(self, **kwargs):
+            assert kwargs["session_id"] == "call"
+            assert kwargs["session_generation"] == 7
+            assert kwargs["tool_name"] == "search_knowledge"
+            return await super().authorize_tool(**kwargs)
+
+        async def execute(self, *, authorization, session_id, arguments, **kwargs):
+            assert authorization.token == "grant"
+            assert session_id == "call"
+            assert arguments == {"query": "When does the desk open?"}
+            self.calls.append("search_knowledge")
+            return {"excerpts": [{"source_id": "faq", "text": "The desk opens at nine."}]}
+
+    async def scenario():
+        gateway = SearchGateway()
+        processor = tools.ToolInvocationProcessor(gateway, gateway)
+        context = PipelineContext("call", "agent", metadata={"session_generation": 7})
+        frames = await processor.process(
+            ToolCallFrame(
+                "call",
+                0,
+                "lookup",
+                "search_knowledge",
+                "read",
+                {"query": "When does the desk open?"},
+                "provider-id",
+            ),
+            context,
+        )
+        assert isinstance(frames[0], ToolResultFrame)
+        assert frames[0].result["excerpts"] == [
+            {"source_id": "faq", "text": "The desk opens at nine."}
+        ]
+        assert gateway.calls == ["search_knowledge"]
 
     asyncio.run(scenario())

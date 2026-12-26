@@ -45,7 +45,12 @@ func (c *Client) CreateOrUpdateConsumer(
 // Consume starts a pull consumer and blocks until ctx is cancelled.
 // The handler chooses exactly one acknowledgement action for every message.
 // Returning AckNone is invalid and does not acknowledge the message.
-func (c *Client) Consume(ctx context.Context, consumer natsjs.Consumer, handler ConsumerHandler) error {
+func (c *Client) Consume(
+	ctx context.Context,
+	consumer natsjs.Consumer,
+	handler ConsumerHandler,
+	options ...natsjs.PullConsumeOpt,
+) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
@@ -70,7 +75,7 @@ func (c *Client) Consume(ctx context.Context, consumer natsjs.Consumer, handler 
 		ackErr := applyAckAction(msg, action)
 		trace.SpanFromContext(messageCtx).SetAttributes(attribute.Int("messaging.ack_action", int(action)))
 		end(errors.Join(handlerErr, ackErr))
-	})
+	}, options...)
 	if err != nil {
 		return fmt.Errorf("start NATS consumer: %w", err)
 	}

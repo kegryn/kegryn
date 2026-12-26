@@ -77,9 +77,27 @@ service ControlPlaneService {
   // Authenticated, read-only readiness probe. Never allocates a session.
   rpc CheckControlPlane(CheckControlPlaneRequest) returns (CheckControlPlaneResponse);
   rpc ExecuteTool(ExecuteToolRequest) returns (ExecuteToolResponse);
+  rpc SearchKnowledge(SearchKnowledgeRequest) returns (SearchKnowledgeResponse);
   rpc RenewSession(RenewSessionRequest) returns (RenewSessionResponse);
   // Authorizes one tool operation for a specific call, agent, and task.
   rpc AuthorizeTool(AuthorizeToolRequest) returns (AuthorizeToolResponse);
+}
+
+// The control plane resolves the agent and organization from this live assignment.
+message SearchKnowledgeRequest {
+  string session_id = 1;
+  string instance_id = 2;
+  uint64 generation = 3;
+  string query = 4;
+}
+
+message KnowledgeExcerpt {
+  string source_id = 1;
+  string text = 2;
+}
+
+message SearchKnowledgeResponse {
+  repeated KnowledgeExcerpt excerpts = 1;
 }
 
 message AuthorizeToolRequest {
@@ -168,6 +186,7 @@ message AgentConfiguration {
   bool allow_call_status = 5;
   reserved 6;
   reserved "credentials_only";
+  bool allow_knowledge_search = 7;
 }
 
 message ExecuteToolRequest {

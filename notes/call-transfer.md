@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed architecture. Existing SIP transfer, bridging and multi-leg capabilities require an implementation audit.
+The database can store transfer attempts linked to a logical call. A signaling worker and the public transfer route still need implementation.
 
 ## Objective
 
@@ -41,7 +41,9 @@ A runtime session is not itself a SIP leg. A cold transfer may relinquish media 
 }
 ```
 
-Proposed modes: cold and warm. Destination format, transfer identity, asynchronous response, cancellation and status retrieval remain open contract decisions.
+The proposed operation uses the existing call-write authorization and `Idempotency-Key` header. It returns `202 Accepted` with data containing `transfer_id` and `status: "pending"` after recording the attempt and handing it to a worker. One transfer can be pending per call. An accepted response means the attempt started. A later event reports whether the transfer completed, failed or was cancelled.
+
+Cold and warm modes share the same transfer record. The record belongs to the call's organization and keeps the logical call ID stable. The worker must validate live call state, destination permissions, outbound routing and capacity before dialing. Cancellation and status retrieval remain open contract decisions.
 
 ## Agent authorization
 
@@ -70,4 +72,6 @@ For warm transfer, preserve the caller connection while contacting the destinati
 5. Implement human takeover.
 6. Consider conferencing if required.
 
-No runtime implementation is included in this note.
+## Current signaling
+
+The OpenSIPS client exposes origination and hangup for individual SIP dialogs. Inbound signaling links the caller to one AI runtime session. Warm handoff needs a separate destination leg, a private media path for consultation and a confirmed bridge to the caller. Implement that lifecycle before exposing a route that accepts warm handoff requests.

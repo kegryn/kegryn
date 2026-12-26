@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 )
 
 type Repository struct {
@@ -108,6 +109,8 @@ func (r *Repository) indexStatus(ctx context.Context, revision uuid.UUID) (strin
 func (r *Repository) finishIndex(ctx context.Context, revision, attempt uuid.UUID, status string) error {
 	_, err := r.queries.FinishKnowledgeIndex(ctx, sqlc.FinishKnowledgeIndexParams{
 		RevisionID: revision, AttemptID: attempt, Status: status,
+		EmbeddingModel: embeddings.Model, EmbeddingRevision: embeddings.Revision,
+		EmbeddingDimensions: embeddings.Dimensions,
 	})
 	return err
 }
@@ -115,6 +118,8 @@ func (r *Repository) finishIndex(ctx context.Context, revision, attempt uuid.UUI
 func (r *Repository) liveRevisions(ctx context.Context, session LiveSession) (uuid.UUID, []uuid.UUID, error) {
 	rows, err := r.queries.LiveKnowledgeRevisions(ctx, sqlc.LiveKnowledgeRevisionsParams{
 		SessionID: session.ID, InstanceID: session.InstanceID, SessionGeneration: session.Generation,
+		EmbeddingModel: embeddings.Model, EmbeddingRevision: embeddings.Revision,
+		EmbeddingDimensions: embeddings.Dimensions,
 	})
 	if err != nil {
 		return uuid.Nil, nil, err
@@ -129,4 +134,36 @@ func (r *Repository) liveRevisions(ctx context.Context, session LiveSession) (uu
 		}
 	}
 	return rows[0].OrganizationID, revisions, nil
+}
+
+func (r *Repository) deleteSource(ctx context.Context, org, knowledge, source uuid.UUID) error {
+	return r.queries.DeleteKnowledgeSource(ctx, sqlc.DeleteKnowledgeSourceParams{
+		OrganizationID: org, KnowledgeID: knowledge, SourceID: source,
+	})
+}
+
+func (r *Repository) claimCleanup(ctx context.Context) (sqlc.ClaimKnowledgeCleanupRow, error) {
+	return r.queries.ClaimKnowledgeCleanup(ctx)
+}
+
+func (r *Repository) cleanupRevisions(
+	ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow,
+) ([]sqlc.ListKnowledgeCleanupRevisionsRow, error) {
+	return r.queries.ListKnowledgeCleanupRevisions(ctx, sqlc.ListKnowledgeCleanupRevisionsParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID,
+	})
+}
+
+func (r *Repository) finishCleanupRevision(
+	ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow, revision uuid.UUID,
+) error {
+	return r.queries.FinishKnowledgeCleanupRevision(ctx, sqlc.FinishKnowledgeCleanupRevisionParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID, RevisionID: revision,
+	})
+}
+
+func (r *Repository) finishCleanup(ctx context.Context, source sqlc.ClaimKnowledgeCleanupRow) error {
+	return r.queries.FinishKnowledgeCleanup(ctx, sqlc.FinishKnowledgeCleanupParams{
+		SourceID: source.ID, OrganizationID: source.OrganizationID,
+	})
 }

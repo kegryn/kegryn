@@ -70,6 +70,14 @@ jobs:
           echo "SILERO_VAD_FILE=$RUNNER_TEMP/silero.onnx" >> "$GITHUB_ENV"
           echo "RUNTIME_PROVIDERS_FILE=$RUNNER_TEMP/providers.json" >> "$GITHUB_ENV"
       - run: docker compose --env-file .env -f deploy/compose/compose.yaml config -q
+      - name: Verify Knowledge embedding service
+        run: |
+          python -m unittest discover -s containers/embeddings
+          compose=(docker compose --env-file .env -f deploy/compose/compose.yaml)
+          "${compose[@]}" build embeddings
+          image=$("${compose[@]}" config --images embeddings)
+          docker run --rm -i --network none --cpus 3 --memory 1g --memory-swap 1g \
+            --entrypoint python "$image" - < containers/embeddings/check_concurrency.py
       - name: Verify single-host worker isolation and resource limits
         env:
           GRAFANA_PASSWORD: ci-placeholder

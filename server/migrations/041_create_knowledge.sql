@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS knowledge_sources (
     knowledge_id UUID NOT NULL,
     name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 255),
     active_revision_id UUID,
+    deleted_at TIMESTAMPTZ,
+    cleanup_after TIMESTAMPTZ,
+    CHECK ((deleted_at IS NULL) = (cleanup_after IS NULL)),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (id, organization_id),
     FOREIGN KEY (knowledge_id, organization_id)
@@ -20,6 +23,9 @@ CREATE TABLE IF NOT EXISTS knowledge_sources (
 );
 
 CREATE INDEX IF NOT EXISTS idx_knowledge_sources_collection ON knowledge_sources (knowledge_id);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_sources_cleanup ON knowledge_sources (cleanup_after)
+    WHERE deleted_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS knowledge_source_revisions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -31,9 +37,15 @@ CREATE TABLE IF NOT EXISTS knowledge_source_revisions (
         CHECK (status IN ('pending_upload', 'uploaded', 'indexing', 'ready', 'failed')),
     index_attempt_id UUID,
     index_started_at TIMESTAMPTZ,
+    embedding_model TEXT,
+    embedding_revision TEXT,
+    embedding_dimensions INTEGER CHECK (embedding_dimensions > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK ((status = 'indexing') = (index_attempt_id IS NOT NULL)),
     CHECK ((status = 'indexing') = (index_started_at IS NOT NULL)),
+    CHECK ((status = 'ready') = (embedding_model IS NOT NULL)),
+    CHECK ((status = 'ready') = (embedding_revision IS NOT NULL)),
+    CHECK ((status = 'ready') = (embedding_dimensions IS NOT NULL)),
     UNIQUE (id, source_id, organization_id),
     UNIQUE (storage_integration_id, object_key),
     FOREIGN KEY (source_id, organization_id)

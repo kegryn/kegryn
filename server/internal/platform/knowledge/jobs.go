@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 )
@@ -23,7 +24,6 @@ const (
 	maxPDFChunks    = 512
 	chunkRunes      = 1400
 	overlapRunes    = 180
-	embeddingBatch  = 16
 )
 
 var errPDFText = errors.New("PDF has no usable text or exceeds the indexing limits")
@@ -104,9 +104,9 @@ func (j *IndexJob) indexPDF(
 	if err := j.index.vectors.DeleteRevision(ctx, revision); err != nil {
 		return err
 	}
-	for offset := 0; offset < len(chunks); offset += embeddingBatch {
-		batch := chunks[offset:min(offset+embeddingBatch, len(chunks))]
-		vectors, err := j.index.embeddings.Embed(ctx, batch)
+	for offset := 0; offset < len(chunks); offset += embeddings.BatchSize {
+		batch := chunks[offset:min(offset+embeddings.BatchSize, len(chunks))]
+		vectors, err := j.index.embeddings.Documents(ctx, batch)
 		if err != nil {
 			return err
 		}
@@ -172,4 +172,78 @@ func chunkText(text string) []string {
 		}
 	}
 	return chunks
+}
+
+// CleanupJob polls durable deletion records independently of the indexing consumer.
+type CleanupJob struct {
+	repo    *Repository
+	storage *storage.Service
+	vectors *qdrant.Client
+}
+
+func NewCleanupJob(repo *Repository, storage *storage.Service, address string) (*CleanupJob, error) {
+	vectors, err := openVectors(address)
+	if err != nil {
+		return nil, err
+	}
+	return &CleanupJob{repo: repo, storage: storage, vectors: vectors}, nil
+}
+
+func (j *CleanupJob) Close() error {
+	return j.vectors.Close()
+}
+
+func (j *CleanupJob) Run(ctx context.Context, report func(error)) error {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		found, err := j.cleanupNext(ctx)
+		if err != nil && ctx.Err() == nil {
+			report(err)
+		}
+		if found && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
+	return ctx.Err()
+}
+
+func (j *CleanupJob) cleanupNext(ctx context.Context) (bool, error) {
+	// Finish before the database lease expires so another worker can safely retry.
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	source, err := j.repo.claimCleanup(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	revisions, err := j.repo.cleanupRevisions(ctx, source)
+	if err != nil {
+		return true, err
+	}
+	for _, revision := range revisions {
+		key := qdrant.Revision{
+			OrganizationID: source.OrganizationID, KnowledgeID: source.KnowledgeID,
+			SourceID: source.ID, RevisionID: revision.ID,
+		}
+		if err := j.vectors.DeleteRevision(ctx, key); err != nil {
+			return true, fmt.Errorf("clean knowledge vectors for revision %s: %w", revision.ID, err)
+		}
+		if err := j.storage.DeleteKnowledgeObject(
+			ctx, source.OrganizationID, revision.StorageIntegrationID, revision.ObjectKey,
+		); err != nil {
+			return true, fmt.Errorf("clean knowledge PDF for revision %s: %w", revision.ID, err)
+		}
+		if err := j.repo.finishCleanupRevision(ctx, source, revision.ID); err != nil {
+			return true, err
+		}
+	}
+	return true, j.repo.finishCleanup(ctx, source)
 }

@@ -27,6 +27,7 @@ import (
 )
 
 type modules struct {
+	knowledgeCleanup        *knowledge.CleanupJob
 	knowledgeIndex          *knowledge.Index
 	knowledgeConsumer       *knowledge.Consumer
 	metrics                 *metrics.Registry
@@ -177,7 +178,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize webhook delivery worker: %w", err)
 	}
 
-	index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingKey)
+	index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingsAddress)
 	if err != nil {
 		closeDependencies()
 		return nil, fmt.Errorf("initialize knowledge indexing: %w", err)
@@ -188,7 +189,20 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		knowledgeConsumer = knowledge.NewConsumer(natsClient, job)
 	}
 
+	cleanup, err := knowledge.NewCleanupJob(
+		knowledge.NewRepository(queries),
+		recordingStorage,
+		cfg.QdrantAddress,
+	)
+	if err != nil {
+		if index != nil {
+			_ = index.Close()
+		}
+		closeDependencies()
+		return nil, fmt.Errorf("initialize knowledge cleanup: %w", err)
+	}
 	return &modules{
+		knowledgeCleanup:  cleanup,
 		knowledgeIndex:    index,
 		knowledgeConsumer: knowledgeConsumer,
 		metrics:           metrics.New(),
@@ -214,6 +228,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.knowledgeCleanup != nil {
+		if err := m.knowledgeCleanup.Close(); err != nil {
+			logger.Warn(context.Background(), "close knowledge cleanup", "error", err)
+		}
 	}
 	if m.knowledgeIndex != nil {
 		if err := m.knowledgeIndex.Close(); err != nil {

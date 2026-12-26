@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kegryn/kegryn/server/internal/integrations/openai"
+	"github.com/kegryn/kegryn/server/internal/integrations/embeddings"
 	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
@@ -104,14 +104,17 @@ func (s *Service) UploadPDF(
 		sourceID: source, revisionID: revision, organizationID: org, knowledgeID: knowledge,
 		storageID: storageID, name: name, objectKey: key,
 	}
-	err = s.repo.createPDF(ctx, upload)
+	// Anchor the write deadline before creating the pending revision.
+	uploadCtx, stopUpload := context.WithTimeout(ctx, 2*time.Minute)
+	defer stopUpload()
+	err = s.repo.createPDF(uploadCtx, upload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SourceRevision{}, apperror.NewConflict("knowledge collection or storage destination changed")
 	}
 	if err != nil {
 		return SourceRevision{}, apperror.NewInternal("prepare knowledge upload", err)
 	}
-	uploadErr := client.PutObject(ctx, key, "application/pdf", bytes.NewReader(data), int64(len(data)))
+	uploadErr := client.PutObject(uploadCtx, key, "application/pdf", bytes.NewReader(data), int64(len(data)))
 	status := "uploaded"
 	if uploadErr != nil {
 		status = "failed"
@@ -139,6 +142,13 @@ func (s *Service) GetSource(ctx context.Context, org, knowledge, source uuid.UUI
 	return result, nil
 }
 
+func (s *Service) DeleteSource(ctx context.Context, org, knowledge, source uuid.UUID) error {
+	if err := s.repo.deleteSource(ctx, org, knowledge, source); err != nil {
+		return apperror.NewInternal("delete knowledge source", err)
+	}
+	return nil
+}
+
 var (
 	ErrSessionInactive = errors.New("knowledge search session is inactive")
 	ErrInvalidQuery    = errors.New("knowledge search query must contain 1 to 1000 characters")
@@ -146,22 +156,30 @@ var (
 
 type Index struct {
 	vectors    *qdrant.Client
-	embeddings *openai.Embeddings
+	embeddings *embeddings.Client
 }
 
-// OpenIndex enables document and query embeddings only when an operator configures a key.
-func OpenIndex(address, key string) (*Index, error) {
-	if key = strings.TrimSpace(key); key == "" {
+// OpenIndex enables Knowledge when a local embedding endpoint is configured.
+func OpenIndex(qdrantAddress, embeddingAddress string) (*Index, error) {
+	if embeddingAddress == "" {
 		return nil, nil
 	}
-	vectors, err := qdrant.New(qdrant.Config{
-		Address: address, Collection: "knowledge_openai_text_embedding_3_small_v1",
-		Dimensions: openai.EmbeddingDimensions,
-	})
+	client, err := embeddings.New(embeddingAddress)
 	if err != nil {
 		return nil, err
 	}
-	return &Index{vectors: vectors, embeddings: openai.NewEmbeddings(key)}, nil
+	vectors, err := openVectors(qdrantAddress)
+	if err != nil {
+		return nil, err
+	}
+	return &Index{vectors: vectors, embeddings: client}, nil
+}
+
+func openVectors(address string) (*qdrant.Client, error) {
+	return qdrant.New(qdrant.Config{
+		Address: address, Collection: "knowledge_nomic_v1_5_q_fe0100_" + embeddings.Revision[:12],
+		Dimensions: embeddings.Dimensions,
+	})
 }
 
 func (i *Index) Close() error {
@@ -182,11 +200,11 @@ func (i *Index) Search(
 	if err != nil || len(revisions) == 0 {
 		return nil, err
 	}
-	embedded, err := i.embeddings.Embed(ctx, []string{query})
+	embedded, err := i.embeddings.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-	results, err := i.vectors.Search(ctx, org, revisions, embedded[0], 3)
+	results, err := i.vectors.Search(ctx, org, revisions, embedded, 3)
 	if err != nil || len(results) == 0 {
 		return results, err
 	}

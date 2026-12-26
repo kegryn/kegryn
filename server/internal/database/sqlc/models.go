@@ -359,6 +359,8 @@ type KnowledgeSource struct {
 	KnowledgeID      uuid.UUID          `db:"knowledge_id" json:"knowledge_id"`
 	Name             string             `db:"name" json:"name"`
 	ActiveRevisionID *uuid.UUID         `db:"active_revision_id" json:"active_revision_id"`
+	DeletedAt        pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	CleanupAfter     pgtype.Timestamptz `db:"cleanup_after" json:"cleanup_after"`
 	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
@@ -371,6 +373,9 @@ type KnowledgeSourceRevision struct {
 	Status               string             `db:"status" json:"status"`
 	IndexAttemptID       *uuid.UUID         `db:"index_attempt_id" json:"index_attempt_id"`
 	IndexStartedAt       pgtype.Timestamptz `db:"index_started_at" json:"index_started_at"`
+	EmbeddingModel       *string            `db:"embedding_model" json:"embedding_model"`
+	EmbeddingRevision    *string            `db:"embedding_revision" json:"embedding_revision"`
+	EmbeddingDimensions  *int32             `db:"embedding_dimensions" json:"embedding_dimensions"`
 	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 

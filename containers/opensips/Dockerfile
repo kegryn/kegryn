@@ -30,6 +30,8 @@ RUN apt-get update \
     && for module in \
         auth.so \
         auth_db.so \
+        b2b_entities.so \
+        b2b_logic.so \
         db_postgres.so \
         event_datagram.so \
         gflags.so \

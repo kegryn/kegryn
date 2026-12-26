@@ -75,3 +75,15 @@ For warm transfer, preserve the caller connection while contacting the destinati
 ## Current signaling
 
 The OpenSIPS client exposes origination and hangup for individual SIP dialogs. Inbound signaling links the caller to one AI runtime session. Warm handoff needs a separate destination leg, a private media path for consultation and a confirmed bridge to the caller. Implement that lifecycle before exposing a route that accepts warm handoff requests.
+
+## OpenSIPS dialog ownership
+
+OpenSIPS `b2b_entities` owns the SIP dialogs. `b2b_logic` owns their relationship and coordinates signaling. Go owns authorization, durable state and timeouts. JetStream delivers workflow commands to the controller, which invokes OpenSIPS over private MI and reconciles signaling outcomes before retrying. RTPengine relays media, and the Python agent supplies consultation audio.
+
+The isolated [ownership check](../containers/opensips/tests/b2b_ownership.py) sends a local caller INVITE through OpenSIPS to a simulated agent. It checks that the SIP Call-IDs differ and MI associates both dialogs with one B2B session key. Run it in an isolated environment with Python 3 and the pinned OpenSIPS modules installed.
+
+```sh
+python3 containers/opensips/tests/b2b_ownership.py
+```
+
+Production ingress currently authenticates and admits the call, negotiates RTPengine media, and tracks a proxy dialog before relaying to voice signaling. A B2BUA ingress must preserve those checks while correlating both SIP Call-IDs with the logical call and OpenSIPS node. The B2B session key identifies the live session on that node. In OpenSIPS 4.0.1, the basic MI bridge command replaces a peer. The warm flow needs explicit private consultation and acceptance before that replacement, plus confirmation and recovery if a destination declines or times out.

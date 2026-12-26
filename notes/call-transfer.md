@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed architecture. Existing SIP transfer, bridging and multi-leg capabilities require an implementation audit.
+The database can store transfer attempts linked to a logical call. A signaling worker and the public transfer route still need implementation.
 
 ## Objective
 
@@ -41,7 +41,9 @@ A runtime session is not itself a SIP leg. A cold transfer may relinquish media 
 }
 ```
 
-Proposed modes: cold and warm. Destination format, transfer identity, asynchronous response, cancellation and status retrieval remain open contract decisions.
+The proposed operation uses the existing call-write authorization and `Idempotency-Key` header. It returns `202 Accepted` with data containing `transfer_id` and `status: "pending"` after recording the attempt and handing it to a worker. One transfer can be pending per call. An accepted response means the attempt started. A later event reports whether the transfer completed, failed or was cancelled.
+
+Cold and warm modes share the same transfer record. The record belongs to the call's organization and keeps the logical call ID stable. The worker must validate live call state, destination permissions, outbound routing and capacity before dialing. Cancellation and status retrieval remain open contract decisions.
 
 ## Agent authorization
 
@@ -70,4 +72,22 @@ For warm transfer, preserve the caller connection while contacting the destinati
 5. Implement human takeover.
 6. Consider conferencing if required.
 
-No runtime implementation is included in this note.
+## Current signaling
+
+The OpenSIPS client exposes origination and hangup for individual SIP dialogs. Inbound signaling links the caller to one AI runtime session. Warm handoff needs a separate destination leg, a private media path for consultation and a confirmed bridge to the caller. Implement that lifecycle before exposing a route that accepts warm handoff requests.
+
+## OpenSIPS dialog ownership
+
+OpenSIPS `b2b_entities` owns the SIP dialogs. `b2b_logic` owns their relationship and coordinates signaling. Go owns authorization, durable state and timeouts. JetStream delivers workflow commands to the controller, which invokes OpenSIPS over private MI and reconciles signaling outcomes before retrying. RTPengine relays media, and the Python agent supplies consultation audio.
+
+The isolated [ownership check](../containers/opensips/tests/b2b_ownership.py) exercises a proxy in front of OpenSIPS B2BUA. It verifies distinct SIP Call-IDs and a shared B2B session key, relay SDP on both legs, MI hangup and relay cleanup, and a declined agent call. It uses simulated SIP peers and a stub for RTPengine's control protocol.
+
+```sh
+python3 containers/opensips/tests/b2b_ownership.py
+```
+
+Set `VOICE_B2BUA_ENABLED=1` in staging to send admitted calls through the private B2B listener before the agent. The ingress proxy still authenticates trunks, runs admission, enforces the dialog duration and owns the RTPengine relay. The B2B listener accepts session setup from the ingress socket for the private voice adapter only. The call record continues to use the agent leg's SIP Call-ID. Hangup can resolve that ID to a B2B session through the owning node's MI.
+
+The direct `rtp_relay` experiment on OpenSIPS 4.0.1 reported internal relay-context errors. The proxy-first design keeps SDP negotiation and cleanup on the existing path. Validate the production Compose topology, both trunk authentication modes, and actual RTP audio before enabling the feature by default.
+
+The voice adapter currently treats agent dialog termination as the end of the logical call. A successful human handoff needs separate ownership of agent-session completion and caller-leg completion, plus private consultation media, human acceptance and failure recovery. The basic MI bridge command replaces a peer and cannot provide that sequence on its own. The transfer endpoint still needs a worker that can execute and reconcile the full flow.

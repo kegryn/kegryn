@@ -279,6 +279,7 @@ services:
                 condition: service_healthy
         environment:
             VOICE_ADAPTER_ENABLED: "1"
+            VOICE_B2BUA_ENABLED: "${VOICE_B2BUA_ENABLED:-0}"
             OPENSIPS_DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
         volumes:
             - ./certs/opensips:/etc/opensips/tls:ro

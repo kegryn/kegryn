@@ -12,20 +12,44 @@ import (
 	"unicode/utf8"
 )
 
+// CompileSchema validates a schema and returns an immutable validator.
+func CompileSchema(raw []byte) (*CompiledSchema, error) {
+	root, err := compileSchema(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidSchema, err)
+	}
+	return &CompiledSchema{root: root}, nil
+}
+
 // ValidateSchema checks the restricted tool schema profile, not authorization.
 func ValidateSchema(raw []byte) error {
-	_, err := compileSchema(raw)
+	_, err := CompileSchema(raw)
 	return err
 }
 
-// ValidateArguments checks arguments against a registered schema. Call only
-// after capability authorization. This function does not apply defaults.
+// ValidateArguments is a convenience wrapper. Runtime callers should retain
+// the compiled schema and validate only after capability authorization.
 func ValidateArguments(schema, arguments []byte) error {
-	s, err := compileSchema(schema)
-	if err != nil { return err }
+	s, err := CompileSchema(schema)
+	if err != nil {
+		return ErrInvalidSchema
+	}
+	return s.Validate(arguments)
+}
+
+// Validate checks arguments without recompiling or modifying the schema.
+func (s *CompiledSchema) Validate(arguments []byte) error {
+	if s == nil || s.root == nil {
+		return ErrInvalidSchema
+	}
 	v, err := decodeToolJSON(arguments)
-	if err != nil { return err }
-	return checkValue(s, v)
+	if err != nil {
+		return ErrInvalidArguments
+	}
+	if err := checkValue(s.root, v); err != nil {
+		return ErrInvalidArguments
+	}
+	return nil
 }
 
 type schemaNode struct {
@@ -110,7 +134,7 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 	if !ok || depth > maxSchemaDepth { return nil, fmt.Errorf("invalid schema node or depth") }
 	s := &schemaNode{maxSize: maxSchemaBytes}
 	s.kind, _ = m["type"].(string)
-	allowed := map[string]bool{"type":true,"description":true,"enum":true,"default":true}
+	allowed := map[string]bool{"type":true,"description":true,"enum":true}
 	var keys []string
 	switch s.kind {
 	case "object": keys = []string{"properties","required","additionalProperties"}
@@ -122,9 +146,12 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 	}
 	for _, k := range keys { allowed[k] = true }
 	for k := range m { if !allowed[k] { return nil, fmt.Errorf("unsupported schema keyword %q", k) } }
-	if d, exists := m["description"]; exists || property {
+	if _, exists := m["description"]; property && !exists {
+		return nil, fmt.Errorf("missing property description")
+	}
+	if d, exists := m["description"]; exists {
 		str, ok := d.(string)
-		if !ok || strings.TrimSpace(str)=="" || utf8.RuneCountInString(str)>512 { return nil, fmt.Errorf("invalid property description") }
+		if !ok || strings.TrimSpace(str)=="" || utf8.RuneCountInString(str)>512 { return nil, fmt.Errorf("invalid schema description") }
 	}
 	if e, exists := m["enum"]; exists {
 		a, ok := e.([]any)
@@ -153,7 +180,7 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 				return nil, fmt.Errorf("reserved property name")
 			}
 			node, err := compileNode(child, depth+1,count,true)
-			if err != nil { return nil, err }
+			if err != nil { return nil, fmt.Errorf("property %q: %w", k, err) }
 			s.properties[k]=node
 		}
 		if r, exists := m["required"]; exists {
@@ -197,7 +224,7 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 	for _, e:=range enums {if err:=checkValue(s,e);err!=nil{return nil,fmt.Errorf("invalid enum value: %w",err)}}
 	if !uniqueValues(enums) { return nil,fmt.Errorf("duplicate enum value") }
 	s.enum=enums
-	if d,exists:=m["default"];exists {if err:=checkValue(s,d);err!=nil{return nil,fmt.Errorf("invalid default: %w",err)}}
+	
 	return s,nil
 }
 
@@ -225,7 +252,7 @@ func checkValue(s *schemaNode,v any) error {
 	}
 	if len(s.enum)>0{
 		for _,e:=range s.enum{
-			if s.kind=="number" || s.kind=="integer"{a,_:=schemaNumber(v);b,_:=schemaNumber(e);if a.Cmp(b)==0{return nil}}else if v==e{return nil}
+			if s.kind=="number" || s.kind=="integer"{a,_:=schemaNumber(v);b,_:=schemaNumber(e);if a!=nil && b!=nil && a.Cmp(b)==0{return nil}}else if v==e{return nil}
 		}
 		return invalid
 	}

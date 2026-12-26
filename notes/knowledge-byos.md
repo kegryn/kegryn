@@ -10,4 +10,8 @@ Qdrant stores derived text and vectors. The original documents live in the custo
 
 ## Implementation
 
-The first change adds the collection API and the schema for sources, BYOS revisions, and agent attachments. PDF upload and extraction, the Qdrant indexing worker, attachment management, and call-time retrieval follow.
+Upload a PDF with `POST /v1/knowledge/{knowledge_id}/sources?name=FAQ`, using `Content-Type: application/pdf` and a raw body up to 10 MiB. Read the source revision with `GET /v1/knowledge/{knowledge_id}/sources/{source_id}`. The upload uses the active BYOS integration and records an `uploaded` revision after S3 accepts the file.
+
+Attach or detach an agent with `PUT` or `DELETE /v1/knowledge/{knowledge_id}/agents/{agent_id}`. These operations use the knowledge write scope.
+
+PDF extraction, Qdrant indexing, revision activation and call-time retrieval remain to be wired. An uploaded PDF is not yet available to agents.

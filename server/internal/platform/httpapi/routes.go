@@ -22,6 +22,7 @@ type Route struct {
 	Input             any
 	Output            any
 	BinaryTypes       []string
+	BinaryInputType   string
 	Status            int
 	Summary           string
 	Parameters        []*huma.Param
@@ -56,6 +57,11 @@ func (r Route) operation() *huma.Operation {
 	}
 	if r.Input != nil {
 		op.RequestBody = &huma.RequestBody{Required: true, Content: content(r.Input)}
+	}
+	if r.BinaryInputType != "" {
+		op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{
+			r.BinaryInputType: {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+		}}
 	}
 	if r.Output != nil {
 		status := r.Status

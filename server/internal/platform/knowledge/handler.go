@@ -1,6 +1,10 @@
 package knowledge
 
 import (
+	"context"
+	"errors"
+	"io"
+	"mime"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -39,14 +43,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	org, err := middleware.RequireOrganizationID(r.Context())
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "knowledge_id"))
-	if err != nil || id == uuid.Nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid knowledge_id"))
+	org, id, ok := knowledgeIDs(w, r)
+	if !ok {
 		return
 	}
 	result, err := h.service.Get(r.Context(), org, id)
@@ -55,4 +53,94 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.OK(w, result)
+}
+
+const maxPDFSize = 10 << 20
+
+func (h *Handler) UploadPDF(w http.ResponseWriter, r *http.Request) {
+	org, knowledge, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/pdf" {
+		httputil.Error(w, apperror.NewBadRequest("content type must be application/pdf"))
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPDFSize))
+	var sizeErr *http.MaxBytesError
+	if errors.As(err, &sizeErr) {
+		httputil.Error(w, apperror.NewPayloadTooLarge("PDF must be 10 MiB or smaller"))
+		return
+	}
+	if err != nil {
+		httputil.Error(w, apperror.NewBadRequest("could not read PDF"))
+		return
+	}
+	result, err := h.service.UploadPDF(r.Context(), org, knowledge, r.URL.Query().Get("name"), data)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.Created(w, result)
+}
+
+func (h *Handler) GetSource(w http.ResponseWriter, r *http.Request) {
+	org, knowledge, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	source, ok := routeID(w, r, "source_id")
+	if !ok {
+		return
+	}
+	result, err := h.service.GetSource(r.Context(), org, knowledge, source)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, result)
+}
+
+func (h *Handler) Attach(w http.ResponseWriter, r *http.Request) {
+	h.changeAttachment(w, r, h.service.Attach)
+}
+
+func (h *Handler) Detach(w http.ResponseWriter, r *http.Request) {
+	h.changeAttachment(w, r, h.service.Detach)
+}
+
+func (h *Handler) changeAttachment(w http.ResponseWriter, r *http.Request, change func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error) {
+	org, knowledge, ok := knowledgeIDs(w, r)
+	if !ok {
+		return
+	}
+	agent, ok := routeID(w, r, "agent_id")
+	if !ok {
+		return
+	}
+	if err := change(r.Context(), org, agent, knowledge); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func knowledgeIDs(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
+	org, err := middleware.RequireOrganizationID(r.Context())
+	if err != nil {
+		httputil.Error(w, err)
+		return uuid.Nil, uuid.Nil, false
+	}
+	knowledge, ok := routeID(w, r, "knowledge_id")
+	return org, knowledge, ok
+}
+
+func routeID(w http.ResponseWriter, r *http.Request, field string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, field))
+	if err != nil || id == uuid.Nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid "+field))
+		return uuid.Nil, false
+	}
+	return id, true
 }

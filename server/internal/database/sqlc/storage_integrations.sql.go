@@ -60,6 +60,34 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 	return i, err
 }
 
+const getActiveStorageIntegration = `-- name: GetActiveStorageIntegration :one
+SELECT id, organization_id, name, endpoint_url, bucket, access_key_id, secret_access_key_ciphertext, record_calls, status, created_at, updated_at FROM storage_integrations
+WHERE organization_id = $1 AND status = 'active'
+`
+
+type GetActiveStorageIntegrationParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) GetActiveStorageIntegration(ctx context.Context, arg GetActiveStorageIntegrationParams) (StorageIntegration, error) {
+	row := q.db.QueryRow(ctx, getActiveStorageIntegration, arg.OrganizationID)
+	var i StorageIntegration
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.EndpointUrl,
+		&i.Bucket,
+		&i.AccessKeyID,
+		&i.SecretAccessKeyCiphertext,
+		&i.RecordCalls,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getStorageIntegration = `-- name: GetStorageIntegration :one
 SELECT id, organization_id, name, endpoint_url, bucket, access_key_id, secret_access_key_ciphertext, record_calls, status, created_at, updated_at
 FROM storage_integrations

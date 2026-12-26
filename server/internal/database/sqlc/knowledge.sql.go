@@ -9,7 +9,36 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const attachAgentKnowledge = `-- name: AttachAgentKnowledge :one
+WITH eligible AS (
+    SELECT a.organization_id, a.id AS agent_id, k.id AS knowledge_id
+    FROM agents a
+    JOIN knowledge_collections k ON k.organization_id = a.organization_id
+    WHERE a.id = $1 AND k.id = $2
+      AND a.organization_id = $3 AND a.deleted_at IS NULL
+), attached AS (
+    INSERT INTO agent_knowledge (organization_id, agent_id, knowledge_id)
+    SELECT organization_id, agent_id, knowledge_id FROM eligible
+    ON CONFLICT (agent_id, knowledge_id) DO NOTHING
+)
+SELECT eligible.agent_id FROM eligible
+`
+
+type AttachAgentKnowledgeParams struct {
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) AttachAgentKnowledge(ctx context.Context, arg AttachAgentKnowledgeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, attachAgentKnowledge, arg.AgentID, arg.KnowledgeID, arg.OrganizationID)
+	var agent_id uuid.UUID
+	err := row.Scan(&agent_id)
+	return agent_id, err
+}
 
 const createKnowledgeCollection = `-- name: CreateKnowledgeCollection :one
 INSERT INTO knowledge_collections (organization_id, name)
@@ -34,6 +63,100 @@ func (q *Queries) CreateKnowledgeCollection(ctx context.Context, arg CreateKnowl
 	return i, err
 }
 
+const createKnowledgePDF = `-- name: CreateKnowledgePDF :one
+WITH source AS (
+    INSERT INTO knowledge_sources (id, organization_id, knowledge_id, name)
+    SELECT $4, k.organization_id, k.id, $5
+    FROM knowledge_collections k
+    JOIN storage_integrations s ON s.organization_id = k.organization_id
+    WHERE k.id = $6 AND k.organization_id = $7
+      AND s.id = $2 AND s.status = 'active'
+    RETURNING id, organization_id
+)
+INSERT INTO knowledge_source_revisions (id, organization_id, source_id, storage_integration_id, object_key)
+SELECT $1, source.organization_id, source.id, $2, $3
+FROM source RETURNING id, organization_id, source_id, storage_integration_id, object_key, status, created_at
+`
+
+type CreateKnowledgePDFParams struct {
+	RevisionID     uuid.UUID `db:"revision_id" json:"revision_id"`
+	StorageID      uuid.UUID `db:"storage_id" json:"storage_id"`
+	ObjectKey      string    `db:"object_key" json:"object_key"`
+	SourceID       uuid.UUID `db:"source_id" json:"source_id"`
+	Name           string    `db:"name" json:"name"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) CreateKnowledgePDF(ctx context.Context, arg CreateKnowledgePDFParams) (KnowledgeSourceRevision, error) {
+	row := q.db.QueryRow(ctx, createKnowledgePDF,
+		arg.RevisionID,
+		arg.StorageID,
+		arg.ObjectKey,
+		arg.SourceID,
+		arg.Name,
+		arg.KnowledgeID,
+		arg.OrganizationID,
+	)
+	var i KnowledgeSourceRevision
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.SourceID,
+		&i.StorageIntegrationID,
+		&i.ObjectKey,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const detachAgentKnowledge = `-- name: DetachAgentKnowledge :exec
+DELETE FROM agent_knowledge
+WHERE organization_id = $1
+  AND agent_id = $2 AND knowledge_id = $3
+`
+
+type DetachAgentKnowledgeParams struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+}
+
+func (q *Queries) DetachAgentKnowledge(ctx context.Context, arg DetachAgentKnowledgeParams) error {
+	_, err := q.db.Exec(ctx, detachAgentKnowledge, arg.OrganizationID, arg.AgentID, arg.KnowledgeID)
+	return err
+}
+
+const finishKnowledgeUpload = `-- name: FinishKnowledgeUpload :one
+UPDATE knowledge_source_revisions
+SET status = $1
+WHERE id = $2 AND organization_id = $3
+  AND status = 'pending_upload'
+RETURNING id, organization_id, source_id, storage_integration_id, object_key, status, created_at
+`
+
+type FinishKnowledgeUploadParams struct {
+	Status         string    `db:"status" json:"status"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) FinishKnowledgeUpload(ctx context.Context, arg FinishKnowledgeUploadParams) (KnowledgeSourceRevision, error) {
+	row := q.db.QueryRow(ctx, finishKnowledgeUpload, arg.Status, arg.ID, arg.OrganizationID)
+	var i KnowledgeSourceRevision
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.SourceID,
+		&i.StorageIntegrationID,
+		&i.ObjectKey,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getKnowledgeCollection = `-- name: GetKnowledgeCollection :one
 SELECT id, organization_id, name, created_at
 FROM knowledge_collections
@@ -53,6 +176,43 @@ func (q *Queries) GetKnowledgeCollection(ctx context.Context, arg GetKnowledgeCo
 		&i.ID,
 		&i.OrganizationID,
 		&i.Name,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getKnowledgeSourceRevision = `-- name: GetKnowledgeSourceRevision :one
+SELECT r.id AS revision_id, s.id AS source_id, s.name, r.status, r.created_at
+FROM knowledge_sources s
+JOIN knowledge_source_revisions r ON r.source_id = s.id AND r.organization_id = s.organization_id
+WHERE s.id = $1
+  AND s.knowledge_id = $2 AND s.organization_id = $3
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+`
+
+type GetKnowledgeSourceRevisionParams struct {
+	SourceID       uuid.UUID `db:"source_id" json:"source_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type GetKnowledgeSourceRevisionRow struct {
+	RevisionID uuid.UUID          `db:"revision_id" json:"revision_id"`
+	SourceID   uuid.UUID          `db:"source_id" json:"source_id"`
+	Name       string             `db:"name" json:"name"`
+	Status     string             `db:"status" json:"status"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) GetKnowledgeSourceRevision(ctx context.Context, arg GetKnowledgeSourceRevisionParams) (GetKnowledgeSourceRevisionRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeSourceRevision, arg.SourceID, arg.KnowledgeID, arg.OrganizationID)
+	var i GetKnowledgeSourceRevisionRow
+	err := row.Scan(
+		&i.RevisionID,
+		&i.SourceID,
+		&i.Name,
+		&i.Status,
 		&i.CreatedAt,
 	)
 	return i, err

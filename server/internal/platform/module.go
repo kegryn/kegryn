@@ -56,7 +56,7 @@ func New(
 	storageService := storage.NewService(storage.NewRepository(db), cipher, policy, emails)
 
 	return &Module{
-		Knowledge: knowledge.NewHandler(knowledge.NewService(queries)),
+		Knowledge: knowledge.NewHandler(knowledge.NewService(queries, storageService)),
 		Idempotency: IdempotencyModule{
 			Repository: idempotencyRepository,
 			Service:    idempotencyService,

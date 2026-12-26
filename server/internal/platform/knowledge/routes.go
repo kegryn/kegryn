@@ -35,5 +35,37 @@ func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.
 			Parameters:        []*huma.Param{httpapi.UUIDPath("knowledge_id")},
 			Output:            httpapi.Success[KnowledgeCollection]{},
 		}.RegisterOrganization(api, h.Get)
+
+		httpapi.Route{
+			ID: "uploadKnowledgePDF", Tag: "Knowledge", Method: http.MethodPost,
+			Path: "/{knowledge_id}/sources", OrganizationToken: true,
+			BinaryInputType: "application/pdf", Output: httpapi.Success[SourceRevision]{},
+			Status: http.StatusCreated, Errors: []int{409, 413, 503},
+			Parameters: []*huma.Param{
+				httpapi.UUIDPath("knowledge_id"),
+				{Name: "name", In: "query", Required: true, Schema: &huma.Schema{Type: "string", MaxLength: new(255)}},
+			},
+		}.RegisterOrganization(api, h.UploadPDF)
+
+		httpapi.Route{
+			ID: "getKnowledgeSource", Tag: "Knowledge", Method: http.MethodGet,
+			Path: "/{knowledge_id}/sources/{source_id}", OrganizationToken: true,
+			Parameters: []*huma.Param{httpapi.UUIDPath("knowledge_id"), httpapi.UUIDPath("source_id")},
+			Output:     httpapi.Success[SourceRevision]{},
+		}.RegisterOrganization(api, h.GetSource)
+
+		httpapi.Route{
+			ID: "attachAgentKnowledge", Tag: "Knowledge", Method: http.MethodPut,
+			Path: "/{knowledge_id}/agents/{agent_id}", OrganizationToken: true,
+			Parameters: []*huma.Param{httpapi.UUIDPath("knowledge_id"), httpapi.UUIDPath("agent_id")},
+			NoContent:  true,
+		}.RegisterOrganization(api, h.Attach)
+
+		httpapi.Route{
+			ID: "detachAgentKnowledge", Tag: "Knowledge", Method: http.MethodDelete,
+			Path: "/{knowledge_id}/agents/{agent_id}", OrganizationToken: true,
+			Parameters: []*huma.Param{httpapi.UUIDPath("knowledge_id"), httpapi.UUIDPath("agent_id")},
+			NoContent:  true,
+		}.RegisterOrganization(api, h.Detach)
 	})
 }

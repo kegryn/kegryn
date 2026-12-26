@@ -24,3 +24,11 @@ func collection(row sqlc.KnowledgeCollection) KnowledgeCollection {
 		Name: row.Name, CreatedAt: row.CreatedAt.Time,
 	}
 }
+
+type SourceRevision struct {
+	SourceID   uuid.UUID `json:"source_id" format:"uuid"`
+	RevisionID uuid.UUID `json:"revision_id" format:"uuid"`
+	Name       string    `json:"name"`
+	Status     string    `json:"status" enum:"pending_upload,uploaded,indexing,ready,failed"`
+	CreatedAt  time.Time `json:"created_at"`
+}

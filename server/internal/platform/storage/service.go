@@ -376,3 +376,21 @@ func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, ena
 	_, err := s.repo.queries.SetRecordingPolicy(ctx, params)
 	return changeError(err, "set call recording policy")
 }
+
+// ForKnowledgeUpload resolves the current verified BYOS destination independently of recording.
+func (s *Service) ForKnowledgeUpload(ctx context.Context, org uuid.UUID) (uuid.UUID, *s3.Client, error) {
+	if err := s.policy.CheckStorage(ctx, org); err != nil {
+		return uuid.Nil, nil, err
+	}
+	row, err := s.repo.queries.GetActiveStorageIntegration(ctx, sqlc.GetActiveStorageIntegrationParams{
+		OrganizationID: org,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, apperror.NewConflict("an active storage integration is required")
+	}
+	if err != nil {
+		return uuid.Nil, nil, apperror.NewInternal("resolve knowledge storage", err)
+	}
+	client, err := s.client(row)
+	return row.ID, client, err
+}

@@ -145,10 +145,11 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 		s.properties = map[string]*schemaNode{}
 		s.required = map[string]bool{}
 		for k, child := range p {
-			*count++
-			if *count > maxSchemaProperties || strings.TrimSpace(k)=="" { return nil, fmt.Errorf("invalid property count or name") }
-			switch strings.ToLower(k) {
-			case "organization_id","tenant_id","session_id","call_id","agent_id","collection","collection_id","invocation_id","idempotency_key","credential_ref","phone_number","sip_uri","transfer_to":
+			(*count)++
+			if *count > maxSchemaProperties || !propertyNamePattern.MatchString(k) || normalizeName(k) == "" {
+				return nil, fmt.Errorf("invalid property count or name")
+			}
+			if _, reserved := reservedPropertyNames[normalizeName(k)]; reserved {
 				return nil, fmt.Errorf("reserved property name")
 			}
 			node, err := compileNode(child, depth+1,count,true)
@@ -176,7 +177,8 @@ func compileNode(v any, depth int, count *int, property bool) (*schemaNode, erro
 		} else {
 			if p,exists:=m["pattern"];exists {
 				str,ok:=p.(string); if !ok || len(str)>512{return nil,fmt.Errorf("invalid pattern")}
-				s.pattern,err=regexp.Compile(str);if err!=nil{return nil,err}
+				if _, err := regexp.Compile(str); err != nil { return nil, err }
+				s.pattern,err=regexp.Compile(`\A(?:` + str + `)\z`);if err!=nil{return nil,err}
 			}
 			if f,exists:=m["format"];exists {
 				s.format,ok=f.(string);if !ok || s.format!="date-time"{return nil,fmt.Errorf("unsupported format")}
@@ -264,4 +266,35 @@ func normalizeEquality(v any) any {
 	default:
 		return []any{"null"}
 	}
+}
+
+var propertyNamePattern = regexp.MustCompile(`\A[A-Za-z_][A-Za-z0-9_-]{0,63}\z`)
+
+var reservedPropertyNames = func() map[string]struct{} {
+	names := []string{
+		"organization_id", "org_id", "tenant_id",
+		"call_id", "session_id", "agent_id", "conversation_id",
+		"task_id", "invocation_id", "idempotency_key",
+		"token", "scope", "principal", "subject",
+		"collection", "collection_id", "knowledge_id", "document_id",
+		"credential_ref", "authorization", "api_key", "access_token",
+		"phone_number", "sip_uri", "transfer_to", "destination",
+		"recipient", "to", "email", "email_to", "reply_to", "phone", "msisdn",
+		"url", "endpoint", "host", "webhook_url", "callback_url",
+	}
+	reserved := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		reserved[normalizeName(name)] = struct{}{}
+	}
+	return reserved
+}()
+
+func normalizeName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

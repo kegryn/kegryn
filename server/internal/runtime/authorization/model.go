@@ -9,6 +9,8 @@ import (
 
 // Claims binds a capability to one persisted invocation.
 type Claims struct {
+	ToolName        string    `json:"tool_name"`
+	ToolVersion     int32     `json:"tool_version"`
 	CallID          uuid.UUID `json:"call_id"`
 	AgentID         uuid.UUID `json:"agent_id"`
 	InstanceID      uuid.UUID `json:"instance_id"`

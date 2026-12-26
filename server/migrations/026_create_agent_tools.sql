@@ -24,13 +24,18 @@ CREATE TRIGGER enforce_immutable_tool_version
 BEFORE UPDATE OR DELETE ON tool_versions
 FOR EACH ROW EXECUTE FUNCTION reject_tool_version_change();
 
-INSERT INTO tool_definitions (name) VALUES ('call_status');
+INSERT INTO tool_definitions (name) VALUES ('call_status'), ('search_knowledge');
 INSERT INTO tool_versions (name, version, operation, description, input_schema, output_schema, executor_kind)
 VALUES (
     'call_status', 1, 'read', 'Read current call state',
     '{"type":"object","properties":{},"additionalProperties":false}',
     '{"type":"object","properties":{"state":{"type":"string","description":"Current call state","maxLength":32}},"required":["state"],"additionalProperties":false}',
     'call_status'
+), (
+    'search_knowledge', 1, 'read', 'Find excerpts in attached Knowledge',
+    '{"type":"object","properties":{"query":{"type":"string","description":"Search query","minLength":1,"maxLength":1000}},"required":["query"],"additionalProperties":false}',
+    '{"type":"object","properties":{"excerpts":{"type":"array","description":"Matching excerpts","maxItems":3,"items":{"type":"object","properties":{"source_id":{"type":"string","description":"Source identifier","minLength":36,"maxLength":36},"text":{"type":"string","description":"Excerpt text","maxLength":1400}},"required":["source_id","text"],"additionalProperties":false}}},"required":["excerpts"],"additionalProperties":false}',
+    'search_knowledge'
 );
 
 CREATE TABLE IF NOT EXISTS agent_tools (

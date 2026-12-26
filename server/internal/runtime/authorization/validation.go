@@ -23,14 +23,18 @@ func (r Request) validate() error {
 	if r.Generation == 0 || r.Generation > math.MaxInt64 {
 		return ErrDenied
 	}
-	if r.ToolName != "call_status" || r.Operation != "read" {
+	if len(r.ToolName) == 0 || len(r.ToolName) > 64 || r.Operation != "read" {
 		return ErrDenied
 	}
-	// call_status.read accepts exactly the canonical empty JSON object.
-	expected := sha256.Sum256([]byte("{}"))
 	if strings.TrimSpace(r.TaskID) == "" || len(r.TaskID) > 256 ||
-		!bytes.Equal(r.ArgumentsDigest, expected[:]) {
+		len(r.ArgumentsDigest) != sha256.Size {
 		return ErrDenied
+	}
+	if r.ToolName == "call_status" {
+		empty := sha256.Sum256([]byte("{}"))
+		if !bytes.Equal(r.ArgumentsDigest, empty[:]) {
+			return ErrDenied
+		}
 	}
 	return nil
 }

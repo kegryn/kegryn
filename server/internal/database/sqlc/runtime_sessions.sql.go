@@ -69,6 +69,7 @@ func (q *Queries) ActivateRuntimeSession(ctx context.Context, arg ActivateRuntim
 }
 
 const admitRuntimeSession = `-- name: AdmitRuntimeSession :one
+WITH admitted AS (
 UPDATE runtime_sessions AS s
 SET
     state = 'starting',
@@ -96,6 +97,21 @@ WHERE s.organization_id = $3
         AND i.status = 'registered'
   )
 RETURNING s.id, s.organization_id, s.call_id, s.agent_id, s.instructions, s.model_configuration, s.allow_call_status, s.allow_knowledge_search, s.runtime_instance_id, s.state, s.generation, s.started_at, s.ended_at, s.created_at, s.updated_at
+), knowledge_binding AS (
+    INSERT INTO agent_tools (organization_id, agent_id, name, operation, tool_version, configuration)
+    SELECT organization_id, agent_id, 'search_knowledge', 'read', 1, '{}'::jsonb
+    FROM admitted WHERE allow_knowledge_search
+    ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
+    DO UPDATE SET name = EXCLUDED.name
+    RETURNING organization_id, agent_id, tool_id, operation, tool_version, configuration, created_at, name, status, deleted_at
+), knowledge_snapshot AS (
+    INSERT INTO runtime_session_tools (session_id, organization_id, agent_id, tool_id, name, tool_version, operation)
+    SELECT s.id, b.organization_id, b.agent_id, b.tool_id, b.name, b.tool_version, b.operation
+    FROM admitted s
+    JOIN knowledge_binding b ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
+    ON CONFLICT DO NOTHING
+)
+SELECT id, organization_id, call_id, agent_id, instructions, model_configuration, allow_call_status, allow_knowledge_search, runtime_instance_id, state, generation, started_at, ended_at, created_at, updated_at FROM admitted
 `
 
 type AdmitRuntimeSessionParams struct {
@@ -106,7 +122,25 @@ type AdmitRuntimeSessionParams struct {
 	Generation        int64      `db:"generation" json:"generation"`
 }
 
-func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessionParams) (RuntimeSession, error) {
+type AdmitRuntimeSessionRow struct {
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID               uuid.UUID          `db:"call_id" json:"call_id"`
+	AgentID              uuid.UUID          `db:"agent_id" json:"agent_id"`
+	Instructions         string             `db:"instructions" json:"instructions"`
+	ModelConfiguration   []byte             `db:"model_configuration" json:"model_configuration"`
+	AllowCallStatus      bool               `db:"allow_call_status" json:"allow_call_status"`
+	AllowKnowledgeSearch bool               `db:"allow_knowledge_search" json:"allow_knowledge_search"`
+	RuntimeInstanceID    *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
+	State                string             `db:"state" json:"state"`
+	Generation           int64              `db:"generation" json:"generation"`
+	StartedAt            pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	EndedAt              pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessionParams) (AdmitRuntimeSessionRow, error) {
 	row := q.db.QueryRow(ctx, admitRuntimeSession,
 		arg.RuntimeInstanceID,
 		arg.KnowledgeEnabled,
@@ -114,7 +148,7 @@ func (q *Queries) AdmitRuntimeSession(ctx context.Context, arg AdmitRuntimeSessi
 		arg.ID,
 		arg.Generation,
 	)
-	var i RuntimeSession
+	var i AdmitRuntimeSessionRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,

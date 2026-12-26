@@ -41,7 +41,7 @@ WHERE organization_id = sqlc.arg(organization_id)
     AND name = 'call_status' AND operation = 'read'
     AND status = 'active' AND deleted_at IS NULL;
 
--- name: GetCallStatusToolVersion :one
-SELECT input_schema, output_schema
+-- name: ListBuiltinToolVersions :many
+SELECT name, version, executor_kind, input_schema, output_schema
 FROM tool_versions
-WHERE name = 'call_status' AND version = 1 AND operation = 'read' AND executor_kind = 'call_status';
+WHERE name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read';

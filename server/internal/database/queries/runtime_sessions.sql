@@ -10,6 +10,7 @@ LIMIT 1;
 SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
 -- name: AdmitRuntimeSession :one
+WITH admitted AS (
 UPDATE runtime_sessions AS s
 SET
     state = 'starting',
@@ -36,7 +37,22 @@ WHERE s.organization_id = sqlc.arg(organization_id)
       WHERE i.id = sqlc.arg(runtime_instance_id)
         AND i.status = 'registered'
   )
-RETURNING s.*;
+RETURNING s.*
+), knowledge_binding AS (
+    INSERT INTO agent_tools (organization_id, agent_id, name, operation, tool_version, configuration)
+    SELECT organization_id, agent_id, 'search_knowledge', 'read', 1, '{}'::jsonb
+    FROM admitted WHERE allow_knowledge_search
+    ON CONFLICT (agent_id, name, operation) WHERE status = 'active' AND deleted_at IS NULL
+    DO UPDATE SET name = EXCLUDED.name
+    RETURNING *
+), knowledge_snapshot AS (
+    INSERT INTO runtime_session_tools (session_id, organization_id, agent_id, tool_id, name, tool_version, operation)
+    SELECT s.id, b.organization_id, b.agent_id, b.tool_id, b.name, b.tool_version, b.operation
+    FROM admitted s
+    JOIN knowledge_binding b ON b.agent_id = s.agent_id AND b.organization_id = s.organization_id
+    ON CONFLICT DO NOTHING
+)
+SELECT * FROM admitted;
 
 -- name: ActivateRuntimeSession :one
 UPDATE runtime_sessions

@@ -12,7 +12,6 @@ import (
 	"github.com/kegryn/kegryn/server/internal/billing/wallet"
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/observability"
-	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
@@ -23,11 +22,9 @@ import (
 
 type authorizationServer struct {
 	pb.UnimplementedControlPlaneServiceServer
-	db            *pgxpool.Pool
-	authorizer    *authorization.Service
-	gateway       *tools.Gateway
-	knowledge     *knowledge.Index
-	knowledgeRepo *knowledge.Repository
+	db         *pgxpool.Pool
+	authorizer *authorization.Service
+	gateway    *tools.Gateway
 }
 
 var denied = status.Error(codes.PermissionDenied, "operation denied")

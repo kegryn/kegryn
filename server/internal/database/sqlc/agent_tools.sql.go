@@ -87,22 +87,44 @@ func (q *Queries) GetAgentToolPermission(ctx context.Context, arg GetAgentToolPe
 	return i, err
 }
 
-const getCallStatusToolVersion = `-- name: GetCallStatusToolVersion :one
-SELECT input_schema, output_schema
+const listBuiltinToolVersions = `-- name: ListBuiltinToolVersions :many
+SELECT name, version, executor_kind, input_schema, output_schema
 FROM tool_versions
-WHERE name = 'call_status' AND version = 1 AND operation = 'read' AND executor_kind = 'call_status'
+WHERE name IN ('call_status', 'search_knowledge') AND version = 1 AND operation = 'read'
 `
 
-type GetCallStatusToolVersionRow struct {
+type ListBuiltinToolVersionsRow struct {
+	Name         string `db:"name" json:"name"`
+	Version      int32  `db:"version" json:"version"`
+	ExecutorKind string `db:"executor_kind" json:"executor_kind"`
 	InputSchema  []byte `db:"input_schema" json:"input_schema"`
 	OutputSchema []byte `db:"output_schema" json:"output_schema"`
 }
 
-func (q *Queries) GetCallStatusToolVersion(ctx context.Context) (GetCallStatusToolVersionRow, error) {
-	row := q.db.QueryRow(ctx, getCallStatusToolVersion)
-	var i GetCallStatusToolVersionRow
-	err := row.Scan(&i.InputSchema, &i.OutputSchema)
-	return i, err
+func (q *Queries) ListBuiltinToolVersions(ctx context.Context) ([]ListBuiltinToolVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listBuiltinToolVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBuiltinToolVersionsRow{}
+	for rows.Next() {
+		var i ListBuiltinToolVersionsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Version,
+			&i.ExecutorKind,
+			&i.InputSchema,
+			&i.OutputSchema,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockToolAgent = `-- name: LockToolAgent :one

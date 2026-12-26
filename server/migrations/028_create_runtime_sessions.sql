@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS runtime_session_tools (
     tool_version INTEGER NOT NULL,
     operation TEXT NOT NULL,
     PRIMARY KEY (session_id, tool_id, operation),
-    UNIQUE (session_id, organization_id, agent_id, tool_id, operation, tool_version),
+    UNIQUE (session_id, organization_id, agent_id, tool_id, operation, tool_version, name),
     FOREIGN KEY (session_id, organization_id, agent_id)
         REFERENCES runtime_sessions(id, organization_id, agent_id) ON DELETE RESTRICT,
     FOREIGN KEY (agent_id, tool_id, operation, organization_id, name, tool_version)

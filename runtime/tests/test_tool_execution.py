@@ -222,14 +222,23 @@ def test_concurrent_duplicate_rejected_before_authorization_and_session_isolated
 
 
 def test_knowledge_search_uses_live_session_scope_and_returns_excerpts():
-    class Searcher:
-        async def search_knowledge(self, *, session_id, generation, query):
-            assert (session_id, generation, query) == ("call", 7, "When does the desk open?")
+    class SearchGateway(Gateway):
+        async def authorize_tool(self, **kwargs):
+            assert kwargs["session_id"] == "call"
+            assert kwargs["session_generation"] == 7
+            assert kwargs["tool_name"] == "search_knowledge"
+            return await super().authorize_tool(**kwargs)
+
+        async def execute(self, *, authorization, session_id, arguments, **kwargs):
+            assert authorization.token == "grant"
+            assert session_id == "call"
+            assert arguments == {"query": "When does the desk open?"}
+            self.calls.append("search_knowledge")
             return {"excerpts": [{"source_id": "faq", "text": "The desk opens at nine."}]}
 
     async def scenario():
-        gateway = Gateway()
-        processor = tools.ToolInvocationProcessor(gateway, gateway, knowledge_searcher=Searcher())
+        gateway = SearchGateway()
+        processor = tools.ToolInvocationProcessor(gateway, gateway)
         context = PipelineContext("call", "agent", metadata={"session_generation": 7})
         frames = await processor.process(
             ToolCallFrame(
@@ -238,7 +247,7 @@ def test_knowledge_search_uses_live_session_scope_and_returns_excerpts():
                 "lookup",
                 "search_knowledge",
                 "read",
-                {"query": "When does the desk open?", "session_id": "injected"},
+                {"query": "When does the desk open?"},
                 "provider-id",
             ),
             context,
@@ -247,6 +256,6 @@ def test_knowledge_search_uses_live_session_scope_and_returns_excerpts():
         assert frames[0].result["excerpts"] == [
             {"source_id": "faq", "text": "The desk opens at nine."}
         ]
-        assert not gateway.calls
+        assert gateway.calls == ["search_knowledge"]
 
     asyncio.run(scenario())

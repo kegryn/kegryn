@@ -10,6 +10,10 @@ from ..frames.audio import AudioFrame
 from .events import TextDelta, ToolCallEvent, TranscriptEvent
 
 
+class ToolUnavailable(RuntimeError):
+    """The control plane could not authorize or complete a tool request."""
+
+
 @dataclass(frozen=True, slots=True)
 class ToolDefinition:
     """Agent-approved tool declaration exposed to a language model."""

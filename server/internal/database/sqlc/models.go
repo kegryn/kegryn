@@ -618,6 +618,7 @@ type ToolInvocation struct {
 	AgentID           uuid.UUID          `db:"agent_id" json:"agent_id"`
 	ToolID            uuid.UUID          `db:"tool_id" json:"tool_id"`
 	ToolVersion       int32              `db:"tool_version" json:"tool_version"`
+	ToolName          string             `db:"tool_name" json:"tool_name"`
 	Operation         string             `db:"operation" json:"operation"`
 	TaskID            string             `db:"task_id" json:"task_id"`
 	SessionGeneration int64              `db:"session_generation" json:"session_generation"`

@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     agent_id UUID NOT NULL,
     tool_id UUID NOT NULL,
     tool_version INTEGER NOT NULL,
+    tool_name TEXT NOT NULL,
     operation TEXT NOT NULL,
     task_id TEXT NOT NULL,
     session_generation BIGINT NOT NULL,
@@ -23,8 +24,8 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
         REFERENCES runtime_sessions(id, organization_id, agent_id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_tool_invocations_binding_scope
-        FOREIGN KEY (session_id, organization_id, agent_id, tool_id, operation, tool_version)
-        REFERENCES runtime_session_tools(session_id, organization_id, agent_id, tool_id, operation, tool_version)
+        FOREIGN KEY (session_id, organization_id, agent_id, tool_id, operation, tool_version, tool_name)
+        REFERENCES runtime_session_tools(session_id, organization_id, agent_id, tool_id, operation, tool_version, name)
         ON DELETE RESTRICT,
     CONSTRAINT chk_tool_invocations_authorization_timestamps CHECK ((authorized_at IS NULL) = (expires_at IS NULL)),
     CONSTRAINT chk_tool_invocations_expiry CHECK (expires_at IS NULL OR expires_at > authorized_at),
@@ -92,4 +93,5 @@ WHERE s.state = 'active'
   AND a.status = 'active' AND a.deleted_at IS NULL
   AND w.status IN ('registered', 'draining')
   AND b.status = 'active' AND b.deleted_at IS NULL
-  AND b.name = 'call_status' AND b.operation = 'read' AND t.tool_version = 1;
+  AND b.operation = 'read' AND t.tool_version = 1
+  AND (b.name = 'call_status' OR (b.name = 'search_knowledge' AND s.allow_knowledge_search));

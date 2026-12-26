@@ -29,7 +29,6 @@ function scope(org: string) {
     started_at: timestamp.optional(),
     state: z.string(),
     to_uri: z.string(),
-    trunk_endpoint_id: uuid.optional(),
     trunk_id: uuid.optional(),
     updated_at: timestamp,
   }) satisfies z.ZodType<Schema["CallResponse"]>;
@@ -45,6 +44,11 @@ function scope(org: string) {
     voice_enabled: z.boolean(),
   }) satisfies z.ZodType<Schema["NumberResponse"]>;
   const trunkResponse = z.strictObject({
+    host: z.string(),
+    port: z.int(),
+    transport: z.string(),
+    health_status: z.string(),
+    last_checked_at: timestamp.optional(),
     carrier_id: uuid,
     codecs: z.array(z.string()).nullable(),
     created_at: timestamp,
@@ -66,36 +70,12 @@ function scope(org: string) {
     status: z.string(),
     updated_at: timestamp,
   }) satisfies z.ZodType<Schema["TrunkResponse"]>;
-  const endpointResponse = z.strictObject({
-    consecutive_failures: z.int(),
-    cooldown_until: timestamp.optional(),
-    created_at: timestamp,
-    direction: z.string(),
-    enabled: z.boolean(),
-    health_status: z.string(),
-    host: z.string(),
-    id: uuid,
-    last_checked_at: timestamp.optional(),
-    last_error: z.string().optional(),
-    last_latency_ms: z.int().optional(),
-    last_response_code: z.int().optional(),
-    organization_id: z.literal(org),
-    port: z.int(),
-    priority: z.int(),
-    transport: z.string(),
-    trunk_id: uuid,
-    updated_at: timestamp,
-    weight: z.int(),
-  }) satisfies z.ZodType<Schema["EndpointResponse"]>;
   const inboundAuthResponse = z.strictObject({
     method: z.string(),
     username: z.string().optional(),
     realm: z.string().optional(),
     source_ips: z.array(z.string()),
   }) satisfies z.ZodType<Schema["InboundAuthResponse"]>;
-  const endpointList = z.strictObject({
-    endpoints: z.array(endpointResponse).nullable(),
-  }) satisfies z.ZodType<Schema["EndpointList"]>;
   const agentBinding = z.strictObject({
     agent_id: uuid,
     organization_id: z.literal(org),
@@ -114,9 +94,7 @@ function scope(org: string) {
     callResponse,
     numberResponse,
     trunkResponse,
-    endpointResponse,
     inboundAuthResponse,
-    endpointList,
     agentBinding,
     hangupResult,
     validationResponse,
@@ -199,34 +177,6 @@ export function telephonyQueries(session: string, org: string) {
           params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
         }),
         success(models.inboundAuthResponse),
-      ),
-    listEndpoints: (trunk_id: string) =>
-      scopedQuery(
-        prefix,
-        queries.queryOptions("get", "/v1/trunks/{trunk_id}/endpoints", {
-          baseUrl: base,
-          params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
-        }),
-        success(models.endpointList),
-      ),
-    getEndpoint: (trunk_id: string, endpoint_id: string) =>
-      scopedQuery(
-        prefix,
-        queries.queryOptions(
-          "get",
-          "/v1/trunks/{trunk_id}/endpoints/{endpoint_id}",
-          {
-            baseUrl: base,
-            params: {
-              header,
-              path: {
-                trunk_id: uuid.parse(trunk_id),
-                endpoint_id: uuid.parse(endpoint_id),
-              },
-            },
-          },
-        ),
-        success(models.endpointResponse),
       ),
   };
 }
@@ -364,45 +314,6 @@ export function telephonyActions(org: string, refresh: () => Promise<void>) {
           ...o,
           params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
           body,
-        }),
-      ),
-    createEndpoint: (trunk_id: string, body: Schema["EndpointCreateRequest"]) =>
-      write(success(models.endpointResponse), 201, (api, o) =>
-        api.POST("/v1/trunks/{trunk_id}/endpoints", {
-          ...o,
-          params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
-          body,
-        }),
-      ),
-    updateEndpoint: (
-      trunk_id: string,
-      endpoint_id: string,
-      body: Schema["EndpointUpdateRequest"],
-    ) =>
-      write(success(models.endpointResponse), 200, (api, o) =>
-        api.PATCH("/v1/trunks/{trunk_id}/endpoints/{endpoint_id}", {
-          ...o,
-          params: {
-            header,
-            path: {
-              trunk_id: uuid.parse(trunk_id),
-              endpoint_id: uuid.parse(endpoint_id),
-            },
-          },
-          body,
-        }),
-      ),
-    deleteEndpoint: (trunk_id: string, endpoint_id: string) =>
-      write(z.undefined(), 204, (api, o) =>
-        api.DELETE("/v1/trunks/{trunk_id}/endpoints/{endpoint_id}", {
-          ...o,
-          params: {
-            header,
-            path: {
-              trunk_id: uuid.parse(trunk_id),
-              endpoint_id: uuid.parse(endpoint_id),
-            },
-          },
         }),
       ),
   };

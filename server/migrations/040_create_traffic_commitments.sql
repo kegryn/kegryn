@@ -190,8 +190,7 @@ $$;
 -- No row means denied. Zero means no configured billing deadline.
 CREATE OR REPLACE FUNCTION outbound_traffic_seconds(
     call_ref UUID,
-    trunk UUID,
-    endpoint UUID
+    trunk UUID
 )
 RETURNS SETOF INTEGER
 LANGUAGE sql
@@ -208,7 +207,6 @@ AS $$
      AND c.organization_id = b.organization_id
     WHERE c.id = call_ref
       AND c.trunk_id = trunk
-      AND c.trunk_endpoint_id = endpoint
       AND b.stage = 'outbound'
       AND traffic_live(c.organization_id, c.id);
 $$;

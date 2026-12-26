@@ -70,3 +70,12 @@ func writeError(err error, notFound, action string) error {
 	}
 	return apperror.NewInternal(action, err)
 }
+
+func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
+	err := s.repo.Delete(ctx, organizationID, id)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "fk_trunks_carrier_scope" {
+		return apperror.NewConflict("carrier still has trunks")
+	}
+	return writeError(err, "carrier not found", "delete carrier")
+}

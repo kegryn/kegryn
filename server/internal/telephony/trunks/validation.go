@@ -37,6 +37,9 @@ var (
 )
 
 func normalizeCreate(req *CreateTrunk) error {
+	if err := normalizeDestination(&req.Host, req.Port, req.Transport); err != nil {
+		return err
+	}
 	if req.CarrierID == uuid.Nil {
 		return apperror.NewBadRequest("carrier_id is required")
 	}
@@ -73,7 +76,10 @@ func normalizeCreate(req *CreateTrunk) error {
 }
 
 func normalizeUpdate(req *UpdateTrunk) error {
-	if req.Name == nil &&
+	if err := normalizeDestination(req.Host, req.Port, req.Transport); err != nil {
+		return err
+	}
+	if req.Host == nil && req.Port == nil && req.Transport == nil && req.Name == nil &&
 		req.Direction == nil &&
 		req.Status == nil &&
 		req.InboundEnabled == nil &&
@@ -360,4 +366,27 @@ func parseFilters(r *http.Request) (ListRequest, error) {
 		InboundEnabled: p.Bool("inbound_enabled"),
 	}
 	return req, p.Err
+}
+
+func normalizeDestination(host *string, port *int32, transport *string) error {
+	if host != nil {
+		value, err := normalizeHost(*host)
+		if err != nil {
+			return err
+		}
+		*host = value
+	}
+	if port != nil {
+		if err := validatePort(*port); err != nil {
+			return err
+		}
+	}
+	if transport != nil {
+		value, err := normalizeChoice(*transport, transports, "transport")
+		if err != nil {
+			return err
+		}
+		*transport = value
+	}
+	return nil
 }

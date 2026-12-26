@@ -30,6 +30,9 @@ Obtain your carrier's SIP destination, transport, authentication settings and au
     {
       "carrier_id": "YOUR_CARRIER_UUID",
       "name": "Production",
+      "host": "sip.example.com",
+      "port": 5060,
+      "transport": "udp",
       "direction": "outbound",
       "codecs": ["PCMU"]
     }
@@ -37,26 +40,12 @@ Obtain your carrier's SIP destination, transport, authentication settings and au
 
     Save the returned trunk ID.
   </Step>
-  <Step title="Add an endpoint">
-    Send POST /v1/trunks/{trunk_id}/endpoints.
-
-    ```json
-    {
-      "host": "sip.example.com",
-      "port": 5060,
-      "transport": "udp",
-      "direction": "outbound"
-    }
-    ```
-
-    Replace the illustrative host, port and transport with your carrier settings.
-  </Step>
   <Step title="Configure authentication">
     Use PUT /v1/trunks/{trunk_id}/outbound-auth if your carrier requires digest credentials. Supply the carrier's method, username, realm and secret. For inbound service, configure inbound authentication separately and enable inbound traffic on an inbound or bidirectional trunk.
   </Step>
   <Step title="Validate">
-    Send POST /v1/trunks/{trunk_id}/validate and inspect endpoint health. Resolve configuration errors before placing a test call.
+    Send POST /v1/trunks/{trunk_id}/validate and inspect trunk health. Resolve configuration errors before placing a test call.
   </Step>
 </Steps>
 
-See [Trunk authentication](/telephony/authentication) and [Trunk endpoints](/telephony/endpoints). Validation does not guarantee carrier acceptance of a call.
+See [Trunk authentication](/telephony/authentication) and [Trunk routing](/telephony/endpoints). Validation does not guarantee carrier acceptance of a call.

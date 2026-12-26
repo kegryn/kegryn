@@ -94,3 +94,16 @@ func response(item sqlc.Carrier) CarrierResponse {
 		UpdatedAt:      pgconv.TimestamptzToTime(item.UpdatedAt),
 	}
 }
+
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	organizationID, id, err := carrierIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	if err := h.service.Delete(r.Context(), organizationID, id); err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

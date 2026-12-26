@@ -39,6 +39,24 @@ func (q *Queries) CreateCarrier(ctx context.Context, arg CreateCarrierParams) (C
 	return i, err
 }
 
+const deleteCarrier = `-- name: DeleteCarrier :one
+DELETE FROM carriers
+WHERE id = $1 AND organization_id = $2
+RETURNING id
+`
+
+type DeleteCarrierParams struct {
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) DeleteCarrier(ctx context.Context, arg DeleteCarrierParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteCarrier, arg.ID, arg.OrganizationID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getCarrier = `-- name: GetCarrier :one
 SELECT id, organization_id, name, created_at, updated_at
 FROM carriers

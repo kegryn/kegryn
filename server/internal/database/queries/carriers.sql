@@ -19,3 +19,8 @@ SET name = sqlc.arg(name)
 WHERE id = sqlc.arg(id)
   AND organization_id = sqlc.arg(organization_id)
 RETURNING *;
+
+-- name: DeleteCarrier :one
+DELETE FROM carriers
+WHERE id = sqlc.arg(id) AND organization_id = sqlc.arg(organization_id)
+RETURNING id;

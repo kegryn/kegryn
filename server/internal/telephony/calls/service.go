@@ -344,10 +344,8 @@ func (s *Service) Create(
 	}
 
 	trunkID := route.TrunkID
-	endpointID := route.TrunkEndpointID
 	_, err = s.repo.SetRouteAttribution(ctx, organizationID, call.ID, RouteAttribution{
-		TrunkID:         &trunkID,
-		TrunkEndpointID: &endpointID,
+		TrunkID: &trunkID,
 	})
 	if err != nil {
 		return sqlc.Call{}, apperror.NewInternal("set outbound route attribution", err)
@@ -377,16 +375,15 @@ func (s *Service) Create(
 	}
 
 	_, err = s.opensips.Originate(ctx, opensipsintegration.OriginateRequest{
-		CallID:          call.ID,
-		SIPCallID:       sipCallID,
-		TrunkID:         route.TrunkID,
-		TrunkEndpointID: route.TrunkEndpointID,
-		Destination:     req.ToURI,
-		CallerID:        req.FromURI,
-		EndpointHost:    route.Host,
-		EndpointPort:    route.Port,
-		Transport:       route.Transport,
-		PinnedIP:        net.IP(addresses[0].AsSlice()),
+		CallID:       call.ID,
+		SIPCallID:    sipCallID,
+		TrunkID:      route.TrunkID,
+		Destination:  req.ToURI,
+		CallerID:     req.FromURI,
+		EndpointHost: route.Host,
+		EndpointPort: route.Port,
+		Transport:    route.Transport,
+		PinnedIP:     net.IP(addresses[0].AsSlice()),
 	})
 	if err != nil {
 		reason := "originate_submission_failed"

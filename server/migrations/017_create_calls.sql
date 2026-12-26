@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS calls (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     trunk_id UUID,
-    trunk_endpoint_id UUID,
     direction TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT 'initiating',
     media_state TEXT NOT NULL DEFAULT 'active',
@@ -20,10 +19,6 @@ CREATE TABLE IF NOT EXISTS calls (
     CONSTRAINT fk_calls_trunk_scope
         FOREIGN KEY (trunk_id, organization_id)
         REFERENCES trunks(id, organization_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_calls_trunk_endpoint_scope
-        FOREIGN KEY (trunk_endpoint_id, organization_id)
-        REFERENCES trunk_endpoints(id, organization_id)
         ON DELETE RESTRICT,
     CONSTRAINT chk_calls_direction CHECK (direction IN ('inbound', 'outbound')),
     CONSTRAINT chk_calls_state CHECK (
@@ -50,9 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_calls_trunk_id
     ON calls (trunk_id)
     WHERE trunk_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_calls_trunk_endpoint_id
-    ON calls (trunk_endpoint_id)
-    WHERE trunk_endpoint_id IS NOT NULL;
+
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_calls_sip_call_id
     ON calls (sip_call_id)

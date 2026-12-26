@@ -21,6 +21,16 @@ CREATE TABLE IF NOT EXISTS trunks (
 
     carrier_id UUID NOT NULL,
     name TEXT NOT NULL,
+    host TEXT NOT NULL CHECK (length(btrim(host)) > 0 AND host !~ '\s'),
+    port INTEGER NOT NULL DEFAULT 5060 CHECK (port BETWEEN 1 AND 65535),
+    transport TEXT NOT NULL DEFAULT 'udp' CHECK (transport IN ('udp', 'tcp', 'tls')),
+    health_status TEXT NOT NULL DEFAULT 'unknown' CHECK (health_status IN ('unknown', 'healthy', 'unhealthy')),
+    consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+    last_checked_at TIMESTAMPTZ,
+    last_response_code INTEGER CHECK (last_response_code BETWEEN 100 AND 699),
+    last_latency_ms INTEGER CHECK (last_latency_ms >= 0),
+    last_error TEXT,
+    cooldown_until TIMESTAMPTZ,
     direction TEXT NOT NULL DEFAULT 'bidirectional',
     status TEXT NOT NULL DEFAULT 'active',
 
@@ -103,6 +113,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_inbound_trunk_digest_identity
 
 CREATE INDEX IF NOT EXISTS idx_trunks_organization_status
     ON trunks (organization_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_trunks_carrier_id ON trunks (carrier_id);
+CREATE INDEX IF NOT EXISTS idx_trunks_health_probe ON trunks (last_checked_at)
+    WHERE status = 'active' AND direction IN ('outbound', 'bidirectional');
 
 CREATE TABLE IF NOT EXISTS trunk_source_ips (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

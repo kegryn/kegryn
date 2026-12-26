@@ -47,6 +47,9 @@ INSERT INTO trunks (
     organization_id,
     carrier_id,
     name,
+    host,
+    port,
+    transport,
     direction,
     max_cps,
     max_concurrent_calls,
@@ -57,23 +60,29 @@ SELECT
     $2 AS organization_id,
     c.id AS carrier_id,
     $3 AS name,
-    COALESCE($4, 'bidirectional') AS direction,
-    COALESCE($5, 10) AS max_cps,
-    COALESCE($6, 100) AS max_concurrent_calls,
-    COALESCE($7, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
+    $4 AS host,
+    COALESCE($5, CASE WHEN $6::text = 'tls' THEN 5061 ELSE 5060 END) AS port,
+    COALESCE($6, 'udp') AS transport,
+    COALESCE($7, 'bidirectional') AS direction,
+    COALESCE($8, 10) AS max_cps,
+    COALESCE($9, 100) AS max_concurrent_calls,
+    COALESCE($10, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
 FROM organizations AS o
 JOIN carriers AS c ON c.organization_id = o.id
 WHERE o.id = $2
-  AND c.id = $8
+  AND c.id = $11
   AND o.status = 'active'
   AND o.deleted_at IS NULL
-RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
+RETURNING id, organization_id, carrier_id, name, host, port, transport, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type CreateTrunkParams struct {
 	ID                 uuid.UUID `db:"id" json:"id"`
 	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
 	Name               string    `db:"name" json:"name"`
+	Host               string    `db:"host" json:"host"`
+	Port               *int32    `db:"port" json:"port"`
+	Transport          *string   `db:"transport" json:"transport"`
 	Direction          *string   `db:"direction" json:"direction"`
 	MaxCps             *int32    `db:"max_cps" json:"max_cps"`
 	MaxConcurrentCalls *int32    `db:"max_concurrent_calls" json:"max_concurrent_calls"`
@@ -86,6 +95,9 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		arg.ID,
 		arg.OrganizationID,
 		arg.Name,
+		arg.Host,
+		arg.Port,
+		arg.Transport,
 		arg.Direction,
 		arg.MaxCps,
 		arg.MaxConcurrentCalls,
@@ -98,6 +110,16 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		&i.OrganizationID,
 		&i.CarrierID,
 		&i.Name,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
 		&i.Direction,
 		&i.Status,
 		&i.OutboundAuthMethod,
@@ -112,83 +134,6 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const createTrunkEndpoint = `-- name: CreateTrunkEndpoint :one
-INSERT INTO trunk_endpoints (
-    organization_id,
-    trunk_id,
-    host,
-    port,
-    transport,
-    direction,
-    priority,
-    weight,
-    enabled
-)
-SELECT
-    t.organization_id AS organization_id,
-    t.id AS trunk_id,
-    $1 AS host,
-    COALESCE($2, 5060) AS port,
-    COALESCE($3, 'udp') AS transport,
-    COALESCE($4, 'bidirectional') AS direction,
-    COALESCE($5, 10) AS priority,
-    COALESCE($6, 100) AS weight,
-    COALESCE($7, true) AS enabled
-FROM trunks AS t
-WHERE t.id = $8
-  AND t.organization_id = $9
-RETURNING id, organization_id, trunk_id, host, port, transport, direction, priority, weight, enabled, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, created_at, updated_at
-`
-
-type CreateTrunkEndpointParams struct {
-	Host           string    `db:"host" json:"host"`
-	Port           *int32    `db:"port" json:"port"`
-	Transport      *string   `db:"transport" json:"transport"`
-	Direction      *string   `db:"direction" json:"direction"`
-	Priority       *int32    `db:"priority" json:"priority"`
-	Weight         *int32    `db:"weight" json:"weight"`
-	Enabled        *bool     `db:"enabled" json:"enabled"`
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) CreateTrunkEndpoint(ctx context.Context, arg CreateTrunkEndpointParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, createTrunkEndpoint,
-		arg.Host,
-		arg.Port,
-		arg.Transport,
-		arg.Direction,
-		arg.Priority,
-		arg.Weight,
-		arg.Enabled,
-		arg.TrunkID,
-		arg.OrganizationID,
-	)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -230,50 +175,6 @@ func (q *Queries) CreateTrunkSourceIP(ctx context.Context, arg CreateTrunkSource
 	return i, err
 }
 
-const deleteTrunkEndpoint = `-- name: DeleteTrunkEndpoint :one
-DELETE FROM trunk_endpoints AS te
-USING trunks AS t
-WHERE te.id = $1
-  AND te.trunk_id = $2
-  AND te.organization_id = $3
-  AND t.id = te.trunk_id
-  AND t.organization_id = te.organization_id
-RETURNING te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-`
-
-type DeleteTrunkEndpointParams struct {
-	ID             uuid.UUID `db:"id" json:"id"`
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) DeleteTrunkEndpoint(ctx context.Context, arg DeleteTrunkEndpointParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, deleteTrunkEndpoint, arg.ID, arg.TrunkID, arg.OrganizationID)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const deleteTrunkSourceIPs = `-- name: DeleteTrunkSourceIPs :exec
 DELETE FROM trunk_source_ips
 WHERE trunk_id = $1
@@ -297,7 +198,7 @@ SET status = 'disabled',
 WHERE id = $1
   AND organization_id = $2
   AND status = 'active'
-RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
+RETURNING id, organization_id, carrier_id, name, host, port, transport, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type DisableTrunkParams struct {
@@ -313,6 +214,16 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 		&i.OrganizationID,
 		&i.CarrierID,
 		&i.Name,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
 		&i.Direction,
 		&i.Status,
 		&i.OutboundAuthMethod,
@@ -333,57 +244,42 @@ func (q *Queries) DisableTrunk(ctx context.Context, arg DisableTrunkParams) (Tru
 	return i, err
 }
 
-const getActiveOutboundTrunkEndpoint = `-- name: GetActiveOutboundTrunkEndpoint :one
-SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE t.id = $1
-  AND t.organization_id = $2
-  AND t.status = 'active'
-  AND t.direction IN ('outbound', 'bidirectional')
-  AND te.enabled = true
-  AND te.direction IN ('outbound', 'bidirectional')
-  AND te.health_status <> 'unhealthy'
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
-LIMIT 1
+const getActiveOutboundTrunk = `-- name: GetActiveOutboundTrunk :one
+SELECT id, host, port, transport
+FROM trunks
+WHERE id = $1
+  AND organization_id = $2
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional')
+  AND health_status <> 'unhealthy'
 `
 
-type GetActiveOutboundTrunkEndpointParams struct {
+type GetActiveOutboundTrunkParams struct {
 	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) GetActiveOutboundTrunkEndpoint(ctx context.Context, arg GetActiveOutboundTrunkEndpointParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, getActiveOutboundTrunkEndpoint, arg.TrunkID, arg.OrganizationID)
-	var i TrunkEndpoint
+type GetActiveOutboundTrunkRow struct {
+	ID        uuid.UUID `db:"id" json:"id"`
+	Host      string    `db:"host" json:"host"`
+	Port      int32     `db:"port" json:"port"`
+	Transport string    `db:"transport" json:"transport"`
+}
+
+func (q *Queries) GetActiveOutboundTrunk(ctx context.Context, arg GetActiveOutboundTrunkParams) (GetActiveOutboundTrunkRow, error) {
+	row := q.db.QueryRow(ctx, getActiveOutboundTrunk, arg.TrunkID, arg.OrganizationID)
+	var i GetActiveOutboundTrunkRow
 	err := row.Scan(
 		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
 		&i.Host,
 		&i.Port,
 		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getTrunkByID = `-- name: GetTrunkByID :one
-SELECT id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
+SELECT id, organization_id, carrier_id, name, host, port, transport, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 FROM trunks
 WHERE id = $1
   AND organization_id = $2
@@ -403,6 +299,16 @@ func (q *Queries) GetTrunkByID(ctx context.Context, arg GetTrunkByIDParams) (Tru
 		&i.OrganizationID,
 		&i.CarrierID,
 		&i.Name,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
 		&i.Direction,
 		&i.Status,
 		&i.OutboundAuthMethod,
@@ -417,51 +323,6 @@ func (q *Queries) GetTrunkByID(ctx context.Context, arg GetTrunkByIDParams) (Tru
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getTrunkEndpointByID = `-- name: GetTrunkEndpointByID :one
-SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE te.id = $1
-  AND te.trunk_id = $2
-  AND te.organization_id = $3
-LIMIT 1
-`
-
-type GetTrunkEndpointByIDParams struct {
-	ID             uuid.UUID `db:"id" json:"id"`
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) GetTrunkEndpointByID(ctx context.Context, arg GetTrunkEndpointByIDParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, getTrunkEndpointByID, arg.ID, arg.TrunkID, arg.OrganizationID)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -506,132 +367,8 @@ func (q *Queries) GetTrunkInboundAuth(ctx context.Context, arg GetTrunkInboundAu
 	return i, err
 }
 
-const listTrunkEndpoints = `-- name: ListTrunkEndpoints :many
-SELECT te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-FROM trunk_endpoints AS te
-JOIN trunks AS t
-  ON t.id = te.trunk_id
- AND t.organization_id = te.organization_id
-WHERE te.trunk_id = $1
-  AND te.organization_id = $2
-ORDER BY te.priority ASC, te.weight DESC, te.created_at ASC
-`
-
-type ListTrunkEndpointsParams struct {
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) ListTrunkEndpoints(ctx context.Context, arg ListTrunkEndpointsParams) ([]TrunkEndpoint, error) {
-	rows, err := q.db.Query(ctx, listTrunkEndpoints, arg.TrunkID, arg.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TrunkEndpoint{}
-	for rows.Next() {
-		var i TrunkEndpoint
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.TrunkID,
-			&i.Host,
-			&i.Port,
-			&i.Transport,
-			&i.Direction,
-			&i.Priority,
-			&i.Weight,
-			&i.Enabled,
-			&i.HealthStatus,
-			&i.ConsecutiveFailures,
-			&i.LastCheckedAt,
-			&i.LastResponseCode,
-			&i.LastLatencyMs,
-			&i.LastError,
-			&i.CooldownUntil,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTrunkEndpointsForHealthCheck = `-- name: ListTrunkEndpointsForHealthCheck :many
-WITH due AS (
-    SELECT te.id
-    FROM trunk_endpoints AS te
-    JOIN trunks AS t
-      ON t.id = te.trunk_id
-     AND t.organization_id = te.organization_id
-    WHERE te.enabled = true
-      AND t.status = 'active'
-      AND (te.cooldown_until IS NULL OR te.cooldown_until <= $1)
-      AND (te.last_checked_at IS NULL OR te.last_checked_at <= $2)
-    ORDER BY te.last_checked_at ASC NULLS FIRST
-    LIMIT $3
-    FOR UPDATE OF te SKIP LOCKED
-)
-UPDATE trunk_endpoints AS te
-SET last_checked_at = $1
-FROM due
-WHERE te.id = due.id
-RETURNING te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-`
-
-type ListTrunkEndpointsForHealthCheckParams struct {
-	CheckedAt pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	DueBefore pgtype.Timestamptz `db:"due_before" json:"due_before"`
-	BatchSize int32              `db:"batch_size" json:"batch_size"`
-}
-
-func (q *Queries) ListTrunkEndpointsForHealthCheck(ctx context.Context, arg ListTrunkEndpointsForHealthCheckParams) ([]TrunkEndpoint, error) {
-	rows, err := q.db.Query(ctx, listTrunkEndpointsForHealthCheck, arg.CheckedAt, arg.DueBefore, arg.BatchSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TrunkEndpoint{}
-	for rows.Next() {
-		var i TrunkEndpoint
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.TrunkID,
-			&i.Host,
-			&i.Port,
-			&i.Transport,
-			&i.Direction,
-			&i.Priority,
-			&i.Weight,
-			&i.Enabled,
-			&i.HealthStatus,
-			&i.ConsecutiveFailures,
-			&i.LastCheckedAt,
-			&i.LastResponseCode,
-			&i.LastLatencyMs,
-			&i.LastError,
-			&i.CooldownUntil,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTrunksByOrganizationID = `-- name: ListTrunksByOrganizationID :many
-SELECT id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
+SELECT id, organization_id, carrier_id, name, host, port, transport, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 FROM trunks
 WHERE organization_id = $1
   AND ($2::text IS NULL OR status = $2::text)
@@ -690,6 +427,16 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 			&i.OrganizationID,
 			&i.CarrierID,
 			&i.Name,
+			&i.Host,
+			&i.Port,
+			&i.Transport,
+			&i.HealthStatus,
+			&i.ConsecutiveFailures,
+			&i.LastCheckedAt,
+			&i.LastResponseCode,
+			&i.LastLatencyMs,
+			&i.LastError,
+			&i.CooldownUntil,
 			&i.Direction,
 			&i.Status,
 			&i.OutboundAuthMethod,
@@ -717,8 +464,84 @@ func (q *Queries) ListTrunksByOrganizationID(ctx context.Context, arg ListTrunks
 	return items, nil
 }
 
-const markTrunkEndpointHealthy = `-- name: MarkTrunkEndpointHealthy :one
-UPDATE trunk_endpoints
+const listTrunksForHealthCheck = `-- name: ListTrunksForHealthCheck :many
+WITH due AS (
+    SELECT candidate.id
+    FROM trunks AS candidate
+    WHERE candidate.status = 'active'
+      AND candidate.direction IN ('outbound', 'bidirectional')
+      AND (candidate.cooldown_until IS NULL OR candidate.cooldown_until <= $1)
+      AND (candidate.last_checked_at IS NULL OR candidate.last_checked_at <= $2)
+    ORDER BY candidate.last_checked_at ASC NULLS FIRST
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE trunks AS t
+SET last_checked_at = $1
+FROM due
+WHERE t.id = due.id
+RETURNING t.id, t.organization_id, t.carrier_id, t.name, t.host, t.port, t.transport, t.health_status, t.consecutive_failures, t.last_checked_at, t.last_response_code, t.last_latency_ms, t.last_error, t.cooldown_until, t.direction, t.status, t.outbound_auth_method, t.auth_username, t.auth_realm, t.auth_secret_ciphertext, t.inbound_enabled, t.inbound_auth_method, t.inbound_username, t.inbound_realm, t.inbound_secret_ciphertext, t.max_cps, t.max_concurrent_calls, t.codecs, t.created_at, t.updated_at
+`
+
+type ListTrunksForHealthCheckParams struct {
+	CheckedAt pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
+	DueBefore pgtype.Timestamptz `db:"due_before" json:"due_before"`
+	BatchSize int32              `db:"batch_size" json:"batch_size"`
+}
+
+func (q *Queries) ListTrunksForHealthCheck(ctx context.Context, arg ListTrunksForHealthCheckParams) ([]Trunk, error) {
+	rows, err := q.db.Query(ctx, listTrunksForHealthCheck, arg.CheckedAt, arg.DueBefore, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Trunk{}
+	for rows.Next() {
+		var i Trunk
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CarrierID,
+			&i.Name,
+			&i.Host,
+			&i.Port,
+			&i.Transport,
+			&i.HealthStatus,
+			&i.ConsecutiveFailures,
+			&i.LastCheckedAt,
+			&i.LastResponseCode,
+			&i.LastLatencyMs,
+			&i.LastError,
+			&i.CooldownUntil,
+			&i.Direction,
+			&i.Status,
+			&i.OutboundAuthMethod,
+			&i.AuthUsername,
+			&i.AuthRealm,
+			&i.AuthSecretCiphertext,
+			&i.InboundEnabled,
+			&i.InboundAuthMethod,
+			&i.InboundUsername,
+			&i.InboundRealm,
+			&i.InboundSecretCiphertext,
+			&i.MaxCps,
+			&i.MaxConcurrentCalls,
+			&i.Codecs,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markTrunkHealthy = `-- name: MarkTrunkHealthy :exec
+UPDATE trunks
 SET
     health_status = 'healthy',
     consecutive_failures = 0,
@@ -728,50 +551,32 @@ SET
     last_error = NULL,
     cooldown_until = NULL
 WHERE id = $4
-RETURNING id, organization_id, trunk_id, host, port, transport, direction, priority, weight, enabled, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, created_at, updated_at
+  AND last_checked_at = $5
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional')
 `
 
-type MarkTrunkEndpointHealthyParams struct {
+type MarkTrunkHealthyParams struct {
 	CheckedAt    pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
 	ResponseCode *int32             `db:"response_code" json:"response_code"`
 	LatencyMs    *int32             `db:"latency_ms" json:"latency_ms"`
 	ID           uuid.UUID          `db:"id" json:"id"`
+	ClaimedAt    pgtype.Timestamptz `db:"claimed_at" json:"claimed_at"`
 }
 
-func (q *Queries) MarkTrunkEndpointHealthy(ctx context.Context, arg MarkTrunkEndpointHealthyParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, markTrunkEndpointHealthy,
+func (q *Queries) MarkTrunkHealthy(ctx context.Context, arg MarkTrunkHealthyParams) error {
+	_, err := q.db.Exec(ctx, markTrunkHealthy,
 		arg.CheckedAt,
 		arg.ResponseCode,
 		arg.LatencyMs,
 		arg.ID,
+		arg.ClaimedAt,
 	)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	return err
 }
 
-const markTrunkEndpointProbeFailed = `-- name: MarkTrunkEndpointProbeFailed :one
-UPDATE trunk_endpoints
+const markTrunkProbeFailed = `-- name: MarkTrunkProbeFailed :exec
+UPDATE trunks
 SET
     consecutive_failures = consecutive_failures + 1,
     health_status = CASE
@@ -788,50 +593,32 @@ SET
         ELSE NULL
     END
 WHERE id = $6
-RETURNING id, organization_id, trunk_id, host, port, transport, direction, priority, weight, enabled, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, created_at, updated_at
+  AND last_checked_at = $7
+  AND status = 'active'
+  AND direction IN ('outbound', 'bidirectional')
 `
 
-type MarkTrunkEndpointProbeFailedParams struct {
+type MarkTrunkProbeFailedParams struct {
 	FailureThreshold int32              `db:"failure_threshold" json:"failure_threshold"`
 	CheckedAt        pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
 	LatencyMs        *int32             `db:"latency_ms" json:"latency_ms"`
 	LastError        *string            `db:"last_error" json:"last_error"`
 	CooldownUntil    pgtype.Timestamptz `db:"cooldown_until" json:"cooldown_until"`
 	ID               uuid.UUID          `db:"id" json:"id"`
+	ClaimedAt        pgtype.Timestamptz `db:"claimed_at" json:"claimed_at"`
 }
 
-func (q *Queries) MarkTrunkEndpointProbeFailed(ctx context.Context, arg MarkTrunkEndpointProbeFailedParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, markTrunkEndpointProbeFailed,
+func (q *Queries) MarkTrunkProbeFailed(ctx context.Context, arg MarkTrunkProbeFailedParams) error {
+	_, err := q.db.Exec(ctx, markTrunkProbeFailed,
 		arg.FailureThreshold,
 		arg.CheckedAt,
 		arg.LatencyMs,
 		arg.LastError,
 		arg.CooldownUntil,
 		arg.ID,
+		arg.ClaimedAt,
 	)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	return err
 }
 
 const setTrunkInboundDigestAuth = `-- name: SetTrunkInboundDigestAuth :exec
@@ -968,20 +755,69 @@ const updateTrunk = `-- name: UpdateTrunk :one
 UPDATE trunks
 SET
     name = COALESCE($1, name),
-    direction = COALESCE($2, direction),
-    status = COALESCE($3, status),
-    inbound_enabled = COALESCE($4, inbound_enabled),
-    max_cps = COALESCE($5, max_cps),
-    max_concurrent_calls = COALESCE($6, max_concurrent_calls),
-    codecs = COALESCE($7, codecs),
+    host = COALESCE($2, host),
+    port = COALESCE($3, port),
+    transport = COALESCE($4, transport),
+    health_status = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN 'unknown'
+        ELSE health_status
+    END,
+    consecutive_failures = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN 0
+        ELSE consecutive_failures
+    END,
+    last_checked_at = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN NULL
+        ELSE last_checked_at
+    END,
+    last_response_code = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN NULL
+        ELSE last_response_code
+    END,
+    last_latency_ms = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN NULL
+        ELSE last_latency_ms
+    END,
+    last_error = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN NULL
+        ELSE last_error
+    END,
+    cooldown_until = CASE
+        WHEN $2::TEXT IS NOT NULL
+          OR $3::INTEGER IS NOT NULL
+          OR $4::TEXT IS NOT NULL THEN NULL
+        ELSE cooldown_until
+    END,
+
+    direction = COALESCE($5, direction),
+    status = COALESCE($6, status),
+    inbound_enabled = COALESCE($7, inbound_enabled),
+    max_cps = COALESCE($8, max_cps),
+    max_concurrent_calls = COALESCE($9, max_concurrent_calls),
+    codecs = COALESCE($10, codecs),
     updated_at = NOW()
-WHERE id = $8
-  AND organization_id = $9
-RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
+WHERE id = $11
+  AND organization_id = $12
+RETURNING id, organization_id, carrier_id, name, host, port, transport, health_status, consecutive_failures, last_checked_at, last_response_code, last_latency_ms, last_error, cooldown_until, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type UpdateTrunkParams struct {
 	Name               *string   `db:"name" json:"name"`
+	Host               *string   `db:"host" json:"host"`
+	Port               *int32    `db:"port" json:"port"`
+	Transport          *string   `db:"transport" json:"transport"`
 	Direction          *string   `db:"direction" json:"direction"`
 	Status             *string   `db:"status" json:"status"`
 	InboundEnabled     *bool     `db:"inbound_enabled" json:"inbound_enabled"`
@@ -995,6 +831,9 @@ type UpdateTrunkParams struct {
 func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk, error) {
 	row := q.db.QueryRow(ctx, updateTrunk,
 		arg.Name,
+		arg.Host,
+		arg.Port,
+		arg.Transport,
 		arg.Direction,
 		arg.Status,
 		arg.InboundEnabled,
@@ -1010,6 +849,16 @@ func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk
 		&i.OrganizationID,
 		&i.CarrierID,
 		&i.Name,
+		&i.Host,
+		&i.Port,
+		&i.Transport,
+		&i.HealthStatus,
+		&i.ConsecutiveFailures,
+		&i.LastCheckedAt,
+		&i.LastResponseCode,
+		&i.LastLatencyMs,
+		&i.LastError,
+		&i.CooldownUntil,
 		&i.Direction,
 		&i.Status,
 		&i.OutboundAuthMethod,
@@ -1024,119 +873,6 @@ func (q *Queries) UpdateTrunk(ctx context.Context, arg UpdateTrunkParams) (Trunk
 		&i.MaxCps,
 		&i.MaxConcurrentCalls,
 		&i.Codecs,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const updateTrunkEndpoint = `-- name: UpdateTrunkEndpoint :one
-UPDATE trunk_endpoints AS te
-SET
-    host = COALESCE($1, te.host),
-    port = COALESCE($2, te.port),
-    transport = COALESCE($3, te.transport),
-    direction = COALESCE($4, te.direction),
-    priority = COALESCE($5, te.priority),
-    weight = COALESCE($6, te.weight),
-    enabled = COALESCE($7, te.enabled),
-    health_status = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN 'unknown'
-        ELSE te.health_status
-    END,
-    consecutive_failures = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN 0
-        ELSE te.consecutive_failures
-    END,
-    last_checked_at = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_checked_at
-    END,
-    last_response_code = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_response_code
-    END,
-    last_latency_ms = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_latency_ms
-    END,
-    last_error = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN NULL
-        ELSE te.last_error
-    END,
-    cooldown_until = CASE
-        WHEN $1::TEXT IS NOT NULL
-          OR $2::INTEGER IS NOT NULL
-          OR $3::TEXT IS NOT NULL THEN NULL
-        ELSE te.cooldown_until
-    END,
-    updated_at = NOW()
-FROM trunks AS t
-WHERE te.id = $8
-  AND te.trunk_id = $9
-  AND te.organization_id = $10
-  AND t.id = te.trunk_id
-  AND t.organization_id = te.organization_id
-RETURNING te.id, te.organization_id, te.trunk_id, te.host, te.port, te.transport, te.direction, te.priority, te.weight, te.enabled, te.health_status, te.consecutive_failures, te.last_checked_at, te.last_response_code, te.last_latency_ms, te.last_error, te.cooldown_until, te.created_at, te.updated_at
-`
-
-type UpdateTrunkEndpointParams struct {
-	Host           *string   `db:"host" json:"host"`
-	Port           *int32    `db:"port" json:"port"`
-	Transport      *string   `db:"transport" json:"transport"`
-	Direction      *string   `db:"direction" json:"direction"`
-	Priority       *int32    `db:"priority" json:"priority"`
-	Weight         *int32    `db:"weight" json:"weight"`
-	Enabled        *bool     `db:"enabled" json:"enabled"`
-	ID             uuid.UUID `db:"id" json:"id"`
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) UpdateTrunkEndpoint(ctx context.Context, arg UpdateTrunkEndpointParams) (TrunkEndpoint, error) {
-	row := q.db.QueryRow(ctx, updateTrunkEndpoint,
-		arg.Host,
-		arg.Port,
-		arg.Transport,
-		arg.Direction,
-		arg.Priority,
-		arg.Weight,
-		arg.Enabled,
-		arg.ID,
-		arg.TrunkID,
-		arg.OrganizationID,
-	)
-	var i TrunkEndpoint
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.TrunkID,
-		&i.Host,
-		&i.Port,
-		&i.Transport,
-		&i.Direction,
-		&i.Priority,
-		&i.Weight,
-		&i.Enabled,
-		&i.HealthStatus,
-		&i.ConsecutiveFailures,
-		&i.LastCheckedAt,
-		&i.LastResponseCode,
-		&i.LastLatencyMs,
-		&i.LastError,
-		&i.CooldownUntil,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

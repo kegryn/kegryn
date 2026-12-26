@@ -36,7 +36,7 @@ func TestNormalizeSourceIPs(t *testing.T) {
 }
 
 func TestNormalizeCreateRequiresInboundSetupAfterCreation(t *testing.T) {
-	req := CreateTrunk{CarrierID: uuid.New(), Name: "Production", InboundEnabled: new(true)}
+	req := CreateTrunk{CarrierID: uuid.New(), Name: "Production", Host: "sip.example.com", InboundEnabled: new(true)}
 	if err := normalizeCreate(&req); err == nil {
 		t.Fatal("accepted inbound traffic before authentication was configured")
 	}

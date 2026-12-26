@@ -134,16 +134,15 @@ const (
 )
 
 type OriginateRequest struct {
-	CallID          uuid.UUID
-	SIPCallID       string
-	TrunkID         uuid.UUID
-	TrunkEndpointID uuid.UUID
-	Destination     string
-	CallerID        string
-	EndpointHost    string
-	EndpointPort    uint16
-	Transport       string
-	PinnedIP        net.IP
+	CallID       uuid.UUID
+	SIPCallID    string
+	TrunkID      uuid.UUID
+	Destination  string
+	CallerID     string
+	EndpointHost string
+	EndpointPort uint16
+	Transport    string
+	PinnedIP     net.IP
 }
 
 type OriginateResult struct {
@@ -151,7 +150,7 @@ type OriginateResult struct {
 }
 
 func (c *Client) Originate(ctx context.Context, req OriginateRequest) (OriginateResult, error) {
-	if req.CallID == uuid.Nil || req.TrunkID == uuid.Nil || req.TrunkEndpointID == uuid.Nil {
+	if req.CallID == uuid.Nil || req.TrunkID == uuid.Nil {
 		return OriginateResult{}, fmt.Errorf("call and trunk identifiers are required")
 	}
 	if strings.TrimSpace(req.SIPCallID) == "" || strings.ContainsAny(req.SIPCallID, "\r\n") {
@@ -193,8 +192,9 @@ func (c *Client) Originate(ctx context.Context, req OriginateRequest) (Originate
 		"Max-Forwards: 70",
 		"X-Kegryn-Call-ID: " + req.CallID.String(),
 		"X-Kegryn-Trunk-ID: " + req.TrunkID.String(),
-		"X-Kegryn-Endpoint-ID: " + req.TrunkEndpointID.String(),
-		"X-Kegryn-Endpoint-Host: " + host,
+		"X-Kegryn-Trunk-Host: " + host,
+		"X-Kegryn-Trunk-Port: " + strconv.Itoa(int(req.EndpointPort)),
+		"X-Kegryn-Trunk-Transport: " + transport,
 		"X-Kegryn-Pinned-IP: " + pinned,
 	}, "\r\n") + "\r\n"
 

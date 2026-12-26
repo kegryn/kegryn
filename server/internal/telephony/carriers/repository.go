@@ -37,3 +37,8 @@ func (r *Repository) Update(
 		sqlc.UpdateCarrierParams{OrganizationID: organizationID, ID: id, Name: name},
 	)
 }
+
+func (r *Repository) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
+	_, err := r.queries.DeleteCarrier(ctx, sqlc.DeleteCarrierParams{OrganizationID: organizationID, ID: id})
+	return err
+}

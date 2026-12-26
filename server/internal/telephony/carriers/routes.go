@@ -42,4 +42,15 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Parameters:        []*huma.Param{httpapi.UUIDPath("carrier_id")},
 		Errors:            []int{409},
 	}.RegisterOrganization(api, h.Update)
+
+	httpapi.Route{
+		ID:                "deleteCarrier",
+		Method:            http.MethodDelete,
+		Path:              "/{carrier_id}",
+		Tag:               "Carriers",
+		OrganizationToken: true,
+		NoContent:         true,
+		Parameters:        []*huma.Param{httpapi.UUIDPath("carrier_id")},
+		Errors:            []int{409},
+	}.RegisterOrganization(api, h.Delete)
 }

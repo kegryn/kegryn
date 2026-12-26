@@ -55,6 +55,9 @@ func (s *Service) Create(
 		return repo.Create(ctx, sqlc.CreateTrunkParams{
 			ID:                 uuid.New(),
 			OrganizationID:     organizationID,
+			Host:               req.Host,
+			Port:               req.Port,
+			Transport:          req.Transport,
 			CarrierID:          req.CarrierID,
 			Name:               req.Name,
 			Direction:          req.Direction,
@@ -161,40 +164,8 @@ func (s *Service) Validate(
 		result.Warnings = append(result.Warnings, "trunk is disabled")
 	}
 
-	endpoints, err := s.repo.ListEndpoints(ctx, organizationID, id)
-	if err != nil {
-		return ValidationResponse{}, apperror.NewInternal(
-			"list trunk endpoints",
-			err,
-		)
-	}
-
-	if trunk.Direction == "outbound" ||
-		trunk.Direction == "bidirectional" {
-		enabled := 0
-		routable := 0
-		for _, endpoint := range endpoints {
-			if !endpoint.Enabled ||
-				(endpoint.Direction != "outbound" &&
-					endpoint.Direction != "bidirectional") {
-				continue
-			}
-			enabled++
-			if endpoint.HealthStatus != "unhealthy" {
-				routable++
-			}
-		}
-		if enabled == 0 {
-			result.Errors = append(
-				result.Errors,
-				"trunk has no enabled outbound endpoint",
-			)
-		} else if routable == 0 {
-			result.Errors = append(
-				result.Errors,
-				"trunk has no healthy outbound endpoint",
-			)
-		}
+	if trunk.Direction != "inbound" && trunk.HealthStatus == "unhealthy" {
+		result.Errors = append(result.Errors, "trunk destination is unhealthy")
 	}
 
 	result.Valid = len(result.Errors) == 0
@@ -222,6 +193,9 @@ func (s *Service) Update(
 				codecs = *req.Codecs
 			}
 			item, err := repo.Update(ctx, sqlc.UpdateTrunkParams{
+				Host:               req.Host,
+				Port:               req.Port,
+				Transport:          req.Transport,
 				Name:               req.Name,
 				Direction:          req.Direction,
 				Status:             req.Status,
@@ -407,236 +381,6 @@ func (s *Service) SetInboundAuth(
 	return writeError(err, "update inbound authentication")
 }
 
-func (s *Service) CreateEndpoint(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-	req EndpointCreateRequest,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	host, err := normalizeHost(req.Host)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	if req.Port != nil {
-		if err := validatePort(*req.Port); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Transport != nil {
-		value, err := normalizeChoice(
-			*req.Transport,
-			transports,
-			"transport",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Transport = &value
-	}
-	if req.Direction != nil {
-		value, err := normalizeChoice(
-			*req.Direction,
-			directions,
-			"direction",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Direction = &value
-	}
-	if req.Priority != nil {
-		if err := validatePriority(*req.Priority); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Weight != nil {
-		if err := validateWeight(*req.Weight); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-
-	item, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointCreated,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.CreateEndpoint(
-				ctx,
-				sqlc.CreateTrunkEndpointParams{
-					OrganizationID: organizationID,
-					TrunkID:        trunkID,
-					Host:           host,
-					Port:           req.Port,
-					Transport:      req.Transport,
-					Direction:      req.Direction,
-					Priority:       req.Priority,
-					Weight:         req.Weight,
-					Enabled:        req.Enabled,
-				},
-			)
-		},
-	)
-	return item, writeError(err, "trunk endpoint not found")
-}
-
-func (s *Service) ListEndpoints(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-) ([]sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return nil, err
-	}
-	items, err := s.repo.ListEndpoints(ctx, organizationID, trunkID)
-	if err != nil {
-		return nil, apperror.NewInternal("list trunk endpoints", err)
-	}
-	return items, nil
-}
-
-func (s *Service) GetEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.Get(ctx, organizationID, trunkID); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	if err := validateID(id, "endpoint_id"); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-	item, err := s.repo.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	)
-	return item, readError(err, "trunk endpoint not found")
-}
-
-func (s *Service) UpdateEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-	req EndpointUpdateRequest,
-) (sqlc.TrunkEndpoint, error) {
-	if _, err := s.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	if req.Host == nil &&
-		req.Port == nil &&
-		req.Transport == nil &&
-		req.Direction == nil &&
-		req.Priority == nil &&
-		req.Weight == nil &&
-		req.Enabled == nil {
-		return sqlc.TrunkEndpoint{}, apperror.NewBadRequest(
-			"at least one field is required",
-		)
-	}
-
-	if req.Host != nil {
-		value, err := normalizeHost(*req.Host)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Host = &value
-	}
-	if req.Port != nil {
-		if err := validatePort(*req.Port); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Transport != nil {
-		value, err := normalizeChoice(
-			*req.Transport,
-			transports,
-			"transport",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Transport = &value
-	}
-	if req.Direction != nil {
-		value, err := normalizeChoice(
-			*req.Direction,
-			directions,
-			"direction",
-		)
-		if err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-		req.Direction = &value
-	}
-	if req.Priority != nil {
-		if err := validatePriority(*req.Priority); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-	if req.Weight != nil {
-		if err := validateWeight(*req.Weight); err != nil {
-			return sqlc.TrunkEndpoint{}, err
-		}
-	}
-
-	item, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointUpdated,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.UpdateEndpoint(
-				ctx,
-				sqlc.UpdateTrunkEndpointParams{
-					Host:           req.Host,
-					Port:           req.Port,
-					Transport:      req.Transport,
-					Direction:      req.Direction,
-					Priority:       req.Priority,
-					Weight:         req.Weight,
-					Enabled:        req.Enabled,
-					ID:             id,
-					TrunkID:        trunkID,
-					OrganizationID: organizationID,
-				},
-			)
-		},
-	)
-	return item, writeError(err, "trunk endpoint not found")
-}
-
-func (s *Service) DeleteEndpoint(
-	ctx context.Context,
-	organizationID, trunkID, id uuid.UUID,
-) error {
-	if _, err := s.GetEndpoint(
-		ctx,
-		organizationID,
-		trunkID,
-		id,
-	); err != nil {
-		return err
-	}
-
-	_, err := s.mutateEndpoint(
-		ctx,
-		EventTrunkEndpointDeleted,
-		func(repo *Repository) (sqlc.TrunkEndpoint, error) {
-			return repo.DeleteEndpoint(
-				ctx,
-				organizationID,
-				trunkID,
-				id,
-			)
-		},
-	)
-	return writeError(err, "trunk endpoint not found")
-}
-
 func (s *Service) mutateTrunk(
 	ctx context.Context,
 	eventType EventType,
@@ -667,7 +411,6 @@ func (s *Service) mutateTrunk(
 		tx,
 		eventType,
 		item,
-		nil,
 		response(item),
 	); err != nil {
 		return sqlc.Trunk{}, err
@@ -682,67 +425,11 @@ func (s *Service) mutateTrunk(
 	return item, nil
 }
 
-func (s *Service) mutateEndpoint(
-	ctx context.Context,
-	eventType EventType,
-	mutation func(*Repository) (sqlc.TrunkEndpoint, error),
-) (sqlc.TrunkEndpoint, error) {
-	if s.db == nil || s.outbox == nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"trunk database is required for domain events",
-		)
-	}
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"begin trunk endpoint transaction: %w",
-			err,
-		)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	item, err := mutation(s.repo.WithTx(tx))
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	trunk, err := s.repo.WithTx(tx).Get(
-		ctx,
-		item.OrganizationID,
-		item.TrunkID,
-	)
-	if err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	endpointID := item.ID
-	if err := s.insertEvent(
-		ctx,
-		tx,
-		eventType,
-		trunk,
-		&endpointID,
-		endpointResponse(item),
-	); err != nil {
-		return sqlc.TrunkEndpoint{}, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return sqlc.TrunkEndpoint{}, fmt.Errorf(
-			"commit trunk endpoint transaction: %w",
-			err,
-		)
-	}
-	return item, nil
-}
-
 func (s *Service) insertEvent(
 	ctx context.Context,
 	tx pgx.Tx,
 	eventType EventType,
 	trunk sqlc.Trunk,
-	endpointID *uuid.UUID,
 	resource any,
 ) error {
 	if _, err := s.outbox.WithTx(tx).Insert(ctx, outbox.Event{
@@ -753,7 +440,6 @@ func (s *Service) insertEvent(
 			EventType:      eventType,
 			OrganizationID: trunk.OrganizationID,
 			TrunkID:        trunk.ID,
-			EndpointID:     endpointID,
 			Resource:       resource,
 			OccurredAt:     time.Now().UTC(),
 		},

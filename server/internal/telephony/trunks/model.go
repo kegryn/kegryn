@@ -17,6 +17,9 @@ type DigestCredential struct {
 }
 
 type CreateTrunk struct {
+	Host               string    `json:"host"`
+	Port               *int32    `json:"port,omitempty"`
+	Transport          *string   `json:"transport,omitempty"`
 	CarrierID          uuid.UUID `json:"carrier_id"                     format:"uuid"`
 	Name               string    `json:"name"`
 	Direction          *string   `json:"direction,omitempty"`
@@ -27,6 +30,9 @@ type CreateTrunk struct {
 }
 
 type UpdateTrunk struct {
+	Host               *string   `json:"host,omitempty"`
+	Port               *int32    `json:"port,omitempty"`
+	Transport          *string   `json:"transport,omitempty"`
 	Name               *string   `json:"name,omitempty"`
 	Direction          *string   `json:"direction,omitempty"`
 	Status             *string   `json:"status,omitempty"`
@@ -55,89 +61,48 @@ type InboundAuthResponse struct {
 	SourceIPs []string `json:"source_ips"         nullable:"false"`
 }
 
-type EndpointCreateRequest struct {
-	Host      string  `json:"host"`
-	Port      *int32  `json:"port,omitempty"`
-	Transport *string `json:"transport,omitempty"`
-	Direction *string `json:"direction,omitempty"`
-	Priority  *int32  `json:"priority,omitempty"`
-	Weight    *int32  `json:"weight,omitempty"`
-	Enabled   *bool   `json:"enabled,omitempty"`
-}
-
-type EndpointUpdateRequest struct {
-	Host      *string `json:"host,omitempty"`
-	Port      *int32  `json:"port,omitempty"`
-	Transport *string `json:"transport,omitempty"`
-	Direction *string `json:"direction,omitempty"`
-	Priority  *int32  `json:"priority,omitempty"`
-	Weight    *int32  `json:"weight,omitempty"`
-	Enabled   *bool   `json:"enabled,omitempty"`
-}
-
 type EventType string
 
 const (
-	EventTrunkCreated         EventType = "trunk.created"
-	EventTrunkUpdated         EventType = "trunk.updated"
-	EventTrunkDisabled        EventType = "trunk.disabled"
-	EventTrunkEndpointCreated EventType = "trunk.endpoint.created"
-	EventTrunkEndpointUpdated EventType = "trunk.endpoint.updated"
-	EventTrunkEndpointDeleted EventType = "trunk.endpoint.deleted"
+	EventTrunkCreated  EventType = "trunk.created"
+	EventTrunkUpdated  EventType = "trunk.updated"
+	EventTrunkDisabled EventType = "trunk.disabled"
 )
 
 type Event struct {
-	EventType      EventType  `json:"event_type"`
-	OrganizationID uuid.UUID  `json:"organization_id"       format:"uuid"`
-	TrunkID        uuid.UUID  `json:"trunk_id"              format:"uuid"`
-	EndpointID     *uuid.UUID `json:"endpoint_id,omitempty" format:"uuid"`
-	Resource       any        `json:"resource"`
-	OccurredAt     time.Time  `json:"occurred_at"`
+	EventType      EventType `json:"event_type"`
+	OrganizationID uuid.UUID `json:"organization_id"       format:"uuid"`
+	TrunkID        uuid.UUID `json:"trunk_id"              format:"uuid"`
+	Resource       any       `json:"resource"`
+	OccurredAt     time.Time `json:"occurred_at"`
 }
 
 type TrunkResponse struct {
-	CarrierID              uuid.UUID `json:"carrier_id"                  format:"uuid"`
-	ID                     uuid.UUID `json:"id"                          format:"uuid"`
-	OrganizationID         uuid.UUID `json:"organization_id"             format:"uuid"`
-	Name                   string    `json:"name"`
-	Direction              string    `json:"direction"`
-	Status                 string    `json:"status"`
-	OutboundAuthMethod     string    `json:"outbound_auth_method"`
-	OutboundUsername       *string   `json:"outbound_username,omitempty"`
-	OutboundRealm          *string   `json:"outbound_realm,omitempty"`
-	HasOutboundCredentials bool      `json:"has_outbound_credentials"`
-	InboundEnabled         bool      `json:"inbound_enabled"`
-	InboundAuthMethod      string    `json:"inbound_auth_method"`
-	InboundUsername        *string   `json:"inbound_username,omitempty"`
-	InboundRealm           *string   `json:"inbound_realm,omitempty"`
-	HasInboundCredentials  bool      `json:"has_inbound_credentials"`
-	MaxCPS                 int32     `json:"max_cps"`
-	MaxConcurrentCalls     int32     `json:"max_concurrent_calls"`
-	Codecs                 []string  `json:"codecs"`
-	CreatedAt              time.Time `json:"created_at"`
-	UpdatedAt              time.Time `json:"updated_at"`
-}
-
-type EndpointResponse struct {
-	ID                  uuid.UUID  `json:"id"                           format:"uuid"`
-	OrganizationID      uuid.UUID  `json:"organization_id"              format:"uuid"`
-	TrunkID             uuid.UUID  `json:"trunk_id"                     format:"uuid"`
-	Host                string     `json:"host"`
-	Port                int32      `json:"port"`
-	Transport           string     `json:"transport"`
-	Direction           string     `json:"direction"`
-	Priority            int32      `json:"priority"`
-	Weight              int32      `json:"weight"`
-	Enabled             bool       `json:"enabled"`
-	HealthStatus        string     `json:"health_status"`
-	ConsecutiveFailures int32      `json:"consecutive_failures"`
-	LastCheckedAt       *time.Time `json:"last_checked_at,omitempty"`
-	LastResponseCode    *int32     `json:"last_response_code,omitempty"`
-	LastLatencyMs       *int32     `json:"last_latency_ms,omitempty"`
-	LastError           *string    `json:"last_error,omitempty"`
-	CooldownUntil       *time.Time `json:"cooldown_until,omitempty"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	Host                   string     `json:"host"`
+	Port                   int32      `json:"port"`
+	Transport              string     `json:"transport"`
+	HealthStatus           string     `json:"health_status"`
+	LastCheckedAt          *time.Time `json:"last_checked_at,omitempty"`
+	CarrierID              uuid.UUID  `json:"carrier_id"                  format:"uuid"`
+	ID                     uuid.UUID  `json:"id"                          format:"uuid"`
+	OrganizationID         uuid.UUID  `json:"organization_id"             format:"uuid"`
+	Name                   string     `json:"name"`
+	Direction              string     `json:"direction"`
+	Status                 string     `json:"status"`
+	OutboundAuthMethod     string     `json:"outbound_auth_method"`
+	OutboundUsername       *string    `json:"outbound_username,omitempty"`
+	OutboundRealm          *string    `json:"outbound_realm,omitempty"`
+	HasOutboundCredentials bool       `json:"has_outbound_credentials"`
+	InboundEnabled         bool       `json:"inbound_enabled"`
+	InboundAuthMethod      string     `json:"inbound_auth_method"`
+	InboundUsername        *string    `json:"inbound_username,omitempty"`
+	InboundRealm           *string    `json:"inbound_realm,omitempty"`
+	HasInboundCredentials  bool       `json:"has_inbound_credentials"`
+	MaxCPS                 int32      `json:"max_cps"`
+	MaxConcurrentCalls     int32      `json:"max_concurrent_calls"`
+	Codecs                 []string   `json:"codecs"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
 }
 
 type ValidationResponse struct {
@@ -148,6 +113,11 @@ type ValidationResponse struct {
 
 func response(trunk sqlc.Trunk) TrunkResponse {
 	return TrunkResponse{
+		Host:                   trunk.Host,
+		Port:                   trunk.Port,
+		Transport:              trunk.Transport,
+		HealthStatus:           trunk.HealthStatus,
+		LastCheckedAt:          pgconv.TimestamptzToTimePtr(trunk.LastCheckedAt),
 		CarrierID:              trunk.CarrierID,
 		ID:                     trunk.ID,
 		OrganizationID:         trunk.OrganizationID,
@@ -171,37 +141,9 @@ func response(trunk sqlc.Trunk) TrunkResponse {
 	}
 }
 
-func endpointResponse(endpoint sqlc.TrunkEndpoint) EndpointResponse {
-	return EndpointResponse{
-		ID:                  endpoint.ID,
-		OrganizationID:      endpoint.OrganizationID,
-		TrunkID:             endpoint.TrunkID,
-		Host:                endpoint.Host,
-		Port:                endpoint.Port,
-		Transport:           endpoint.Transport,
-		Direction:           endpoint.Direction,
-		Priority:            endpoint.Priority,
-		Weight:              endpoint.Weight,
-		Enabled:             endpoint.Enabled,
-		HealthStatus:        endpoint.HealthStatus,
-		ConsecutiveFailures: endpoint.ConsecutiveFailures,
-		LastCheckedAt:       pgconv.TimestamptzToTimePtr(endpoint.LastCheckedAt),
-		LastResponseCode:    endpoint.LastResponseCode,
-		LastLatencyMs:       endpoint.LastLatencyMs,
-		LastError:           endpoint.LastError,
-		CooldownUntil:       pgconv.TimestamptzToTimePtr(endpoint.CooldownUntil),
-		CreatedAt:           pgconv.TimestamptzToTime(endpoint.CreatedAt),
-		UpdatedAt:           pgconv.TimestamptzToTime(endpoint.UpdatedAt),
-	}
-}
-
 type ListRequest struct {
 	listquery.Page
 	Status         *string
 	Direction      *string
 	InboundEnabled *bool
-}
-
-type EndpointList struct {
-	Endpoints []EndpointResponse `json:"endpoints"`
 }

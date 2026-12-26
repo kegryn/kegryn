@@ -7,7 +7,7 @@ All API paths below are relative to your configured API origin. Authenticate man
 
 ## Prerequisites
 
-Configure an active outbound or bidirectional trunk with an eligible carrier endpoint. Use a caller identity authorized by your carrier and a test destination you control or have permission to call.
+Configure an active outbound or bidirectional trunk with an eligible SIP destination. Use a caller identity authorized by your carrier and a test destination you control or have permission to call.
 
 ## Originate
 
@@ -27,4 +27,4 @@ Replace the reserved numbers, example domain and UUID with your authorized setti
 
 Save the returned call ID and retrieve GET /v1/calls/{id} to observe its state. A successful creation response does not mean the call has answered. To request termination of your test call, send POST /v1/calls/{id}/hangup.
 
-If origination fails, check endpoint health, carrier authentication, URI format and traffic limits. This workflow tests telephony origination, not outbound agent attachment. See [Outbound calls](/telephony/outbound-calls).
+If origination fails, check trunk health, carrier authentication, URI format and traffic limits. This workflow tests telephony origination, not outbound agent attachment. See [Outbound calls](/telephony/outbound-calls).

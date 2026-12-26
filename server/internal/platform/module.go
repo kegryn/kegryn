@@ -6,6 +6,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/platform/middleware"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
@@ -13,6 +14,7 @@ import (
 )
 
 type Module struct {
+	Knowledge   *knowledge.Handler
 	Idempotency IdempotencyModule
 	Storage     StorageModule
 	Webhooks    WebhooksModule
@@ -54,6 +56,7 @@ func New(
 	storageService := storage.NewService(storage.NewRepository(db), cipher, policy, emails)
 
 	return &Module{
+		Knowledge: knowledge.NewHandler(knowledge.NewService(queries)),
 		Idempotency: IdempotencyModule{
 			Repository: idempotencyRepository,
 			Service:    idempotencyService,

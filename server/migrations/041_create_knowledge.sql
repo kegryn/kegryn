@@ -1,0 +1,58 @@
+CREATE TABLE knowledge_collections (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (id, organization_id),
+    UNIQUE (organization_id, name)
+);
+
+CREATE TABLE knowledge_sources (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    knowledge_id UUID NOT NULL,
+    name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 255),
+    active_revision_id UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (id, organization_id),
+    FOREIGN KEY (knowledge_id, organization_id)
+        REFERENCES knowledge_collections(id, organization_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_knowledge_sources_collection ON knowledge_sources (knowledge_id);
+
+CREATE TABLE knowledge_source_revisions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    source_id UUID NOT NULL,
+    storage_integration_id UUID NOT NULL,
+    object_key TEXT NOT NULL CHECK (object_key LIKE 'kegryn/knowledge/%'),
+    status TEXT NOT NULL DEFAULT 'pending_upload'
+        CHECK (status IN ('pending_upload', 'indexing', 'ready', 'failed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (id, source_id, organization_id),
+    UNIQUE (storage_integration_id, object_key),
+    FOREIGN KEY (source_id, organization_id)
+        REFERENCES knowledge_sources(id, organization_id) ON DELETE CASCADE,
+    FOREIGN KEY (storage_integration_id, organization_id)
+        REFERENCES storage_integrations(id, organization_id)
+);
+
+ALTER TABLE knowledge_sources ADD CONSTRAINT fk_knowledge_source_active_revision
+    FOREIGN KEY (active_revision_id, id, organization_id)
+    REFERENCES knowledge_source_revisions(id, source_id, organization_id);
+
+CREATE INDEX idx_knowledge_revisions_source ON knowledge_source_revisions (source_id);
+
+CREATE TABLE agent_knowledge (
+    organization_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
+    knowledge_id UUID NOT NULL,
+    PRIMARY KEY (agent_id, knowledge_id),
+    FOREIGN KEY (agent_id, organization_id)
+        REFERENCES agents(id, organization_id) ON DELETE CASCADE,
+    FOREIGN KEY (knowledge_id, organization_id)
+        REFERENCES knowledge_collections(id, organization_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_agent_knowledge_collection ON agent_knowledge (knowledge_id);

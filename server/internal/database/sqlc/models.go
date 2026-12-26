@@ -28,6 +28,12 @@ type AgentBinding struct {
 	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
 }
 
+type AgentKnowledge struct {
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+	AgentID        uuid.UUID `db:"agent_id" json:"agent_id"`
+	KnowledgeID    uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+}
+
 type AgentTool struct {
 	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
 	AgentID        uuid.UUID          `db:"agent_id" json:"agent_id"`
@@ -339,6 +345,32 @@ type Idempotency struct {
 	ExpiresAt           pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+type KnowledgeCollection struct {
+	ID             uuid.UUID          `db:"id" json:"id"`
+	OrganizationID uuid.UUID          `db:"organization_id" json:"organization_id"`
+	Name           string             `db:"name" json:"name"`
+	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type KnowledgeSource struct {
+	ID               uuid.UUID          `db:"id" json:"id"`
+	OrganizationID   uuid.UUID          `db:"organization_id" json:"organization_id"`
+	KnowledgeID      uuid.UUID          `db:"knowledge_id" json:"knowledge_id"`
+	Name             string             `db:"name" json:"name"`
+	ActiveRevisionID *uuid.UUID         `db:"active_revision_id" json:"active_revision_id"`
+	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type KnowledgeSourceRevision struct {
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SourceID             uuid.UUID          `db:"source_id" json:"source_id"`
+	StorageIntegrationID uuid.UUID          `db:"storage_integration_id" json:"storage_integration_id"`
+	ObjectKey            string             `db:"object_key" json:"object_key"`
+	Status               string             `db:"status" json:"status"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
 type LiveCallTool struct {

@@ -8,11 +8,11 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
-func RegisterRoutes(router chi.Router, config huma.Config, h *Handler, auth func(http.Handler) http.Handler) {
+func RegisterRoutes(router chi.Router, h *Handler, auth func(http.Handler) http.Handler) {
 	const prefix = "/retention-policies"
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(auth)
-		api := httpapi.Mount(r, config, prefix)
+		api := httpapi.Mount(r, prefix)
 		resource := &huma.Param{
 			Name:     "resource",
 			In:       "path",

@@ -11,7 +11,6 @@ import (
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	authMiddleware func(http.Handler) http.Handler,
 ) {
@@ -19,7 +18,7 @@ func RegisterRoutes(
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(authMiddleware)
 
-		api := httpapi.Mount(r, config, prefix)
+		api := httpapi.Mount(r, prefix)
 		httpapi.Route{
 			ID:         "addMember",
 			Method:     http.MethodPost,

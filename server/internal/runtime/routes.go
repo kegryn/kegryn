@@ -3,7 +3,6 @@ package runtime
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/internal/runtime/agents"
@@ -14,14 +13,13 @@ import (
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	m *Module,
 	access, userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	api := httpapi.Mount(router.With(access("voice-agents")), config, "")
-	credentials := httpapi.Mount(router.With(userAccess("credentials")), config, "")
+	api := httpapi.Mount(router.With(access("voice-agents")), "")
+	credentials := httpapi.Mount(router.With(userAccess("credentials")), "")
 	agents.RegisterRoutes(api, m.Agents)
 	tools.RegisterRoutes(api, m.Tools)
 	providers.RegisterRoutes(api, credentials, m.Providers)
-	sessions.RegisterRoutes(httpapi.Mount(router.With(access("calls")), config, ""), m.Sessions)
+	sessions.RegisterRoutes(httpapi.Mount(router.With(access("calls")), ""), m.Sessions)
 }

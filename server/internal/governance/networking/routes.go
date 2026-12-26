@@ -10,14 +10,13 @@ import (
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	auth func(http.Handler) http.Handler,
 ) {
 	const prefix = "/network-policies"
 	router.Route(prefix, func(r chi.Router) {
 		r.Use(auth)
-		api := httpapi.Mount(r, config, prefix)
+		api := httpapi.Mount(r, prefix)
 
 		httpapi.Route{
 			ID:                "createNetworkPolicy",

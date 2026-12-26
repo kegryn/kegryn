@@ -3,7 +3,6 @@ package organization
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
@@ -12,7 +11,6 @@ const route = "/organizations"
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	authMiddleware func(http.Handler) http.Handler,
 	organizationAccess func(http.Handler) http.Handler,
@@ -20,7 +18,7 @@ func RegisterRoutes(
 	router.Route(route, func(r chi.Router) {
 		r.Use(authMiddleware)
 
-		api := httpapi.Mount(r, config, route)
+		api := httpapi.Mount(r, route)
 		httpapi.Route{
 			ID:     "createOrganization",
 			Method: http.MethodPost,
@@ -41,7 +39,7 @@ func RegisterRoutes(
 			Output:  httpapi.Success[[]Organization]{},
 		}.RegisterSession(api, handler.List)
 
-		scoped := httpapi.Mount(r.With(organizationAccess), config, route)
+		scoped := httpapi.Mount(r.With(organizationAccess), route)
 		httpapi.Route{
 			ID:         "getOrganization",
 			Method:     http.MethodGet,

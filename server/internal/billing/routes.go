@@ -3,7 +3,6 @@ package billing
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 
@@ -21,22 +20,20 @@ import (
 func RegisterRoutes(
 	root chi.Router,
 	router chi.Router,
-	config huma.Config,
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	webhooks.RegisterRoutes(root, config, module.Webhooks)
+	webhooks.RegisterRoutes(root, module.Webhooks)
 
-	RegisterOperations(router, config, module, userAccess)
+	RegisterOperations(router, module, userAccess)
 }
 
 func RegisterOperations(
 	router chi.Router,
-	config huma.Config,
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	api := httpapi.Mount(router.With(userAccess("billing")), config, "")
+	api := httpapi.Mount(router.With(userAccess("billing")), "")
 
 	overview.RegisterRoutes(api, module.Overview)
 	plans.RegisterRoutes(api)

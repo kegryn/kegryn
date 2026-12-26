@@ -5,10 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 	"github.com/kegryn/kegryn/server/pkg/listquery"
 )
 
-const Cookie = "__Host-kegryn"
+const Cookie = httpapi.SessionCookie
 
 const Lifetime = 30 * 24 * time.Hour
 

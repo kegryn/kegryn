@@ -3,18 +3,16 @@ package authentication
 import (
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/kegryn/kegryn/server/internal/platform/httpapi"
 )
 
 func RegisterRoutes(
 	router chi.Router,
-	config huma.Config,
 	handler *Handler,
 	requireOrigin func(http.Handler) http.Handler,
 ) {
-	api := httpapi.Mount(router.With(requireOrigin), config, "")
+	api := httpapi.Mount(router.With(requireOrigin), "")
 	handler.RegisterAction(api, "startFlow", "/auth/flows", "start")
 	handler.RegisterAction(api, "identifyFlow", "/auth/flows/identify", "identify")
 	handler.RegisterAction(api, "selectMethod", "/auth/flows/method", "method")

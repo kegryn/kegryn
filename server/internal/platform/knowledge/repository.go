@@ -90,3 +90,43 @@ func collection(row sqlc.KnowledgeCollection) KnowledgeCollection {
 		Name: row.Name, CreatedAt: row.CreatedAt.Time,
 	}
 }
+
+func (r *Repository) claimIndex(
+	ctx context.Context,
+	revision, attempt uuid.UUID,
+) (sqlc.ClaimKnowledgeIndexRow, error) {
+	return r.queries.ClaimKnowledgeIndex(
+		ctx,
+		sqlc.ClaimKnowledgeIndexParams{RevisionID: revision, AttemptID: attempt},
+	)
+}
+
+func (r *Repository) indexStatus(ctx context.Context, revision uuid.UUID) (string, error) {
+	return r.queries.GetKnowledgeIndexStatus(ctx, sqlc.GetKnowledgeIndexStatusParams{RevisionID: revision})
+}
+
+func (r *Repository) finishIndex(ctx context.Context, revision, attempt uuid.UUID, status string) error {
+	_, err := r.queries.FinishKnowledgeIndex(ctx, sqlc.FinishKnowledgeIndexParams{
+		RevisionID: revision, AttemptID: attempt, Status: status,
+	})
+	return err
+}
+
+func (r *Repository) liveRevisions(ctx context.Context, session LiveSession) (uuid.UUID, []uuid.UUID, error) {
+	rows, err := r.queries.LiveKnowledgeRevisions(ctx, sqlc.LiveKnowledgeRevisionsParams{
+		SessionID: session.ID, InstanceID: session.InstanceID, SessionGeneration: session.Generation,
+	})
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	if len(rows) == 0 {
+		return uuid.Nil, nil, ErrSessionInactive
+	}
+	revisions := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		if row.ActiveRevisionID != nil {
+			revisions = append(revisions, *row.ActiveRevisionID)
+		}
+	}
+	return rows[0].OrganizationID, revisions, nil
+}

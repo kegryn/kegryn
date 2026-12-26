@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from runtime.frames.control import ControlFrame
 from runtime.frames.text import TextFrame
-from runtime.frames.tools import ToolCallFrame
+from runtime.frames.tools import ToolCallFrame, ToolResultFrame
 from runtime.pipeline.context import PipelineContext
 from runtime.pipeline.pipeline import Pipeline
 from runtime.processors import tools
@@ -217,5 +217,36 @@ def test_concurrent_duplicate_rejected_before_authorization_and_session_isolated
                 PipelineContext("other", "agent"),
             )
         assert gateway.calls == [1, 1]
+
+    asyncio.run(scenario())
+
+
+def test_knowledge_search_uses_live_session_scope_and_returns_excerpts():
+    class Searcher:
+        async def search_knowledge(self, *, session_id, generation, query):
+            assert (session_id, generation, query) == ("call", 7, "When does the desk open?")
+            return {"excerpts": [{"source_id": "faq", "text": "The desk opens at nine."}]}
+
+    async def scenario():
+        gateway = Gateway()
+        processor = tools.ToolInvocationProcessor(gateway, gateway, knowledge_searcher=Searcher())
+        context = PipelineContext("call", "agent", metadata={"session_generation": 7})
+        frames = await processor.process(
+            ToolCallFrame(
+                "call",
+                0,
+                "lookup",
+                "search_knowledge",
+                "read",
+                {"query": "When does the desk open?", "session_id": "injected"},
+                "provider-id",
+            ),
+            context,
+        )
+        assert isinstance(frames[0], ToolResultFrame)
+        assert frames[0].result["excerpts"] == [
+            {"source_id": "faq", "text": "The desk opens at nine."}
+        ]
+        assert not gateway.calls
 
     asyncio.run(scenario())

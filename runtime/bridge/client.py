@@ -130,6 +130,30 @@ class ControlPlaneClient:
             raise BridgeError("invalid gateway response")
         return result
 
+    async def search_knowledge(
+        self, *, session_id: str, generation: int, query: str
+    ) -> Mapping[str, object]:
+        try:
+            response = await control_call(
+                "SearchKnowledge",
+                self._stub.SearchKnowledge,
+                runtime_pb2.SearchKnowledgeRequest(
+                    session_id=session_id,
+                    instance_id=self.instance_id,
+                    generation=generation,
+                    query=query,
+                ),
+                deadline_seconds=4.0,
+            )
+        except grpc.aio.AioRpcError:
+            return {"status": "unavailable", "excerpts": []}
+        return {
+            "excerpts": [
+                {"source_id": excerpt.source_id, "text": excerpt.text}
+                for excerpt in response.excerpts
+            ]
+        }
+
     async def renew(self, session: str, instance: str, generation: int) -> None:
         await control_call(
             "RenewSession",

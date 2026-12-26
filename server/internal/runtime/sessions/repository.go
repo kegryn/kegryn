@@ -46,15 +46,16 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Sessio
 
 func sessionFromRow(row sqlc.RuntimeSession) Session {
 	s := Session{
-		Instructions:       row.Instructions,
-		ModelConfiguration: row.ModelConfiguration,
-		AllowCallStatus:    row.CallStatusToolID != nil,
-		ID:                 row.ID.String(),
-		OrganizationID:     row.OrganizationID.String(),
-		CallID:             row.CallID.String(),
-		AgentID:            row.AgentID.String(),
-		Generation:         row.Generation,
-		State:              row.State,
+		Instructions:         row.Instructions,
+		ModelConfiguration:   row.ModelConfiguration,
+		AllowCallStatus:      row.CallStatusToolID != nil,
+		AllowKnowledgeSearch: row.AllowKnowledgeSearch,
+		ID:                   row.ID.String(),
+		OrganizationID:       row.OrganizationID.String(),
+		CallID:               row.CallID.String(),
+		AgentID:              row.AgentID.String(),
+		Generation:           row.Generation,
+		State:                row.State,
 	}
 	if row.RuntimeInstanceID != nil {
 		s.RuntimeInstanceID = row.RuntimeInstanceID.String()
@@ -62,7 +63,12 @@ func sessionFromRow(row sqlc.RuntimeSession) Session {
 	return s
 }
 
-func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.Service) (Session, error) {
+func (r *Repository) Admit(
+	ctx context.Context,
+	s Session,
+	policy *entitlements.Service,
+	knowledgeEnabled bool,
+) (Session, error) {
 	org, id, instance, err := identifiers(s)
 	if err != nil {
 		return Session{}, err
@@ -80,6 +86,7 @@ func (r *Repository) Admit(ctx context.Context, s Session, policy *entitlements.
 		return Session{}, err
 	}
 	row, err := q.AdmitRuntimeSession(ctx, sqlc.AdmitRuntimeSessionParams{
+		KnowledgeEnabled:  knowledgeEnabled,
 		OrganizationID:    org,
 		ID:                id,
 		Generation:        s.Generation,

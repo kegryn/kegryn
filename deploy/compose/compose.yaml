@@ -79,6 +79,8 @@ services:
             RUNTIME_ENDPOINTS: ${RUNTIME_ENDPOINTS:-runtime-private:8090}
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
+            QDRANT_ADDRESS: qdrant:6334
+            KNOWLEDGE_OPENAI_API_KEY: ${KNOWLEDGE_OPENAI_API_KEY:-}
             RUNTIME_TOKEN: ${RUNTIME_TOKEN:?required}
             SERVER_TOKEN: ${SERVER_TOKEN:?required}
             MEDIA_TOKEN: ${MEDIA_TOKEN:?required}
@@ -131,6 +133,8 @@ services:
             DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-kegryn}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kegryn}?sslmode=disable}
             VALKEY_ADDRESS: valkey:6379
             NATS_URL: nats://nats:4222
+            QDRANT_ADDRESS: qdrant:6334
+            KNOWLEDGE_OPENAI_API_KEY: ${KNOWLEDGE_OPENAI_API_KEY:-}
             ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
             PADDLE_ENVIRONMENT: ${PADDLE_ENVIRONMENT:?PADDLE_ENVIRONMENT is required}
             PADDLE_API_KEY: ${PADDLE_API_KEY:?PADDLE_API_KEY is required}

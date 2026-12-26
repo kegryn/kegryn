@@ -235,6 +235,7 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 			credentialCipher,
 			workers,
 			policy,
+			cfg.KnowledgeEmbeddingKey != "",
 		),
 		telephony:            telephonyModule,
 		authn:                authMiddleware,

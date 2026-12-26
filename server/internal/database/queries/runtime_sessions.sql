@@ -13,7 +13,11 @@ SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 UPDATE runtime_sessions AS s
 SET
     state = 'starting',
-    runtime_instance_id = sqlc.arg(runtime_instance_id)
+    runtime_instance_id = sqlc.arg(runtime_instance_id),
+    allow_knowledge_search = sqlc.arg(knowledge_enabled)::boolean AND EXISTS (
+        SELECT 1 FROM agent_knowledge a
+        WHERE a.organization_id = s.organization_id AND a.agent_id = s.agent_id
+    )
 WHERE s.organization_id = sqlc.arg(organization_id)
   AND s.id = sqlc.arg(id)
   AND s.generation = sqlc.arg(generation)

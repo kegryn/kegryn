@@ -40,6 +40,41 @@ func (q *Queries) AttachAgentKnowledge(ctx context.Context, arg AttachAgentKnowl
 	return agent_id, err
 }
 
+const claimKnowledgeIndex = `-- name: ClaimKnowledgeIndex :one
+UPDATE knowledge_source_revisions AS r
+SET status = 'indexing', index_attempt_id = $1::uuid, index_started_at = now()
+FROM knowledge_sources AS s
+WHERE r.id = $2 AND s.id = r.source_id AND s.organization_id = r.organization_id
+  AND (r.status = 'uploaded' OR (r.status = 'indexing' AND r.index_started_at <= now() - interval '2 minutes'))
+RETURNING r.organization_id, s.knowledge_id, r.source_id, r.storage_integration_id, r.object_key
+`
+
+type ClaimKnowledgeIndexParams struct {
+	AttemptID  uuid.UUID `db:"attempt_id" json:"attempt_id"`
+	RevisionID uuid.UUID `db:"revision_id" json:"revision_id"`
+}
+
+type ClaimKnowledgeIndexRow struct {
+	OrganizationID       uuid.UUID `db:"organization_id" json:"organization_id"`
+	KnowledgeID          uuid.UUID `db:"knowledge_id" json:"knowledge_id"`
+	SourceID             uuid.UUID `db:"source_id" json:"source_id"`
+	StorageIntegrationID uuid.UUID `db:"storage_integration_id" json:"storage_integration_id"`
+	ObjectKey            string    `db:"object_key" json:"object_key"`
+}
+
+func (q *Queries) ClaimKnowledgeIndex(ctx context.Context, arg ClaimKnowledgeIndexParams) (ClaimKnowledgeIndexRow, error) {
+	row := q.db.QueryRow(ctx, claimKnowledgeIndex, arg.AttemptID, arg.RevisionID)
+	var i ClaimKnowledgeIndexRow
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.KnowledgeID,
+		&i.SourceID,
+		&i.StorageIntegrationID,
+		&i.ObjectKey,
+	)
+	return i, err
+}
+
 const createKnowledgeCollection = `-- name: CreateKnowledgeCollection :one
 INSERT INTO knowledge_collections (organization_id, name)
 VALUES ($1, $2)
@@ -75,7 +110,7 @@ WITH source AS (
 )
 INSERT INTO knowledge_source_revisions (id, organization_id, source_id, storage_integration_id, object_key)
 SELECT $1, source.organization_id, source.id, $2, $3
-FROM source RETURNING id, organization_id, source_id, storage_integration_id, object_key, status, created_at
+FROM source RETURNING id, organization_id, source_id, storage_integration_id, object_key, status, index_attempt_id, index_started_at, created_at
 `
 
 type CreateKnowledgePDFParams struct {
@@ -106,6 +141,8 @@ func (q *Queries) CreateKnowledgePDF(ctx context.Context, arg CreateKnowledgePDF
 		&i.StorageIntegrationID,
 		&i.ObjectKey,
 		&i.Status,
+		&i.IndexAttemptID,
+		&i.IndexStartedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -128,12 +165,55 @@ func (q *Queries) DetachAgentKnowledge(ctx context.Context, arg DetachAgentKnowl
 	return err
 }
 
+const finishKnowledgeIndex = `-- name: FinishKnowledgeIndex :one
+WITH finished AS (
+    UPDATE knowledge_source_revisions AS revision
+    SET status = $1, index_attempt_id = NULL, index_started_at = NULL
+    WHERE revision.id = $2 AND revision.status = 'indexing'
+      AND revision.index_attempt_id = $3::uuid
+    RETURNING revision.id, revision.source_id, revision.organization_id, revision.status, revision.created_at
+), activated AS (
+    UPDATE knowledge_sources AS s
+    SET active_revision_id = f.id
+    FROM finished f
+    WHERE f.status = 'ready' AND s.id = f.source_id AND s.organization_id = f.organization_id
+      AND NOT EXISTS (
+          SELECT 1 FROM knowledge_source_revisions current
+          WHERE current.id = s.active_revision_id
+            AND (current.created_at, current.id) > (f.created_at, f.id)
+      )
+)
+SELECT finished.id FROM finished
+`
+
+type FinishKnowledgeIndexParams struct {
+	Status     string    `db:"status" json:"status"`
+	RevisionID uuid.UUID `db:"revision_id" json:"revision_id"`
+	AttemptID  uuid.UUID `db:"attempt_id" json:"attempt_id"`
+}
+
+func (q *Queries) FinishKnowledgeIndex(ctx context.Context, arg FinishKnowledgeIndexParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, finishKnowledgeIndex, arg.Status, arg.RevisionID, arg.AttemptID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const finishKnowledgeUpload = `-- name: FinishKnowledgeUpload :one
-UPDATE knowledge_source_revisions
-SET status = $1
-WHERE id = $2 AND organization_id = $3
-  AND status = 'pending_upload'
-RETURNING id, organization_id, source_id, storage_integration_id, object_key, status, created_at
+WITH finished AS (
+    UPDATE knowledge_source_revisions AS revision
+    SET status = $1
+    WHERE revision.id = $2 AND revision.organization_id = $3
+      AND revision.status = 'pending_upload'
+    RETURNING revision.id, revision.organization_id, revision.source_id, revision.storage_integration_id, revision.object_key, revision.status, revision.index_attempt_id, revision.index_started_at, revision.created_at
+), queued AS (
+    INSERT INTO outbox_events (subject, aggregate_type, aggregate_id, payload)
+    SELECT 'kegryn.job.knowledge.index', 'knowledge_revision', finished.id,
+           jsonb_build_object('revision_id', finished.id)
+    FROM finished
+    WHERE finished.status = 'uploaded'
+)
+SELECT id, organization_id, source_id, storage_integration_id, object_key, status, index_attempt_id, index_started_at, created_at FROM finished
 `
 
 type FinishKnowledgeUploadParams struct {
@@ -142,9 +222,21 @@ type FinishKnowledgeUploadParams struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) FinishKnowledgeUpload(ctx context.Context, arg FinishKnowledgeUploadParams) (KnowledgeSourceRevision, error) {
+type FinishKnowledgeUploadRow struct {
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
+	SourceID             uuid.UUID          `db:"source_id" json:"source_id"`
+	StorageIntegrationID uuid.UUID          `db:"storage_integration_id" json:"storage_integration_id"`
+	ObjectKey            string             `db:"object_key" json:"object_key"`
+	Status               string             `db:"status" json:"status"`
+	IndexAttemptID       *uuid.UUID         `db:"index_attempt_id" json:"index_attempt_id"`
+	IndexStartedAt       pgtype.Timestamptz `db:"index_started_at" json:"index_started_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) FinishKnowledgeUpload(ctx context.Context, arg FinishKnowledgeUploadParams) (FinishKnowledgeUploadRow, error) {
 	row := q.db.QueryRow(ctx, finishKnowledgeUpload, arg.Status, arg.ID, arg.OrganizationID)
-	var i KnowledgeSourceRevision
+	var i FinishKnowledgeUploadRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrganizationID,
@@ -152,6 +244,8 @@ func (q *Queries) FinishKnowledgeUpload(ctx context.Context, arg FinishKnowledge
 		&i.StorageIntegrationID,
 		&i.ObjectKey,
 		&i.Status,
+		&i.IndexAttemptID,
+		&i.IndexStartedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -179,6 +273,21 @@ func (q *Queries) GetKnowledgeCollection(ctx context.Context, arg GetKnowledgeCo
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getKnowledgeIndexStatus = `-- name: GetKnowledgeIndexStatus :one
+SELECT status FROM knowledge_source_revisions WHERE id = $1
+`
+
+type GetKnowledgeIndexStatusParams struct {
+	RevisionID uuid.UUID `db:"revision_id" json:"revision_id"`
+}
+
+func (q *Queries) GetKnowledgeIndexStatus(ctx context.Context, arg GetKnowledgeIndexStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeIndexStatus, arg.RevisionID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const getKnowledgeSourceRevision = `-- name: GetKnowledgeSourceRevision :one
@@ -216,4 +325,61 @@ func (q *Queries) GetKnowledgeSourceRevision(ctx context.Context, arg GetKnowled
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const liveKnowledgeRevisions = `-- name: LiveKnowledgeRevisions :many
+SELECT session.organization_id, source.active_revision_id
+FROM runtime_sessions session
+JOIN runtime_instances worker ON worker.id = session.runtime_instance_id
+JOIN agents agent ON agent.id = session.agent_id AND agent.organization_id = session.organization_id
+JOIN calls call ON call.id = session.call_id AND call.organization_id = session.organization_id
+LEFT JOIN agent_knowledge attachment
+  ON attachment.agent_id = agent.id AND attachment.organization_id = session.organization_id
+LEFT JOIN knowledge_sources source
+  ON source.knowledge_id = attachment.knowledge_id AND source.organization_id = attachment.organization_id
+ AND EXISTS (
+     SELECT 1 FROM knowledge_source_revisions revision
+     WHERE revision.id = source.active_revision_id AND revision.status = 'ready'
+ )
+WHERE session.id = $1
+  AND session.runtime_instance_id = $2::uuid
+  AND session.generation = $3
+  AND session.state = 'active' AND session.allow_knowledge_search
+  AND session.updated_at > statement_timestamp() - interval '30 seconds'
+  AND call.state IN ('answered', 'active') AND call.ended_at IS NULL
+  AND (session.id <> call.id OR call.updated_at > statement_timestamp() - interval '20 seconds')
+  AND traffic_live(session.organization_id, session.call_id)
+  AND agent.status = 'active' AND agent.deleted_at IS NULL
+  AND worker.status IN ('registered', 'draining')
+`
+
+type LiveKnowledgeRevisionsParams struct {
+	SessionID         uuid.UUID `db:"session_id" json:"session_id"`
+	InstanceID        uuid.UUID `db:"instance_id" json:"instance_id"`
+	SessionGeneration int64     `db:"session_generation" json:"session_generation"`
+}
+
+type LiveKnowledgeRevisionsRow struct {
+	OrganizationID   uuid.UUID  `db:"organization_id" json:"organization_id"`
+	ActiveRevisionID *uuid.UUID `db:"active_revision_id" json:"active_revision_id"`
+}
+
+func (q *Queries) LiveKnowledgeRevisions(ctx context.Context, arg LiveKnowledgeRevisionsParams) ([]LiveKnowledgeRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, liveKnowledgeRevisions, arg.SessionID, arg.InstanceID, arg.SessionGeneration)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LiveKnowledgeRevisionsRow{}
+	for rows.Next() {
+		var i LiveKnowledgeRevisionsRow
+		if err := rows.Scan(&i.OrganizationID, &i.ActiveRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

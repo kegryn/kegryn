@@ -370,6 +370,8 @@ type KnowledgeSourceRevision struct {
 	StorageIntegrationID uuid.UUID          `db:"storage_integration_id" json:"storage_integration_id"`
 	ObjectKey            string             `db:"object_key" json:"object_key"`
 	Status               string             `db:"status" json:"status"`
+	IndexAttemptID       *uuid.UUID         `db:"index_attempt_id" json:"index_attempt_id"`
+	IndexStartedAt       pgtype.Timestamptz `db:"index_started_at" json:"index_started_at"`
 	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
@@ -564,20 +566,21 @@ type RuntimeInstance struct {
 }
 
 type RuntimeSession struct {
-	ID                 uuid.UUID          `db:"id" json:"id"`
-	OrganizationID     uuid.UUID          `db:"organization_id" json:"organization_id"`
-	CallID             uuid.UUID          `db:"call_id" json:"call_id"`
-	AgentID            uuid.UUID          `db:"agent_id" json:"agent_id"`
-	Instructions       string             `db:"instructions" json:"instructions"`
-	ModelConfiguration []byte             `db:"model_configuration" json:"model_configuration"`
-	CallStatusToolID   *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
-	RuntimeInstanceID  *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
-	State              string             `db:"state" json:"state"`
-	Generation         int64              `db:"generation" json:"generation"`
-	StartedAt          pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	EndedAt            pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ID                   uuid.UUID          `db:"id" json:"id"`
+	OrganizationID       uuid.UUID          `db:"organization_id" json:"organization_id"`
+	CallID               uuid.UUID          `db:"call_id" json:"call_id"`
+	AgentID              uuid.UUID          `db:"agent_id" json:"agent_id"`
+	Instructions         string             `db:"instructions" json:"instructions"`
+	ModelConfiguration   []byte             `db:"model_configuration" json:"model_configuration"`
+	CallStatusToolID     *uuid.UUID         `db:"call_status_tool_id" json:"call_status_tool_id"`
+	AllowKnowledgeSearch bool               `db:"allow_knowledge_search" json:"allow_knowledge_search"`
+	RuntimeInstanceID    *uuid.UUID         `db:"runtime_instance_id" json:"runtime_instance_id"`
+	State                string             `db:"state" json:"state"`
+	Generation           int64              `db:"generation" json:"generation"`
+	StartedAt            pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	EndedAt              pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type StorageIntegration struct {

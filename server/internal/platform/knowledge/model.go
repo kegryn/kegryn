@@ -34,3 +34,10 @@ type pdfUpload struct {
 	name           string
 	objectKey      string
 }
+
+// LiveSession identifies a runtime assignment. The database supplies its agent and organization.
+type LiveSession struct {
+	ID         uuid.UUID
+	InstanceID uuid.UUID
+	Generation int64
+}

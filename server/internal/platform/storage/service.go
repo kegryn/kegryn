@@ -394,3 +394,26 @@ func (s *Service) ForKnowledgeUpload(ctx context.Context, org uuid.UUID) (uuid.U
 	client, err := s.client(row)
 	return row.ID, client, err
 }
+
+// KnowledgeObject reads a revision from the exact BYOS integration that accepted the upload.
+func (s *Service) KnowledgeObject(
+	ctx context.Context,
+	org, integrationID uuid.UUID,
+	key string,
+) (*s3.Object, error) {
+	if !strings.HasPrefix(key, "kegryn/knowledge/") {
+		return nil, fmt.Errorf("invalid knowledge object key")
+	}
+	row, err := s.get(ctx, org, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	if row.Status != "active" && row.Status != "retired" {
+		return nil, fmt.Errorf("knowledge storage destination is unavailable")
+	}
+	client, err := s.client(row)
+	if err != nil {
+		return nil, err
+	}
+	return client.GetObject(ctx, key)
+}

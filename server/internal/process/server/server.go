@@ -14,6 +14,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
 	"github.com/kegryn/kegryn/server/internal/platform/config"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/runtime/sessions"
 	"github.com/kegryn/kegryn/server/internal/runtime/transport"
 )
@@ -59,12 +60,24 @@ func Run(ctx context.Context) error {
 		if runtimeToken == controlToken || runtimeToken == mediaToken {
 			return errors.New("runtime service credentials must be distinct")
 		}
+		index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingKey)
+		if err != nil {
+			return fmt.Errorf("initialize knowledge search: %w", err)
+		}
+		if index != nil {
+			defer func() {
+				if err := index.Close(); err != nil {
+					logger.Warn(context.Background(), "close knowledge index", "error", err)
+				}
+			}()
+		}
 		control, err := transport.New(
 			controlToken,
 			mediaToken,
 			modules.postgres.Pool(),
 			modules.metrics,
 			modules.billing,
+			index,
 		)
 		if err != nil {
 			return fmt.Errorf("initialize control plane: %w", err)

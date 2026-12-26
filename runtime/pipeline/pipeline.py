@@ -14,7 +14,12 @@ from ..privacy.processor import PrivacyProcessor
 from ..processors.llm import LLMGenerationProcessor
 from ..processors.output import AudioOutputProcessor
 from ..processors.stt import STTProcessor
-from ..processors.tools import ToolAuthorizer, ToolGateway, ToolInvocationProcessor
+from ..processors.tools import (
+    KnowledgeSearcher,
+    ToolAuthorizer,
+    ToolGateway,
+    ToolInvocationProcessor,
+)
 from ..processors.tts import TTSProcessor
 from ..providers.contracts import (
     AudioOutput,
@@ -234,13 +239,19 @@ def build_voice_pipeline(
     privacy_processor: PrivacyProcessor | None = None,
     tool_authorizer: ToolAuthorizer | None = None,
     tool_gateway: ToolGateway | None = None,
+    knowledge_searcher: KnowledgeSearcher | None = None,
 ) -> Pipeline:
     """Compose STT → optional privacy → LLM → optional tools → TTS → output."""
     if (tool_authorizer is None) != (tool_gateway is None):
         raise ValueError("tool_authorizer and tool_gateway must be configured together")
 
     tools = (
-        ToolInvocationProcessor(tool_authorizer, tool_gateway, privacy=privacy_processor)
+        ToolInvocationProcessor(
+            tool_authorizer,
+            tool_gateway,
+            privacy=privacy_processor,
+            knowledge_searcher=knowledge_searcher,
+        )
         if tool_authorizer is not None and tool_gateway is not None
         else None
     )

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS runtime_sessions (
     instructions TEXT NOT NULL,
     model_configuration JSONB NOT NULL CHECK (jsonb_typeof(model_configuration) = 'object'),
     call_status_tool_id UUID,
+    allow_knowledge_search BOOLEAN NOT NULL DEFAULT false,
     runtime_instance_id UUID REFERENCES runtime_instances(id) ON DELETE RESTRICT,
     state TEXT NOT NULL DEFAULT 'pending',
     generation BIGINT NOT NULL DEFAULT 1,

@@ -17,6 +17,7 @@ import (
 	"github.com/kegryn/kegryn/server/internal/platform/config"
 	"github.com/kegryn/kegryn/server/internal/platform/email"
 	"github.com/kegryn/kegryn/server/internal/platform/idempotency"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/platform/outbox"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/internal/platform/webhooks"
@@ -26,6 +27,8 @@ import (
 )
 
 type modules struct {
+	knowledgeIndex          *knowledge.Index
+	knowledgeConsumer       *knowledge.Consumer
 	metrics                 *metrics.Registry
 	emailDelivery           *email.DeliveryJob
 	postgres                *postgres.Client
@@ -174,8 +177,21 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 		return nil, fmt.Errorf("initialize webhook delivery worker: %w", err)
 	}
 
+	index, err := knowledge.OpenIndex(cfg.QdrantAddress, cfg.KnowledgeEmbeddingKey)
+	if err != nil {
+		closeDependencies()
+		return nil, fmt.Errorf("initialize knowledge indexing: %w", err)
+	}
+	var knowledgeConsumer *knowledge.Consumer
+	if index != nil {
+		job := knowledge.NewIndexJob(knowledge.NewRepository(queries), recordingStorage, index)
+		knowledgeConsumer = knowledge.NewConsumer(natsClient, job)
+	}
+
 	return &modules{
-		metrics: metrics.New(),
+		knowledgeIndex:    index,
+		knowledgeConsumer: knowledgeConsumer,
+		metrics:           metrics.New(),
 		emailDelivery: email.NewDeliveryJob(
 			email.NewRepository(postgresClient.Pool()),
 			cipher,
@@ -198,6 +214,11 @@ func newModules(ctx context.Context, cfg config.Config) (*modules, error) {
 func (m *modules) close(logger *logging.Logger) {
 	if m == nil {
 		return
+	}
+	if m.knowledgeIndex != nil {
+		if err := m.knowledgeIndex.Close(); err != nil {
+			logger.Warn(context.Background(), "close knowledge index", "error", err)
+		}
 	}
 	if m.nats != nil {
 		if err := m.nats.Close(); err != nil {

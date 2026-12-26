@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kegryn/kegryn/server/internal/integrations/openai"
+	"github.com/kegryn/kegryn/server/internal/integrations/qdrant"
 	"github.com/kegryn/kegryn/server/internal/platform/storage"
 	"github.com/kegryn/kegryn/server/pkg/apperror"
 )
@@ -132,4 +137,66 @@ func (s *Service) GetSource(ctx context.Context, org, knowledge, source uuid.UUI
 		return SourceRevision{}, apperror.NewInternal("get knowledge source", err)
 	}
 	return result, nil
+}
+
+var (
+	ErrSessionInactive = errors.New("knowledge search session is inactive")
+	ErrInvalidQuery    = errors.New("knowledge search query must contain 1 to 1000 characters")
+)
+
+type Index struct {
+	vectors    *qdrant.Client
+	embeddings *openai.Embeddings
+}
+
+// OpenIndex enables document and query embeddings only when an operator configures a key.
+func OpenIndex(address, key string) (*Index, error) {
+	if key = strings.TrimSpace(key); key == "" {
+		return nil, nil
+	}
+	vectors, err := qdrant.New(qdrant.Config{
+		Address: address, Collection: "knowledge_openai_text_embedding_3_small_v1",
+		Dimensions: openai.EmbeddingDimensions,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Index{vectors: vectors, embeddings: openai.NewEmbeddings(key)}, nil
+}
+
+func (i *Index) Close() error {
+	return i.vectors.Close()
+}
+
+func (i *Index) Search(
+	ctx context.Context,
+	repo *Repository,
+	session LiveSession,
+	query string,
+) ([]qdrant.Result, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || utf8.RuneCountInString(query) > 1000 || strings.ContainsRune(query, 0) {
+		return nil, ErrInvalidQuery
+	}
+	org, revisions, err := repo.liveRevisions(ctx, session)
+	if err != nil || len(revisions) == 0 {
+		return nil, err
+	}
+	embedded, err := i.embeddings.Embed(ctx, []string{query})
+	if err != nil {
+		return nil, err
+	}
+	results, err := i.vectors.Search(ctx, org, revisions, embedded[0], 3)
+	if err != nil || len(results) == 0 {
+		return results, err
+	}
+
+	// Recheck after external calls so a detached collection or replaced revision stays hidden.
+	_, current, err := repo.liveRevisions(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(results, func(result qdrant.Result) bool {
+		return !slices.Contains(current, result.RevisionID)
+	}), nil
 }

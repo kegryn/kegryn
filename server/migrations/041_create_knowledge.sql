@@ -29,7 +29,11 @@ CREATE TABLE IF NOT EXISTS knowledge_source_revisions (
     object_key TEXT NOT NULL CHECK (object_key LIKE 'kegryn/knowledge/%'),
     status TEXT NOT NULL DEFAULT 'pending_upload'
         CHECK (status IN ('pending_upload', 'uploaded', 'indexing', 'ready', 'failed')),
+    index_attempt_id UUID,
+    index_started_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK ((status = 'indexing') = (index_attempt_id IS NOT NULL)),
+    CHECK ((status = 'indexing') = (index_started_at IS NOT NULL)),
     UNIQUE (id, source_id, organization_id),
     UNIQUE (storage_integration_id, object_key),
     FOREIGN KEY (source_id, organization_id)

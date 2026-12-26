@@ -11,6 +11,7 @@ import (
 	integration "github.com/kegryn/kegryn/server/internal/integrations/runtime"
 	"github.com/kegryn/kegryn/server/internal/observability"
 	"github.com/kegryn/kegryn/server/internal/observability/metrics"
+	"github.com/kegryn/kegryn/server/internal/platform/knowledge"
 	"github.com/kegryn/kegryn/server/internal/runtime/authorization"
 	"github.com/kegryn/kegryn/server/internal/runtime/tools"
 	"google.golang.org/grpc"
@@ -22,6 +23,7 @@ func New(
 	db *pgxpool.Pool,
 	registry *metrics.Registry,
 	payments *billing.Module,
+	index *knowledge.Index,
 ) (*grpc.Server, error) {
 	if !integration.ValidToken(control) || !integration.ValidToken(media) || control == media {
 		return nil, errors.New("distinct control and media service tokens required")
@@ -40,9 +42,11 @@ func New(
 		return nil, err
 	}
 	runtimepb.RegisterControlPlaneServiceServer(server, &authorizationServer{
-		db:         db,
-		authorizer: authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
-		gateway:    tools.NewGateway(queries, keys, payments.Entitlements),
+		db:            db,
+		knowledge:     index,
+		knowledgeRepo: knowledge.NewRepository(queries),
+		authorizer:    authorization.NewService(db, payments.Usage, keys, payments.Entitlements),
+		gateway:       tools.NewGateway(queries, keys, payments.Entitlements),
 	})
 	return server, nil
 }

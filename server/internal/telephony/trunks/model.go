@@ -56,7 +56,7 @@ type InboundAuthResponse struct {
 	Method    string   `json:"method"`
 	Username  *string  `json:"username,omitempty"`
 	Realm     *string  `json:"realm,omitempty"`
-	SourceIPs []string `json:"source_ips" nullable:"false"`
+	SourceIPs []string `json:"source_ips"         nullable:"false"`
 }
 
 type EndpointCreateRequest struct {

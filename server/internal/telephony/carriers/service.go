@@ -43,7 +43,11 @@ func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (sqlc.C
 	return item, nil
 }
 
-func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, req UpdateCarrier) (sqlc.Carrier, error) {
+func (s *Service) Update(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+	req UpdateCarrier,
+) (sqlc.Carrier, error) {
 	name, err := normalizeName(req.Name)
 	if err != nil {
 		return sqlc.Carrier{}, err

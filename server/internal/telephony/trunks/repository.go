@@ -170,12 +170,21 @@ func (r *Repository) CreateSourceIP(
 	)
 }
 
-func (r *Repository) GetInboundAuth(ctx context.Context, organizationID, id uuid.UUID) (sqlc.GetTrunkInboundAuthRow, error) {
-	return r.queries.GetTrunkInboundAuth(ctx, sqlc.GetTrunkInboundAuthParams{OrganizationID: organizationID, ID: id})
+func (r *Repository) GetInboundAuth(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (sqlc.GetTrunkInboundAuthRow, error) {
+	return r.queries.GetTrunkInboundAuth(
+		ctx,
+		sqlc.GetTrunkInboundAuthParams{OrganizationID: organizationID, ID: id},
+	)
 }
 
 func (r *Repository) DeleteSourceIPs(ctx context.Context, organizationID, id uuid.UUID) error {
-	return r.queries.DeleteTrunkSourceIPs(ctx, sqlc.DeleteTrunkSourceIPsParams{OrganizationID: organizationID, TrunkID: id})
+	return r.queries.DeleteTrunkSourceIPs(
+		ctx,
+		sqlc.DeleteTrunkSourceIPsParams{OrganizationID: organizationID, TrunkID: id},
+	)
 }
 
 func (r *Repository) CreateEndpoint(

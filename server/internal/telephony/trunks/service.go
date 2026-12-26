@@ -454,7 +454,10 @@ func (s *Service) ClearOutboundAuth(
 	return s.repo.ClearOutbound(ctx, organizationID, id)
 }
 
-func (s *Service) GetInboundAuth(ctx context.Context, organizationID, id uuid.UUID) (InboundAuthResponse, error) {
+func (s *Service) GetInboundAuth(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+) (InboundAuthResponse, error) {
 	auth, err := s.repo.GetInboundAuth(ctx, organizationID, id)
 	if err != nil {
 		return InboundAuthResponse{}, readError(err, "trunk not found")
@@ -467,7 +470,11 @@ func (s *Service) GetInboundAuth(ctx context.Context, organizationID, id uuid.UU
 	}, nil
 }
 
-func (s *Service) SetInboundAuth(ctx context.Context, organizationID, id uuid.UUID, req InboundAuthRequest) error {
+func (s *Service) SetInboundAuth(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+	req InboundAuthRequest,
+) error {
 	if err := normalizeAuth(&req.AuthRequest, true); err != nil {
 		return err
 	}

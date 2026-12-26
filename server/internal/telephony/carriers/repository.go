@@ -27,6 +27,13 @@ func (r *Repository) Get(ctx context.Context, organizationID, id uuid.UUID) (sql
 	return r.queries.GetCarrier(ctx, sqlc.GetCarrierParams{OrganizationID: organizationID, ID: id})
 }
 
-func (r *Repository) Update(ctx context.Context, organizationID, id uuid.UUID, name string) (sqlc.Carrier, error) {
-	return r.queries.UpdateCarrier(ctx, sqlc.UpdateCarrierParams{OrganizationID: organizationID, ID: id, Name: name})
+func (r *Repository) Update(
+	ctx context.Context,
+	organizationID, id uuid.UUID,
+	name string,
+) (sqlc.Carrier, error) {
+	return r.queries.UpdateCarrier(
+		ctx,
+		sqlc.UpdateCarrierParams{OrganizationID: organizationID, ID: id, Name: name},
+	)
 }

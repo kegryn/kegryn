@@ -96,6 +96,7 @@ services:
             egress:
             data:
             events:
+            knowledge_index:
             runtime_control:
                 ipv4_address: 172.30.7.2
             opensips_control:
@@ -143,6 +144,7 @@ services:
         networks:
             - data
             - events
+            - knowledge_index
             - opensips_control
             - egress
 
@@ -239,6 +241,34 @@ services:
             retries: 5
         networks:
             - data
+
+    qdrant:
+        cpus: "1"
+        mem_limit: 1024m
+        memswap_limit: 1024m
+        stop_grace_period: 60s
+        image: qdrant/qdrant:v1.21.0-unprivileged
+        restart: unless-stopped
+        logging: *logging
+        environment:
+            QDRANT__TELEMETRY_DISABLED: "true"
+        volumes:
+            - qdrantdata:/qdrant/storage
+        healthcheck:
+            test:
+                - CMD
+                - bash
+                - -ec
+                - |
+                    exec 3<>/dev/tcp/127.0.0.1/6333
+                    printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+                    read -r protocol status _ <&3
+                    test "$$status" = 200
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - knowledge_index
 
     # Private event transport. NATS ports are not published to the host.
     nats:
@@ -366,6 +396,7 @@ volumes:
     recording_staging:
     pgdata:
     valkeydata:
+    qdrantdata:
     natsdata:
     caddy_data:
     caddy_config:
@@ -417,6 +448,9 @@ networks:
         ipam:
             config:
                 - subnet: 172.30.6.0/24
+
+    knowledge_index:
+        internal: true
 
     runtime_egress:
         driver: bridge

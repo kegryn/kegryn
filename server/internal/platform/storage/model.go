@@ -14,42 +14,32 @@ type Credentials struct {
 
 type CreateStorage struct {
 	Credentials
-	Name         string `json:"name"`
-	EndpointURL  string `json:"endpoint_url,omitempty"`
-	Region       string `json:"region,omitempty"`
-	Bucket       string `json:"bucket"`
-	ObjectPrefix string `json:"object_prefix,omitempty"`
-	RecordCalls  bool   `json:"record_calls,omitempty"`
-	UsePathStyle bool   `json:"use_path_style,omitempty"`
+	Name        string `json:"name"`
+	EndpointURL string `json:"endpoint_url"`
+	Bucket      string `json:"bucket"`
 }
 
 type Integration struct {
-	ID           uuid.UUID `json:"id"             format:"uuid"`
-	Name         string    `json:"name"`
-	EndpointURL  string    `json:"endpoint_url"`
-	Region       string    `json:"region"`
-	Bucket       string    `json:"bucket"`
-	ObjectPrefix string    `json:"object_prefix"`
-	RecordCalls  bool      `json:"record_calls"`
-	UsePathStyle bool      `json:"use_path_style"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID          uuid.UUID `json:"id"             format:"uuid"`
+	Name        string    `json:"name"`
+	EndpointURL string    `json:"endpoint_url"`
+	Bucket      string    `json:"bucket"`
+	RecordCalls bool      `json:"record_calls"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 func fromRow(row sqlc.StorageIntegration) Integration {
 	return Integration{
-		ID:           row.ID,
-		Name:         row.Name,
-		EndpointURL:  row.EndpointUrl,
-		Region:       row.Region,
-		Bucket:       row.Bucket,
-		ObjectPrefix: row.ObjectPrefix,
-		RecordCalls:  row.RecordCalls,
-		UsePathStyle: row.UsePathStyle,
-		Status:       row.Status,
-		CreatedAt:    row.CreatedAt.Time,
-		UpdatedAt:    row.UpdatedAt.Time,
+		ID:          row.ID,
+		Name:        row.Name,
+		EndpointURL: row.EndpointUrl,
+		Bucket:      row.Bucket,
+		RecordCalls: row.RecordCalls,
+		Status:      row.Status,
+		CreatedAt:   row.CreatedAt.Time,
+		UpdatedAt:   row.UpdatedAt.Time,
 	}
 }
 

@@ -1,17 +1,15 @@
 -- name: CreateStorageIntegration :one
 INSERT INTO storage_integrations (
-    id, organization_id, name, endpoint_url, region, bucket, object_prefix,
-    access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status
+    id, organization_id, name, endpoint_url, bucket,
+    access_key_id, secret_access_key_ciphertext, status
 ) VALUES (
     sqlc.arg(id), sqlc.arg(organization_id), sqlc.arg(name), sqlc.arg(endpoint_url),
-    sqlc.arg(region), sqlc.arg(bucket), sqlc.arg(object_prefix),
-    sqlc.arg(access_key_id), sqlc.arg(secret_access_key_ciphertext),
-    sqlc.arg(record_calls), sqlc.arg(use_path_style), 'active'
+    sqlc.arg(bucket), sqlc.arg(access_key_id), sqlc.arg(secret_access_key_ciphertext), 'active'
 )
 RETURNING *;
 
 -- name: ListStorageIntegrations :many
-SELECT id, name, endpoint_url, region, bucket, object_prefix, record_calls, use_path_style, status, created_at, updated_at
+SELECT id, name, endpoint_url, bucket, record_calls, status, created_at, updated_at
 FROM storage_integrations
 WHERE organization_id = sqlc.arg(organization_id)
 ORDER BY created_at DESC, id DESC;
@@ -54,6 +52,7 @@ SET record_calls = sqlc.arg(record_calls)
 WHERE organization_id = sqlc.arg(organization_id)
   AND id = sqlc.arg(id)
   AND status = 'active'
+  AND (NOT sqlc.arg(record_calls)::boolean OR updated_at = sqlc.arg(expected_updated_at))
 RETURNING *;
 
 -- name: RecordingDestination :one

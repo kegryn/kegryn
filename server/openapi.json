@@ -633,25 +633,14 @@
           "name": {
             "type": "string"
           },
-          "object_prefix": {
-            "type": "string"
-          },
-          "record_calls": {
-            "type": "boolean"
-          },
-          "region": {
-            "type": "string"
-          },
           "secret_access_key": {
             "type": "string",
             "writeOnly": true
-          },
-          "use_path_style": {
-            "type": "boolean"
           }
         },
         "required": [
           "name",
+          "endpoint_url",
           "bucket",
           "access_key_id",
           "secret_access_key"
@@ -1398,14 +1387,8 @@
           "name": {
             "type": "string"
           },
-          "object_prefix": {
-            "type": "string"
-          },
           "record_calls": {
             "type": "boolean"
-          },
-          "region": {
-            "type": "string"
           },
           "status": {
             "type": "string"
@@ -1413,20 +1396,14 @@
           "updated_at": {
             "format": "date-time",
             "type": "string"
-          },
-          "use_path_style": {
-            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
           "endpoint_url",
-          "region",
           "bucket",
-          "object_prefix",
           "record_calls",
-          "use_path_style",
           "status",
           "created_at",
           "updated_at"

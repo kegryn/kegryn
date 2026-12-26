@@ -50,21 +50,14 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateStorage) 
 	if err != nil {
 		return Integration{}, err
 	}
-	region := strings.TrimSpace(req.Region)
-	if region == "" {
-		region = "us-east-1"
-	}
 	credentials := req.Credentials
 	row := sqlc.StorageIntegration{
 		ID:             uuid.New(),
 		OrganizationID: org,
 		Name:           name,
 		EndpointUrl:    strings.TrimSpace(req.EndpointURL),
-		Region:         region,
+		Region:         "us-east-1",
 		Bucket:         strings.TrimSpace(req.Bucket),
-		ObjectPrefix:   strings.TrimSpace(req.ObjectPrefix),
-		RecordCalls:    req.RecordCalls,
-		UsePathStyle:   req.UsePathStyle,
 	}
 	client, err := clientFor(row, credentials)
 	if err != nil {
@@ -82,11 +75,7 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateStorage) 
 		OrganizationID:            org,
 		Name:                      row.Name,
 		EndpointUrl:               row.EndpointUrl,
-		Region:                    row.Region,
 		Bucket:                    row.Bucket,
-		ObjectPrefix:              row.ObjectPrefix,
-		RecordCalls:               row.RecordCalls,
-		UsePathStyle:              row.UsePathStyle,
 		AccessKeyID:               credentials.AccessKeyID,
 		SecretAccessKeyCiphertext: sealed,
 	})
@@ -106,17 +95,14 @@ func (s *Service) List(ctx context.Context, org uuid.UUID) ([]Integration, error
 	items := make([]Integration, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, Integration{
-			ID:           row.ID,
-			Name:         row.Name,
-			EndpointURL:  row.EndpointUrl,
-			Region:       row.Region,
-			Bucket:       row.Bucket,
-			ObjectPrefix: row.ObjectPrefix,
-			RecordCalls:  row.RecordCalls,
-			UsePathStyle: row.UsePathStyle,
-			Status:       row.Status,
-			CreatedAt:    row.CreatedAt.Time,
-			UpdatedAt:    row.UpdatedAt.Time,
+			ID:          row.ID,
+			Name:        row.Name,
+			EndpointURL: row.EndpointUrl,
+			Bucket:      row.Bucket,
+			RecordCalls: row.RecordCalls,
+			Status:      row.Status,
+			CreatedAt:   row.CreatedAt.Time,
+			UpdatedAt:   row.UpdatedAt.Time,
 		})
 	}
 	return items, nil
@@ -370,19 +356,27 @@ func changeError(err error, operation string) error {
 }
 
 func (s *Service) SetRecordingPolicy(ctx context.Context, org, id uuid.UUID, enabled bool) error {
+	params := sqlc.SetRecordingPolicyParams{ID: id, OrganizationID: org, RecordCalls: enabled}
 	if enabled {
-		_, err := s.get(ctx, org, id)
+		row, err := s.get(ctx, org, id)
 		if err != nil {
 			return err
 		}
-		if err = s.policy.CheckStorage(ctx, org); err != nil {
+		if row.Status != "active" {
+			return apperror.NewConflict("only active storage integrations can enable recording")
+		}
+		if err := s.policy.CheckStorage(ctx, org); err != nil {
 			return err
 		}
+		client, err := s.client(row)
+		if err != nil {
+			return err
+		}
+		if err := verifyBucket(ctx, client, org); err != nil {
+			return apperror.NewServiceUnavailable("could not verify S3 bucket access", err)
+		}
+		params.ExpectedUpdatedAt = row.UpdatedAt
 	}
-	_, err := s.repo.queries.SetRecordingPolicy(ctx, sqlc.SetRecordingPolicyParams{
-		ID:             id,
-		OrganizationID: org,
-		RecordCalls:    enabled,
-	})
+	_, err := s.repo.queries.SetRecordingPolicy(ctx, params)
 	return changeError(err, "set call recording policy")
 }

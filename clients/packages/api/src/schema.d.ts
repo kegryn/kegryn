@@ -1768,16 +1768,12 @@ export interface components {
             carrier_id: string;
             codecs?: string[] | null;
             direction?: string;
-            inbound_auth_method?: string;
-            inbound_credential?: components["schemas"]["DigestCredential"];
             inbound_enabled?: boolean;
             /** Format: int32 */
             max_concurrent_calls?: number;
             /** Format: int32 */
             max_cps?: number;
             name: string;
-            outbound_credential?: components["schemas"]["DigestCredential"];
-            status?: string;
         };
         CreateWebhook: {
             enabled?: boolean;
@@ -1883,11 +1879,6 @@ export interface components {
             status: string;
             /** Format: date-time */
             updated_at: string;
-        };
-        DigestCredential: {
-            realm: string;
-            secret: string;
-            username: string;
         };
         EmailInput: {
             email: string;

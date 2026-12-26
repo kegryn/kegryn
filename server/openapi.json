@@ -681,12 +681,6 @@
           "direction": {
             "type": "string"
           },
-          "inbound_auth_method": {
-            "type": "string"
-          },
-          "inbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
-          },
           "inbound_enabled": {
             "type": "boolean"
           },
@@ -699,12 +693,6 @@
             "type": "integer"
           },
           "name": {
-            "type": "string"
-          },
-          "outbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
-          },
-          "status": {
             "type": "string"
           }
         },
@@ -1096,27 +1084,6 @@
           "next_attempt_at",
           "created_at",
           "updated_at"
-        ],
-        "type": "object"
-      },
-      "DigestCredential": {
-        "additionalProperties": false,
-        "properties": {
-          "realm": {
-            "type": "string"
-          },
-          "secret": {
-            "type": "string",
-            "writeOnly": true
-          },
-          "username": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "realm",
-          "secret"
         ],
         "type": "object"
       },

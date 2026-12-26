@@ -48,16 +48,6 @@ INSERT INTO trunks (
     carrier_id,
     name,
     direction,
-    status,
-    outbound_auth_method,
-    auth_username,
-    auth_realm,
-    auth_secret_ciphertext,
-    inbound_enabled,
-    inbound_auth_method,
-    inbound_username,
-    inbound_realm,
-    inbound_secret_ciphertext,
     max_cps,
     max_concurrent_calls,
     codecs
@@ -68,47 +58,27 @@ SELECT
     c.id AS carrier_id,
     $3 AS name,
     COALESCE($4, 'bidirectional') AS direction,
-    COALESCE($5, 'active') AS status,
-    COALESCE($6, 'none') AS outbound_auth_method,
-    $7 AS auth_username,
-    $8 AS auth_realm,
-    $9 AS auth_secret_ciphertext,
-    COALESCE($10, false) AS inbound_enabled,
-    COALESCE($11, 'ip') AS inbound_auth_method,
-    $12 AS inbound_username,
-    $13 AS inbound_realm,
-    $14 AS inbound_secret_ciphertext,
-    COALESCE($15, 10) AS max_cps,
-    COALESCE($16, 100) AS max_concurrent_calls,
-    COALESCE($17, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
+    COALESCE($5, 10) AS max_cps,
+    COALESCE($6, 100) AS max_concurrent_calls,
+    COALESCE($7, ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
 FROM organizations AS o
 JOIN carriers AS c ON c.organization_id = o.id
 WHERE o.id = $2
-  AND c.id = $18
+  AND c.id = $8
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 RETURNING id, organization_id, carrier_id, name, direction, status, outbound_auth_method, auth_username, auth_realm, auth_secret_ciphertext, inbound_enabled, inbound_auth_method, inbound_username, inbound_realm, inbound_secret_ciphertext, max_cps, max_concurrent_calls, codecs, created_at, updated_at
 `
 
 type CreateTrunkParams struct {
-	ID                      uuid.UUID `db:"id" json:"id"`
-	OrganizationID          uuid.UUID `db:"organization_id" json:"organization_id"`
-	Name                    string    `db:"name" json:"name"`
-	Direction               *string   `db:"direction" json:"direction"`
-	Status                  *string   `db:"status" json:"status"`
-	OutboundAuthMethod      *string   `db:"outbound_auth_method" json:"outbound_auth_method"`
-	AuthUsername            *string   `db:"auth_username" json:"auth_username"`
-	AuthRealm               *string   `db:"auth_realm" json:"auth_realm"`
-	AuthSecretCiphertext    *string   `db:"auth_secret_ciphertext" json:"auth_secret_ciphertext"`
-	InboundEnabled          *bool     `db:"inbound_enabled" json:"inbound_enabled"`
-	InboundAuthMethod       *string   `db:"inbound_auth_method" json:"inbound_auth_method"`
-	InboundUsername         *string   `db:"inbound_username" json:"inbound_username"`
-	InboundRealm            *string   `db:"inbound_realm" json:"inbound_realm"`
-	InboundSecretCiphertext *string   `db:"inbound_secret_ciphertext" json:"inbound_secret_ciphertext"`
-	MaxCps                  *int32    `db:"max_cps" json:"max_cps"`
-	MaxConcurrentCalls      *int32    `db:"max_concurrent_calls" json:"max_concurrent_calls"`
-	Codecs                  []string  `db:"codecs" json:"codecs"`
-	CarrierID               uuid.UUID `db:"carrier_id" json:"carrier_id"`
+	ID                 uuid.UUID `db:"id" json:"id"`
+	OrganizationID     uuid.UUID `db:"organization_id" json:"organization_id"`
+	Name               string    `db:"name" json:"name"`
+	Direction          *string   `db:"direction" json:"direction"`
+	MaxCps             *int32    `db:"max_cps" json:"max_cps"`
+	MaxConcurrentCalls *int32    `db:"max_concurrent_calls" json:"max_concurrent_calls"`
+	Codecs             []string  `db:"codecs" json:"codecs"`
+	CarrierID          uuid.UUID `db:"carrier_id" json:"carrier_id"`
 }
 
 func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk, error) {
@@ -117,16 +87,6 @@ func (q *Queries) CreateTrunk(ctx context.Context, arg CreateTrunkParams) (Trunk
 		arg.OrganizationID,
 		arg.Name,
 		arg.Direction,
-		arg.Status,
-		arg.OutboundAuthMethod,
-		arg.AuthUsername,
-		arg.AuthRealm,
-		arg.AuthSecretCiphertext,
-		arg.InboundEnabled,
-		arg.InboundAuthMethod,
-		arg.InboundUsername,
-		arg.InboundRealm,
-		arg.InboundSecretCiphertext,
 		arg.MaxCps,
 		arg.MaxConcurrentCalls,
 		arg.Codecs,
@@ -544,40 +504,6 @@ func (q *Queries) GetTrunkInboundAuth(ctx context.Context, arg GetTrunkInboundAu
 		&i.SourceIps,
 	)
 	return i, err
-}
-
-const insertTrunkDigestCredential = `-- name: InsertTrunkDigestCredential :exec
-INSERT INTO trunk_digest_credentials (
-    trunk_id,
-    organization_id,
-    direction,
-    ha1_md5
-)
-SELECT
-    t.id,
-    t.organization_id,
-    $1::TEXT,
-    $2::TEXT
-FROM trunks AS t
-WHERE t.id = $3
-  AND t.organization_id = $4
-`
-
-type InsertTrunkDigestCredentialParams struct {
-	Direction      string    `db:"direction" json:"direction"`
-	Ha1Md5         string    `db:"ha1_md5" json:"ha1_md5"`
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) InsertTrunkDigestCredential(ctx context.Context, arg InsertTrunkDigestCredentialParams) error {
-	_, err := q.db.Exec(ctx, insertTrunkDigestCredential,
-		arg.Direction,
-		arg.Ha1Md5,
-		arg.TrunkID,
-		arg.OrganizationID,
-	)
-	return err
 }
 
 const listTrunkEndpoints = `-- name: ListTrunkEndpoints :many

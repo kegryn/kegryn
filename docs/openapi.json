@@ -2045,7 +2045,7 @@
           "SIP trunks"
         ],
         "summary": "Create SIP trunk",
-        "description": "Configure a SIP trunk."
+        "description": "Create an active SIP trunk with inbound disabled. Configure authentication through the dedicated trunk authentication endpoints."
       }
     },
     "/v1/trunks/{trunk_id}": {
@@ -8067,12 +8067,6 @@
           "direction": {
             "type": "string"
           },
-          "inbound_auth_method": {
-            "type": "string"
-          },
-          "inbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
-          },
           "inbound_enabled": {
             "type": "boolean"
           },
@@ -8085,12 +8079,6 @@
             "type": "integer"
           },
           "name": {
-            "type": "string"
-          },
-          "outbound_credential": {
-            "$ref": "#/components/schemas/DigestCredential"
-          },
-          "status": {
             "type": "string"
           }
         },

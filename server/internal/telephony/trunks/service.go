@@ -51,160 +51,22 @@ func (s *Service) Create(
 	if err := normalizeCreate(&req); err != nil {
 		return sqlc.Trunk{}, err
 	}
-	if s.db == nil || s.cipher == nil {
-		return sqlc.Trunk{}, apperror.NewServiceUnavailable(
-			"trunk credential store is unavailable",
-			nil,
-		)
-	}
-
-	id := uuid.New()
-	outboundMethod := "none"
-
-	var (
-		outboundUsername   *string
-		outboundRealm      *string
-		outboundCiphertext *string
-		outboundHA1        *string
-
-		inboundUsername   *string
-		inboundRealm      *string
-		inboundCiphertext *string
-		inboundHA1        *string
-	)
-
-	if req.OutboundCredential != nil {
-		outboundMethod = "digest"
-		value, err := s.cipher.EncryptForScope(
-			credentialScope(organizationID, id, "outbound"),
-			req.OutboundCredential.Secret,
-		)
-		if err != nil {
-			return sqlc.Trunk{}, apperror.NewInternal(
-				"encrypt outbound trunk credential",
-				err,
-			)
-		}
-		outboundUsername = &req.OutboundCredential.Username
-		outboundRealm = &req.OutboundCredential.Realm
-		outboundCiphertext = &value
-		ha1 := hasher.ComputeHA1MD5(
-			req.OutboundCredential.Username,
-			req.OutboundCredential.Realm,
-			req.OutboundCredential.Secret,
-		)
-		outboundHA1 = &ha1
-	}
-
-	if req.InboundCredential != nil {
-		value, err := s.cipher.EncryptForScope(
-			credentialScope(organizationID, id, "inbound"),
-			req.InboundCredential.Secret,
-		)
-		if err != nil {
-			return sqlc.Trunk{}, apperror.NewInternal(
-				"encrypt inbound trunk credential",
-				err,
-			)
-		}
-		inboundUsername = &req.InboundCredential.Username
-		inboundRealm = &req.InboundCredential.Realm
-		inboundCiphertext = &value
-		ha1 := hasher.ComputeHA1MD5(
-			req.InboundCredential.Username,
-			req.InboundCredential.Realm,
-			req.InboundCredential.Secret,
-		)
-		inboundHA1 = &ha1
-	}
-
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return sqlc.Trunk{}, apperror.NewInternal(
-			"begin trunk creation",
-			err,
-		)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	transactionRepo := s.repo.WithTx(tx)
-	item, err := transactionRepo.Create(ctx, sqlc.CreateTrunkParams{
-		ID:                      id,
-		OrganizationID:          organizationID,
-		CarrierID:               req.CarrierID,
-		Name:                    req.Name,
-		Direction:               req.Direction,
-		Status:                  req.Status,
-		OutboundAuthMethod:      &outboundMethod,
-		AuthUsername:            outboundUsername,
-		AuthRealm:               outboundRealm,
-		AuthSecretCiphertext:    outboundCiphertext,
-		InboundEnabled:          req.InboundEnabled,
-		InboundAuthMethod:       req.InboundAuthMethod,
-		InboundUsername:         inboundUsername,
-		InboundRealm:            inboundRealm,
-		InboundSecretCiphertext: inboundCiphertext,
-		MaxCps:                  req.MaxCPS,
-		MaxConcurrentCalls:      req.MaxConcurrentCalls,
-		Codecs:                  req.Codecs,
+	item, err := s.mutateTrunk(ctx, EventTrunkCreated, func(repo *Repository) (sqlc.Trunk, error) {
+		return repo.Create(ctx, sqlc.CreateTrunkParams{
+			ID:                 uuid.New(),
+			OrganizationID:     organizationID,
+			CarrierID:          req.CarrierID,
+			Name:               req.Name,
+			Direction:          req.Direction,
+			MaxCps:             req.MaxCPS,
+			MaxConcurrentCalls: req.MaxConcurrentCalls,
+			Codecs:             req.Codecs,
+		})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sqlc.Trunk{}, apperror.NewNotFound("carrier not found")
 	}
-	if err != nil {
-		return sqlc.Trunk{}, writeError(
-			err,
-			"trunk could not be created",
-		)
-	}
-
-	if outboundHA1 != nil {
-		if err := transactionRepo.InsertDigest(
-			ctx,
-			organizationID,
-			id,
-			"outbound",
-			*outboundHA1,
-		); err != nil {
-			return sqlc.Trunk{}, writeError(
-				err,
-				"outbound trunk credentials could not be created",
-			)
-		}
-	}
-	if inboundHA1 != nil {
-		if err := transactionRepo.InsertDigest(
-			ctx,
-			organizationID,
-			id,
-			"inbound",
-			*inboundHA1,
-		); err != nil {
-			return sqlc.Trunk{}, writeError(
-				err,
-				"inbound trunk credentials could not be created",
-			)
-		}
-	}
-
-	if err := s.insertEvent(
-		ctx,
-		tx,
-		EventTrunkCreated,
-		item,
-		nil,
-		response(item),
-	); err != nil {
-		return sqlc.Trunk{}, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return sqlc.Trunk{}, apperror.NewInternal(
-			"commit trunk creation",
-			err,
-		)
-	}
-	return item, nil
+	return item, writeError(err, "trunk could not be created")
 }
 
 func (s *Service) List(
@@ -359,7 +221,7 @@ func (s *Service) Update(
 			if req.Codecs != nil {
 				codecs = *req.Codecs
 			}
-			return repo.Update(ctx, sqlc.UpdateTrunkParams{
+			item, err := repo.Update(ctx, sqlc.UpdateTrunkParams{
 				Name:               req.Name,
 				Direction:          req.Direction,
 				Status:             req.Status,
@@ -370,6 +232,24 @@ func (s *Service) Update(
 				ID:                 id,
 				OrganizationID:     organizationID,
 			})
+			if err != nil {
+				return sqlc.Trunk{}, err
+			}
+			if item.InboundEnabled && (req.InboundEnabled != nil || req.Direction != nil) {
+				if item.Direction == "outbound" {
+					return sqlc.Trunk{}, apperror.NewConflict("outbound-only trunks cannot enable inbound traffic")
+				}
+				if item.InboundAuthMethod == "ip" {
+					auth, err := repo.GetInboundAuth(ctx, organizationID, id)
+					if err != nil {
+						return sqlc.Trunk{}, err
+					}
+					if len(auth.SourceIps) == 0 {
+						return sqlc.Trunk{}, apperror.NewConflict("configure inbound authentication before enabling inbound traffic")
+					}
+				}
+			}
+			return item, nil
 		},
 	)
 	return item, writeError(err, "trunk not found")
@@ -909,6 +789,10 @@ func readError(err error, message string) error {
 func writeError(err error, message string) error {
 	if err == nil {
 		return nil
+	}
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		return appErr
 	}
 
 	var pgErr *pgconn.PgError

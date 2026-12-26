@@ -53,12 +53,8 @@ func normalizeCreate(req *CreateTrunk) error {
 		}
 		req.Direction = &value
 	}
-	if req.Status != nil {
-		value, err := normalizeChoice(*req.Status, statuses, "status")
-		if err != nil {
-			return err
-		}
-		req.Status = &value
+	if req.InboundEnabled != nil && *req.InboundEnabled {
+		return apperror.NewBadRequest("configure inbound authentication before enabling inbound traffic")
 	}
 	if req.MaxCPS != nil && *req.MaxCPS < 1 {
 		return apperror.NewBadRequest("max_cps must be greater than zero")
@@ -72,36 +68,6 @@ func normalizeCreate(req *CreateTrunk) error {
 		return err
 	}
 	req.Codecs = codecs
-
-	if req.OutboundCredential != nil {
-		if err := normalizeCredential(req.OutboundCredential); err != nil {
-			return apperror.NewBadRequest("outbound credential: " + err.Error())
-		}
-	}
-
-	method := "ip"
-	if req.InboundAuthMethod != nil {
-		method = strings.ToLower(strings.TrimSpace(*req.InboundAuthMethod))
-	}
-	if method != "ip" && method != "digest" {
-		return apperror.NewBadRequest("inbound_auth_method must be ip or digest")
-	}
-	req.InboundAuthMethod = &method
-
-	if method == "digest" {
-		if req.InboundCredential == nil {
-			return apperror.NewBadRequest(
-				"inbound credential is required for digest authentication",
-			)
-		}
-		if err := normalizeCredential(req.InboundCredential); err != nil {
-			return apperror.NewBadRequest("inbound credential: " + err.Error())
-		}
-	} else if req.InboundCredential != nil {
-		return apperror.NewBadRequest(
-			"inbound credential is only accepted for digest authentication",
-		)
-	}
 
 	return nil
 }

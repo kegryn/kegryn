@@ -7,6 +7,8 @@ SIP authentication establishes trust between Kegryn and your carrier. It is sepa
 
 ## Inbound authentication
 
+Create the trunk, configure inbound authentication, then set `inbound_enabled` to `true` with `PATCH /v1/trunks/{trunk_id}`. Use an inbound or bidirectional trunk.
+
 | Method | Configuration |
 | --- | --- |
 | IP | Carrier source network prefixes in CIDR notation |

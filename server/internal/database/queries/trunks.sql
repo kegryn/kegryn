@@ -5,16 +5,6 @@ INSERT INTO trunks (
     carrier_id,
     name,
     direction,
-    status,
-    outbound_auth_method,
-    auth_username,
-    auth_realm,
-    auth_secret_ciphertext,
-    inbound_enabled,
-    inbound_auth_method,
-    inbound_username,
-    inbound_realm,
-    inbound_secret_ciphertext,
     max_cps,
     max_concurrent_calls,
     codecs
@@ -25,16 +15,6 @@ SELECT
     c.id AS carrier_id,
     sqlc.arg(name) AS name,
     COALESCE(sqlc.narg(direction), 'bidirectional') AS direction,
-    COALESCE(sqlc.narg(status), 'active') AS status,
-    COALESCE(sqlc.narg(outbound_auth_method), 'none') AS outbound_auth_method,
-    sqlc.narg(auth_username) AS auth_username,
-    sqlc.narg(auth_realm) AS auth_realm,
-    sqlc.narg(auth_secret_ciphertext) AS auth_secret_ciphertext,
-    COALESCE(sqlc.narg(inbound_enabled), false) AS inbound_enabled,
-    COALESCE(sqlc.narg(inbound_auth_method), 'ip') AS inbound_auth_method,
-    sqlc.narg(inbound_username) AS inbound_username,
-    sqlc.narg(inbound_realm) AS inbound_realm,
-    sqlc.narg(inbound_secret_ciphertext) AS inbound_secret_ciphertext,
     COALESCE(sqlc.narg(max_cps), 10) AS max_cps,
     COALESCE(sqlc.narg(max_concurrent_calls), 100) AS max_concurrent_calls,
     COALESCE(sqlc.narg(codecs), ARRAY['PCMU','PCMA']::TEXT[]) AS codecs
@@ -45,22 +25,6 @@ WHERE o.id = sqlc.arg(organization_id)
   AND o.status = 'active'
   AND o.deleted_at IS NULL
 RETURNING *;
-
--- name: InsertTrunkDigestCredential :exec
-INSERT INTO trunk_digest_credentials (
-    trunk_id,
-    organization_id,
-    direction,
-    ha1_md5
-)
-SELECT
-    t.id,
-    t.organization_id,
-    sqlc.arg(direction)::TEXT,
-    sqlc.arg(ha1_md5)::TEXT
-FROM trunks AS t
-WHERE t.id = sqlc.arg(trunk_id)
-  AND t.organization_id = sqlc.arg(organization_id);
 
 -- name: GetTrunkByID :one
 SELECT *

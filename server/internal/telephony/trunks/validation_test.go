@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestNormalizeSourceIPs(t *testing.T) {
@@ -30,5 +32,16 @@ func TestNormalizeSourceIPs(t *testing.T) {
 				t.Fatal("invalid source IP configuration accepted")
 			}
 		})
+	}
+}
+
+func TestNormalizeCreateRequiresInboundSetupAfterCreation(t *testing.T) {
+	req := CreateTrunk{CarrierID: uuid.New(), Name: "Production", InboundEnabled: new(true)}
+	if err := normalizeCreate(&req); err == nil {
+		t.Fatal("accepted inbound traffic before authentication was configured")
+	}
+	req.InboundEnabled = new(false)
+	if err := normalizeCreate(&req); err != nil {
+		t.Fatal(err)
 	}
 }

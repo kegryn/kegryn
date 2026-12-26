@@ -17,17 +17,13 @@ type DigestCredential struct {
 }
 
 type CreateTrunk struct {
-	CarrierID          uuid.UUID         `json:"carrier_id"                     format:"uuid"`
-	Name               string            `json:"name"`
-	Direction          *string           `json:"direction,omitempty"`
-	Status             *string           `json:"status,omitempty"`
-	OutboundCredential *DigestCredential `json:"outbound_credential,omitempty"`
-	InboundEnabled     *bool             `json:"inbound_enabled,omitempty"`
-	InboundAuthMethod  *string           `json:"inbound_auth_method,omitempty"`
-	InboundCredential  *DigestCredential `json:"inbound_credential,omitempty"`
-	MaxCPS             *int32            `json:"max_cps,omitempty"`
-	MaxConcurrentCalls *int32            `json:"max_concurrent_calls,omitempty"`
-	Codecs             []string          `json:"codecs,omitempty"`
+	CarrierID          uuid.UUID `json:"carrier_id"                     format:"uuid"`
+	Name               string    `json:"name"`
+	Direction          *string   `json:"direction,omitempty"`
+	InboundEnabled     *bool     `json:"inbound_enabled,omitempty"`
+	MaxCPS             *int32    `json:"max_cps,omitempty"`
+	MaxConcurrentCalls *int32    `json:"max_concurrent_calls,omitempty"`
+	Codecs             []string  `json:"codecs,omitempty"`
 }
 
 type UpdateTrunk struct {

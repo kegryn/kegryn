@@ -30,22 +30,6 @@ func (r *Repository) Create(
 	return r.queries.CreateTrunk(ctx, arg)
 }
 
-func (r *Repository) InsertDigest(
-	ctx context.Context,
-	organizationID, trunkID uuid.UUID,
-	direction, ha1 string,
-) error {
-	return r.queries.InsertTrunkDigestCredential(
-		ctx,
-		sqlc.InsertTrunkDigestCredentialParams{
-			TrunkID:        trunkID,
-			OrganizationID: organizationID,
-			Direction:      direction,
-			Ha1Md5:         ha1,
-		},
-	)
-}
-
 func (r *Repository) List(
 	ctx context.Context,
 	organizationID uuid.UUID,

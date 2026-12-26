@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kegryn/kegryn/server/internal/database/sqlc"
 )
 
 type CreateKnowledgeRequest struct {
@@ -18,17 +17,20 @@ type KnowledgeCollection struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
-func collection(row sqlc.KnowledgeCollection) KnowledgeCollection {
-	return KnowledgeCollection{
-		ID: row.ID, OrganizationID: row.OrganizationID,
-		Name: row.Name, CreatedAt: row.CreatedAt.Time,
-	}
-}
-
 type SourceRevision struct {
 	SourceID   uuid.UUID `json:"source_id"   format:"uuid"`
 	RevisionID uuid.UUID `json:"revision_id" format:"uuid"`
 	Name       string    `json:"name"`
 	Status     string    `json:"status"                    enum:"pending_upload,uploaded,indexing,ready,failed"`
 	CreatedAt  time.Time `json:"created_at"`
+}
+
+type pdfUpload struct {
+	organizationID uuid.UUID
+	knowledgeID    uuid.UUID
+	sourceID       uuid.UUID
+	revisionID     uuid.UUID
+	storageID      uuid.UUID
+	name           string
+	objectKey      string
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -62,9 +61,8 @@ func (h *Handler) UploadPDF(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || contentType != "application/pdf" {
-		httputil.Error(w, apperror.NewBadRequest("content type must be application/pdf"))
+	if err := validatePDFContentType(r.Header.Get("Content-Type")); err != nil {
+		httputil.Error(w, err)
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPDFSize))
@@ -141,9 +139,9 @@ func knowledgeIDs(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID,
 }
 
 func routeID(w http.ResponseWriter, r *http.Request, field string) (uuid.UUID, bool) {
-	id, err := uuid.Parse(chi.URLParam(r, field))
-	if err != nil || id == uuid.Nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid "+field))
+	id, err := parseRouteID(chi.URLParam(r, field), field)
+	if err != nil {
+		httputil.Error(w, err)
 		return uuid.Nil, false
 	}
 	return id, true

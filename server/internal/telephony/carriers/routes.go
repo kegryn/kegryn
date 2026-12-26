@@ -30,4 +30,16 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Parameters:        []*huma.Param{httpapi.UUIDPath("carrier_id")},
 		Errors:            []int{404},
 	}.RegisterOrganization(api, h.Get)
+
+	httpapi.Route{
+		ID:                "updateCarrier",
+		Method:            http.MethodPatch,
+		Path:              "/{carrier_id}",
+		Tag:               "Carriers",
+		OrganizationToken: true,
+		Input:             UpdateCarrier{},
+		Output:            httpapi.Success[CarrierResponse]{},
+		Parameters:        []*huma.Param{httpapi.UUIDPath("carrier_id")},
+		Errors:            []int{409},
+	}.RegisterOrganization(api, h.Update)
 }

@@ -221,17 +221,22 @@ WHERE t.id = sqlc.arg(trunk_id)
   AND t.organization_id = sqlc.arg(organization_id)
 RETURNING *;
 
--- name: ListTrunkSourceIPs :many
-SELECT *
-FROM trunk_source_ips
-WHERE trunk_id = sqlc.arg(trunk_id)
-  AND organization_id = sqlc.arg(organization_id)
-ORDER BY created_at ASC;
+-- name: GetTrunkInboundAuth :one
+SELECT t.inbound_auth_method AS method, t.inbound_username AS username, t.inbound_realm AS realm,
+       ARRAY(
+           SELECT src.cidr::text
+           FROM trunk_source_ips AS src
+           WHERE src.trunk_id = t.id AND src.organization_id = t.organization_id
+             AND t.inbound_auth_method = 'ip'
+           ORDER BY src.cidr
+       )::text[] AS source_ips
+FROM trunks AS t
+WHERE t.id = sqlc.arg(id)
+  AND t.organization_id = sqlc.arg(organization_id);
 
--- name: DeleteTrunkSourceIP :exec
+-- name: DeleteTrunkSourceIPs :exec
 DELETE FROM trunk_source_ips
-WHERE id = sqlc.arg(id)
-  AND trunk_id = sqlc.arg(trunk_id)
+WHERE trunk_id = sqlc.arg(trunk_id)
   AND organization_id = sqlc.arg(organization_id);
 
 -- name: CreateTrunkEndpoint :one

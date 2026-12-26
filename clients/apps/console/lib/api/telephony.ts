@@ -87,15 +87,12 @@ function scope(org: string) {
     updated_at: timestamp,
     weight: z.int(),
   }) satisfies z.ZodType<Schema["EndpointResponse"]>;
-  const sourceIPResponse = z.strictObject({
-    cidr: z.string(),
-    created_at: timestamp,
-    id: uuid,
-    trunk_id: uuid,
-  }) satisfies z.ZodType<Schema["SourceIPResponse"]>;
-  const sourceIPList = z.strictObject({
-    source_ips: z.array(sourceIPResponse).nullable(),
-  }) satisfies z.ZodType<Schema["SourceIPList"]>;
+  const inboundAuthResponse = z.strictObject({
+    method: z.string(),
+    username: z.string().optional(),
+    realm: z.string().optional(),
+    source_ips: z.array(z.string()),
+  }) satisfies z.ZodType<Schema["InboundAuthResponse"]>;
   const endpointList = z.strictObject({
     endpoints: z.array(endpointResponse).nullable(),
   }) satisfies z.ZodType<Schema["EndpointList"]>;
@@ -118,8 +115,7 @@ function scope(org: string) {
     numberResponse,
     trunkResponse,
     endpointResponse,
-    sourceIPResponse,
-    sourceIPList,
+    inboundAuthResponse,
     endpointList,
     agentBinding,
     hangupResult,
@@ -195,14 +191,14 @@ export function telephonyQueries(session: string, org: string) {
         }),
         success(models.trunkResponse),
       ),
-    listSourceIPs: (trunk_id: string) =>
+    getInboundAuth: (trunk_id: string) =>
       scopedQuery(
         prefix,
-        queries.queryOptions("get", "/v1/trunks/{trunk_id}/source-ips", {
+        queries.queryOptions("get", "/v1/trunks/{trunk_id}/inbound-auth", {
           baseUrl: base,
           params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
         }),
-        success(models.sourceIPList),
+        success(models.inboundAuthResponse),
       ),
     listEndpoints: (trunk_id: string) =>
       scopedQuery(
@@ -362,33 +358,12 @@ export function telephonyActions(org: string, refresh: () => Promise<void>) {
           params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
         }),
       ),
-    setInboundAuth: (trunk_id: string, body: Schema["AuthRequest"]) =>
+    setInboundAuth: (trunk_id: string, body: Schema["InboundAuthRequest"]) =>
       write(z.undefined(), 204, (api, o) =>
         api.PUT("/v1/trunks/{trunk_id}/inbound-auth", {
           ...o,
           params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
           body,
-        }),
-      ),
-    createSourceIP: (trunk_id: string, body: Schema["SourceIPRequest"]) =>
-      write(success(models.sourceIPResponse), 201, (api, o) =>
-        api.POST("/v1/trunks/{trunk_id}/source-ips", {
-          ...o,
-          params: { header, path: { trunk_id: uuid.parse(trunk_id) } },
-          body,
-        }),
-      ),
-    deleteSourceIP: (trunk_id: string, source_ip_id: string) =>
-      write(z.undefined(), 204, (api, o) =>
-        api.DELETE("/v1/trunks/{trunk_id}/source-ips/{source_ip_id}", {
-          ...o,
-          params: {
-            header,
-            path: {
-              trunk_id: uuid.parse(trunk_id),
-              source_ip_id: uuid.parse(source_ip_id),
-            },
-          },
         }),
       ),
     createEndpoint: (trunk_id: string, body: Schema["EndpointCreateRequest"]) =>

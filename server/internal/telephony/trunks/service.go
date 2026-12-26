@@ -273,7 +273,7 @@ func (s *Service) Validate(
 				)
 			}
 		case "ip":
-			sourceIPs, err := s.ListSourceIPs(
+			auth, err := s.GetInboundAuth(
 				ctx,
 				organizationID,
 				id,
@@ -281,7 +281,7 @@ func (s *Service) Validate(
 			if err != nil {
 				return ValidationResponse{}, err
 			}
-			if len(sourceIPs) == 0 {
+			if len(auth.SourceIPs) == 0 {
 				result.Errors = append(
 					result.Errors,
 					"inbound IP authentication requires at least one source CIDR",
@@ -454,122 +454,66 @@ func (s *Service) ClearOutboundAuth(
 	return s.repo.ClearOutbound(ctx, organizationID, id)
 }
 
-func (s *Service) SetInboundAuth(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-	req AuthRequest,
-) error {
-	if err := normalizeAuth(&req, true); err != nil {
-		return err
-	}
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return err
-	}
-
-	if req.Method == "ip" {
-		return s.repo.SetInboundIP(ctx, organizationID, id)
-	}
-
-	if s.cipher == nil {
-		return apperror.NewServiceUnavailable(
-			"trunk credential store is unavailable",
-			nil,
-		)
-	}
-
-	encrypted, err := s.cipher.EncryptForScope(
-		credentialScope(organizationID, id, "inbound"),
-		*req.Secret,
-	)
+func (s *Service) GetInboundAuth(ctx context.Context, organizationID, id uuid.UUID) (InboundAuthResponse, error) {
+	auth, err := s.repo.GetInboundAuth(ctx, organizationID, id)
 	if err != nil {
-		return apperror.NewInternal(
-			"encrypt inbound trunk credential",
-			err,
-		)
+		return InboundAuthResponse{}, readError(err, "trunk not found")
 	}
-
-	return s.repo.SetInboundDigest(
-		ctx,
-		organizationID,
-		id,
-		*req.Username,
-		*req.Realm,
-		encrypted,
-		hasher.ComputeHA1MD5(
-			*req.Username,
-			*req.Realm,
-			*req.Secret,
-		),
-	)
+	return InboundAuthResponse{
+		Method:    auth.Method,
+		Username:  auth.Username,
+		Realm:     auth.Realm,
+		SourceIPs: auth.SourceIps,
+	}, nil
 }
 
-func (s *Service) CreateSourceIP(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-	value string,
-) (SourceIPResponse, error) {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return SourceIPResponse{}, err
-	}
-	cidr, err := parseCIDR(value)
-	if err != nil {
-		return SourceIPResponse{}, err
-	}
-
-	row, err := s.repo.CreateSourceIP(
-		ctx,
-		organizationID,
-		id,
-		cidr,
-	)
-	if err != nil {
-		return SourceIPResponse{}, writeError(
-			err,
-			"trunk source IP could not be created",
-		)
-	}
-	return sourceIPResponse(row), nil
-}
-
-func (s *Service) ListSourceIPs(
-	ctx context.Context,
-	organizationID, id uuid.UUID,
-) ([]SourceIPResponse, error) {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
-		return nil, err
-	}
-
-	rows, err := s.repo.ListSourceIPs(ctx, organizationID, id)
-	if err != nil {
-		return nil, apperror.NewInternal(
-			"list trunk source IPs",
-			err,
-		)
-	}
-
-	result := make([]SourceIPResponse, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, sourceIPResponse(row))
-	}
-	return result, nil
-}
-
-func (s *Service) DeleteSourceIP(
-	ctx context.Context,
-	organizationID, id, sourceIPID uuid.UUID,
-) error {
-	if _, err := s.Get(ctx, organizationID, id); err != nil {
+func (s *Service) SetInboundAuth(ctx context.Context, organizationID, id uuid.UUID, req InboundAuthRequest) error {
+	if err := normalizeAuth(&req.AuthRequest, true); err != nil {
 		return err
 	}
-	if sourceIPID == uuid.Nil {
-		return apperror.NewBadRequest("source_ip_id is required")
+	sourceIPs, err := normalizeSourceIPs(req.Method, req.SourceIPs)
+	if err != nil {
+		return err
 	}
-	return s.repo.DeleteSourceIP(
-		ctx,
-		organizationID,
-		id,
-		sourceIPID,
-	)
+
+	var encrypted, ha1 string
+	if req.Method == "digest" {
+		if s.cipher == nil {
+			return apperror.NewServiceUnavailable("trunk credential store is unavailable", nil)
+		}
+		encrypted, err = s.cipher.EncryptForScope(credentialScope(organizationID, id, "inbound"), *req.Secret)
+		if err != nil {
+			return apperror.NewInternal("encrypt inbound trunk credential", err)
+		}
+		ha1 = hasher.ComputeHA1MD5(*req.Username, *req.Realm, *req.Secret)
+	}
+
+	_, err = s.mutateTrunk(ctx, EventTrunkUpdated, func(repo *Repository) (sqlc.Trunk, error) {
+		var err error
+		// Updating the trunk first serializes replacements for that trunk.
+		if req.Method == "ip" {
+			err = repo.SetInboundIP(ctx, organizationID, id)
+		} else {
+			err = repo.SetInboundDigest(ctx, organizationID, id, *req.Username, *req.Realm, encrypted, ha1)
+		}
+		if err != nil {
+			return sqlc.Trunk{}, err
+		}
+		item, err := repo.Get(ctx, organizationID, id)
+		if err != nil {
+			return sqlc.Trunk{}, err
+		}
+		if err := repo.DeleteSourceIPs(ctx, organizationID, id); err != nil {
+			return sqlc.Trunk{}, err
+		}
+		for _, cidr := range sourceIPs {
+			if _, err := repo.CreateSourceIP(ctx, organizationID, id, cidr); err != nil {
+				return sqlc.Trunk{}, err
+			}
+		}
+		return item, nil
+	})
+	return writeError(err, "update inbound authentication")
 }
 
 func (s *Service) CreateEndpoint(

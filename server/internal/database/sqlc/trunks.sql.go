@@ -314,21 +314,19 @@ func (q *Queries) DeleteTrunkEndpoint(ctx context.Context, arg DeleteTrunkEndpoi
 	return i, err
 }
 
-const deleteTrunkSourceIP = `-- name: DeleteTrunkSourceIP :exec
+const deleteTrunkSourceIPs = `-- name: DeleteTrunkSourceIPs :exec
 DELETE FROM trunk_source_ips
-WHERE id = $1
-  AND trunk_id = $2
-  AND organization_id = $3
+WHERE trunk_id = $1
+  AND organization_id = $2
 `
 
-type DeleteTrunkSourceIPParams struct {
-	ID             uuid.UUID `db:"id" json:"id"`
+type DeleteTrunkSourceIPsParams struct {
 	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 }
 
-func (q *Queries) DeleteTrunkSourceIP(ctx context.Context, arg DeleteTrunkSourceIPParams) error {
-	_, err := q.db.Exec(ctx, deleteTrunkSourceIP, arg.ID, arg.TrunkID, arg.OrganizationID)
+func (q *Queries) DeleteTrunkSourceIPs(ctx context.Context, arg DeleteTrunkSourceIPsParams) error {
+	_, err := q.db.Exec(ctx, deleteTrunkSourceIPs, arg.TrunkID, arg.OrganizationID)
 	return err
 }
 
@@ -510,6 +508,44 @@ func (q *Queries) GetTrunkEndpointByID(ctx context.Context, arg GetTrunkEndpoint
 	return i, err
 }
 
+const getTrunkInboundAuth = `-- name: GetTrunkInboundAuth :one
+SELECT t.inbound_auth_method AS method, t.inbound_username AS username, t.inbound_realm AS realm,
+       ARRAY(
+           SELECT src.cidr::text
+           FROM trunk_source_ips AS src
+           WHERE src.trunk_id = t.id AND src.organization_id = t.organization_id
+             AND t.inbound_auth_method = 'ip'
+           ORDER BY src.cidr
+       )::text[] AS source_ips
+FROM trunks AS t
+WHERE t.id = $1
+  AND t.organization_id = $2
+`
+
+type GetTrunkInboundAuthParams struct {
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+type GetTrunkInboundAuthRow struct {
+	Method    string   `db:"method" json:"method"`
+	Username  *string  `db:"username" json:"username"`
+	Realm     *string  `db:"realm" json:"realm"`
+	SourceIps []string `db:"source_ips" json:"source_ips"`
+}
+
+func (q *Queries) GetTrunkInboundAuth(ctx context.Context, arg GetTrunkInboundAuthParams) (GetTrunkInboundAuthRow, error) {
+	row := q.db.QueryRow(ctx, getTrunkInboundAuth, arg.ID, arg.OrganizationID)
+	var i GetTrunkInboundAuthRow
+	err := row.Scan(
+		&i.Method,
+		&i.Username,
+		&i.Realm,
+		&i.SourceIps,
+	)
+	return i, err
+}
+
 const insertTrunkDigestCredential = `-- name: InsertTrunkDigestCredential :exec
 INSERT INTO trunk_digest_credentials (
     trunk_id,
@@ -657,45 +693,6 @@ func (q *Queries) ListTrunkEndpointsForHealthCheck(ctx context.Context, arg List
 			&i.CooldownUntil,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTrunkSourceIPs = `-- name: ListTrunkSourceIPs :many
-SELECT id, organization_id, trunk_id, cidr, created_at
-FROM trunk_source_ips
-WHERE trunk_id = $1
-  AND organization_id = $2
-ORDER BY created_at ASC
-`
-
-type ListTrunkSourceIPsParams struct {
-	TrunkID        uuid.UUID `db:"trunk_id" json:"trunk_id"`
-	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
-}
-
-func (q *Queries) ListTrunkSourceIPs(ctx context.Context, arg ListTrunkSourceIPsParams) ([]TrunkSourceIp, error) {
-	rows, err := q.db.Query(ctx, listTrunkSourceIPs, arg.TrunkID, arg.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TrunkSourceIp{}
-	for rows.Next() {
-		var i TrunkSourceIp
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrganizationID,
-			&i.TrunkID,
-			&i.Cidr,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

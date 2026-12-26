@@ -244,6 +244,32 @@ func normalizeCodecs(values []string) ([]string, error) {
 	return result, nil
 }
 
+func normalizeSourceIPs(method string, values []string) ([]netip.Prefix, error) {
+	if method != "ip" {
+		if len(values) != 0 {
+			return nil, apperror.NewBadRequest("source_ips is only accepted for IP authentication")
+		}
+		return nil, nil
+	}
+	if len(values) == 0 {
+		return nil, apperror.NewBadRequest("IP authentication requires at least one source CIDR")
+	}
+
+	prefixes := make([]netip.Prefix, 0, len(values))
+	seen := make(map[netip.Prefix]struct{}, len(values))
+	for _, value := range values {
+		prefix, err := parseCIDR(value)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := seen[prefix]; !exists {
+			prefixes = append(prefixes, prefix)
+			seen[prefix] = struct{}{}
+		}
+	}
+	return prefixes, nil
+}
+
 func parseCIDR(value string) (netip.Prefix, error) {
 	prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
 	if err != nil {

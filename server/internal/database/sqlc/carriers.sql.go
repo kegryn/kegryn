@@ -63,3 +63,30 @@ func (q *Queries) GetCarrier(ctx context.Context, arg GetCarrierParams) (Carrier
 	)
 	return i, err
 }
+
+const updateCarrier = `-- name: UpdateCarrier :one
+UPDATE carriers
+SET name = $1
+WHERE id = $2
+  AND organization_id = $3
+RETURNING id, organization_id, name, created_at, updated_at
+`
+
+type UpdateCarrierParams struct {
+	Name           string    `db:"name" json:"name"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
+}
+
+func (q *Queries) UpdateCarrier(ctx context.Context, arg UpdateCarrierParams) (Carrier, error) {
+	row := q.db.QueryRow(ctx, updateCarrier, arg.Name, arg.ID, arg.OrganizationID)
+	var i Carrier
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

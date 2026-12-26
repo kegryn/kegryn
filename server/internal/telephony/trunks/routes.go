@@ -117,43 +117,20 @@ func RegisterRoutes(api httpapi.MountedAPI, h *Handler) {
 		Path:              "/{trunk_id}/inbound-auth",
 		Tag:               "Trunks",
 		OrganizationToken: true,
-		Input:             AuthRequest{},
+		Input:             InboundAuthRequest{},
 		Errors:            []int{409, 503},
 		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
 	}.RegisterOrganization(api, h.SetInboundAuth)
 
 	httpapi.Route{
-		ID:                "createSourceIP",
-		Method:            http.MethodPost,
-		Path:              "/{trunk_id}/source-ips",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Input:             SourceIPRequest{},
-		Output:            httpapi.Success[SourceIPResponse]{},
-		Status:            http.StatusCreated,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.CreateSourceIP)
-
-	httpapi.Route{
-		ID:                "listSourceIPs",
+		ID:                "getInboundAuth",
 		Method:            http.MethodGet,
-		Path:              "/{trunk_id}/source-ips",
+		Path:              "/{trunk_id}/inbound-auth",
 		Tag:               "Trunks",
 		OrganizationToken: true,
-		Output:            httpapi.Success[SourceIPList]{},
+		Output:            httpapi.Success[InboundAuthResponse]{},
 		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id")},
-	}.RegisterOrganization(api, h.ListSourceIPs)
-
-	httpapi.Route{
-		ID:                "deleteSourceIP",
-		Method:            http.MethodDelete,
-		Path:              "/{trunk_id}/source-ips/{source_ip_id}",
-		Tag:               "Trunks",
-		OrganizationToken: true,
-		Errors:            []int{409, 503},
-		Parameters:        []*huma.Param{httpapi.UUIDPath("trunk_id"), httpapi.UUIDPath("source_ip_id")},
-	}.RegisterOrganization(api, h.DeleteSourceIP)
+	}.RegisterOrganization(api, h.GetInboundAuth)
 
 	httpapi.Route{
 		ID:                "createEndpoint",

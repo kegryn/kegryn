@@ -12,3 +12,10 @@ SELECT *
 FROM carriers
 WHERE id = sqlc.arg(id)
   AND organization_id = sqlc.arg(organization_id);
+
+-- name: UpdateCarrier :one
+UPDATE carriers
+SET name = sqlc.arg(name)
+WHERE id = sqlc.arg(id)
+  AND organization_id = sqlc.arg(organization_id)
+RETURNING *;

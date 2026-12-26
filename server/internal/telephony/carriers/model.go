@@ -10,6 +10,10 @@ type CreateCarrier struct {
 	Name string `json:"name"`
 }
 
+type UpdateCarrier struct {
+	Name string `json:"name"`
+}
+
 type CarrierResponse struct {
 	ID             uuid.UUID `json:"id"              format:"uuid"`
 	OrganizationID uuid.UUID `json:"organization_id" format:"uuid"`

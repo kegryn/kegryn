@@ -47,8 +47,16 @@ type AuthRequest struct {
 	Secret   *string `json:"secret,omitempty"   writeOnly:"true"`
 }
 
-type SourceIPRequest struct {
-	CIDR string `json:"cidr"`
+type InboundAuthRequest struct {
+	AuthRequest
+	SourceIPs []string `json:"source_ips,omitempty"`
+}
+
+type InboundAuthResponse struct {
+	Method    string   `json:"method"`
+	Username  *string  `json:"username,omitempty"`
+	Realm     *string  `json:"realm,omitempty"`
+	SourceIPs []string `json:"source_ips" nullable:"false"`
 }
 
 type EndpointCreateRequest struct {
@@ -114,13 +122,6 @@ type TrunkResponse struct {
 	UpdatedAt              time.Time `json:"updated_at"`
 }
 
-type SourceIPResponse struct {
-	ID        uuid.UUID `json:"id"         format:"uuid"`
-	TrunkID   uuid.UUID `json:"trunk_id"   format:"uuid"`
-	CIDR      string    `json:"cidr"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 type EndpointResponse struct {
 	ID                  uuid.UUID  `json:"id"                           format:"uuid"`
 	OrganizationID      uuid.UUID  `json:"organization_id"              format:"uuid"`
@@ -174,15 +175,6 @@ func response(trunk sqlc.Trunk) TrunkResponse {
 	}
 }
 
-func sourceIPResponse(row sqlc.TrunkSourceIp) SourceIPResponse {
-	return SourceIPResponse{
-		ID:        row.ID,
-		TrunkID:   row.TrunkID,
-		CIDR:      row.Cidr.String(),
-		CreatedAt: pgconv.TimestamptzToTime(row.CreatedAt),
-	}
-}
-
 func endpointResponse(endpoint sqlc.TrunkEndpoint) EndpointResponse {
 	return EndpointResponse{
 		ID:                  endpoint.ID,
@@ -216,7 +208,4 @@ type ListRequest struct {
 
 type EndpointList struct {
 	Endpoints []EndpointResponse `json:"endpoints"`
-}
-type SourceIPList struct {
-	SourceIPs []SourceIPResponse `json:"source_ips"`
 }

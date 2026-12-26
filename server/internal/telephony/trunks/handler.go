@@ -191,7 +191,7 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req := httpapi.Decode[AuthRequest](w, r, 1<<20)
+	req := httpapi.Decode[InboundAuthRequest](w, r, 1<<20)
 	if req == nil {
 		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
 		return
@@ -209,68 +209,18 @@ func (h *Handler) SetInboundAuth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) CreateSourceIP(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetInboundAuth(w http.ResponseWriter, r *http.Request) {
 	organizationID, trunkID, err := trunkIDs(r)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-
-	req := httpapi.Decode[SourceIPRequest](w, r, 1<<20)
-	if req == nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
-		return
-	}
-
-	item, err := h.service.CreateSourceIP(
-		r.Context(),
-		organizationID,
-		trunkID,
-		req.CIDR,
-	)
+	auth, err := h.service.GetInboundAuth(r.Context(), organizationID, trunkID)
 	if err != nil {
 		httputil.Error(w, err)
 		return
 	}
-	httputil.Created(w, item)
-}
-
-func (h *Handler) ListSourceIPs(w http.ResponseWriter, r *http.Request) {
-	organizationID, trunkID, err := trunkIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-
-	items, err := h.service.ListSourceIPs(
-		r.Context(),
-		organizationID,
-		trunkID,
-	)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	httputil.OK(w, SourceIPList{SourceIPs: items})
-}
-
-func (h *Handler) DeleteSourceIP(w http.ResponseWriter, r *http.Request) {
-	organizationID, trunkID, sourceIPID, err := sourceIPIDs(r)
-	if err != nil {
-		httputil.Error(w, err)
-		return
-	}
-
-	if err := h.service.DeleteSourceIP(
-		r.Context(),
-		organizationID,
-		trunkID,
-		sourceIPID,
-	); err != nil {
-		httputil.Error(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httputil.OK(w, auth)
 }
 
 func (h *Handler) CreateEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -412,23 +362,6 @@ func trunkIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
 		)
 	}
 	return organizationID, trunkID, nil
-}
-
-func sourceIPIDs(
-	r *http.Request,
-) (uuid.UUID, uuid.UUID, uuid.UUID, error) {
-	organizationID, trunkID, err := trunkIDs(r)
-	if err != nil {
-		return uuid.Nil, uuid.Nil, uuid.Nil, err
-	}
-
-	sourceIPID, err := uuid.Parse(chi.URLParam(r, "source_ip_id"))
-	if err != nil || sourceIPID == uuid.Nil {
-		return uuid.Nil, uuid.Nil, uuid.Nil, apperror.NewBadRequest(
-			"invalid source_ip_id",
-		)
-	}
-	return organizationID, trunkID, sourceIPID, nil
 }
 
 func endpointIDs(

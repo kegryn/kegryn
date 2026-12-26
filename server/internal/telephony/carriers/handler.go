@@ -41,14 +41,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	organizationID, err := middleware.RequireOrganizationID(r.Context())
+	organizationID, id, err := carrierIDs(r)
 	if err != nil {
 		httputil.Error(w, err)
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "carrier_id"))
-	if err != nil || id == uuid.Nil {
-		httputil.Error(w, apperror.NewBadRequest("invalid carrier_id"))
 		return
 	}
 	item, err := h.service.Get(r.Context(), organizationID, id)
@@ -57,6 +52,37 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.OK(w, response(item))
+}
+
+func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	organizationID, id, err := carrierIDs(r)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	req := httpapi.Decode[UpdateCarrier](w, r, 1<<20)
+	if req == nil {
+		httputil.Error(w, apperror.NewBadRequest("invalid request body"))
+		return
+	}
+	item, err := h.service.Update(r.Context(), organizationID, id, *req)
+	if err != nil {
+		httputil.Error(w, err)
+		return
+	}
+	httputil.OK(w, response(item))
+}
+
+func carrierIDs(r *http.Request) (uuid.UUID, uuid.UUID, error) {
+	organizationID, err := middleware.RequireOrganizationID(r.Context())
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "carrier_id"))
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, uuid.Nil, apperror.NewBadRequest("invalid carrier_id")
+	}
+	return organizationID, id, nil
 }
 
 func response(item sqlc.Carrier) CarrierResponse {

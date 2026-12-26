@@ -22,7 +22,10 @@ func RegisterRoutes(
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	webhooks.RegisterRoutes(root, module.Webhooks)
+	webhooks.RegisterRoutes(
+		root,
+		module.Webhooks,
+	)
 
 	RegisterOperations(router, module, userAccess)
 }
@@ -32,12 +35,43 @@ func RegisterOperations(
 	module *Module,
 	userAccess func(string) func(http.Handler) http.Handler,
 ) {
-	overview.RegisterRoutes(router, module.Overview, userAccess("billing"))
-	plans.RegisterRoutes(router, userAccess("billing"))
-	entitlements.RegisterRoutes(router, module.Entitlements, userAccess("billing"))
-	wallet.RegisterRoutes(router, module.Wallet, userAccess("billing"))
-	usage.RegisterRoutes(router, module.UsageHandler, userAccess("billing"))
-	subscriptions.RegisterRoutes(router, module.Subscriptions, userAccess("billing"))
-	checkout.RegisterRoutes(router, module.Checkout, userAccess("billing"))
-	automation.RegisterRoutes(router, module.Automation, userAccess("billing"))
+	overview.RegisterRoutes(
+		router,
+		module.Overview,
+		userAccess("billing"),
+	)
+	plans.RegisterRoutes(
+		router,
+		userAccess("billing"),
+	)
+	entitlements.RegisterRoutes(
+		router,
+		module.Entitlements,
+		userAccess("billing"),
+	)
+	wallet.RegisterRoutes(
+		router,
+		module.Wallet,
+		userAccess("billing"),
+	)
+	usage.RegisterRoutes(
+		router,
+		module.UsageHandler,
+		userAccess("billing"),
+	)
+	subscriptions.RegisterRoutes(
+		router,
+		module.Subscriptions,
+		userAccess("billing"),
+	)
+	checkout.RegisterRoutes(
+		router,
+		module.Checkout,
+		userAccess("billing"),
+	)
+	automation.RegisterRoutes(
+		router,
+		module.Automation,
+		userAccess("billing"),
+	)
 }

@@ -14,6 +14,14 @@ func RegisterRoutes(
 	module *Module,
 	organizationAccess func(string) func(http.Handler) http.Handler,
 ) {
-	webhooks.RegisterRoutes(router, module.Webhooks.Handler, organizationAccess("webhooks"))
-	storage.RegisterRoutes(router, module.Storage.Handler, organizationAccess("storage"))
+	webhooks.RegisterRoutes(
+		router,
+		module.Webhooks.Handler,
+		organizationAccess("webhooks"),
+	)
+	storage.RegisterRoutes(
+		router,
+		module.Storage.Handler,
+		organizationAccess("storage"),
+	)
 }

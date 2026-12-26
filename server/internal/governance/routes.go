@@ -15,11 +15,19 @@ func RegisterRoutes(
 	module *Module,
 	organizationAccess func(string) func(http.Handler) http.Handler,
 ) {
-	auditlog.RegisterRoutes(router, module.Audit.Handler, organizationAccess("audit"))
+	auditlog.RegisterRoutes(
+		router,
+		module.Audit.Handler,
+		organizationAccess("audit"),
+	)
 	networking.RegisterRoutes(
 		router,
 		module.Networking.Handler,
 		organizationAccess("networking"),
 	)
-	retention.RegisterRoutes(router, module.Retention.Handler, organizationAccess("retention"))
+	retention.RegisterRoutes(
+		router,
+		module.Retention.Handler,
+		organizationAccess("retention"),
+	)
 }

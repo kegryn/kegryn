@@ -51,7 +51,11 @@ func (r *Repository) createPDF(ctx context.Context, upload pdfUpload) error {
 	return err
 }
 
-func (r *Repository) finishUpload(ctx context.Context, upload pdfUpload, status string) (SourceRevision, error) {
+func (r *Repository) finishUpload(
+	ctx context.Context,
+	upload pdfUpload,
+	status string,
+) (SourceRevision, error) {
 	row, err := r.queries.FinishKnowledgeUpload(ctx, sqlc.FinishKnowledgeUploadParams{
 		ID: upload.revisionID, OrganizationID: upload.organizationID, Status: status,
 	})
@@ -64,7 +68,10 @@ func (r *Repository) finishUpload(ctx context.Context, upload pdfUpload, status 
 	}, err
 }
 
-func (r *Repository) getSource(ctx context.Context, org, knowledge, source uuid.UUID) (SourceRevision, error) {
+func (r *Repository) getSource(
+	ctx context.Context,
+	org, knowledge, source uuid.UUID,
+) (SourceRevision, error) {
 	row, err := r.queries.GetKnowledgeSourceRevision(ctx, sqlc.GetKnowledgeSourceRevisionParams{
 		OrganizationID: org, KnowledgeID: knowledge, SourceID: source,
 	})

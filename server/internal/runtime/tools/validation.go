@@ -1,0 +1,235 @@
+package tools
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/big"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	maxSchemaBytes = 16 << 10
+	maxSchemaDepth = 4
+	maxSchemaProperties = 64
+	maxSchemaEnum = 64
+)
+
+// ValidateSchema checks the restricted tool schema profile, not authorization.
+func ValidateSchema(raw []byte) error {
+	_, err := compileSchema(raw)
+	return err
+}
+
+// ValidateArguments checks arguments against a registered schema. Call only
+// after capability authorization. This function does not apply defaults.
+func ValidateArguments(schema, arguments []byte) error {
+	s, err := compileSchema(schema)
+	if err != nil { return err }
+	v, err := decodeToolJSON(arguments)
+	if err != nil { return err }
+	return checkValue(s, v)
+}
+
+type schemaNode struct {
+	kind string
+	properties map[string]*schemaNode
+	required map[string]bool
+	items *schemaNode
+	enum []any
+	min, max *big.Rat
+	minSize, maxSize int
+	pattern *regexp.Regexp
+	format string
+}
+
+func decodeToolJSON(raw []byte) (any, error) {
+	if len(raw) > maxSchemaBytes || !utf8.Valid(raw) { return nil, fmt.Errorf("invalid JSON size or encoding") }
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	v, err := readToolJSON(d, 0)
+	if err != nil { return nil, err }
+	if _, err := d.Token(); err != io.EOF { return nil, fmt.Errorf("trailing JSON data") }
+	return v, nil
+}
+
+func readToolJSON(d *json.Decoder, depth int) (any, error) {
+	if depth > 32 { return nil, fmt.Errorf("JSON nesting limit exceeded") }
+	t, err := d.Token()
+	if err != nil { return nil, err }
+	switch t {
+	case json.Delim('{'):
+		m := map[string]any{}
+		for d.More() {
+			k, err := d.Token()
+			if err != nil { return nil, err }
+			key, ok := k.(string)
+			if !ok { return nil, fmt.Errorf("invalid object key") }
+			if _, exists := m[key]; exists { return nil, fmt.Errorf("duplicate object key") }
+			v, err := readToolJSON(d, depth+1)
+			if err != nil { return nil, err }
+			m[key] = v
+		}
+		_, err := d.Token()
+		return m, err
+	case json.Delim('['):
+		a := []any{}
+		for d.More() {
+			v, err := readToolJSON(d, depth+1)
+			if err != nil { return nil, err }
+			a = append(a, v)
+		}
+		_, err := d.Token()
+		return a, err
+	default:
+		return t, nil
+	}
+}
+
+func compileSchema(raw []byte) (*schemaNode, error) {
+	v, err := decodeToolJSON(raw)
+	if err != nil { return nil, err }
+	count := 0
+	s, err := compileNode(v, 1, &count, false)
+	if err != nil { return nil, err }
+	if s.kind != "object" { return nil, fmt.Errorf("schema root must be an object") }
+	return s, nil
+}
+
+func schemaNumber(v any) (*big.Rat, bool) {
+	n, ok := v.(json.Number)
+	if !ok || len(n) > 128 { return nil, false }
+	// Bound exponent before allocating arbitrary precision integers.
+	if i := strings.IndexAny(string(n), "eE"); i >= 0 {
+		e, ok := new(big.Int).SetString(string(n)[i+1:], 10)
+		if !ok || !e.IsInt64() || e.Int64() < -308 || e.Int64() > 308 { return nil, false }
+	}
+	return new(big.Rat).SetString(string(n))
+}
+
+func compileNode(v any, depth int, count *int, property bool) (*schemaNode, error) {
+	m, ok := v.(map[string]any)
+	if !ok || depth > maxSchemaDepth { return nil, fmt.Errorf("invalid schema node or depth") }
+	s := &schemaNode{maxSize: maxSchemaBytes}
+	s.kind, _ = m["type"].(string)
+	allowed := map[string]bool{"type":true,"description":true,"enum":true,"default":true}
+	var keys []string
+	switch s.kind {
+	case "object": keys = []string{"properties","required","additionalProperties"}
+	case "array": keys = []string{"items","minItems","maxItems","uniqueItems"}
+	case "string": keys = []string{"minLength","maxLength","pattern","format"}
+	case "integer","number": keys = []string{"minimum","maximum"}
+	case "boolean":
+	default: return nil, fmt.Errorf("unsupported schema type")
+	}
+	for _, k := range keys { allowed[k] = true }
+	for k := range m { if !allowed[k] { return nil, fmt.Errorf("unsupported schema keyword %q", k) } }
+	if d, exists := m["description"]; exists || property {
+		str, ok := d.(string)
+		if !ok || strings.TrimSpace(str)=="" || utf8.RuneCountInString(str)>512 { return nil, fmt.Errorf("invalid property description") }
+	}
+	if e, exists := m["enum"]; exists {
+		a, ok := e.([]any)
+		if !ok || len(a)==0 || len(a)>maxSchemaEnum || s.kind=="object" || s.kind=="array" { return nil, fmt.Errorf("invalid enum") }
+		s.enum = a
+	}
+	size := func(key string, fallback int) (int,error) {
+		v, exists := m[key]; if !exists { return fallback,nil }
+		n, ok := schemaNumber(v)
+		if !ok || !n.IsInt() || n.Sign()<0 || !n.Num().IsInt64() || n.Num().Int64()>maxSchemaBytes { return 0,fmt.Errorf("invalid size bound") }
+		return int(n.Num().Int64()),nil
+	}
+	var err error
+	switch s.kind {
+	case "object":
+		p, ok := m["properties"].(map[string]any)
+		if !ok || m["additionalProperties"] != false { return nil, fmt.Errorf("objects must be closed") }
+		s.properties = map[string]*schemaNode{}
+		s.required = map[string]bool{}
+		for k, child := range p {
+			*count++
+			if *count > maxSchemaProperties || strings.TrimSpace(k)=="" { return nil, fmt.Errorf("invalid property count or name") }
+			switch strings.ToLower(k) {
+			case "organization_id","tenant_id","session_id","call_id","agent_id","collection","collection_id","invocation_id","idempotency_key","credential_ref","phone_number","sip_uri","transfer_to":
+				return nil, fmt.Errorf("reserved property name")
+			}
+			node, err := compileNode(child, depth+1,count,true)
+			if err != nil { return nil, err }
+			s.properties[k]=node
+		}
+		if r, exists := m["required"]; exists {
+			a, ok := r.([]any); if !ok { return nil,fmt.Errorf("invalid required") }
+			for _, x := range a {
+				k, ok := x.(string)
+				if !ok || s.properties[k]==nil || s.required[k] { return nil,fmt.Errorf("invalid required property") }
+				s.required[k]=true
+			}
+		}
+	case "string","array":
+		lo,hi := "minLength","maxLength"
+		if s.kind=="array" { lo,hi="minItems","maxItems" }
+		if _, exists := m[hi]; !exists && len(s.enum)==0 { return nil,fmt.Errorf("missing upper size bound") }
+		s.minSize,err=size(lo,0); if err!=nil{return nil,err}
+		s.maxSize,err=size(hi,maxSchemaBytes); if err!=nil{return nil,err}
+		if s.minSize>s.maxSize{return nil,fmt.Errorf("inverted size bounds")}
+		if s.kind=="array" {
+			s.items,err=compileNode(m["items"],depth+1,count,false); if err!=nil{return nil,err}
+			if u,exists:=m["uniqueItems"];exists { if u!=false { return nil,fmt.Errorf("uniqueItems true not supported in this increment") } }
+		} else {
+			if p,exists:=m["pattern"];exists {
+				str,ok:=p.(string); if !ok || len(str)>512{return nil,fmt.Errorf("invalid pattern")}
+				s.pattern,err=regexp.Compile(str);if err!=nil{return nil,err}
+			}
+			if f,exists:=m["format"];exists {
+				s.format,ok=f.(string);if !ok || s.format!="date-time"{return nil,fmt.Errorf("unsupported format")}
+			}
+		}
+	case "number","integer":
+		for _, k := range []string{"minimum","maximum"} {
+			v,exists:=m[k];if !exists && len(s.enum)>0{continue}
+			n,ok:=schemaNumber(v);if !ok{return nil,fmt.Errorf("missing or invalid numeric bound")}
+			if k=="minimum"{s.min=n}else{s.max=n}
+		}
+		if s.min!=nil && s.max!=nil && s.min.Cmp(s.max)>0{return nil,fmt.Errorf("inverted numeric bounds")}
+	}
+	enums:=s.enum
+	s.enum=nil
+	for _, e:=range enums {if err:=checkValue(s,e);err!=nil{return nil,fmt.Errorf("invalid enum value: %w",err)}}
+	s.enum=enums
+	if d,exists:=m["default"];exists {if err:=checkValue(s,d);err!=nil{return nil,fmt.Errorf("invalid default: %w",err)}}
+	return s,nil
+}
+
+func checkValue(s *schemaNode,v any) error {
+	invalid:=fmt.Errorf("argument violates schema")
+	switch s.kind {
+	case "object":
+		m,ok:=v.(map[string]any);if !ok{return invalid}
+		for k:=range s.required{if _,ok:=m[k];!ok{return invalid}}
+		for k,x:=range m{child:=s.properties[k];if child==nil{return invalid};if err:=checkValue(child,x);err!=nil{return err}}
+	case "array":
+		a,ok:=v.([]any);if !ok || len(a)<s.minSize || len(a)>s.maxSize{return invalid}
+		for _,x:=range a{if err:=checkValue(s.items,x);err!=nil{return err}}
+	case "string":
+		str,ok:=v.(string);if !ok{return invalid}
+		n:=utf8.RuneCountInString(str);if n<s.minSize || n>s.maxSize{return invalid}
+		if s.pattern!=nil && !s.pattern.MatchString(str){return invalid}
+		if s.format=="date-time"{if _,err:=time.Parse(time.RFC3339Nano,str);err!=nil{return invalid}}
+	case "integer","number":
+		n,ok:=schemaNumber(v);if !ok || (s.kind=="integer" && !n.IsInt()){return invalid}
+		if s.min!=nil && n.Cmp(s.min)<0 || s.max!=nil && n.Cmp(s.max)>0{return invalid}
+	case "boolean":
+		if _,ok:=v.(bool);!ok{return invalid}
+	}
+	if len(s.enum)>0{
+		for _,e:=range s.enum{
+			if s.kind=="number" || s.kind=="integer"{a,_:=schemaNumber(v);b,_:=schemaNumber(e);if a.Cmp(b)==0{return nil}}else if v==e{return nil}
+		}
+		return invalid
+	}
+	return nil
+}

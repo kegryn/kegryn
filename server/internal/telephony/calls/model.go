@@ -83,9 +83,9 @@ type RouteAttribution struct {
 }
 
 type CallResponse struct {
-	ID             uuid.UUID  `json:"id"                          format:"uuid"`
-	OrganizationID uuid.UUID  `json:"organization_id"             format:"uuid"`
-	TrunkID        *uuid.UUID `json:"trunk_id,omitempty"          format:"uuid"`
+	ID             uuid.UUID  `json:"id"                      format:"uuid"`
+	OrganizationID uuid.UUID  `json:"organization_id"         format:"uuid"`
+	TrunkID        *uuid.UUID `json:"trunk_id,omitempty"      format:"uuid"`
 	Direction      string     `json:"direction"`
 	State          string     `json:"state"`
 	MediaState     string     `json:"media_state"`

@@ -79,12 +79,9 @@ function scope(org: string) {
     endpoint_url: z.string(),
     id: uuid,
     name: z.string(),
-    object_prefix: z.string(),
     record_calls: z.boolean(),
-    region: z.string(),
     status: z.string(),
     updated_at: timestamp,
-    use_path_style: z.boolean(),
   }) satisfies z.ZodType<Schema["Integration"]>;
   const storageList = z.strictObject({
     storage_integrations: z.array(storageIntegration),

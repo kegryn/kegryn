@@ -1721,13 +1721,9 @@ export interface components {
         CreateStorage: {
             access_key_id: string;
             bucket: string;
-            endpoint_url?: string;
+            endpoint_url: string;
             name: string;
-            object_prefix?: string;
-            record_calls?: boolean;
-            region?: string;
             secret_access_key: string;
-            use_path_style?: boolean;
         };
         CreateTrunk: {
             /** Format: uuid */
@@ -1936,13 +1932,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            object_prefix: string;
             record_calls: boolean;
-            region: string;
             status: string;
             /** Format: date-time */
             updated_at: string;
-            use_path_style: boolean;
         };
         Invitation: {
             email: string;

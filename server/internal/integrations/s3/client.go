@@ -11,21 +11,17 @@ import (
 )
 
 type Client struct {
-	sdk          *awss3.Client
-	bucket       string
-	objectPrefix string
+	sdk    *awss3.Client
+	bucket string
 }
 
-func (c *Client) objectKey(key string) (string, error) {
+func validateObjectKey(key string) error {
 	for _, segment := range strings.Split(key, "/") {
 		if segment == "" || segment == "." || segment == ".." || strings.Contains(segment, "\\") {
-			return "", fmt.Errorf("S3 object key is invalid")
+			return fmt.Errorf("S3 object key is invalid")
 		}
 	}
-	if c.objectPrefix != "" {
-		return c.objectPrefix + "/" + key, nil
-	}
-	return key, nil
+	return nil
 }
 
 func operationError(ctx context.Context, operation string, err error) error {

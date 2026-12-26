@@ -128,7 +128,14 @@ func (j *HealthCheckJob) Check(ctx context.Context) (jobErr error) {
 		finished := j.now().UTC()
 		latency := int32(max(finished.Sub(started).Milliseconds(), 0))
 		if probeErr == nil {
-			if err := j.repo.MarkHealthy(ctx, endpoint.ID, endpoint.LastCheckedAt.Time, finished, code, latency); err != nil {
+			if err := j.repo.MarkHealthy(
+				ctx,
+				endpoint.ID,
+				endpoint.LastCheckedAt.Time,
+				finished,
+				code,
+				latency,
+			); err != nil {
 				return fmt.Errorf("mark trunk endpoint healthy: %w", err)
 			}
 			continue

@@ -18,19 +18,14 @@ import (
 )
 
 type Config struct {
-	Endpoint     string
-	Region       string
-	AccessKey    string
-	SecretKey    string
-	Bucket       string
-	ObjectPrefix string
-	UsePathStyle bool
+	Endpoint  string
+	AccessKey string
+	SecretKey string
+	Bucket    string
 }
 
 var (
 	bucketName  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	regionName  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
-	pathSegment = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 	accessKeyID = regexp.MustCompile(`^[a-zA-Z0-9_+=.-]{1,256}$`)
 	httpClient  = &http.Client{
 		Transport: observability.Transport{
@@ -55,8 +50,7 @@ func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
 
 	sdk := awss3.New(awss3.Options{
 		BaseEndpoint: aws.String(config.Endpoint),
-		Region:       config.Region,
-		UsePathStyle: config.UsePathStyle,
+		Region:       "us-east-1",
 		HTTPClient:   transport,
 		Credentials: credentials.NewStaticCredentialsProvider(
 			config.AccessKey,
@@ -68,9 +62,8 @@ func newClient(config Config, transport aws.HTTPClient) (*Client, error) {
 	})
 
 	return &Client{
-		sdk:          sdk,
-		bucket:       config.Bucket,
-		objectPrefix: config.ObjectPrefix,
+		sdk:    sdk,
+		bucket: config.Bucket,
 	}, nil
 }
 
@@ -81,16 +74,8 @@ func validateConfig(config Config) error {
 		(endpoint.Path != "" && endpoint.Path != "/") {
 		return fmt.Errorf("S3 endpoint must be an HTTPS origin")
 	}
-	if ip, err := netip.ParseAddr(endpoint.Hostname()); err == nil {
-		if !config.UsePathStyle {
-			return fmt.Errorf("S3 IP endpoints require path-style addressing")
-		}
-		if err := egress.ValidateAddress(ip); err != nil {
-			return err
-		}
-	}
-	if !regionName.MatchString(config.Region) {
-		return fmt.Errorf("invalid S3 region")
+	if _, err := netip.ParseAddr(endpoint.Hostname()); err == nil {
+		return fmt.Errorf("S3 endpoint must use a hostname for virtual-hosted addressing")
 	}
 	if !bucketName.MatchString(config.Bucket) || strings.Contains(config.Bucket, "..") ||
 		net.ParseIP(config.Bucket) != nil {
@@ -100,15 +85,6 @@ func validateConfig(config Config) error {
 		len(config.SecretKey) > 1024 {
 		return fmt.Errorf("invalid S3 credentials")
 	}
-	if config.ObjectPrefix != "" {
-		if len(config.ObjectPrefix) > 256 {
-			return fmt.Errorf("S3 object prefix is too long")
-		}
-		for _, part := range strings.Split(config.ObjectPrefix, "/") {
-			if part == "." || part == ".." || !pathSegment.MatchString(part) {
-				return fmt.Errorf("invalid S3 object prefix")
-			}
-		}
-	}
+
 	return nil
 }

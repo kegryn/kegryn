@@ -11,15 +11,11 @@ Storage integrations describe a destination for call recordings. External audio 
 | --- | --- |
 | Name | 1 to 128 characters |
 | Endpoint URL | HTTPS origin, without a path other than a trailing slash, query or fragment |
-| Region | Defaults to us-east-1 when omitted |
 | Bucket | Existing compatible bucket |
-| Object prefix | Optional key prefix |
 | Access key ID | Storage credential identifier |
 | Secret access key | Write-only storage secret |
-| Use path style | Optional; defaults to false |
-| Record calls | Optional; defaults to false |
 
-The endpoint must be explicitly supplied despite its optional marking in the current schema. Use a publicly reachable, supported HTTPS endpoint. IP-address endpoints require path-style addressing. The current integration uses access key and secret key credentials.
+All five fields are required. Use a publicly reachable HTTPS endpoint that supports virtual-hosted requests signed with the `us-east-1` region.
 
 ## Verify access
 
@@ -29,7 +25,7 @@ Replacement credentials are verified before being saved. A successful test confi
 
 ## Recording configuration
 
-Recording is separately enabled through the integration's recording policy. Creating a storage integration alone does not enable recording unless requested.
+Recording is separately enabled through the integration's recording policy. New integrations start with recording disabled. Kegryn verifies bucket access before enabling recording.
 
 Ensure you have the required permissions and consent before recording calls. Retention and bucket lifecycle rules should be coordinated so recordings are not removed unexpectedly.
 

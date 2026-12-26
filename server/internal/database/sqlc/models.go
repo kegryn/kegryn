@@ -553,13 +553,10 @@ type StorageIntegration struct {
 	OrganizationID            uuid.UUID          `db:"organization_id" json:"organization_id"`
 	Name                      string             `db:"name" json:"name"`
 	EndpointUrl               string             `db:"endpoint_url" json:"endpoint_url"`
-	Region                    string             `db:"region" json:"region"`
 	Bucket                    string             `db:"bucket" json:"bucket"`
-	ObjectPrefix              string             `db:"object_prefix" json:"object_prefix"`
 	AccessKeyID               string             `db:"access_key_id" json:"access_key_id"`
 	SecretAccessKeyCiphertext string             `db:"secret_access_key_ciphertext" json:"secret_access_key_ciphertext"`
 	RecordCalls               bool               `db:"record_calls" json:"record_calls"`
-	UsePathStyle              bool               `db:"use_path_style" json:"use_path_style"`
 	Status                    string             `db:"status" json:"status"`
 	CreatedAt                 pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `db:"updated_at" json:"updated_at"`

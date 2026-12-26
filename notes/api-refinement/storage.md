@@ -2,7 +2,7 @@
 
 ## Status
 
-Agreed creation payload and complete removal of obsolete configuration fields. Provider compatibility remains open. Notes only.
+Agreed creation payload and complete removal of obsolete configuration fields. The five-field contract and removal of the obsolete settings are implemented in the predeployment schema. Endpoints must support virtual-hosted requests signed with the `us-east-1` region. Broader provider compatibility remains open.
 
 ## Create storage integration
 
@@ -40,7 +40,7 @@ Remove region, object_prefix and use_path_style as configurable fields across th
 
 Remove record_calls from the creation contract only; retain the dedicated recording policy operation.
 
-Protocol-level signing region and addressing behavior are still necessary for S3 compatibility. Establish compatible runtime behavior and a migration for existing integrations and recording object keys before dropping columns. Do not silently break existing storage access.
+Protocol-level signing region and addressing behavior are still necessary for S3 compatibility. Kegryn is predeployment. Edit the original storage migration directly and use the platform object keys for new recordings.
 
 ## Dedicated operations
 
@@ -85,11 +85,11 @@ Proposed non-secret response fields: id, name, endpoint_url, bucket, record_call
 
 - [ ] Audit storage models, validation, persistence, runtime upload and playback, console and OpenAPI.
 - [ ] Resolve signing region and addressing compatibility before removing configuration fields across all layers.
-- [ ] Define object key organization and preserve historical recording access.
+- [ ] Use the platform object key layout.
 - [ ] Remove region, object_prefix and use_path_style from persisted configuration, server models, console and public contracts.
 - [ ] Require exactly the five agreed creation fields and reject unsupported properties.
 - [ ] Separate recording policy from creation.
 - [ ] Preserve encrypted credential storage and safe rotation.
 - [ ] Preserve endpoint validation and network security controls.
 - [ ] Align database, server, console, standalone OpenAPI and developer guides.
-- [ ] Verify provider compatibility, credential rotation, recording, playback and migration regressions.
+- [ ] Verify provider compatibility, credential rotation, recording, playback and fresh schema creation.

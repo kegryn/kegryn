@@ -56,7 +56,6 @@ func (s *Service) Create(ctx context.Context, org uuid.UUID, req CreateStorage) 
 		OrganizationID: org,
 		Name:           name,
 		EndpointUrl:    strings.TrimSpace(req.EndpointURL),
-		Region:         "us-east-1",
 		Bucket:         strings.TrimSpace(req.Bucket),
 	}
 	client, err := clientFor(row, credentials)
@@ -301,13 +300,10 @@ func credentialScope(row sqlc.StorageIntegration) string {
 
 func clientFor(row sqlc.StorageIntegration, credentials Credentials) (*s3.Client, error) {
 	return s3.New(s3.Config{
-		Endpoint:     row.EndpointUrl,
-		Region:       row.Region,
-		Bucket:       row.Bucket,
-		ObjectPrefix: row.ObjectPrefix,
-		UsePathStyle: row.UsePathStyle,
-		AccessKey:    credentials.AccessKeyID,
-		SecretKey:    credentials.SecretAccessKey,
+		Endpoint:  row.EndpointUrl,
+		Bucket:    row.Bucket,
+		AccessKey: credentials.AccessKeyID,
+		SecretKey: credentials.SecretAccessKey,
 	})
 }
 

@@ -20,7 +20,7 @@ INSERT INTO storage_integrations (
     $1, $2, $3, $4,
     $5, $6, $7, 'active'
 )
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
+RETURNING id, organization_id, name, endpoint_url, bucket, access_key_id, secret_access_key_ciphertext, record_calls, status, created_at, updated_at
 `
 
 type CreateStorageIntegrationParams struct {
@@ -49,13 +49,10 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 		&i.OrganizationID,
 		&i.Name,
 		&i.EndpointUrl,
-		&i.Region,
 		&i.Bucket,
-		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
 		&i.RecordCalls,
-		&i.UsePathStyle,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -64,7 +61,7 @@ func (q *Queries) CreateStorageIntegration(ctx context.Context, arg CreateStorag
 }
 
 const getStorageIntegration = `-- name: GetStorageIntegration :one
-SELECT id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
+SELECT id, organization_id, name, endpoint_url, bucket, access_key_id, secret_access_key_ciphertext, record_calls, status, created_at, updated_at
 FROM storage_integrations
 WHERE organization_id = $1 AND id = $2
 `
@@ -82,13 +79,10 @@ func (q *Queries) GetStorageIntegration(ctx context.Context, arg GetStorageInteg
 		&i.OrganizationID,
 		&i.Name,
 		&i.EndpointUrl,
-		&i.Region,
 		&i.Bucket,
-		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
 		&i.RecordCalls,
-		&i.UsePathStyle,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -260,7 +254,7 @@ WHERE organization_id = $2
   AND id = $3
   AND status = 'active'
   AND (NOT $1::boolean OR updated_at = $4)
-RETURNING id, organization_id, name, endpoint_url, region, bucket, object_prefix, access_key_id, secret_access_key_ciphertext, record_calls, use_path_style, status, created_at, updated_at
+RETURNING id, organization_id, name, endpoint_url, bucket, access_key_id, secret_access_key_ciphertext, record_calls, status, created_at, updated_at
 `
 
 type SetRecordingPolicyParams struct {
@@ -283,13 +277,10 @@ func (q *Queries) SetRecordingPolicy(ctx context.Context, arg SetRecordingPolicy
 		&i.OrganizationID,
 		&i.Name,
 		&i.EndpointUrl,
-		&i.Region,
 		&i.Bucket,
-		&i.ObjectPrefix,
 		&i.AccessKeyID,
 		&i.SecretAccessKeyCiphertext,
 		&i.RecordCalls,
-		&i.UsePathStyle,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,

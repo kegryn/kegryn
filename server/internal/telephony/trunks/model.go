@@ -71,8 +71,8 @@ const (
 
 type Event struct {
 	EventType      EventType `json:"event_type"`
-	OrganizationID uuid.UUID `json:"organization_id"       format:"uuid"`
-	TrunkID        uuid.UUID `json:"trunk_id"              format:"uuid"`
+	OrganizationID uuid.UUID `json:"organization_id" format:"uuid"`
+	TrunkID        uuid.UUID `json:"trunk_id"        format:"uuid"`
 	Resource       any       `json:"resource"`
 	OccurredAt     time.Time `json:"occurred_at"`
 }

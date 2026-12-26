@@ -20,7 +20,7 @@ type CreateStorage struct {
 }
 
 type Integration struct {
-	ID          uuid.UUID `json:"id"             format:"uuid"`
+	ID          uuid.UUID `json:"id"           format:"uuid"`
 	Name        string    `json:"name"`
 	EndpointURL string    `json:"endpoint_url"`
 	Bucket      string    `json:"bucket"`

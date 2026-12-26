@@ -11,7 +11,7 @@ export function PostCard({ post }: { post: BlogPost }) {
           alt=""
           width={1200}
           height={675}
-          sizes="(max-width: 768px) 100vw, 33vw"
+          sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
           className="aspect-video w-full rounded-lg object-cover"
         />
       )}
